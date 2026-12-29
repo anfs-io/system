@@ -108,3 +108,23 @@ setup() { quire_setup; }
   echo "# quire type show item --json: ${best} ms (best of 3)" >&3
   (( best < 2000 ))
 }
+
+@test "quire type show report: the report type from its two files, no kinds and no workflow; its schema whole" {
+  run --separate-stderr quire type show report --json
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ]
+  local j="$output"
+  [ "$(jq -c 'keys_unsorted' <<< "$j")" = \
+    '["name","title","version","description","kinds","default_kind","states","default_state","categories","tags","fields","schema"]' ]
+  [ "$(jq -c '[.name, .title, .version, .kinds, .default_kind, .states, .default_state, .categories, .tags]' <<< "$j")" = \
+    '["report","Report",1,[],null,[],null,[],[]]' ]
+  [ "$(jq -c '.fields' <<< "$j")" = "$(schema_json report | jq -c '.properties | keys_unsorted')" ]
+  [ "$(jq -cS '.schema' <<< "$j")" = "$(schema_json report | jq -cS .)" ]
+  run --separate-stderr quire show report
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'Name: report\nTitle: Report\nVersion: 1\nDescription: '* ]]
+  [[ "$output" != *Kinds:* && "$output" != *States:* ]]
+  [[ "$output" == *$'\nFields:\n  - type\n  - id\n  - title\n'* ]]
+  run --separate-stderr quire type show unit
+  [[ "$stderr" == *"one of item, report"* ]]
+}

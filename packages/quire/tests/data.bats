@@ -121,3 +121,82 @@ ASSOC_KEYS="class_name inverse_of name external polymorphic"
   schema=$(schema_json item | jq -r '.properties | keys[]' | LC_ALL=C sort | tr '\n' ' ')
   [ "$table" = "$schema" ]
 }
+
+# --- Quire 2: the report (scholar, anfs-9w5zq) ---
+
+@test "the files: a pair a type, <type>.schema.yml and <type>.yml, each read as YAML" {
+  local f t
+  for t in item report; do
+    for f in "$DATA/$t.schema.yml" "$DATA/$t.yml"; do
+      yq -e 'type == "!!map"' "$f" >/dev/null || { echo "$f: not a YAML map" >&2; return 1; }
+    done
+  done
+  [ "$(find "$DATA" -type f | sed 's|.*/||' | LC_ALL=C sort | tr '\n' ' ')" = \
+    "item.schema.yml item.yml report.schema.yml report.yml " ]
+}
+
+@test "the report's schema reads in anfs_schema_check: a report rsm writes has no error, a bad one is refused" {
+  # shellcheck source=/dev/null
+  source "$ANFS_LIB/schema.sh"
+  # core's checker reads a subset (lib/anfs/schema.sh): a map of values (the commits) and a list's
+  # $ref'd objects (the findings) are warnings there, and a null (docs_accuracy) is left out: errors only
+  printf '%s\n' 'type: report' 'id: anfs-r2k8' 'title: Release notes' 'report_definition: anfs/release-notes' \
+    'entry: release-notes' 'space_id: anfs/technical' 'store_id: vl3fvukzbv' 'item_ids: [anfs-7k3q]' \
+    'window_from_at: "2026-12-23T21:27:00+08:00"' 'window_to_at: "2026-12-29T15:45:00+08:00"' \
+    'window_to_commits: {kernel: ae3e29a909e8}' 'claims_count: 87' 'blocking_count: 0' 'coverage: 0.99' \
+    'findings: [{check: untrailered, severity: minor, subject: kernel}]' > "$T/ok.yml"
+  anfs_schema_check "$DATA/report.schema.yml" "$T/ok.yml" . report
+  local i
+  for i in "${!ANFS_SCHEMA_F_LEVEL[@]}"; do
+    [[ "${ANFS_SCHEMA_F_LEVEL[$i]}" != error ]] || { echo "${ANFS_SCHEMA_F_PATH[$i]}: ${ANFS_SCHEMA_F_MSG[$i]}" >&2; return 1; }
+  done
+  printf '%s\n' 'type: report' 'id: anfs-r2k8' 'claims_count: many' 'item_ids: anfs-7k3q' > "$T/bad.yml"
+  anfs_schema_check "$DATA/report.schema.yml" "$T/bad.yml" . report
+  [[ " ${ANFS_SCHEMA_F_PATH[*]} " == *" report.title "* ]]
+  [[ " ${ANFS_SCHEMA_F_PATH[*]} " == *" report.claims_count "* ]]
+  [[ " ${ANFS_SCHEMA_F_PATH[*]} " == *" report.item_ids "* ]]
+}
+
+@test "the report's schema: every property and \$defs entry described; required type, id, title; no nested map of ours" {
+  local s
+  s=$(schema_json report)
+  [ "$(jq -r '[.properties | to_entries[] | select((.value.description // "") == "") | .key] | join(" ")' <<< "$s")" = "" ]
+  [ "$(jq -r '[."$defs" | to_entries[] | select((.value.description // "") == "") | .key] | join(" ")' <<< "$s")" = "" ]
+  [ "$(jq -c '.required' <<< "$s")" = '["type","id","title"]' ]
+  [ "$(jq -r '.properties.type.enum | join(" ")' <<< "$s")" = report ]
+  # the naming standard: no object of our own but OKF's generated and a {repo: sha} map of values
+  [ "$(jq -r '[.properties | to_entries[] | select(.value.type == "object") | .key] | join(" ")' <<< "$s")" = generated ]
+  [ "$(jq -r '[.properties | to_entries[] | select(.value."$ref" == "#/$defs/commits") | .key] | join(" ")' <<< "$s")" = \
+    "window_from_commits window_to_commits" ]
+  # a count is _count, a reference _id or _ids
+  [ "$(jq -r '[.properties | to_entries[] | select(.value.type == "integer") | .key | select(endswith("_count") | not)] | length' <<< "$s")" = 0 ]
+  [ -z "$(jq -r '.properties | to_entries[] | select(.value["x-quire-association"]) | .key | select(endswith("_ids") | not)' <<< "$s")" ]
+}
+
+@test "the report's associations: item_ids (inverse reports), the claims' items, a rollup's child reports; Quire's keys only" {
+  local s bad
+  s=$(schema_json report)
+  [ "$(jq -r '[.properties | to_entries[] | select(.value["x-quire-association"]) | .key] | join(" ")' <<< "$s")" = \
+    "item_ids done_item_ids dropped_item_ids added_item_ids child_report_ids" ]
+  [ "$(jq -c '.properties.item_ids["x-quire-association"]' <<< "$s")" = '{"class_name":"item","inverse_of":"reports"}' ]
+  [ "$(jq -c '.properties.child_report_ids["x-quire-association"]' <<< "$s")" = '{"class_name":"report","external":true}' ]
+  bad=$(jq -r --arg k "$ASSOC_KEYS" '($k | split(" ")) as $ok | .properties | to_entries[]
+    | select(.value["x-quire-association"]) | .key as $f | .value["x-quire-association"] | keys[]
+    | select(. as $x | $ok | index($x) | not) | "\($f): \(.)"' <<< "$s")
+  [ -z "$bad" ]
+  # external only on external_refs, and every list of them external
+  bad=$(jq -r '.properties | to_entries[] | select((.value["x-quire-association"].external == true) != (.value.items."$ref"? == "#/$defs/external_ref")) | .key' <<< "$s")
+  [ -z "$bad" ]
+}
+
+@test "the report type: a snapshot, no kinds, no workflow; QUIRE.md's table of the report names exactly its fields" {
+  local t table schema
+  t=$(type_json report)
+  [ "$(jq -c '[.name, .version, .kinds, .states, .categories, .tags]' <<< "$t")" = '["report",1,[],[],[],[]]' ]
+  [ "$(jq -r 'has("default_kind") or has("default_state")' <<< "$t")" = false ]
+  table=$(awk '/^## The report/{on=1; next} /^## /{on=0} on && /^\| `/' "$PKG/QUIRE.md" |
+    awk -F'|' '{print $2}' | grep -o '`[a-z_]*`' | tr -d '`' | LC_ALL=C sort | tr '\n' ' ')
+  schema=$(schema_json report | jq -r '.properties | keys[]' | LC_ALL=C sort | tr '\n' ' ')
+  [ -n "$table" ]
+  [ "$table" = "$schema" ]
+}

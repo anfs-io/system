@@ -1,23 +1,32 @@
-# Quire 1: items
+# Quire 2: items and reports
 
 Quire is anfs's standard set of **document types**: what a document store's records mean, their
 fields, the values each may take and their workflow, whichever tool shows them and whichever
 document store keeps them. It says what a record means, never where it is or how its bytes are
 written: that is the store engine's (dsm, over git and Markdown; FORMAT.md is Quire's encoding
-there). Quire 1 covers **items** (FORMAT.md 2.3-2.5); the other families (units, questions,
-references' resolving, attachments, reports, releases and the rest) stay their tools' until their
-rounds (pasture, anfs-s38n0, section 7).
+there). Quire 1 covered **items** (FORMAT.md 2.3-2.5); Quire 2 adds **reports** (rsm's, below).
+The other families (units, questions, references' resolving, attachments, releases and the rest)
+stay their tools' until their rounds (pasture, anfs-s38n0, section 7; scholar, anfs-9w5zq, Q12:
+releases next).
 
-**The one source** is this package's data, never a copy:
+**The one source** is this package's data, never a copy, a pair of files a type:
 
-- `item.schema.yml`: the JSON Schema (2020-12, written in YAML) of an item's stored front matter,
-  every field with its type, whether it is required, its shape and its description.
-- `item.yml`: the standard document type, the values those fields take: its kinds, its workflow
-  states each in a category, the defaults, the tag namespaces with a meaning.
+- `<type>.schema.yml`: the JSON Schema (2020-12, written in YAML) of a record's stored front
+  matter, every field with its type, whether it is required, its shape and its description.
+- `<type>.yml`: the standard document type, the values those fields take: its kinds, its
+  workflow states each in a category, the defaults, the tag namespaces with a meaning.
 
-Both are read through one command, `quire type show item` (`--json` has the schema whole), never
-their files: wim reads Quire for items through it, and its clients (the ui, the SDK's models) read
-the item type through wim (core AGENTS.md, "The document layers").
+Both are read through one command, `quire type show <type>` (`--json` has the schema whole), never
+their files: the tool that keeps a type reads Quire through it (wim for items, rsm for reports),
+and its clients (the ui, the SDK's models) read the type through that tool (core AGENTS.md, "The
+document layers").
+
+## Records in git
+
+Every record a Quire document type keeps in git is `<type's plural>/<id>-<slug>.md`: the type's
+directory (`items/`, `reports/`), the id the store engine gave it, then a slug for people browsing
+the repository. The id is the record's key and holds no meaning; the slug is never read: tools go
+by the front matter's `id`, and a file renamed keeps its record.
 
 ## The item
 
@@ -62,10 +71,61 @@ the schema: they are lists in `item.yml`, not enums, so a store's workflow needs
 The store's `quire.yml` is read by the tool that keeps the type (wim), never by the store engine
 (egret).
 
+## The report
+
+A report is what a space did in a window, accounted from its records and its repos: written once
+by rsm from a **report definition** (a source's `report-definitions/<name>/report.md`) for an
+entry of its space's `rsm.reports`, a snapshot (FORMAT.md 2.9.1's class): no kinds, no workflow.
+The keys follow the naming standard (acorn, anfs-gzh5w; cowboy, anfs-stvz8): no nested map of
+our own.
+
+| Field | Required | What it means |
+|---|---|---|
+| `type` | yes | always `report` |
+| `id` | yes | its id, given by the store engine when it is written; no meaning in it |
+| `title` | yes | its report definition's title |
+| `description` | no | one sentence of its counts |
+| `created_at`, `generated` | no | when it was written; who wrote it and when (OKF's) |
+| `item_ids` | no | the items done and dropped in its window; their inverse is `reports` |
+| `report_definition` | no | the definition it ran, `<source>/<name>` (a plain value) |
+| `entry` | no | the entry of its space's `rsm.reports` it ran for (a plain value) |
+| `space_id`, `store_id` | no | the space it is about; the store it is written in (the store's id) |
+| `audience` | no | the role its narrative is written for |
+| `window_from_at`, `window_from_commits` | no | its window's start, each repository's commit there |
+| `window_to_at`, `window_to_commits` | no | its window's end, each repository's commit there |
+| `done_item_ids`, `dropped_item_ids`, `added_item_ids` | no | the items done, dropped and added in its window |
+| `decisions_count` | no | the decisions recorded in its window |
+| `claims_count`, `backed_count` | no | the claims, and those a commit backs |
+| `commits_count`, `trailered_count` | no | the commits, and those with a `Dsm-Item:` trailer |
+| `blocking_count`, `minor_count` | no | its findings by weight |
+| `findings` | no | each finding: its check, weight, subject, what it found and its one fix |
+| `missed_findings`, `misses_count` | no | the last report's findings it did not list, found again |
+| `claim_accuracy`, `docs_accuracy`, `coverage` | no | its scores, 0 to 1 (null: nothing to count) |
+| `docs_checked` | no | the documents its checks read |
+| `child_report_ids` | no | a rollup's: the reports of its child spaces it read, each `{store_id, record_id}` |
+
+rsm writes every key; only `type`, `id` and `title` are required, so a report written by hand
+holds what it has. A finding's `check` is one of the reconcile's (`claim`, `untrailered`,
+`unknown-item`, `undocumented`, `silent`, `narrative`) and its `severity` `blocking` or `minor`:
+enums of the schema, since a store cannot add a check.
+
+**Its name** is derived for display, never stored and never its key: the definition's title and
+the date of `generated.at` ("Release notes, 2026-12-29"); its file's slug is the name's
+(`reports/<id>-release-notes-2026-12-29.md`).
+
+**Derived, never stored** (rsm's): its name; an item's `reports` (the reports whose `item_ids`
+name it). A report with recipients, and anything about people, waits with hrm (scholar Q2).
+
+**Associations**: `item_ids` `{class_name: item, inverse_of: reports}`; `done_item_ids`,
+`dropped_item_ids` and `added_item_ids` `{class_name: item}`; `child_report_ids` `{class_name:
+report, external: true}`. `report_definition`, `entry`, `space_id`, `store_id` and `audience`
+name no record of a store: plain values.
+
 ## What is not Quire's
 
-- **Derived, never stored**, by the tool that reads Quire (wim for items): `blocks`, blocked, depth,
-  unblocks, progress (active, merged: the commits whose `Dsm-Item:` names the item), backlinks.
+- **Derived, never stored**, by the tool that reads Quire (wim for items, rsm for reports):
+  `blocks`, blocked, depth, unblocks, progress (active, merged: the commits whose `Dsm-Item:` names
+  the item), backlinks; a report's name, an item's reports.
 - **The store engine's**: `path`, `sections`, `url`, `files`, `links_to`, the id's grammar, where a
   record's file is and how its front matter is written.
 - **Not yet**: units and their catalogs (FORMAT.md 2.2, 2.7), epics (crag, anfs-e1zqi: `epic_id`
@@ -87,7 +147,7 @@ ignores; the `quire` namespace keeps it apart from other tools' keys. Its keys a
 | `polymorphic` | its target's kind comes with the value, so no `class_name` names it |
 
 The macro is never declared: it comes from the field's shape. An id is `belongs_to`; an array of
-ids has many by ids; their inverses are has many, and has many by who lists me. Quire 1 declares:
+ids has many by ids; their inverses are has many, and has many by who lists me. The item declares:
 
 - `unit_id`: `{class_name: unit, inverse_of: items}`
 - `blocked_by_ids`: `{class_name: item, name: blocked_by, inverse_of: blocks}`

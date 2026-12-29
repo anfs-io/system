@@ -6,7 +6,8 @@
 # command is its one way out. It reads its files beside itself (<home>/.local/share/anfs/tools/quire:
 # <type>.schema.yml, the JSON Schema of a type's stored front matter; <type>.yml, its values: kinds,
 # workflow states each in a category, defaults, tags), one yq, and names no store: a store's own
-# values (its quire.yml, egret) are applied by the tool that keeps the type (wim for items).
+# values (its quire.yml, egret) are applied by the tool that keeps the type (wim for items, rsm for
+# reports).
 #
 # Exit codes: 0 done; 1 no such document type; 64 usage; 69 its files are missing.
 set -euo pipefail
@@ -57,9 +58,10 @@ to the category, never the state's name), the defaults, the tag namespaces
 with a meaning, and its fields. --json adds schema: the JSON Schema of its
 stored front matter, whole (its x-quire-association keys, the fields that hold
 references, and its \$defs). A document store's own values are applied by the
-tool that keeps the type (wim for items), never here." --arg "type" \
+tool that keeps the type (wim for items, rsm for reports), never here." --arg "type" \
   --example "quire show item  # the item, as text" \
   --example "quire type show item --json  # with its schema" \
+  --example "quire show report  # a report: no kinds, no workflow" \
   --detail "name:Name title version# description kinds[] default_kind states[name,category] default_state categories[] tags[tag,on,means] fields[] schema{}:-"
 anfs_config_declare
 cli_standard
