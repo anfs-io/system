@@ -20,3 +20,7 @@ meta:
     - {name: people, noun: person, summary: "People: their identities and a space's seats"}
     # a space's seats: hrm's rows of wsm's space.yml (hrm.people), the noun of seat list|create|remove
     - {name: seats, class: state, noun: seat}
+  # its instances (anfs-imyze): the people in people/, the organisation's .anfs by default (its
+  # holder), or a repository flagged instances: true that has people/ (wsm repo find people)
+  instances:
+    - {directory: people, holder: .anfs}
