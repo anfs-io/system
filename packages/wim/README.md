@@ -34,6 +34,7 @@ It depends on dsm (and sqlite3, through it).
 | `wim graph show [<id>\|--unit u] [--format mermaid]` | The blocked-by graph (`blocked_by_ids`), as layers or a Mermaid flowchart |
 | `wim item-type show [--store s]` | The store's item type: Quire's (`quire type show item`, anfs/quire) as the store applies it; `--json` its object whole, the schema with `x-quire-association` (the SDK's models read it). wim's kinds, states and fields come from it |
 | `wim unit list \| render` | The units; `render` rewrites each unit's generated list of its items |
+| `wim unit show <unit>` | One unit: unit list's row, then its title, tags and its items' ids (an item's unit, for a reader: anfs-8a2g5) |
 | `wim feature list [<unit>]` | A unit's feature catalog, one row per feature in build order |
 | `wim decision list` | The units' decisions, newest first (the ADRs: `dsm doc list --type adr`) |
 | `wim count --store <store>...` | The items waiting on the person in many stores, in one call, each a count and its first rows, with the store's version (the ui's rail and Home; the questions and notices: `dsm count`) |

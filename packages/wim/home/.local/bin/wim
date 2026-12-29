@@ -207,6 +207,17 @@ a commit of the store held them." --arg "[dir]" \
   --space "id: The source: this wsm space's document store" \
   --cache store \
   --table "UNIT:unit STATE:state ITEMS:items OPEN:open DONE:done OBJECTIVE:objective :path :url"
+cli_cmd "unit show" "One unit: its state, objective and items' counts, as unit list's row
+
+The unit's fields for a reader that holds an item's unit_id (an item's
+unit): unit list's row, then its title, tags and the ids of its items in
+their order; 1 when the store has no such unit. wim show <unit> is the
+whole of it (its documents, features and body)." --arg "unit" \
+  --opt "--store store: The store: its id, wsm repository id or label" \
+  --space "id: The source: this wsm space's document store" \
+  --example "wim unit show records --json" \
+  --cache store \
+  --detail "unit:Name state items open done objective path url:URL title tags[] item_ids[]:Item_ids"
 cli_cmd "unit render" "Rewrite each unit's generated list of its items (## Items)" --changes \
   --opt "-n --dry-run: Say which units would change; write nothing" --arg "[dir]" \
   --opt "--store store: The store: its id, wsm repository id or label" \
@@ -352,6 +363,7 @@ cmd_promote() { _wim_write_lib; _wim_cmd_promote "$@"; }
 cmd_verify() { _wim_write_lib; _wim_cmd_verify "$@"; }
 cmd_feature_list() { _wim_cmd_feature "$@"; }
 cmd_unit_list() { _wim_cmd_unit_list "$@"; }
+cmd_unit_show() { _wim_cmd_unit_show "$@"; }
 cmd_unit_render() { _wim_cmd_unit_render "$@"; }
 cmd_decision_list() { _wim_cmd_decision "$@"; }
 cmd_count() { _wim_cmd_count "$@"; }

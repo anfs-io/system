@@ -971,6 +971,34 @@ _wim_cmd_unit_list() {
   printf '%s\n' "${rows[@]}" | anfs_table
 }
 
+# wim unit show <unit>: unit list's row of it, then its title, tags and its items' ids (in the
+# items' order); EX_NOTFOUND when the store has none of that id (anfs-8a2g5: an item's unit)
+_wim_cmd_unit_show() {
+  local u="$1" id n=0 o=0 d=0
+  local -a its=()
+  _wim_source ""
+  _wim_load
+  [[ -n "${U_FILE[$u]:-}" ]] || anfs_fail_next "$EX_NOTFOUND" "wim unit list" "$u: no such unit"
+  for id in "${ITEMS[@]}"; do
+    [[ "${I_UNIT[$id]}" == "$u" ]] || continue
+    n=$(( n + 1 )) its+=("$id")
+    case "${I_STATE[$id]}" in done|dropped) d=$(( d + 1 )) ;; *) o=$(( o + 1 )) ;; esac
+  done
+  anfs_field unit "$u"
+  anfs_field state "${U_STATE[$u]}"
+  anfs_field items "$n"
+  anfs_field open "$o"
+  anfs_field done "$d"
+  anfs_field objective "${U_OBJ[$u]}"
+  anfs_field path "${U_PATH[$u]}"
+  anfs_field url "${U_URL[$u]}"
+  anfs_field title "${U_TITLE[$u]}"
+  # shellcheck disable=SC2086 # the tags, words
+  anfs_items tags ${U_TAGS[$u]:-}
+  anfs_items item_ids "${its[@]}"
+  anfs_detail
+}
+
 # wim unit render [dir]: each unit's generated list of its items, rewritten where it changed (dsm
 # record update, its text whole: --if the blob it was read at)
 _wim_cmd_unit_render() {

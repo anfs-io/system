@@ -125,6 +125,30 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ -z "$(ls -A "$XDG_CACHE_HOME/anfs/tools/dsm/tmp")" ]
 }
 
+@test "unit show (anfs-8a2g5): unit list's row of it, then its title, tags and items' ids; --json a detail; no such unit 1" {
+  item acme-d0n3-old "id: acme-d0n3\ntitle: Old\nkind: idea\nstate: done\nunit_id: alpha\n"
+  git add -A && git commit -qm old
+  run wim unit show alpha --json
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '[.unit, .state, .items, .open, .done, .objective, .title, .tags, .item_ids]' <<< "$output")" = \
+    '["alpha","active","2","1","1","The first unit","Alpha",[],["acme-d0n3","acme-k3q7"]]' ]
+  [[ "$(jq -r '.path' <<< "$output")" == */docs/units/alpha.md ]]
+  # the list's keys, then more: the same values as unit list's row
+  [ "$(jq -c 'keys_unsorted[0:8]' <<< "$output")" = '["unit","state","items","open","done","objective","path","url"]' ]
+  row=$(wim unit list --json | jq -c '.[] | select(.unit == "alpha") | [.unit, .state, .items, .open, .done, .objective, .path]')
+  [ "$(jq -c '[.unit, .state, .items, .open, .done, .objective, .path]' <<< "$output")" = "$row" ]
+  run wim unit show alpha
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "Name: alpha" ]
+  [[ "$output" == *"Objective: The first unit"* ]]
+  [[ "$output" == *$'Item ids:\n  - acme-d0n3\n  - acme-k3q7'* ]] || { echo "$output"; false; }
+  run --separate-stderr wim unit show nope
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"nope: no such unit"* ]]
+  # a read, its method wim.unit.show, kept by the store's version
+  [ "$(wim __schema | jq -c '.methods[] | select(.name == "wim.unit.show") | [.["x-anfs-grant"], .["x-anfs-cache"]]')" = '["read","store"]' ]
+}
+
 @test "needs_at: the Needs the person line's number in the item's file, from the index and --at" {
   [ "$(wim list --json | jq -c '[.[] | {id, needs_at}] | sort_by(.id)')" = '[{"id":"acme-k3q7","needs_at":18},{"id":"acme-r3p0","needs_at":null}]' ]
   [ "$(wim list --at HEAD --json | jq -r '.[] | select(.id == "acme-k3q7") | .needs_at')" = 18 ]
