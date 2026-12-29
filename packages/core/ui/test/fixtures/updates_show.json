@@ -1,5 +1,7 @@
 {
   "host": "node2",
+  "version": "0.52.0",
+  "available": null,
   "check": "daily",
   "download": false,
   "install": "ask",

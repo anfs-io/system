@@ -23,7 +23,11 @@ module Views
 
     attr_reader :back
 
-    def self.text(state) = state.ready.to_i == 1 ? "An update is ready" : "#{state.ready} updates are ready"
+    def self.text(state)
+      return "anfs #{state.available} is available" unless state.available.to_s.empty?
+
+      state.ready.to_i == 1 ? "An update is ready" : "#{state.ready} updates are ready"
+    end
 
     def view_template
       div(id: ID) do

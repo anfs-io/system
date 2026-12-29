@@ -161,6 +161,7 @@ module Views
 
       def ready_text
         return "anfs #{@check.available} is available" if @check&.available
+        return "anfs #{state.available} is available" unless state.available.to_s.empty?
 
         state.ready.to_i == 1 ? "An update is ready" : "#{state.ready} updates are ready"
       end

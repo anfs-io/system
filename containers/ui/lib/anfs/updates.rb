@@ -20,7 +20,8 @@ module Anfs
 
     # anfs updates show's fields (string keys, whatever the SDK gives: a Hash, or a typed Data once
     # the method's detail is in its schema)
-    State = Data.define(:host, :check, :download, :install, :window, :notify, :development, :ref, :leaves_main,
+    State = Data.define(:host, :version, :available, :check, :download, :install, :window, :notify, :development,
+                        :ref, :leaves_main,
                         :layers, :checked, :scheduled, :put_off, :last, :last_at, :ready) do
       def self.of(rows)
         h = (rows.respond_to?(:to_h) ? rows.to_h : {}).transform_keys(&:to_s)
@@ -32,9 +33,9 @@ module Anfs
       def on?(key) = public_send(key).to_s == "true"
       def layer(key) = (layers.respond_to?(:to_h) ? layers.to_h.transform_keys(&:to_s) : {})[key.to_s]
 
-      # What this ready set is, for Later: show says how many are ready as of the last check
-      # (not yet the version they bring), so a set is its count
-      def set_id = "ready-#{ready.to_i}"
+      # What this ready set is, for Later: the release the last check found (anfs's own), else how
+      # many are ready (sources and packages only)
+      def set_id = available.to_s.empty? ? "ready-#{ready.to_i}" : "anfs-#{available}"
     end
 
     module_function

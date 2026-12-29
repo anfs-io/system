@@ -154,8 +154,9 @@ runs it). The host's settings: anfs updates show" \
 The host's update settings, machine.yml's updates: merged over core's
 defaults, each value with the layer it comes from; then the last check,
 the upgrade scheduled (and how often a busy host put it off) and the
-last upgrade" \
-    --detail "host:Name check download? install window notify? development? ref:- leaves_main?:- layers{}:- checked scheduled put_off#:Put_off last last_at:- ready#"
+last upgrade; version is the anfs running, available the release the
+last check found newer (empty: none)" \
+    --detail "host:Name version available check download? install window notify? development? ref:- leaves_main?:- layers{}:- checked scheduled put_off#:Put_off last last_at:- ready#"
   cli_cmd "updates update" "Set the host's update settings in machine.yml
 
 Each KEY=VALUE is checked first (none is written when one is not valid),
@@ -278,6 +279,11 @@ cmd_updates_show() {
   anfs_updates_read || true
   _anfs_up_host
   anfs_field host "$REPLY"
+  # the anfs running, and the release the last check found newer (ready.tsv's anfs row)
+  anfs_installed_version; anfs_field version "$REPLY"
+  v=""
+  [[ ! -s "$UP_READY" ]] || v=$(awk -F'\t' '$1 == "anfs" { print $4; exit }' "$UP_READY")
+  anfs_field available "$v"
   for k in $_ANFS_UP_KEYS; do
     [[ "$k" != development ]] || continue
     v="${UP_SET[$k]}"

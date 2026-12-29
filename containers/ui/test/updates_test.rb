@@ -7,7 +7,8 @@ require "test_helper"
 # page draws its rows with it), and the poller's upgrade.* events. The page itself is core's
 # plugin's (packages/core/ui, its own tests).
 class UpdatesTest < UiTest
-  SHOW = { "host" => "node2", "check" => "daily", "download" => false, "install" => "ask", "window" => "03:00",
+  SHOW = { "host" => "node2", "version" => "0.52.0", "available" => nil, "check" => "daily", "download" => false,
+           "install" => "ask", "window" => "03:00",
            "notify" => false, "development" => true, "ref" => nil, "leaves_main" => false,
            "layers" => { "check" => "default", "development" => "ref" }, "checked" => "2026-12-29T01:00:00Z",
            "scheduled" => nil, "put_off" => 0, "last" => nil, "last_at" => nil, "ready" => 0 }.freeze
@@ -30,6 +31,16 @@ class UpdatesTest < UiTest
     refute_predicate state, :ready?
     assert typed.on?(:development)
     refute typed.on?(:notify)
+  end
+
+  test "a release found names the banner and is the set Later puts off; without one, the count" do
+    found = state(ready: 3, available: "0.53.0")
+
+    assert_equal "anfs-0.53.0", found.set_id
+    assert_equal "anfs 0.53.0 is available", Views::UpdateBanner.text(found)
+    assert_equal "3 updates are ready", Views::UpdateBanner.text(state(ready: 3))
+    refute Anfs::Updates.banner?(found, "anfs-0.53.0"), "Later hides this release"
+    assert Anfs::Updates.banner?(state(ready: 3, available: "0.54.0"), "anfs-0.53.0"), "a newer one shows again"
   end
 
   test "the banner shows while a set is ready, none is scheduled and this browser has not put it off" do

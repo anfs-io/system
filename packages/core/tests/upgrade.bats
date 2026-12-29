@@ -147,6 +147,8 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
   [ "$(jq -r '.layers.check' <<< "$output")" = machine ]
   [ "$(jq -r '.layers.download' <<< "$output")" = default ]
   [ "$(jq -r '.put_off' <<< "$output")" = 0 ]
+  # no check yet: the anfs running, nothing available
+  [ "$(jq -r '"\(.version)|\(.available)"' <<< "$output")" = "0.51.0|null" ] || { echo "$output"; false; }
 }
 
 @test "a value not valid, an unknown key: warned, the default used (the safe one)" {
@@ -215,6 +217,9 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
   [ "$(jq -r 'select(.result) | .result.notes | join("; ")' <<< "$output")" = "One thing (anfs-aaaaa); Another (anfs-bbbbb)" ]
   [ "$(jq -r 'select(.result) | "\(.result.version) \(.result.available) \(.result.ready)"' <<< "$output")" = "0.51.0 0.52.0 4" ]
   [ "$(jq -r 'select(.summary) | .exit' <<< "$output")" = 0 ]
+  # and the settings' read says it too (the ui's banner): the anfs running, the release found
+  t updates show --json
+  [ "$(jq -r '"\(.version) \(.available) \(.ready)"' <<< "$output")" = "0.51.0 0.52.0 4" ] || { echo "$output"; false; }
 }
 
 @test "upgrade.available once per new set; -n fetches nothing" {
