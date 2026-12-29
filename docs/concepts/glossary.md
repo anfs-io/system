@@ -409,6 +409,7 @@ bus, and wakes the agent a space's routes say an event is for.
 A computer running anfs, as the bus sees it: alone (the default), a hub, or a leaf of the hubs it
 joined.
 
+- Avoid: this machine (a machine is a VM pmm runs)
 - See: [How the parts talk](../architecture/communication.md#several-hosts-one-bus)
 
 ### hub
@@ -432,6 +433,15 @@ The link between a leaf and a hub for the spaces it names. The hub invites the l
 joins on its own key, and the hub approves the join, until it revokes it.
 
 - See: [How the parts talk](../architecture/communication.md#several-hosts-one-bus)
+
+### tailnet
+
+The private network your hosts, phone and laptop share, run by Tailscale (or Headscale); tsm joins
+this host to it. Its words are always qualified, never the bus's or a space's: a tailnet join, the
+tailnet's policy file.
+
+- Avoid: VPN, the Tailscale network
+- See: [Security](../architecture/security.md)
 
 ### the toolkit API
 
