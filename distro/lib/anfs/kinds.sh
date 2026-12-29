@@ -251,7 +251,8 @@ _anfs_kinds_fresh() {
 # package's package.yml (ppm_installed_manifests: through the first link it made), then its
 # declarations, one line each in the register's format with package=<org>/<name>. The cache is
 # replaced only by a whole build (anfs-vrahl): a step that fails (ppm, the tracker's read, yq) or a
-# build with no kind of an installed package that declares one leaves it as it was and returns 1,
+# build with no kind of an installed package that declares one (by ppm's rows, or by the installed
+# manifests when ppm answers none: anfs-rzsxm) leaves it as it was and returns 1,
 # so the next start builds it again (ppm's tracker is still newer) and a reader keeps the old one
 _anfs_kinds_build() {
   local cache="$1" json manifests rows="" want f tmp
@@ -275,6 +276,14 @@ _anfs_kinds_build() {
     [[ "$want" =~ ^[0-9]+$ ]] || return 1
     # a row is a kind's (its name first: yq answers a line of no kind for a value it cannot read)
     (( want == 0 )) || [[ $'\n'"$rows" == *$'\n'[a-z]* ]] || return 1
+  fi
+  # no kind in the answer ([] or nothing from a ppm caught mid-merge, its package.yml files
+  # changing under it: anfs-rzsxm) while an installed package's manifest declares kinds: no register
+  if [[ $'\n'"$rows" != *$'\n'[a-z]* && -n "$manifests" ]]; then
+    local -a mf=()
+    mapfile -t mf <<< "$manifests"
+    f=$(yq -r '.meta.kinds // [] | length' "${mf[@]}" 2>/dev/null) || return 1
+    [[ $'\n'"$f" != *$'\n'[1-9]* ]] || return 1
   fi
   tmp="$cache.$$"
   {

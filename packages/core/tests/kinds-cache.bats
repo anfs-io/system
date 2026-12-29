@@ -118,3 +118,40 @@ build() { bash -c 'source "$1/kinds.sh"; _anfs_kinds_build "$2"' _ "$LIB" "$CACH
   [ "$status" -ne 0 ]
   [ "$(cat "$CACHE")" = "$before" ]
 }
+
+# ppm caught mid-merge (its package.yml files changing under it) answers [] or nothing while an
+# installed package's manifest declares kinds (anfs-rzsxm): no register, kept, 1
+manifest_declaring() {
+  local src="$BATS_TEST_TMPDIR/src/hrm"
+  mkdir -p "$src/home/.local/bin" "$HOME/.local/bin" "$ANFS_STATE_HOME/tools/ppm/installed/anfs"
+  printf 'name: hrm\nmeta:\n  kinds:\n    - {name: people, noun: person}\n' > "$src/package.yml"
+  printf '#!/bin/sh\n' > "$src/home/.local/bin/hrm"
+  ln -s "$src/home/.local/bin/hrm" "$HOME/.local/bin/hrm"
+  printf 'version: 1\nfiles: [.local/bin/hrm]\n' > "$ANFS_STATE_HOME/tools/ppm/installed/anfs/hrm.yml"
+  [ "$(bash -c 'source "$1/../ppm/installed.sh"; ppm_installed_manifests' _ "$LIB")" = "$src/package.yml" ]
+}
+
+@test "ppm answers [] while an installed package's manifest declares kinds: kept, 1" {
+  manifest_declaring
+  run build
+  [ "$status" -ne 0 ]
+  [ "$(cat "$CACHE")" = "$before" ]
+  [ -z "$(ls "${CACHE%/*}" | grep -v '^declared$')" ]
+}
+
+@test "ppm answers nothing while an installed package's manifest declares kinds: kept, 1" {
+  manifest_declaring
+  printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/bin/ppm"
+  run build
+  [ "$status" -ne 0 ]
+  [ "$(cat "$CACHE")" = "$before" ]
+}
+
+@test "ppm answers [] and no installed manifest declares kinds: the register is written" {
+  manifest_declaring
+  printf 'name: hrm\n' > "$BATS_TEST_TMPDIR/src/hrm/package.yml"
+  run build
+  [ "$status" -eq 0 ]
+  grep -qx "#watch $BATS_TEST_TMPDIR/src/hrm/package.yml" "$CACHE"
+  ! grep -q notes "$CACHE"
+}
