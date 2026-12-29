@@ -16,7 +16,7 @@ setup() {
   wim_setup
   git init -q -b main "$HOME/docs"
   file docs/units/crm.md "---\ntype: unit\nid: crm\nobjective: CRM\nstate: active\ntags: [area/records, area/pipeline]\n---\n\n# crm\n\n$CATALOG"
-  item acme-k3q7-contacts "id: acme-k3q7\ntitle: Contacts\nkind: plan\nstate: done\nunit: crm\npriority: 1\n" "# Contacts\n"
+  item acme-k3q7-contacts "id: acme-k3q7\ntitle: Contacts\nkind: plan\nstate: done\nunit_id: crm\npriority: 1\n" "# Contacts\n"
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   repo code
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
@@ -92,7 +92,7 @@ setup() {
   grep -q '^kind: plan$' "$f"
   grep -q '^priority: 2$' "$f"
   grep -q '^tags: \[area/records\]$' "$f"
-  grep -Eq '^alias: \[[a-z]+, "crm#filters-sort-search"\]$' "$f"
+  grep -Eq '^name: [a-z]+$' "$f"
   grep -q '^lists$' "$f"
   grep -qF "| P2 | Filters, sort \\| search | lists | [$id](../$f) | partitia |" units/crm.md
   [ "$(git log -1 --format=%s)" = "$id: promoted from crm#filters-sort-search" ]
@@ -116,7 +116,7 @@ setup() {
 @test "validate features: no such item, an item on two rows, ✓ and done, priority, deferred, slugs, areas" {
   run wim validate
   [ "$status" -eq 0 ]
-  item acme-n0d3-two "id: acme-n0d3\ntitle: Two\nkind: plan\nstate: ready\nunit: crm\npriority: 3\n"
+  item acme-n0d3-two "id: acme-n0d3\ntitle: Two\nkind: plan\nstate: ready\nunit_id: crm\npriority: 3\n"
   local c="## Features\n\n| P | Feature | Item | Area | Slug |\n|---|---|---|---|---|\n"
   c+="| P1 | Gone | acme-zzzz | | |\n| P1 | A | acme-k3q7 | | |\n| P1 ✓ | B | acme-n0d3 | | |\n| Deferred | C | acme-n0d3 | | |\n"
   c+="| P2 | Dup | | | same |\n| P2 | Dup2 | | | same |\n| P2 | Bad slug | | | Bad_Slug |\n| P2 | Elsewhere | | billing | |\n| P9 | Odd | | | |\n"
@@ -136,7 +136,7 @@ setup() {
 }
 
 @test "validate tags: an area/ its unit does not declare; deferred on an item that is not a draft" {
-  item acme-t4g1-tagged "id: acme-t4g1\ntitle: Tagged\nkind: idea\nstate: ready\nunit: crm\ntags: [area/billing, area/records, deferred, ref/twenty]\n"
+  item acme-t4g1-tagged "id: acme-t4g1\ntitle: Tagged\nkind: idea\nstate: ready\nunit_id: crm\ntags: [area/billing, area/records, deferred, ref/twenty]\n"
   run wim validate
   [ "$status" -eq 0 ]
   [[ "$output" == *$'tags\twarn\ttag area/billing: units/crm.md does not declare it'* ]]
@@ -158,7 +158,8 @@ setup() {
   [[ "$output" == *$'project\tfail\tplanned: a b: not a repo name'* ]]
   [[ "$output" == *$'project\tfail\tpriorities: 7: a priority is 0-4'* ]]
   [[ "$output" == *$'adrs/sessions.md\tadr\twarn'* ]]
-  [[ "$output" != *"0002-sessions"* && "$output" != *"README"* ]]
+  # (a name the pattern takes: no adr row; the documents' own rules are theirs)
+  [[ "$output" != *$'0002-sessions.md\tadr'* && "$output" != *"README"* ]]
   # a planned repo anfs knows now
   printf 'planned: [code]\n' > "$BATS_TEST_TMPDIR/p.yml"
   sed -i.bak '/^planned:/d; /^priorities:/,/^  7:/d' .anfs/store.yml && rm -f .anfs/store.yml.bak

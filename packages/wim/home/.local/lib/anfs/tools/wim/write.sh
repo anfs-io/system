@@ -13,11 +13,13 @@
 
 # The order keys are written in, for one that is added: after the last of those before it here
 # that the item has, else before the front matter's end
-WM_KEY_ORDER="type id title kind state unit priority assignee after needs repos tags alias created closed"
-# An item of a list set (after, tags): no space, quote, bracket, brace or #
+WM_KEY_ORDER="type id title kind state unit_id priority after_ids needs repo_names tags name created_at closed_at"
+# An item of a list set (after_ids, tags): no space, quote, bracket, brace or #
 WM_WORD_RE='^[^][:space:]"'"'"'[{}#,]+$'
-WM_UPDATE_FIELDS="state priority assignee unit after needs tags alias"
-WM_NEW_FIELDS="priority assignee repos tags report issue objective created"
+WM_UPDATE_FIELDS="state priority unit_id after_ids needs tags name"
+WM_NEW_FIELDS="priority repo_names tags objective created_at"
+# A time as written (FORMAT.md 2.1: ISO 8601 with its offset)
+WM_TIME_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})$'
 WM_WORD_RE_NEW='^[^][:space:]"'"'"'[{}#,]+$'
 
 # <value> as a YAML scalar on stdout: plain when it is a plain word, else double-quoted
@@ -116,29 +118,26 @@ _wim_log_add() {
 # A change made (W_CHANGED, W_FROM, W_TO: aligned)
 _wim_changed() { W_CHANGED+=("$1") W_FROM+=("$2") W_TO+=("$3"); }
 
-# <field>=<value> of update, but state's, as written (into REPLY): priority, assignee, unit, after,
-# tags, alias checked; an empty value (or -) takes the field out. Usage (64) when it is no such value
+# <field>=<value> of update, but state's, as written (into REPLY): priority, unit_id, after_ids,
+# tags, name checked; an empty value (or -) takes the field out. Usage (64) when it is no such value
 _wim_set_value() {
   local field="$1" value="${2-}" a
   local -a list=()
   [[ "$value" != - ]] || value=""
   case "$field" in
     priority) [[ -z "$value" || "$value" =~ ^[0-4]$ ]] || cli_field_err priority invalid "priority: 0 (highest) to 4" ;;
-    assignee) [[ "$value" != *$'\n'* ]] || cli_field_err assignee invalid "assignee: one line" ;;
-    unit) [[ -z "$value" || "$value" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || cli_field_err unit invalid "unit: a unit's id" ;;
+    unit_id) [[ -z "$value" || "$value" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || cli_field_err unit_id invalid "unit_id: a unit's id" ;;
+    # FORMAT.md 2.4: one word, the letters a-z
+    name) [[ -z "$value" || "$value" =~ ^[a-z]+$ ]] || cli_field_err name invalid "name: '$value': one word, the letters a-z only" ;;
     # FORMAT.md 2.6: needs is person, or nothing (the step taken)
     needs) [[ -z "$value" || "$value" == person ]] || cli_field_err needs invalid "needs: person, or empty to take it off" ;;
-    after|tags|alias)
+    after_ids|tags)
       IFS=',' read -ra list <<< "$value" || true
       value=""
       for a in "${list[@]}"; do
         a="${a#"${a%%[![:space:]]*}"}" a="${a%"${a##*[![:space:]]}"}"
         [[ -n "$a" ]] || continue
-        if [[ "$field" == alias ]]; then
-          [[ "$a" =~ $WM_ALIAS_RE ]] || cli_field_err alias invalid "alias: '$a': no spaces, quotes, brackets or braces"
-        else
-          [[ "$a" =~ $WM_WORD_RE ]] || cli_field_err "$field" invalid "$field: '$a': no spaces, quotes, brackets or #"
-        fi
+        [[ "$a" =~ $WM_WORD_RE ]] || cli_field_err "$field" invalid "$field: '$a': no spaces, quotes, brackets or #"
         _wim_in "$a" "$value" || value+="${value:+ }$a"
       done ;;
   esac
@@ -191,18 +190,18 @@ _wim_write_open() {
   _wim_source "${CLI_OPT[source]:-}" "$1"
   _wim_load
   _wim_find "$1" && [[ "$FOUND" == item ]] ||
-    anfs_fail_next "$EX_NOTFOUND" "wim list" "$1: no item of $(anfs_display "$WM_SRC") has that id or alias"
+    anfs_fail_next "$EX_NOTFOUND" "wim list" "$1: no item of $(anfs_display "$WM_SRC") has that id or name"
   W_ID="$REPLY" W_REL="${I_FILE[$REPLY]}" W_FILE="${I_PATH[$REPLY]}" _W_BLOB="${I_BLOB[$REPLY]}"
   W_UNITS=() W_EXTRA=() W_COMMIT=""
   text=$(_wim_dsm record show "$W_ID" "${WM_SARGS[@]}" --text)
   _wim_lines_of "$text" || anfs_fail 1 "$(anfs_display "$W_FILE"): its front matter does not close"
 }
 
-# FL handed to dsm as the item's text (--if _W_BLOB): W_ALIAS the word dsm says it by after
+# FL handed to dsm as the item's text (--if _W_BLOB): W_ALIAS the name dsm says it by after
 _wim_write_item() {
   local json
   json=$(printf '%s\n' "${FL[@]}" | _wim_dsm record update "$W_ID" "${WM_SARGS[@]}" --from - ${_W_BLOB:+--if "$_W_BLOB"} --json)
-  IFS="$US" read -r _W_BLOB W_ALIAS < <(jq -r --arg us "$US" '.result // . | [(.blob // ""), (.alias // "")] | join($us)' <<< "$json")
+  IFS="$US" read -r _W_BLOB W_ALIAS < <(jq -r --arg us "$US" '.result // . | [(.blob // ""), (.name // "")] | join($us)' <<< "$json")
 }
 
 # Write FL as the item's text, rewrite the lists of units <unit>... whose list changed (W_UNITS:
@@ -322,8 +321,8 @@ _wim_cmd_update() {
     else msg+="${msg:+, }${W_CHANGED[$n]} ${W_TO[$n]:-unset}"
     fi
   done
-  # the unit's list: the item's unit (and both, when unit changed)
-  [[ " ${W_CHANGED[*]} " == *" state "* || " ${W_CHANGED[*]} " == *" unit "* ]] || units=()
+  # the unit's list: the item's unit (and both, when unit_id changed)
+  [[ " ${W_CHANGED[*]} " == *" state "* || " ${W_CHANGED[*]} " == *" unit_id "* ]] || units=()
   _wim_write_close "$W_ID: $msg${note:+: $note}" "${units[@]}"
   a=""
   for n in "${!W_CHANGED[@]}"; do a+="${a:+, }${W_CHANGED[$n]} ${W_FROM[$n]:-unset} → ${W_TO[$n]:-unset}"; done
@@ -339,10 +338,10 @@ _wim_cmd_update() {
   [[ -z "$W_COMMIT" ]] || anfs_info "committed $W_COMMIT (Dsm-Item: $W_ID)"
 }
 
-# state=<to>: state:, closed: (done, dropped; taken out otherwise) and a line in its ## Log; done
+# state=<to>: state:, closed_at: (done, dropped: now; taken out otherwise) and a line in its ## Log; done
 # refused while its commits are on a branch not merged, warned of when no commit names it
 _wim_state_apply() {
-  local to="$1" note="$2" from today
+  local to="$1" note="$2" from now
   from="${I_STATE[$W_ID]}"
   [[ "$from" != "$to" ]] || return 0
   if [[ "$to" == done ]]; then
@@ -357,105 +356,85 @@ _wim_state_apply() {
       anfs_warn "$W_ID: no commit in the space's repos names it yet (Dsm-Item: $W_ID): the release's gate will find it unbacked; add the trailer to the commit that did the work, one line per item it serves"
     fi
   fi
-  _wim_now; printf -v today '%(%Y-%m-%d)T' "$REPLY"
+  _wim_now; _wim_iso "$REPLY"; now="$REPLY"
   _wim_fm_set state "state: $to"
   case "$to" in
-    done|dropped) _wim_fm_set closed "closed: $today" ;;
-    *) _wim_fm_set closed "" ;;
+    done|dropped) _wim_fm_set closed_at "closed_at: \"$now\"" ;;
+    *) _wim_fm_set closed_at "" ;;
   esac
   _wim_actor
   _wim_log_add "- state: ${from:-none} → $to ($REPLY)${note:+: $note}"
   _wim_changed state "$from" "$to"
-  # made active again: an alias an active item has now is its no more, a new word when it had one
+  # made active again: a name an active item has now is its no more: a new word
   if [[ "$from" == done || "$from" == dropped ]] && _wim_in "$to" "draft ready"; then _wim_alias_reopen; fi
 }
 
-# The open item (W_ID) made active again (FORMAT.md 2.4): its aliases another active item has
-# taken since are dropped, and a new word given when that leaves it none (dsm's: W_REOPEN); alias:
-# rewritten, the change and a log line. Nothing when no other active item has one of them and it
-# has its word
+# The open item (W_ID) made active again (FORMAT.md 2.4): its name, when another active item has
+# taken it since (or it has none), given up for a new word (dsm's: W_REOPEN). Nothing when it
+# keeps its name
 _wim_alias_reopen() {
-  local a kept="" lost="" from="${I_ALIAS[$W_ID]}"
-  for a in $from; do
-    if [[ -n "${ALIAS[$a]:-}" && "${ALIAS[$a]}" != "$W_ID" ]] && _wim_active "${ALIAS[$a]}"; then lost+="${lost:+, }$a (${ALIAS[$a]}'s)"
-    else kept+="${kept:+ }$a"
+  local from="${I_ALIAS[$W_ID]}" lost=""
+  if [[ -n "$from" ]]; then
+    if [[ -n "${ALIAS[$from]:-}" && "${ALIAS[$from]}" != "$W_ID" ]] && _wim_active "${ALIAS[$from]}"; then lost="$from (${ALIAS[$from]}'s)"
+    else return 0
     fi
-  done
-  # shellcheck disable=SC2086 # a list of words
-  if [[ -z "$lost" ]] && _wim_alias_word $from; then return 0; fi
-  # shellcheck disable=SC2086 # a list of words
-  if _wim_alias_word $kept; then
-    _wim_alias_flow $kept
-    _wim_fm_set alias "alias: $REPLY"
-    _wim_log_add "- alias: ${from:-none} → $kept${lost:+ ($lost: an active item has it)}"
-    _wim_changed alias "$from" "$kept"
-    return 0
   fi
-  # none left that is a word: dsm gives one (_wim_alias_reopen_word)
-  if [[ -n "$kept" ]]; then _wim_alias_flow $kept; _wim_fm_set alias "alias: $REPLY"
-  else _wim_fm_set alias "alias: []"
-  fi
-  W_REOPEN="$from$US$kept$US$lost"
+  _wim_fm_set name 'name: ""'
+  W_REOPEN="$from$US$lost"
 }
 
 # The reopened item written once (not committed) so dsm gives it its new word, then the log line
 # and the change that say it
 _wim_alias_reopen_word() {
-  local from kept lost
-  IFS="$US" read -r from kept lost <<< "$W_REOPEN"
+  local from lost
+  IFS="$US" read -r from lost <<< "$W_REOPEN"
   _wim_write_item
   local text
   text=$(_wim_dsm record show "$W_ID" "${WM_SARGS[@]}" --text)
   _wim_lines_of "$text" || true
-  kept="$W_ALIAS${kept:+ $kept}"
-  _wim_log_add "- alias: ${from:-none} → $kept${lost:+ ($lost: an active item has it)}"
-  _wim_changed alias "$from" "$kept"
+  _wim_log_add "- name: ${from:-none} → $W_ALIAS${lost:+ ($lost: an active item has it)}"
+  _wim_changed name "$from" "$W_ALIAS"
 }
 
 # <field>=<value> on the open item (W_ID, FL): a change when it differs; the units whose list it
-# changes into REPLY (unit: the old and the new)
+# changes into REPLY (unit_id: the old and the new)
 _wim_set_apply() {
   local field="$1" value="$2" from line a v units=""
   case "$field" in
     priority) from="${I_PRIORITY[$W_ID]}" ;;
-    assignee) from="${I_ASSIGNEE[$W_ID]}" ;;
-    unit) from="${I_UNIT[$W_ID]}"
-      [[ -z "$value" || -n "${U_FILE[$value]:-}" ]] || cli_field_err --exit 1 --next "wim unit list" unit unknown "unit $value: no such unit"
+    unit_id) from="${I_UNIT[$W_ID]}"
+      [[ -z "$value" || -n "${U_FILE[$value]:-}" ]] || cli_field_err --exit 1 --next "wim unit list" unit_id unknown "unit_id $value: no such unit"
       units="$from $value" ;;
-    after) from="${I_AFTER[$W_ID]}"
-      # each an item of the store (an alias resolved to its id) or of another store on this
+    after_ids) from="${I_AFTER[$W_ID]}"
+      # each an item of the store (a name resolved to its id) or of another store on this
       # machine (anfs-rbv2c: <store id>:<id>, or an id whose prefix is another store's)
       v=""
       for a in $value; do
         _gr_after_entry "$a"
-        [[ "$REPLY" != "$W_ID" ]] || cli_field_err --exit 1 after invalid "after: $a is the item itself"
+        [[ "$REPLY" != "$W_ID" ]] || cli_field_err --exit 1 after_ids invalid "after_ids: $a is the item itself"
         _wim_in "$REPLY" "$v" || v+="${v:+ }$REPLY"
       done
       value="$v"
       # [lint: cycle], refused at write
       ! _gr_would_cycle "$W_ID" "$value" ||
-        cli_field_err --exit 1 after invalid "after: a cycle: $W_ID after $REPLY: no order could finish them" ;;
+        cli_field_err --exit 1 after_ids invalid "after_ids: a cycle: $W_ID after $REPLY: no order could finish them" ;;
     tags) from="${I_TAGS[$W_ID]}" ;;
     needs) from="${I_NEEDS[$W_ID]}" ;;
-    alias) from="${I_ALIAS[$W_ID]}"
-      # FORMAT.md 2.4: an active item's are no other active item's, nor an id or a unit's
-      for a in $value; do
-        if [[ -n "${I_FILE[$a]:-}${U_FILE[$a]:-}" ]]; then cli_field_err --exit "$EX_EXISTS" alias taken "alias $a: an item's or a unit's id"; fi
-        _wim_active "$W_ID" || continue
-        [[ -z "${ALIAS[$a]:-}" || "${ALIAS[$a]}" == "$W_ID" ]] || ! _wim_active "${ALIAS[$a]}" ||
-          cli_field_err --exit "$EX_EXISTS" --next "wim show $a" alias taken "alias $a: ${ALIAS[$a]} has it already"
-      done ;;
+    name) from="${I_ALIAS[$W_ID]}" a="$value"
+      # FORMAT.md 2.4: an active item's is no other active item's, nor an id or a unit's
+      if [[ -n "$a" ]]; then
+        if [[ -n "${I_FILE[$a]:-}${U_FILE[$a]:-}" ]]; then cli_field_err --exit "$EX_EXISTS" name taken "name $a: an item's or a unit's id"; fi
+        ! _wim_active "$W_ID" || [[ -z "${ALIAS[$a]:-}" || "${ALIAS[$a]}" == "$W_ID" ]] || ! _wim_active "${ALIAS[$a]}" ||
+          cli_field_err --exit "$EX_EXISTS" --next "wim show $a" name taken "name $a: ${ALIAS[$a]} has it already"
+      fi ;;
   esac
   REPLY=""
   [[ "$from" != "$value" ]] || return 0
   line=""
   if [[ -n "$value" ]]; then
     case "$field" in
-      priority|unit|needs) line="$field: $value" ;;
-      assignee) line="assignee: $(_wim_yaml_scalar "$value")" ;;
-      after|tags) line="$field: [${value// /, }]" ;;
-      # shellcheck disable=SC2086 # a list of words
-      alias) _wim_alias_flow $value; line="alias: $REPLY" ;;
+      priority|unit_id|needs|name) line="$field: $value" ;;
+      after_ids|tags) line="$field: [${value// /, }]" ;;
     esac
   fi
   _wim_fm_set "$field" "$line"
@@ -540,11 +519,10 @@ _wim_cmd_promote() {
 
 # wim promote <unit>#<slug>: the row becomes an item (FORMAT.md 2.7), a plan: its title the
 # feature, its Spec the row's What, its unit, priority, area tag (one the unit declares), deferred,
-# state done for a ✓ row, and its aliases: a fresh word (an active one: dsm's) and the slug (so a
-# Dsm-Item: <unit>#<slug> trailer stays its); the row's Item cell then names it. One commit: the
-# item, the catalog, the unit's list
+# state done for a ✓ row, and its name: a fresh word (an active one: dsm's); the row's Item cell
+# then names it. One commit: the item, the catalog, the unit's list
 _wim_promote_row() {
-  local ref="$1" r u title today state tags="" line cat q json id rel
+  local ref="$1" r u title now state tags="" line cat q json id rel
   _wim_source "${CLI_OPT[source]:-}"
   _wim_load
   _wim_rows_load
@@ -553,24 +531,22 @@ _wim_promote_row() {
   if [[ -n "${R_ITEM[$r]}" ]]; then
     anfs_fail_next 1 "wim promote ${R_ITEM[$r]}" "$ref is ${R_ITEM[$r]} already (its Item cell)"
   fi
-  if [[ -n "${ALIAS[$ref]:-}" ]]; then
-    anfs_fail_next 1 "wim show ${ALIAS[$ref]}" "$ref is ${ALIAS[$ref]}'s old name already: name it in the row's Item cell"
-  fi
   (( ${R_ITEMCOL[$r]:-0} > 0 )) ||
     anfs_fail 1 "${R_FILE[$r]}:${R_LINE[$r]}: its table has no Item column, where the item is named: add one (| Item |)"
   u="${R_UNIT[$r]}" title="${R_FEATURE[$r]}"
   [[ ${#title} -le 100 ]] || title="${title:0:97}..."
-  _wim_now; printf -v today '%(%Y-%m-%d)T' "$REPLY"
+  _wim_now; _wim_iso "$REPLY"; now="$REPLY"
   state=draft
   [[ -z "${R_DONE[$r]}" ]] || state=done
   [[ -z "${R_AREATAG[$r]}" ]] || ! _wim_in "${R_AREATAG[$r]}" "${U_TAGS[$u]:-}" || tags="${R_AREATAG[$r]}"
   [[ -z "${R_DEFER[$r]}" ]] || tags+="${tags:+ }deferred"
   q="${title//\\/\\\\}"; q="${q//\"/\\\"}"
-  FL=("---" "type: item" "title: \"$q\"" "kind: plan" "state: $state" "unit: $u")
+  FL=("---" "type: item" "title: \"$q\"" "kind: plan" "state: $state" "unit_id: $u")
   [[ -z "${R_PRIO[$r]}" ]] || FL+=("priority: ${R_PRIO[$r]}")
   [[ -z "$tags" ]] || FL+=("tags: [${tags// /, }]")
-  FL+=("alias: [\"$ref\"]" "created: $today")
-  [[ "$state" != done ]] || FL+=("closed: $today")
+  [[ "$state" == done ]] || FL+=('name: ""')
+  FL+=("created_at: \"$now\"")
+  [[ "$state" != done ]] || FL+=("closed_at: \"$now\"")
   FL+=("---" "" "# $title" "" "## Spec" "" "${R_WHAT[$r]:-(to write)}" "")
   [[ -z "${R_REF[$r]}" ]] || FL+=("Surveyed from: ${R_REF[$r]}." "")
   FL+=("Row ${R_N[$r]} of [$u's feature catalog](../${R_FILE[$r]}) (\`$ref\`)." ""
@@ -631,7 +607,7 @@ _wim_cmd_verify() {
 # wim create <title...>: a new item (dsm record create: its id, its word, generated:)
 _wim_cmd_create() {
   local title="$*" kind="${CLI_OPT[kind]:-idea}" state="${CLI_OPT[state]:-draft}" unit="${CLI_OPT[unit]:-}"
-  local after="${CLI_OPT[after]:-}" needs="${CLI_OPT[needs]:-}" body today a text="" aliases="" commit=false json id file url
+  local after="${CLI_OPT[after]:-}" needs="${CLI_OPT[needs]:-}" body now a text="" aliases="" commit=false json id file url
   local -a fkeys=() fvals=()
   [[ -n "${title//[[:space:]]/}" ]] || cli_field_err title required "an item needs a title"
   [[ "$title" != *$'\n'* ]] || cli_field_err title invalid "a title is one line of at most 100 characters"
@@ -645,7 +621,7 @@ _wim_cmd_create() {
   _wim_source "${CLI_OPT[source]:-}"
   _wim_load
   [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || cli_field_err --exit 1 --next "wim unit list" unit unknown "$unit: no such unit"
-  # an alias names one active item: one that another active item has (or an id, a unit's) is
+  # a name is one active item's: one that another active item has (or an id, a unit's) is
   # refused, naming it (a retry finds it); a closed item's is reused. A new item that is active
   # gets a word of its own when it is given none (FORMAT.md 2.4: dsm's)
   for a in $aliases; do
@@ -653,28 +629,26 @@ _wim_cmd_create() {
     if [[ -n "${I_FILE[$a]:-}${U_FILE[$a]:-}" ]]; then REPLY="$a"
     elif [[ "$state" != done && "$state" != dropped && -n "${ALIAS[$a]:-}" ]] && _wim_active "${ALIAS[$a]}"; then REPLY="${ALIAS[$a]}"
     fi
-    [[ -z "$REPLY" ]] || cli_field_err --exit "$EX_EXISTS" --next "wim show $a" alias taken "--alias $a: $REPLY has it already"
+    [[ -z "$REPLY" ]] || cli_field_err --exit "$EX_EXISTS" --next "wim show $a" name taken "--name $a: $REPLY has it already"
   done
   after="${after//,/ }"
   local aa=""
   for a in $after; do _gr_after_entry "$a"; _wim_in "$REPLY" "$aa" || aa+="${aa:+ }$REPLY"; done
   after="$aa"
-  _wim_now; printf -v today '%(%Y-%m-%d)T' "$REPLY"
+  _wim_now; _wim_iso "$REPLY"; now="$REPLY"
   local q="${title//\\/\\\\}"; q="${q//\"/\\\"}"
   body="---"$'\n'"type: item"$'\n'"title: \"$q\""$'\n'"kind: $kind"$'\n'"state: $state"$'\n'
-  [[ -z "$unit" ]] || body+="unit: $unit"$'\n'
-  _wim_new_item_fields "priority assignee"
-  [[ -z "$after" ]] || body+="after: [${after// /, }]"$'\n'
+  [[ -z "$unit" ]] || body+="unit_id: $unit"$'\n'
+  _wim_new_item_fields "priority"
+  [[ -z "$after" ]] || body+="after_ids: [${after// /, }]"$'\n'
   [[ -z "$needs" ]] || body+="needs: person"$'\n'
-  _wim_new_item_fields "repos tags report issue objective"
-  # its aliases here (dsm puts the word it gives first)
-  if [[ -n "$aliases" ]]; then
-    # shellcheck disable=SC2086 # a list of words
-    _wim_alias_flow $aliases; body+="alias: $REPLY"$'\n'
-  elif [[ "$state" != done && "$state" != dropped ]]; then body+="alias: []"$'\n'
+  _wim_new_item_fields "repo_names tags objective"
+  # its name here (an active item given none: dsm gives one, in its place)
+  if [[ -n "$aliases" ]]; then body+="name: $aliases"$'\n'
+  elif [[ "$state" != done && "$state" != dropped ]]; then body+='name: ""'$'\n'
   fi
-  _wim_new_item_fields created
-  _wim_in created "${fkeys[*]:-}" || body+="created: $today"$'\n'
+  _wim_new_item_fields created_at
+  _wim_in created_at "${fkeys[*]:-}" || body+="created_at: \"$now\""$'\n'
   body+="---"$'\n\n'"# $title"$'\n'
   [[ -z "$needs" || "$text" == *"**Needs the person:**"* ]] || body+=$'\n'"**Needs the person:** "$'\n'
   [[ -z "$text" ]] || body+=$'\n'"$text"$'\n'
@@ -708,13 +682,9 @@ _wim_new_item_input() {
   # the body is Markdown under the title: no front matter of its own
   [[ "$text" != "---"$'\n'* ]] || cli_field_err body invalid "--body: the text under the title, not a document with front matter"
   while [[ "$text" == $'\n'* ]]; do text="${text#$'\n'}"; done
-  while IFS= read -r line; do
-    IFS=', ' read -ra ws <<< "$line"
-    for w in "${ws[@]}"; do
-      [[ "$w" =~ $WM_ALIAS_RE ]] || cli_field_err alias invalid "--alias $w: a name with no spaces, quotes, brackets or braces"
-      _wim_in "$w" "$aliases" || aliases+="${aliases:+ }$w"
-    done
-  done <<< "${CLI_OPT[alias]:-}"
+  # --name: one word, the letters a-z (FORMAT.md 2.4)
+  aliases="${CLI_OPT[name]:-}"
+  [[ -z "$aliases" || "$aliases" =~ ^[a-z]+$ ]] || cli_field_err name invalid "--name $aliases: one word, the letters a-z only"
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     [[ "$line" == *=* ]] || cli_usage_err "--field $line: key=value"
@@ -724,10 +694,9 @@ _wim_new_item_input() {
     [[ "$v" != *$'\n'* && -n "$v" ]] || cli_field_err "$k" invalid "--field $k: a value, one line"
     case "$k" in
       priority) [[ "$v" =~ ^[0-4]$ ]] || cli_field_err priority invalid "--field priority: 0 (highest) to 4" ;;
-      created) [[ "$v" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || cli_field_err created invalid "--field created: a date, YYYY-MM-DD" ;;
-      report) [[ "$v" =~ ^r-[0-9]{8}-[0-9]+$ ]] || cli_field_err report invalid "--field report: an anfs bug id (r-20261022-1)" ;;
+      created_at) [[ "$v" =~ $WM_TIME_RE ]] || cli_field_err created_at invalid "--field created_at: a time, ISO 8601 with its offset (2026-12-29T14:00:00+08:00)" ;;
     esac
-    if [[ "$k" == tags || "$k" == repos ]]; then
+    if [[ "$k" == tags || "$k" == repo_names ]]; then
       local out=""
       IFS=', ' read -ra ws <<< "$v"
       for w in "${ws[@]}"; do
@@ -736,7 +705,7 @@ _wim_new_item_input() {
         out+="${out:+, }$w"
       done
       v="[$out]"
-    elif [[ ! "$v" =~ ^[A-Za-z0-9_][A-Za-z0-9_./@:+#-]*$ || "${v,,}" =~ ^(true|false|null|yes|no|on|off)$ ]] || [[ "$k" == objective ]]; then
+    elif [[ ! "$v" =~ ^[A-Za-z0-9_][A-Za-z0-9_./@:+#-]*$ || "${v,,}" =~ ^(true|false|null|yes|no|on|off)$ ]] || [[ "$k" == objective || "$k" == created_at ]]; then
       v="${v//\\/\\\\}"; v="${v//\"/\\\"}"; v="\"$v\""
     fi
     fkeys+=("$k") fvals+=("$v")

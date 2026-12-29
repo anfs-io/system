@@ -14,9 +14,9 @@ setup() {
   git init -q -b main "$HOME/docs"
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Decisions\n\n### D1. A thing\n\n*Decided 2026-12-15 by human:person.*\n"
   file docs/units/beta.md "---\ntype: unit\nid: beta\nobjective: \"The second: quoted\"\nstate: idea\n---\n\n# Beta\n"
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\nalias: [alpha/01]\ncreated: 2026-12-01\n" "# One\n\nSee [two](acme-x9z2-two.md).\n"
-  item acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: draft\nunit: alpha\nafter: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
-  item acme-d0n3-old "id: acme-d0n3\ntitle: Old\nkind: idea\nstate: done\nunit: beta\n"
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\ncreated_at: 2026-12-01\n" "# One\n\nSee [two](acme-x9z2-two.md).\n"
+  item acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: draft\nunit_id: alpha\nafter_ids: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
+  item acme-d0n3-old "id: acme-d0n3\ntitle: Old\nkind: idea\nstate: done\nunit_id: beta\n"
   file docs/items/acme-k3q7-build-the-one.log.md "## 2026-12-15\n\nStarted.\n"
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
@@ -25,11 +25,11 @@ setup() {
   git -C "$HOME/docs" commit -qam sync
 }
 
-@test "list: ID ALIAS KIND STATE PROGRESS UNIT TITLE, every item (no alias: -); --unit, --kind, --state filter" {
+@test "list: ID NAME KIND STATE PROGRESS UNIT TITLE, every item (no name: -); --unit, --kind, --state filter" {
   run wim ls
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = $'acme-d0n3\t-\tidea\tdone\t-\tbeta\tOld' ]
-  [ "${lines[1]}" = $'acme-k3q7\t-\tplan\tready\t-\talpha\tBuild the one' ]
+  [ "${lines[1]}" = $'acme-k3q7\tfalcon\tplan\tready\t-\talpha\tBuild the one' ]
   [ "${lines[2]}" = $'acme-x9z2\t-\tbug\tdraft\t-\talpha\tTwo: quoted' ]
   run wim ls --unit alpha
   [ "${#lines[@]}" -eq 2 ]
@@ -39,21 +39,21 @@ setup() {
   [ "${#lines[@]}" -eq 1 ]
 }
 
-@test "list --json: the fields, after, aliases and needs; another directory" {
+@test "list --json: the fields, after_ids, name and needs; another directory" {
   run wim ls --json
-  [ "$(jf "$output" '.[1] | "\(.aliases | join(",")) \(.created) \(.path | sub(".*/"; ""))"')" = "alpha/01 2026-12-01 acme-k3q7-build-the-one.md" ]
-  [ "$(jf "$output" '.[2] | "\(.after | join(",")) \(.needs)"')" = "acme-k3q7 person" ]
+  [ "$(jf "$output" '.[1] | "\(.name) \(.created_at) \(.path | sub(".*/"; ""))"')" = "falcon 2026-12-01 acme-k3q7-build-the-one.md" ]
+  [ "$(jf "$output" '.[2] | "\(.after_ids | join(",")) \(.needs)"')" = "acme-k3q7 person" ]
   cd "$HOME"
   run wim ls docs
   [ "${#lines[@]}" -eq 3 ]
 }
 
-@test "show: by id, by an old name, by path; its fields, its files; a unit; no such ref is exit 1" {
+@test "show: by id, by its name, by path; its fields, its files; a unit; no such ref is exit 1" {
   run wim show acme-k3q7
   [ "$status" -eq 0 ]
   [[ "$output" == *"Id: acme-k3q7"*"Kind: plan"*"State: ready"*"Title: Build the one"*"Unit: alpha"* ]]
   [[ "$output" == *"acme-k3q7-build-the-one.log.md"* ]]
-  run wim show alpha/01
+  run wim show falcon
   [[ "$output" == *"Id: acme-k3q7"* ]]
   run wim show items/acme-x9z2-two.md
   [[ "$output" == *"Needs: person"* ]]
@@ -74,7 +74,7 @@ setup() {
   grep -q 'acme-k3q7' units/alpha.md
   run wim unit render -n
   [ -z "$output" ] || [[ "$output" != *"would update"* ]]
-  item acme-n3w1-new "id: acme-n3w1\ntitle: New\nkind: task\nstate: draft\nunit: beta\n"
+  item acme-n3w1-new "id: acme-n3w1\ntitle: New\nkind: task\nstate: draft\nunit_id: beta\n"
   run wim unit render -n
   [[ "$output" == *"units/beta.md"*"would update"* ]]
   not grep -q acme-n3w1 units/beta.md
@@ -88,7 +88,7 @@ setup() {
   f=$(ls items/acme-*-do-a-thing-now.md)
   [[ "$f" =~ ^items/acme-[0-9a-z]{4}-do-a-thing-now\.md$ ]]
   grep -q '^kind: task$' "$f"
-  grep -q '^unit: alpha$' "$f"
+  grep -q '^unit_id: alpha$' "$f"
   grep -q '^state: draft$' "$f"
   grep -q '^title: "Do a thing, now"$' "$f"
   [[ "$output" == *"Dsm-Item: acme-"* ]]
@@ -125,14 +125,14 @@ setup() {
   run wim validate
   [ "$status" -eq 0 ]
   [[ "$output" == *"clean (2 units, 3 items)"* ]]
-  item acme-b4d1-bad "id: acme-b4d1\ntitle: Bad\nkind: chore\nstate: started\nunit: nope\nafter: [acme-zzzz]\ncolour: red\n" "**Status:** going.\n\nSee [gone](gone.md) and \`items/acme-0000-x.md\`.\n"
+  item acme-b4d1-bad "id: acme-b4d1\ntitle: Bad\nkind: chore\nstate: started\nunit_id: nope\nafter_ids: [acme-zzzz]\ncolour: red\n" "**Status:** going.\n\nSee [gone](gone.md) and \`items/acme-0000-x.md\`.\n"
   item acme-q1q2-wrong "id: acme-q1q1\ntitle: Wrong name\nkind: idea\nstate: draft\n"
   run wim validate
   [ "$status" -eq 1 ]
   [[ "$output" == *$'enum\tfail\tkind: chore'* ]]
   [[ "$output" == *$'enum\tfail\tstate: started'* ]]
-  [[ "$output" == *$'ref\tfail\tafter: acme-zzzz is no item'* ]]
-  [[ "$output" == *$'ref\tfail\tunit: nope is no unit'* ]]
+  [[ "$output" == *$'ref\tfail\tafter_ids: acme-zzzz is no item'* ]]
+  [[ "$output" == *$'ref\tfail\tunit_id: nope is no unit'* ]]
   [[ "$output" == *$'field\twarn\tunknown field: colour'* ]]
   run wim validate --json
   [ "$(jf "$output" 'map(select(.status != "ok") | .rule) | unique | join(" ")')" = "enum field ref" ]
@@ -146,7 +146,7 @@ setup() {
 }
 
 @test "validate: warnings alone exit 0, 1 with --strict; a renamed id is a fail" {
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\nalias: [alpha/01]\ncreated: 2026-12-01\nsize: big\n" "# One\n"
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\ncreated_at: 2026-12-01\nsize: big\n" "# One\n"
   run wim validate
   [ "$status" -eq 0 ]
   [[ "$output" == *$'field\twarn\tunknown field: size'* ]]
@@ -201,21 +201,21 @@ setup() {
 }
 
 @test "list --json is valid JSON: every list key an array, several values each an item (anfs-ay5g)" {
-  item acme-m4ny-many "id: acme-m4ny\ntitle: Many\nkind: task\nstate: ready\nunit: alpha\nalias: [alpha/02, old-name]\nafter:\n  - acme-k3q7\n  - acme-x9z2\ntags: [ui, cli]\nrepos: [code]\npriority: 1\nassignee: agent-a\nclosed: 2026-12-16\n" "# Many\n"
+  item acme-m4ny-many "id: acme-m4ny\ntitle: Many\nkind: task\nstate: ready\nunit_id: alpha\nname: osprey\nafter_ids:\n  - acme-k3q7\n  - acme-x9z2\ntags: [ui, cli]\nrepo_names: [code]\npriority: 1\nclosed_at: \"2026-12-16T10:00:00+00:00\"\n" "# Many\n"
   run wim ls --json
   [ "$status" -eq 0 ]
   jq -e . <<< "$output" >/dev/null
-  [ "$(jf "$output" '.[] | select(.id == "acme-m4ny") | "\(.aliases | join("|")) \(.after | join("|")) \(.tags | join("|")) \(.repos | join("|"))"')" = "alpha/02|old-name acme-k3q7|acme-x9z2 ui|cli code" ]
-  [ "$(jf "$output" '.[] | select(.id == "acme-m4ny") | "\(.priority | type) \(.priority) \(.assignee) \(.closed)"')" = "number 1 agent-a 2026-12-16" ]
-  [ "$(jf "$output" '[.[] | .aliases, .after, .tags, .repos, .blocks, .branches, .commits | type] | unique | join(" ")')" = array ]
-  # blocks: the reverse of after
+  [ "$(jf "$output" '.[] | select(.id == "acme-m4ny") | "\(.name) \(.after_ids | join("|")) \(.tags | join("|")) \(.repo_names | join("|"))"')" = "osprey acme-k3q7|acme-x9z2 ui|cli code" ]
+  [ "$(jf "$output" '.[] | select(.id == "acme-m4ny") | "\(.priority | type) \(.priority) \(.closed_at)"')" = "number 1 2026-12-16T10:00:00+00:00" ]
+  [ "$(jf "$output" '[.[] | .after_ids, .tags, .repo_names, .blocks, .branches, .commits | type] | unique | join(" ")')" = array ]
+  # blocks: the reverse of after_ids
   [ "$(jf "$output" '.[] | select(.id == "acme-k3q7") | .blocks | join(" ")')" = "acme-m4ny acme-x9z2" ]
   [ "$(jf "$output" '.[] | select(.id == "acme-x9z2") | .needs_line')" = "**Needs the person:** a key." ]
 }
 
 @test "needs_line is the whole needs paragraph, its hard-wrapped lines joined, to a blank line, a heading or a list item (anfs-xhlj)" {
-  item acme-w7p2-wrapped "id: acme-w7p2\ntitle: Wrapped\nkind: task\nstate: draft\nunit: alpha\nneeds: person\n" "# Wrapped\n\n**Needs the person:** answer the questions\n  (or say which host has the docs),\nand choose: (c) or (d).\n\n## Spec\n\nNot this.\n- [ ] nor this\n"
-  item acme-l1st-listed "id: acme-l1st\ntitle: Listed\nkind: task\nstate: draft\nunit: alpha\nneeds: person\n" "# Listed\n\n- **Needs the person:** pick one\n  of these\n- not this item\n"
+  item acme-w7p2-wrapped "id: acme-w7p2\ntitle: Wrapped\nkind: task\nstate: draft\nunit_id: alpha\nneeds: person\n" "# Wrapped\n\n**Needs the person:** answer the questions\n  (or say which host has the docs),\nand choose: (c) or (d).\n\n## Spec\n\nNot this.\n- [ ] nor this\n"
+  item acme-l1st-listed "id: acme-l1st\ntitle: Listed\nkind: task\nstate: draft\nunit_id: alpha\nneeds: person\n" "# Listed\n\n- **Needs the person:** pick one\n  of these\n- not this item\n"
   run wim ls --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.[] | select(.id == "acme-w7p2") | .needs_line')" = "**Needs the person:** answer the questions (or say which host has the docs), and choose: (c) or (d)." ]
@@ -242,7 +242,7 @@ setup() {
   run wim ls --json
   [ "$(jf "$output" ".[] | select(.id == \"$id\") | \"\(.progress) \(.merged) \(.commits[0] | sub(\"@.*\"; \"\"))\"")" = "merged 1 other" ]
   # an item that names its repos counts only theirs
-  item acme-r3p0-scoped "id: acme-r3p0\ntitle: Scoped\nkind: task\nstate: ready\nrepos: [code]\n"
+  item acme-r3p0-scoped "id: acme-r3p0\ntitle: Scoped\nkind: task\nstate: ready\nrepo_names: [code]\n"
   git -C "$HOME/other" commit -q --allow-empty -m "$(printf 'elsewhere\n\nDsm-Item: acme-r3p0')"
   git -C "$HOME/other" branch acme-r3p0-other
   run wim ls --json
@@ -275,19 +275,19 @@ setup() {
   [ "$(jf "$output" 'map(.id) | index("acme-k3q7") != null')" = true ]
 }
 
-@test "list filters: the toolkit's list flags, comma lists; --needs, --assignee, --priority, --tags" {
-  item acme-m4ny-many "id: acme-m4ny\ntitle: Many\nkind: task\nstate: ready\nunit: alpha\ntags: [ui, cli]\npriority: 1\nassignee: agent-a\n"
+@test "list filters: the toolkit's list flags, comma lists; --needs, --name, --priority, --tags" {
+  item acme-m4ny-many "id: acme-m4ny\ntitle: Many\nkind: task\nstate: ready\nunit_id: alpha\ntags: [ui, cli]\npriority: 1\nname: osprey\n"
   run wim ls --state ready,draft
   [ "${#lines[@]}" -eq 3 ]
   run wim ls --needs person
   [ "${lines[*]}" = $'acme-x9z2\t-\tbug\tdraft\t-\talpha\tTwo: quoted' ]
-  run wim ls --assignee 'agent*'
+  run wim ls --name 'osp*'
   [[ "$output" == acme-m4ny* && "${#lines[@]}" -eq 1 ]]
   run wim ls --tags cli --priority 1
   [[ "$output" == acme-m4ny* && "${#lines[@]}" -eq 1 ]]
   run wim ls --state draft,ready,active --kind bug,task
   [ "${#lines[@]}" -eq 2 ]
-  # after: is --after-item (--after is the page's cursor: anfs-2osq0)
+  # after_ids: is --after-item (--after is the page's cursor: anfs-2osq0)
   run wim ls --after-item acme-k3q7
   [[ "$output" == acme-x9z2* && "${#lines[@]}" -eq 1 ]]
   run wim ls --after-item 'acme-*,nope' --json
@@ -303,12 +303,12 @@ setup() {
 @test "show --json: the list's keys, the commits, the body's sections, the tasks' counts" {
   repo code
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\nalias: [alpha/01]\ncreated: 2026-12-01\npriority: 2\n" \
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\ncreated_at: 2026-12-01\npriority: 2\n" \
     "# One\n\nIntro.\n\n## Spec\n\nWhen x, it shall y.\n\n## Plan\n\n1. Do it.\n\n## Tasks\n\n- [x] T001 one\n- [ ] T002 two\n\n\`\`\`\n## Not a heading\n- [ ] not a task\n\`\`\`\n\n## Log\n\n### 2026-12-15\n\nStarted.\n"
   git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'the first part\n\nDsm-Item: acme-k3q7')"
   run wim show acme-k3q7 --json
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" '"\(.priority) \(.tasks_done) \(.tasks_total) \(.merged) \(.unmerged) \(.progress)"')" = "2 1 2 1 0 merged" ]
+  [ "$(jf "$output" '"\(.priority) \(.done_tasks_count) \(.tasks_count) \(.merged) \(.unmerged) \(.progress)"')" = "2 1 2 1 0 merged" ]
   [ "$(jf "$output" '.commit_log[0] | "\(.repo) \(.subject) \(.merged)"')" = "code the first part true" ]
   [ "$(jf "$output" '.blocks | join(",")')" = acme-x9z2 ]
   [ "$(jf "$output" '.sections | keys_unsorted | join(",")')" = "spec,plan,tasks,log" ]

@@ -17,7 +17,7 @@ store() {
   local s="$1" p="$2" id="$3" d="spaces/$1/docs"
   shift 3
   repo "$d"
-  file "$d/.anfs/store.yml" "prefix: $p\nformat: \"2.1\"\n"
+  file "$d/.anfs/store.yml" "prefix: $p\nformat: \"3\"\n"
   file "$d/.anfs/id" "$id\n"
   file "$d/README.md" "# $s\n"
   mkdir -p "$HOME/$d/items"
@@ -27,7 +27,7 @@ store() {
 }
 
 # item <id> <title> <state> <more front matter, \n-escaped>
-item() { printf -- '---\ntype: item\nid: %s\ntitle: %s\nkind: plan\nstate: %s\ncreated: %s\n%s---\n\n# %s\n\nBody.\n' "$1" "$2" "$3" "${5:-2026-12-01}" "${4:-}" "$2"; }
+item() { printf -- '---\ntype: item\nid: %s\ntitle: %s\nkind: plan\nstate: %s\ncreated_at: %s\n%s---\n\n# %s\n\nBody.\n' "$1" "$2" "$3" "${5:-2026-12-01}" "${4:-}" "$2"; }
 
 # a Q&A sidecar of <item> with two questions asked at <time>, the first open
 qa() { printf 'type: qa\nitem: %s\nrounds:\n  - round: 1\n    asked_by: {harness: agent-a, session: s1}\n    asked_at: "%s"\n    questions:\n      - id: Q1\n        prompt: Ship it?\n        type: bool\n        state: open\n      - id: Q2\n        prompt: Which?\n        type: text\n        state: answered\n        value: this\n        answered_by: human:x\n        answered_at: "%s"\n' "$1" "$2" "$2"; }

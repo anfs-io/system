@@ -10,15 +10,15 @@ item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 
 setup() {
   wim_setup
-  export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 08:00 UTC
+  export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   repo code
   git init -q -b main "$HOME/docs"
-  # format 2.6, as every store is now (an active item is given a word: FORMAT.md 2.4)
-  file docs/.anfs/store.yml 'prefix: acme\nformat: "2.6"\n'
+  # format 3, as every store is now (an active item is given a word: FORMAT.md 2.4)
+  file docs/.anfs/store.yml 'prefix: acme\nformat: "3"\n'
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   file docs/units/beta.md "---\ntype: unit\nid: beta\nobjective: The second\nstate: idea\n---\n\n# Beta\n"
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\nalias: [alpha/01]\ncreated: 2026-12-01\ngenerated: {by: agent-a, at: \"2026-12-01T00:00:00+08:00\"}\n" "# One\n\n## Spec\n\nIt.\n\n## Log\n\n### 2026-12-01\n\nStarted.\n"
-  item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit: alpha\ncreated: 2026-12-02\n" "# Two\n\nAn idea, in one paragraph.\n"
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\ncreated_at: 2026-12-01\ngenerated: {by: agent-a, at: \"2026-12-01T00:00:00+08:00\"}\n" "# One\n\n## Spec\n\nIt.\n\n## Log\n\n### 2026-12-01\n\nStarted.\n"
+  item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit_id: alpha\ncreated_at: 2026-12-02\n" "# Two\n\nAn idea, in one paragraph.\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
   wim unit render >/dev/null
@@ -29,14 +29,14 @@ setup() {
 last_msg() { git log -1 --format=%B; }
 last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 
-@test "state done: state, closed, a log line, the unit's list; one commit of those files with the trailer; validate clean" {
+@test "state done: state, closed_at, a log line, the unit's list; one commit of those files with the trailer; validate clean" {
   file docs/notes/scratch.md "unrelated, uncommitted\n"
   run wim update acme-k3q7 state=done --note "shipped in 1.0"
   [ "$status" -eq 0 ]
   f=items/acme-k3q7-build-the-one.md
   grep -q '^state: done$' "$f"
-  # closed: after created, the generated map untouched
-  [ "$(sed -n '/^created:/{n;p;}' "$f")" = "closed: 2026-12-15" ]
+  # closed_at: after created_at, the time now, the generated map untouched
+  [ "$(sed -n '/^created_at:/{n;p;}' "$f")" = 'closed_at: "2026-12-15T00:00:00+00:00"' ]
   grep -q '^generated: {by: agent-a' "$f"
   [ "$(sed -n '/^## Log/,$p' "$f")" = "$(printf '## Log\n\n### 2026-12-15\n\n- state: ready → done (human:tester): shipped in 1.0\n\n### 2026-12-01\n\nStarted.')" ]
   grep -q 'acme-k3q7.*plan, done: Build the one' units/alpha.md
@@ -49,10 +49,11 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   # the same day again: under today's entry
   _DSM_ALIAS_TRY=emblem run wim update acme-k3q7 state=ready
   [ "$(sed -n '/^## Log/,/^### 2026-12-01/p' "$f" | grep -c '^- state')" -eq 2 ]
-  # made active again with no word (alpha/01 is none): given one, logged first
-  [ "$(sed -n '/^### 2026-12-15/{n;n;p;}' "$f")" = "- alias: alpha/01 → emblem alpha/01" ]
+  # made active again with no word: given one, logged first
+  [ "$(sed -n '/^### 2026-12-15/{n;n;p;}' "$f")" = "- name: none → emblem" ]
+  grep -q '^name: emblem$' "$f"
   [ "$(sed -n '/^### 2026-12-15/,/^### 2026-12-01/p' "$f" | grep '^- state' | head -1)" = "- state: done → ready (human:tester)" ]
-  not grep -q '^closed:' "$f"
+  not grep -q '^closed_at:' "$f"
   run wim validate
   [ "$status" -eq 0 ]
 }
@@ -64,7 +65,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 0 ]
   [ "$(git rev-parse HEAD)" = "$before" ]
   f=items/acme-x9z2-two.md
-  grep -q '^closed: 2026-12-15$' "$f"
+  grep -q '^closed_at: "2026-12-15T00:00:00+00:00"$' "$f"
   [ "$(tail -5 "$f")" = "$(printf '## Log\n\n### 2026-12-15\n\n- state: draft → dropped (agent-a)')" ]
   grep -q 'acme-x9z2.*idea, dropped' units/alpha.md
   # the same state again changes nothing
@@ -137,7 +138,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 1 ]
   # a commit backs it: no warning on stderr beside the JSON
   git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'one\n\nDsm-Item: acme-k3q7')"
-  run wim update alpha/01 state=done --json
+  run wim update acme-k3q7 state=done --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.result | "\(.id) \(.field) \(.from) \(.to) \(.units | length)"')" = "acme-k3q7 state ready done 1" ]
   [ "$(jf "$output" .result.commit)" = "$(git rev-parse --short HEAD)" ]
@@ -166,28 +167,28 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   grep -q '^It\.$' items/acme-k3q7-build-the-one.md
 }
 
-@test "set: priority, assignee, unit, after, tags; each checked; - takes a field out; a unit change rewrites both lists" {
+@test "set: priority, unit_id, after_ids, tags, name; each checked; - takes a field out; a unit change rewrites both lists" {
   run wim update acme-x9z2 priority=1
   [ "$status" -eq 0 ]
-  [ "$(sed -n '/^unit:/{n;p;}' items/acme-x9z2-two.md)" = "priority: 1" ]
+  [ "$(sed -n '/^unit_id:/{n;p;}' items/acme-x9z2-two.md)" = "priority: 1" ]
   [[ "$(last_msg)" == "acme-x9z2: priority 1"*"Dsm-Item: acme-x9z2"* ]]
   run wim update acme-x9z2 priority=5
   [ "$status" -eq 64 ]
   run wim update acme-x9z2 assignee="human:rob jones"
-  grep -q '^assignee: "human:rob jones"$' items/acme-x9z2-two.md
-  run wim update acme-x9z2 after="acme-k3q7, alpha/01"
-  grep -q '^after: \[acme-k3q7\]$' items/acme-x9z2-two.md
-  run wim update acme-x9z2 after=acme-zzzz
+  [ "$status" -eq 64 ]
+  run wim update acme-x9z2 after_ids="acme-k3q7, acme-k3q7"
+  grep -q '^after_ids: \[acme-k3q7\]$' items/acme-x9z2-two.md
+  run wim update acme-x9z2 after_ids=acme-zzzz
   [ "$status" -eq 1 ]
-  run wim update acme-x9z2 after=acme-x9z2
+  run wim update acme-x9z2 after_ids=acme-x9z2
   [ "$status" -eq 1 ]
   run wim update acme-x9z2 tags=ui,cli
   grep -q '^tags: \[ui, cli\]$' items/acme-x9z2-two.md
   run wim update acme-x9z2 tags="two words"
   [ "$status" -eq 64 ]
-  run wim update acme-x9z2 unit=nope
+  run wim update acme-x9z2 unit_id=nope
   [ "$status" -eq 1 ]
-  run wim update acme-x9z2 unit=beta
+  run wim update acme-x9z2 unit_id=beta
   [ "$status" -eq 0 ]
   not grep -q acme-x9z2 units/alpha.md
   grep -q acme-x9z2 units/beta.md
@@ -197,7 +198,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   run wim update acme-x9z2 colour=red
   [ "$status" -eq 64 ]
   run wim ls --json
-  [ "$(jf "$output" '.[] | select(.id == "acme-x9z2") | "\(.priority) \(.assignee) \(.unit) \(.after | join(",")) \(.tags | length)"')" = "1 human:rob jones beta acme-k3q7 0" ]
+  [ "$(jf "$output" '.[] | select(.id == "acme-x9z2") | "\(.priority) \(.unit_id) \(.after_ids | join(",")) \(.tags | length)"')" = "1 beta acme-k3q7 0" ]
   run wim validate
   [ "$status" -eq 0 ]
 }
@@ -270,12 +271,12 @@ STUB
   [ "$(printf '%s\n' "$stderr" | tail -n 1 | jq -r '"\(.field) \(.code) \(.error)"')" = "state invalid a state is one of: draft ready done dropped" ]
   run --separate-stderr wim update acme-x9z2 colour=red --json
   [ "$(printf '%s\n' "$stderr" | tail -n 1 | jq -r '"\(.field) \(.code)"')" = "colour unknown" ]
-  run --separate-stderr wim update acme-x9z2 unit=nope --json
+  run --separate-stderr wim update acme-x9z2 unit_id=nope --json
   [ "$status" -eq 1 ]
-  [ "$(printf '%s\n' "$stderr" | tail -n 1 | jq -r '"\(.field) \(.code)"')" = "unit unknown" ]
-  run --separate-stderr wim update acme-x9z2 alias=alpha/01 --json
+  [ "$(printf '%s\n' "$stderr" | tail -n 1 | jq -r '"\(.field) \(.code)"')" = "unit_id unknown" ]
+  run --separate-stderr wim update acme-x9z2 name=alpha --json
   [ "$status" -eq 73 ]
-  [ "$(printf '%s\n' "$stderr" | tail -n 1 | jq -r '"\(.field) \(.code)"')" = "alias taken" ]
+  [ "$(printf '%s\n' "$stderr" | tail -n 1 | jq -r '"\(.field) \(.code)"')" = "name taken" ]
   run --separate-stderr wim create --json --kind nope "A title"
   [ "$status" -eq 64 ]
   [ "$(printf '%s\n' "$stderr" | tail -n 1 | jq -r '"\(.field) \(.code)"')" = "kind invalid" ]

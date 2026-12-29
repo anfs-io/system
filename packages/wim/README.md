@@ -2,13 +2,13 @@
 
 A space's work: its **items** (`items/<id>-<slug>.md`: one file per piece of work, plan, bug, idea
 or task), its **units** (`units/<unit>.md`: a part of the project, its decisions, its feature catalog),
-the `after:` graph between items and what git says of each (its progress). wim keeps the items'
+the `after_ids:` graph between items and what git says of each (its progress). wim keeps the items'
 and units' fields; their files are kept in a space's document store by dsm (wim's kinds declare
 `store: dsm`), so wim names no path and reads or writes no file of its own: it calls dsm's
 commands (`dsm record list|show|create|update|commit|resolve`, `dsm git branch list`, `dsm store
 show`). Whether an item is being worked on or merged is never written by hand: dsm reads it from
 git, from the trailer `Dsm-Item: <id>` on the commits in the space's repositories. The rules are
-dsm's [FORMAT.md](../dsm/FORMAT.md) (items 2.2, units 2.3, aliases 2.4, catalogs 2.7, the graph
+dsm's [FORMAT.md](../dsm/FORMAT.md) (items 2.2, units 2.3, names 2.4, catalogs 2.7, the graph
 7.1); `wim validate` checks the work's, `dsm validate` the store's.
 
 ## Install
@@ -23,20 +23,20 @@ It depends on dsm (and sqlite3, through it).
 
 | Command | What it does |
 | --- | --- |
-| `wim list [--unit u] [--state s] [--kind k] [--tags t] [--after-item id] [--up] [--unblocked] [--limit n] [--after cursor\|--offset n]` | The items of the store you are in: `ITEM ALIAS KIND STATE PROGRESS UNIT TITLE`; `--json` every field, with what git and `after` derive; all rows unless `--limit`, then `--after` the page's `next_cursor` or `--offset` n |
-| `wim show <id\|alias\|unit\|unit#slug\|path> [--url]` | One item (by its id or an alias: `falcon`), unit or catalog row: its fields, its progress, its documents, what it names and what names it |
-| `wim create --kind k --unit u "<title>"` | A new item with a fresh id and, when active, an alias: a word of core's list no active item has (`--alias`: its own) |
-| `wim update <id> <field>=<value>... [--note] [--if <version>]` (typed `set`) | An item's fields, one commit with its trailer (`--if`: only if the item is at the `version` its show or list gave, else 75 and nothing written; a refused value names its field, under `--json` `{error, field, code}`): `state=` draft, ready, done or dropped (`closed:`, a log line), `priority=`, `assignee=`, `unit=`, `after=`, `tags=`, `alias=` |
+| `wim list [--unit u] [--state s] [--kind k] [--tags t] [--after-item id] [--up] [--unblocked] [--limit n] [--after cursor\|--offset n]` | The items of the store you are in: `ITEM NAME KIND STATE PROGRESS UNIT TITLE`; `--json` every field (FORMAT.md 3's names: `unit_id`, `after_ids`, `created_at`), with what git and `after_ids` derive (`blocked_by_ids`, `unblocks_count`); all rows unless `--limit`, then `--after` the page's `next_cursor` or `--offset` n |
+| `wim show <id\|name\|unit\|unit#slug\|path> [--url]` | One item (by its id or its name: `falcon`), unit or catalog row: its fields, its progress, its documents, what it names and what names it |
+| `wim create --kind k --unit u "<title>"` | A new item with a fresh id and, when active, a name: a word of core's list no active item has (`--name`: its own) |
+| `wim update <id> <field>=<value>... [--note] [--if <version>]` (typed `set`) | An item's fields, one commit with its trailer (`--if`: only if the item is at the `version` its show or list gave, else 75 and nothing written; a refused value names its field, under `--json` `{error, field, code}`): `state=` draft, ready, done or dropped (`closed_at:`, a log line), `priority=`, `unit_id=`, `after_ids=`, `needs=`, `tags=`, `name=` |
 | `wim log create <item> <text> [--more <file>] [--trailer <text>]...` | A line in the item's log, under today's entry; one commit, `Dsm-Item:` and each `--trailer` (`wim.log.create`) |
 | `wim promote <id\|unit#slug>` | An idea made a plan; a catalog's row made an item |
 | `wim verify <id>` | The person's review of an item (refused for an agent) |
 | `wim list --unblocked` | What can start now: ready and not blocked, the first first |
-| `wim graph show [<id>\|--unit u] [--format mermaid]` | The `after:` graph, as layers or a Mermaid flowchart |
+| `wim graph show [<id>\|--unit u] [--format mermaid]` | The `after_ids:` graph, as layers or a Mermaid flowchart |
 | `wim unit list \| render` | The units; `render` rewrites each unit's generated list of its items |
 | `wim feature list [<unit>]` | A unit's feature catalog, one row per feature in build order |
 | `wim decision list` | The units' decisions, newest first (the ADRs: `dsm doc list --type adr`) |
 | `wim count --repo <id>...` | The items waiting on the person in many stores, in one call, each a count and its first rows, with the store's version (the ui's rail and Home; the questions and notices: `dsm count`) |
-| `wim validate [dir] [-a] [--strict]` | The store's work against the format: each item's and unit's own rules, the units' lists, the catalogs, tags, `after:` (refs, cycles), the decisions, `needs:`, done items whose commits are not merged: `THING RULE STATUS DETAIL`; exit 1 on a fail (`--strict`: a warn too). The store's own rules (files, ids, aliases, links, refs, documents, the register, the glossaries) are `dsm validate`'s |
+| `wim validate [dir] [-a] [--strict]` | The store's work against the format: each item's and unit's own rules, the units' lists, the catalogs, tags, `after_ids:` (refs, cycles), the decisions, `needs:`, done items whose commits are not merged: `THING RULE STATUS DETAIL`; exit 1 on a fail (`--strict`: a warn too). The store's own rules (files, ids, aliases, links, refs, documents, the register, the glossaries) are `dsm validate`'s |
 | `wim item\|unit validate [ref...] [--staged]` | Each item's or unit's own rules (front matter, type, id, title, kind, state, objective, fields): what core's pre-commit runs on the records a commit changes |
 
 Every command has `--help`. Most take `--json`, and `--repo` / `--space` to address a store from
@@ -134,6 +134,13 @@ params: `core/containers/ui/bin/plugin-test packages/wim/ui`.
 
 ## Changes
 
+- **0.52.0-dev.1**, 2026-12-29 (anfs-gzh5w): FORMAT 3's names (the naming standard, Rails
+  conventions): an item's `unit_id`, `after_ids`, `name` (one word; old names are gone),
+  `created_at` and `closed_at` (times), `repo_names`; `assignee`, `report` and `issue` are gone.
+  The JSON follows (`name`, `blocked_by_ids`, `unblocks_count`, `done_tasks_count`,
+  `tasks_count`; `aliases` is gone), `--alias` is `--name`, `wim set` takes the fields' names
+  (`unit_id=`, `after_ids=`, `name=`); `--unit` still filters. A store below format 3 is refused,
+  naming `dsm migrate --to 3`.
 - **0.52.0-dev.1**, 2026-12-26 (anfs-rp3dk): wim, the work half of dsm as a tool of its own: the
   items, units, their graph and progress; the same commands, rows and JSON as dsm's (`wim list`
   is what `dsm list` was), its records' files kept by dsm.

@@ -22,20 +22,21 @@ meta:
   # and the state kinds, the nouns its commands name that have no files of their own: an item's
   # log, the units' features and decisions (D<n>), the after: graph.
   # place: where a new one goes; id: prefix (the store's prefix and a hash) or name (the name
-  # given); alias: fields (where its names are, the first the one dsm writes), unless: (the
-  # fields' values once it no longer holds its word), latest: (the field that orders those that
-  # no longer hold it); links: the fields that hold ids (the index's links)
+  # given); alias: (the kinds register's key, a named exception: anfs-gzh5w) fields (the field its
+  # name is in, one word), unless: (the fields' values once it no longer holds its word), latest:
+  # (the field that orders those that no longer hold it); links: the fields that hold ids (the
+  # index's links)
   kinds:
     - name: items
       class: record
       noun: item
       files: ["items/*.md"]
-      fields: [state, needs, alias, closed]
+      fields: [state, needs, closed_at]
       store: dsm
       place: "items/{id}-{slug}.md"
       id: prefix
-      alias: {fields: [alias, report], unless: {state: [done, dropped]}, latest: closed}
-      links: [after]
+      alias: {fields: [name], unless: {state: [done, dropped]}, latest: closed_at}
+      links: [after_ids]
     - {name: units, class: record, noun: unit, files: ["units/*.md", "units/*/*.md"], store: dsm, place: "units/{name}.md", id: name}
     - {name: logs, class: state, noun: log}
     - {name: features, class: state, noun: feature}

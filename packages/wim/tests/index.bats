@@ -34,7 +34,7 @@ lists() {
       "--kind bug,plan --needs person") want=$(jq -c 'map(select((.kind == "bug" or .kind == "plan") and ((.needs // "") | split(" ") | index("person") != null)) | .id)' <<< "$all") ;;
       "--state nosuch") want='[]' ;;
       "--up") want=$(jq -c 'map(.id)' <<< "$all") ;;
-      "--up --unit alpha") want=$(jq -c 'map(select(.unit == "alpha") | .id)' <<< "$all") ;;
+      "--up --unit alpha") want=$(jq -c 'map(select(.unit_id == "alpha") | .id)' <<< "$all") ;;
     esac
     # shellcheck disable=SC2086 # the flags
     [ "$(wim ls $args --json | jq -c 'map(.id)')" = "$want" ] || { echo "wim ls $args --json: $(wim ls $args --json)" >&2; return 1; }
@@ -48,8 +48,8 @@ setup() {
   git init -q -b main "$HOME/docs"
   repo code
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Features\n\n| P | Feature | Item |\n|---|---|---|\n| P1 | Login | acme-k3q7 |\n| P2 | Search the store | |\n"
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\nalias: [alpha/01]\ncreated: 2026-12-01\npriority: 1\n" "# One\n\nThe sqlite index of a source.\n\n## Tasks\n\n- [x] a\n- [ ] b\n"
-  item acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: draft\nunit: alpha\nafter: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\ncreated_at: 2026-12-01\npriority: 1\n" "# One\n\nThe sqlite index of a source.\n\n## Tasks\n\n- [x] a\n- [ ] b\n"
+  item acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: draft\nunit_id: alpha\nafter_ids: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
   file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: research\ndescription: What we found\n---\n\n# Found\n\nText.\n"
   file docs/notes/plan.md "# A note\n\nOn indexes.\n"
   file docs/.anfs/id "acme2store\n"
@@ -70,8 +70,8 @@ setup() {
   [ "$output" = "$(IDX)" ]
   [ "$(DB "SELECT count(*) FROM records WHERE type = 'items'")" = 2 ]
   # progress from the code repo: the item's id, and a catalog row's slug (no item: its own)
-  [ "$(jf "$(wim ls --json)" '.[] | select(.id == "acme-k3q7") | "\(.progress) \(.merged) \(.tasks_done)/\(.tasks_total) \(.priority)"')" = "merged 1 1/2 1" ]
-  [ "$(DB "SELECT ref FROM commit_items WHERE kind = 'row'")" = "alpha#search-the-store" ]
+  [ "$(jf "$(wim ls --json)" '.[] | select(.id == "acme-k3q7") | "\(.progress) \(.merged) \(.done_tasks_count)/\(.tasks_count) \(.priority)"')" = "merged 1 1/2 1" ]
+  [ "$(DB "SELECT record_id FROM commit_items WHERE kind = 'row'")" = "alpha#search-the-store" ]
   # a branch named for an item, unmerged commits: active
   git -C "$HOME/code" checkout -qb acme-x9z2-fix
   code_commit "fixing" acme-x9z2
@@ -83,7 +83,7 @@ setup() {
 @test "index: wim list pages (anfs-2osq0): the filters its WHERE, --limit and --after its keyset, the cursor stable as items come and go; --sort and --up page in anfs_table" {
   local k all got cur out n
   for k in 1 2 3 4 5 6 7 8 9; do
-    item "acme-p00$k-page" "id: acme-p00$k\ntitle: Page $k\nkind: $( (( k % 2 )) && echo task || echo bug )\nstate: ready\nunit: alpha\n" "# Page $k\n"
+    item "acme-p00$k-page" "id: acme-p00$k\ntitle: Page $k\nkind: $( (( k % 2 )) && echo task || echo bug )\nstate: ready\nunit_id: alpha\n" "# Page $k\n"
   done
   commit_docs pages
   all=$(wim ls --json | jq -r '[.[].id] | join(",")')
@@ -120,7 +120,7 @@ setup() {
   # cursor's row all the same (an offset would skip or repeat)
   out=$(wim ls --json --limit 4)
   cur=$(jq -r .next_cursor <<< "$out")
-  item "acme-a000-first" "id: acme-a000\ntitle: First\nkind: task\nstate: ready\nunit: alpha\n"
+  item "acme-a000-first" "id: acme-a000\ntitle: First\nkind: task\nstate: ready\nunit_id: alpha\n"
   git -C "$HOME/docs" rm -q items/acme-p002-page.md items/acme-p004-page.md
   commit_docs churn
   [ "$(wim ls --json --limit 4 --after "$cur" | jq -r '[.rows[].id] | join(",")')" = "acme-p005,acme-p006,acme-p007,acme-p008" ]

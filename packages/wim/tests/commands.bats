@@ -20,12 +20,12 @@ item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 
 setup() {
   wim_setup
-  export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 08:00 UTC
+  export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   repo code
   git init -q -b main "$HOME/docs"
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\nalias: [alpha/01]\ncreated: 2026-12-01\n" "# One\n\n## Spec\n\nIt.\n\n**Needs the person:** a key.\n"
-  item acme-r3p0-a-report "id: acme-r3p0\ntitle: A report\nkind: bug\nstate: ready\nreport: r-20261201-1\ncreated: 2026-12-01\n" "# A report\n"
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\ncreated_at: 2026-12-01\n" "# One\n\n## Spec\n\nIt.\n\n**Needs the person:** a key.\n"
+  item acme-r3p0-a-report "id: acme-r3p0\ntitle: A report\nkind: bug\nstate: ready\nname: heron\ncreated_at: 2026-12-01\n" "# A report\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
   wim unit render >/dev/null
@@ -35,17 +35,17 @@ setup() {
 last_msg() { git log -1 --format=%B; }
 last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 
-@test "create --body --alias --field --commit: its text, names and fields; one commit with the trailer and the unit's list; an alias another item has is refused" {
+@test "create --body --name --field --commit: its text, name and fields; one commit with the trailer and the unit's list; a name another item has is refused" {
   printf 'Filed by a tool.\n\n### What happened\n\nIt broke.\n' > "$BATS_TEST_TMPDIR/body.md"
-  ANFS_ACTOR=process:anfs-bug _DSM_ALIAS_TRY=falcon run wim create --json --kind bug --state ready --unit alpha --alias r-20261215-2 \
-    --field priority=1 --field tags=a,b --field created=2026-12-14 --body - --commit --trailer "Generated-By: a test" \
+  ANFS_ACTOR=process:anfs-bug _DSM_ALIAS_TRY=osprey run wim create --json --kind bug --state ready --unit alpha --name kestrel \
+    --field priority=1 --field tags=a,b --field created_at=2026-12-14T09:00:00+00:00 --body - --commit --trailer "Generated-By: a test" \
     'ppm: it broke, "quoted"' < "$BATS_TEST_TMPDIR/body.md"
   [ "$status" -eq 0 ]
   id=$(jf "$output" .result.id) f=$(jf "$output" .result.path)
   [[ "$id" =~ ^acme-[0-9a-z]{4}$ ]]
   [ -n "$(jf "$output" .result.commit)" ]
-  [ "$(yq --front-matter=extract -o json -I0 '[.kind, .state, .unit, .priority, .tags, .alias, .created, .generated.by]' "$f")" = \
-    '["bug","ready","alpha",1,["a","b"],["falcon","r-20261215-2"],"2026-12-14","process"]' ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.kind, .state, .unit_id, .priority, .tags, .name, .created_at, .generated.by]' "$f")" = \
+    '["bug","ready","alpha",1,["a","b"],"kestrel","2026-12-14T09:00:00+00:00","process"]' ]
   [ "$(sed -n '/^---$/,/^---$/!p' "$f")" = "$(printf '\n# ppm: it broke, "quoted"\n\nFiled by a tool.\n\n### What happened\n\nIt broke.')" ]
   # one commit: the item and its unit's list, the trailers
   [ "$(last_files)" = "${f#"$HOME/docs/"} units/alpha.md " ]
@@ -53,12 +53,11 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ -z "$(git status --porcelain)" ]
   run wim validate
   [ "$status" -eq 0 ]
-  # found by its aliases: the word it was given (an active item's), the name it was given
-  [ "$(wim show r-20261215-2 --json | jq -r .id)" = "$id" ]
-  [ "$(wim show falcon --json | jq -r '"\(.id) \(.alias)"')" = "$id falcon" ]
-  [ "$(wim list --aliases=r-20261215-2 --json | jq -r '.[].id')" = "$id" ]
-  # the alias again (a retry): refused, naming the item; nothing written
-  run wim create --kind bug --alias r-20261215-2 'Again'
+  # found by its name (the one given: none generated)
+  [ "$(wim show kestrel --json | jq -r '"\(.id) \(.name)"')" = "$id kestrel" ]
+  [ "$(wim list --name=kestrel --json | jq -r '.[].id')" = "$id" ]
+  # the name again (a retry): refused, naming the item; nothing written
+  run wim create --kind bug --name kestrel 'Again'
   [ "$status" -eq 73 ]
   [[ "$output" == *"$id has it already"* ]]
   [ -z "$(git status --porcelain)" ]
@@ -67,16 +66,14 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 64 ]
   run wim create --field priority=7 x
   [ "$status" -eq 64 ]
+  run wim create --field created_at=2026-12-14 x
+  [ "$status" -eq 64 ]
+  run wim create --field assignee=me x
+  [ "$status" -eq 64 ]
   run wim create --body - x <<< $'---\ntype: item\n---\n'
   [ "$status" -eq 64 ]
   run wim create -m subject x
   [ "$status" -eq 64 ]
-}
-
-@test "report: is a name the item is found by, as alias: is (show, list --aliases)" {
-  [ "$(wim show r-20261201-1 --json | jq -r .id)" = acme-r3p0 ]
-  [ "$(wim list --aliases=r-20261201-1 --json | jq -r '.[].id')" = acme-r3p0 ]
-  [ "$(wim list --json | jq -c '.[] | select(.id == "acme-r3p0") | .aliases')" = '["r-20261201-1"]' ]
 }
 
 @test "log: a line under today's entry, --more under it; a line the log has already changes nothing; one commit" {

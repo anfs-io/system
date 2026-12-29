@@ -95,10 +95,7 @@ _wim_unit_blocks() {
     st="${I_STATE[$id]}"
     case "$st" in ready) rank=1 ;; draft) rank=2 ;; done) rank=3 ;; dropped) rank=4 ;; *) rank=5 ;; esac
     line="- [$id](../${I_FILE[$id]}) ${I_KIND[$id]:-?}, ${st:-?}: ${I_TITLE[$id]}"
-    # by its old name (machines/09) when it has one: its first alias that is no word
-    REPLY=""
-    for v in ${I_ALIAS[$id]}; do [[ "$v" =~ ^[a-z]+$ ]] || { REPLY="$v"; break; }; done
-    rows+=("${I_UNIT[$id]}$US$rank$US${I_CREATED[$id]:-9999}$US$REPLY$US$id$US$line")
+    rows+=("${I_UNIT[$id]}$US$rank$US${I_CREATED[$id]:-9999}$US$US$id$US$line")
   done
   [[ ${#rows[@]} -gt 0 ]] || return 0
   # each unit's lines joined, made into assignments by awk (not a read a line)
@@ -365,10 +362,10 @@ _wim_cmd_list() {
   if [[ "${CLI_OPT[unblocked]:-false}" == true ]]; then
     CLI_FILTER[blocked]="${CLI_FILTER[blocked]:+${CLI_FILTER[blocked]}$'\n'}false"
     [[ -n "${CLI_FILTER[state]:-}" ]] || CLI_FILTER[state]=ready
-    [[ -n "${CLI_SORT:-}" ]] || CLI_SORT="priority,-unblocks,created"
+    [[ -n "${CLI_SORT:-}" ]] || CLI_SORT="priority,-unblocks_count,created_at"
   fi
-  # --after-item: the after key's filter (--after is the page's cursor)
-  [[ -z "${CLI_OPT[after-item]:-}" ]] || CLI_FILTER[after]="${CLI_FILTER[after]:+${CLI_FILTER[after]}$'\n'}${CLI_OPT[after-item]}"
+  # --after-item: the after_ids key's filter (--after is the page's cursor)
+  [[ -z "${CLI_OPT[after-item]:-}" ]] || CLI_FILTER[after_ids]="${CLI_FILTER[after_ids]:+${CLI_FILTER[after_ids]}$'\n'}${CLI_OPT[after-item]}"
   _wim_needs_filter
   if [[ "${CLI_OPT[up]:-false}" == true ]]; then
     [[ -z "${CLI_OPT[at]:-}" ]] || cli_usage_err "--at reads one store's past: not with --up"
@@ -441,7 +438,7 @@ _wim_list_rows() {
     REPLY="${PG_WORDS[$id]:-}"
     anfs_row "$id" "${I_WORD[$id]}" "${I_KIND[$id]}" "${I_STATE[$id]}" "$progress" "${I_UNIT[$id]}" "${I_TITLE[$id]}" \
       "${I_PATH[$id]}" "${I_NEEDS[$id]}" "${B_NEEDS[$id]:-}" "${B_NEEDS_AT[$id]:-}" "${I_AFTER[$id]}" "${BLOCKS[$id]:-}" \
-      "${I_ALIAS[$id]}" "${I_CREATED[$id]}" "${I_CLOSED[$id]}" "${I_PRIORITY[$id]}" "${I_ASSIGNEE[$id]}" \
+      "${I_CREATED[$id]}" "${I_CLOSED[$id]}" "${I_PRIORITY[$id]}" \
       "${I_TAGS[$id]}" "${I_REPOS[$id]}" "${PG_MERGED[$id]:-0}" "${PG_OPEN[$id]:-0}" "${PG_BRANCH[$id]:-}" \
       "$REPLY" "${B_DONE[$id]:-}" "${B_TOTAL[$id]:-}" "${I_URL[$id]}" "${_WM_RSTORE:-}" \
       "${DV_BLOCKED[$id]}" "${DV_BY[$id]}" "${DV_DEPTH[$id]}" "${DV_UNBLOCKS[$id]}" "${I_BLOB[$id]:-}"
@@ -470,14 +467,14 @@ _wim_cmd_show() {
     [[ -n "${I_FILE[$id]+x}" || -n "${U_FILE[$id]+x}" ]] || FOUND=""
     # a word no active item has names the latest closed one: said (_wim_find's)
     if [[ "$FOUND" == item && "$ref" != "$id" && "$ref" != */* ]] && ! _wim_active "$id"; then
-      anfs_note "$ref: $id, ${I_STATE[$id]:-closed}${I_CLOSED[$id]:+ on ${I_CLOSED[$id]}} (no active item has it)"
+      anfs_note "$ref: $id, ${I_STATE[$id]:-closed}${I_CLOSED[$id]:+ on ${I_CLOSED[$id]:0:10}} (no active item has it)"
     fi
   fi
   if [[ -z "${FOUND:-}" ]]; then
     json=""
     _wim_load
     if ! _wim_find "$ref"; then
-      anfs_fail_next "$EX_NOTFOUND" "wim list" "$ref: no item, unit or feature of the store has that id, alias or path"
+      anfs_fail_next "$EX_NOTFOUND" "wim list" "$ref: no item, unit or feature of the store has that id, name or path"
     fi
     id="$REPLY"
   fi
@@ -513,7 +510,7 @@ _wim_show_dsm() {
       [[ -z "${v[7]}" ]] || note+=": ${v[7]}"
     fi
     case "${v[0]}" in
-      D) anfs_entry --text "${v[2]}: ${v[3]}" documents "${v[1]}" "${v[4]}" "type=${v[2]}" "date=${v[5]}" "status=${v[6]}" \
+      D) anfs_entry --text "${v[2]}: ${v[3]}" documents "${v[1]}" "${v[4]}" "type=${v[2]}" "created_at=${v[5]}" "status=${v[6]}" \
            "title=${v[3]}" "description=${v[7]}" "relation=${v[8]}" "attached_to=${v[9]}" ;;
       R) anfs_entry refs "${v[1]}" "$note" "type=${v[2]}" "store=${v[3]}" "store_id=${v[4]}" "repo=${v[5]}" "path=${v[6]}" \
            "title=${v[7]}" "state=${v[8]}" "via=${v[9]}" "resolved=${v[10]}" "ambiguous=${v[11]}" "url=${v[12]}" ;;
@@ -521,7 +518,7 @@ _wim_show_dsm() {
            "title=${v[7]}" "state=${v[8]}" "via=${v[9]}" "url=${v[12]}" ;;
     esac
   done < <(jq -r --arg us "$US" 'def s: if . == null then "" else tostring | gsub("[\n\u001f]"; " ") end;
-    ((.documents // [])[] | ["D", .path, .type, .title, (.date // .updated), .date, .status, .description, .relation, .attached_to]),
+    ((.documents // [])[] | ["D", .path, .type, .title, ((.created_at // .updated // "") | tostring | .[0:10]), .created_at, .status, .description, .relation, .attached_to]),
     ((.refs // [])[] | ["R", .id, .type, .store, .store_id, .repo, .path, .title, .state, .via, .resolved, .ambiguous, .url]),
     ((.backlinks // [])[] | ["B", .id, .type, .store, .store_id, .repo, .path, .title, .state, .via, "", "", .url])
     | map(s) | join($us)' <<< "$json")
@@ -555,7 +552,7 @@ _wim_show_item() {
   _wim_blocks
   _gr_derive "$id"
   anfs_field id "$id"
-  anfs_field alias "${I_WORD[$id]}"
+  anfs_field name "${I_WORD[$id]}"
   anfs_field kind "${I_KIND[$id]}"
   anfs_field path "${I_PATH[$id]}"
   # its version: its file's blob, what update --if takes (core AGENTS.md, "The toolkit API")
@@ -568,10 +565,9 @@ _wim_show_item() {
   (( ${PG_OPEN[$id]:-0} == 0 )) || note="${note:+$note, }${PG_OPEN[$id]} on branches"
   anfs_field progress "$progress" "$note"
   anfs_field title "${I_TITLE[$id]}"
-  anfs_field unit "${I_UNIT[$id]}"
+  anfs_field unit_id "${I_UNIT[$id]}"
   anfs_field priority "${I_PRIORITY[$id]}"
-  anfs_field assignee "${I_ASSIGNEE[$id]}"
-  # derived from after: (graph.sh): an open item's blocked, depth and unblocks N
+  # derived from after_ids: (graph.sh): an open item's blocked, depth and unblocks N
   if [[ -n "${DV_DEPTH[$id]}" ]]; then
     bn=$(wc -w <<< "${DV_BY[$id]}")
     if [[ "${DV_BLOCKED[$id]}" == true ]]; then anfs_field --text yes blocked true "by ${bn// /}"
@@ -580,29 +576,28 @@ _wim_show_item() {
     if [[ "${DV_DEPTH[$id]}" == 0 && "${DV_BLOCKED[$id]}" == false ]]; then anfs_field depth 0 "can start"
     else anfs_field depth "${DV_DEPTH[$id]}"
     fi
-    anfs_field unblocks "${DV_UNBLOCKS[$id]}"
+    anfs_field unblocks_count "${DV_UNBLOCKS[$id]}"
   else
     anfs_field --label - blocked false
   fi
   anfs_field needs "${I_NEEDS[$id]}"
   anfs_field needs_line "${B_NEEDS[$id]:-}"
   anfs_field needs_at "${B_NEEDS_AT[$id]:-}"
-  anfs_field created "${I_CREATED[$id]}"
-  anfs_field closed "${I_CLOSED[$id]}"
+  anfs_field created_at "${I_CREATED[$id]}"
+  anfs_field closed_at "${I_CLOSED[$id]}"
   if [[ -n "${B_TOTAL[$id]:-}" ]]; then
-    anfs_field --text "${B_DONE[$id]} of ${B_TOTAL[$id]} done" tasks_done "${B_DONE[$id]}"
-    anfs_field tasks_total "${B_TOTAL[$id]}"
+    anfs_field --text "${B_DONE[$id]} of ${B_TOTAL[$id]} done" done_tasks_count "${B_DONE[$id]}"
+    anfs_field tasks_count "${B_TOTAL[$id]}"
   fi
   anfs_field merged "${PG_MERGED[$id]:-0}"
   anfs_field unmerged "${PG_OPEN[$id]:-0}"
   # shellcheck disable=SC2086 # lists of words
   {
-    anfs_items after ${I_AFTER[$id]}
+    anfs_items after_ids ${I_AFTER[$id]}
     anfs_items blocks ${BLOCKS[$id]:-}
-    for e in ${DV_BY[$id]}; do _gr_why "$e"; anfs_entry blocked_by "$e" "$REPLY"; done
-    anfs_items aliases ${I_ALIAS[$id]}
+    for e in ${DV_BY[$id]}; do _gr_why "$e"; anfs_entry blocked_by_ids "$e" "$REPLY"; done
     anfs_items tags ${I_TAGS[$id]}
-    anfs_items repos ${I_REPOS[$id]}
+    anfs_items repo_names ${I_REPOS[$id]}
     anfs_items branches ${PG_BRANCH[$id]:-}
     _wim_commit_words "$id"
     anfs_items commits $REPLY
@@ -617,7 +612,7 @@ _wim_show_item() {
   anfs_block body "$body"
   _wim_sections "$body"
   for key in "${SECT_KEYS[@]}"; do anfs_block --label - "sections.$key" "${SECT[$key]}"; done
-  _wim_show_fields "$json" "type id title kind state unit" "priority assignee needs created closed after alias tags repos"
+  _wim_show_fields "$json" "type id title kind state unit_id" "priority needs created_at closed_at after_ids name tags repo_names"
   anfs_detail
 }
 
@@ -635,8 +630,8 @@ _wim_show_commits() {
 }
 
 # A unit's documents, as dsm had them for a unit (into <json>'s documents, REPLY): those of the
-# unit (its unit:, attached to it, naming it) then its items' (each one's attachments and the
-# documents naming it, or an old name of it), each once, in dsm doc list's order; no log or
+# unit (its unit_id:, attached to it, naming it) then its items' (each one's attachments and the
+# documents naming it, or its name), each once, in dsm doc list's order; no log or
 # transcript
 _wim_unit_docs() {
   local id="$1" json="$2" docs it
@@ -645,18 +640,18 @@ _wim_unit_docs() {
   docs=$(_wim_dsm doc list "${WM_LARGS[@]}" --json </dev/null)
   local alias=""
   if [[ ${#ALIAS[@]} -gt 0 ]]; then for it in "${!ALIAS[@]}"; do alias+="${it}${US}${ALIAS[$it]}"$'\n'; done; fi
-  # an old name read as the item that had it, an id as itself
+  # a name read as the item that has it, an id as itself
   REPLY=$(jq -c --arg u "$id" --arg its "${its[*]}" --arg all "${ITEMS[*]}" --arg alias "$alias" --argjson docs "$docs" '
     . as $r
     | ($all | split(" ") | map({key: ., value: .}) | from_entries) as $ids
     | ($alias | split("\n") | map(select(. != "") | split("\u001f") | select($ids[.[0]] | not) | {key: .[0], value: .[1]}) | from_entries) as $al
-    | [$docs[] | . + {of: ([.unit, .attached_to] + ((.items // []) | map($al[.] // .)) | map(select(. != null)))}] as $d
+    | [$docs[] | . + {of: ([.unit_id, .attached_to] + ((.item_ids // []) | map($al[.] // .)) | map(select(. != null)))}] as $d
     | [($u, ($its | split(" ") | map(select(. != ""))[])) as $x | $d[] | select(.of | index($x))
         | select(.type != "log" and .type != "transcript")] as $l
     | reduce $l[] as $e ({seen: {}, l: []}; if .seen[$e.path] then . else .seen[$e.path] = true | .l += [$e] end) | .l as $l
-    | $r | .documents = [$l[] | {path, type, date, status, title, description,
-        relation: (if .attached_to == $u then "attached" elif ((.items // []) | index($u)) then "names"
-                   elif .attached_kind == "item" then "item" elif .unit == $u then "unit" else "item" end),
+    | $r | .documents = [$l[] | {path, type, created_at, status, title, description,
+        relation: (if .attached_to == $u then "attached" elif ((.item_ids // []) | index($u)) then "names"
+                   elif .attached_kind == "item" then "item" elif .unit_id == $u then "unit" else "item" end),
         attached_to, updated}]' <<< "$json")
 }
 
@@ -687,7 +682,7 @@ _wim_show_unit() {
       "priority=${R_PRIO[$r]}" "feature=${R_FEATURE[$r]}" "item=${R_ITEM[$r]}" "state=$st" "progress=$pg"
   done
   anfs_block body "$(jq -r '.body // ""' <<< "$json")"
-  _wim_show_fields "$json" "type id title kind state unit" ""
+  _wim_show_fields "$json" "type id title kind state unit_id" ""
   anfs_detail
 }
 
@@ -705,7 +700,7 @@ _wim_show_row() {
   (( ${PG_OPEN[${R_SLUG[$r]}]:-0} == 0 )) || note="${note:+$note, }${PG_OPEN[${R_SLUG[$r]}]} on branches"
   anfs_field progress "$pg" "$note"
   anfs_field title "${R_FEATURE[$r]}"
-  anfs_field unit "${R_UNIT[$r]}"
+  anfs_field unit_id "${R_UNIT[$r]}"
   anfs_field priority "${R_PRIO[$r]}"
   anfs_field merged "${PG_MERGED[${R_SLUG[$r]}]:-0}"
   anfs_field unmerged "${PG_OPEN[${R_SLUG[$r]}]:-0}"
@@ -791,13 +786,13 @@ _wim_cmd_count() {
   _wim_tmpdir
   for repo in "${repos[@]}"; do
     err="$WM_TMP/count.err"
-    if one=$(dsm record list --repo "$repo" --type items --where needs=person --keys title,state,created,priority,unit,needs --json 2>"$err"); then
+    if one=$(dsm record list --repo "$repo" --type items --where needs=person --keys title,state,created_at,priority,unit_id,needs --json 2>"$err"); then
       one=$(jq -c --arg repo "$repo" --argjson limit "$limit" '
         map(select((.fields.state // "") as $s | ["done", "dropped"] | index($s) | not)) as $w
         | {repo: $repo, store: ((.[0].store) // null),
            waiting: {count: ($w | length),
-             rows: ($w | sort_by(.fields.created // "", (.fields.priority | if type == "number" then . elif (tostring | test("^[0-9]$")) then tonumber else 9 end), .id)
-               | map({id, title: (.fields.title // .title), created: .fields.created, priority: .fields.priority, unit: .fields.unit}) | .[:$limit])}}' <<< "$one")
+             rows: ($w | sort_by(.fields.created_at // "", (.fields.priority | if type == "number" then . elif (tostring | test("^[0-9]$")) then tonumber else 9 end), .id)
+               | map({id, title: (.fields.title // .title), created_at: .fields.created_at, priority: .fields.priority, unit_id: .fields.unit_id}) | .[:$limit])}}' <<< "$one")
     else
       one=$(jq -nc --arg repo "$repo" --arg e "$(grep -v '^$' "$err" | head -1)" '{repo: $repo, error: ($e | if . == "" then "could not be read" else . end)}')
     fi

@@ -212,13 +212,13 @@ _gr_lint() {
   for c in "${GR_CYCLES[@]}"; do
     read -ra ids <<< "$c"
     rel="${I_FILE[${ids[0]}]:-$WM_IDIR/${ids[0]}.md}"
-    _lint "$rel" 1 cycle error "after: a cycle: ${c// / → } → ${ids[0]} (each after the next): no order can finish it"
+    _lint "$rel" 1 cycle error "after_ids: a cycle: ${c// / → } → ${ids[0]} (each after the next): no order can finish it"
   done
   for id in "${ITEMS[@]}"; do
     [[ "${I_STATE[$id]}" == done && -n "${DV_BY[$id]:-}" ]] || continue
     for e in ${DV_BY[$id]}; do
       _gr_why "$e"
-      _lint "${I_FILE[$id]:-${I_FILE[$id]}}" 1 after warning "done, but after: $e is not ($REPLY)"
+      _lint "${I_FILE[$id]:-${I_FILE[$id]}}" 1 after warning "done, but after_ids: $e is not ($REPLY)"
     done
   done
 }
@@ -262,11 +262,11 @@ _gr_mid() { REPLY="${1//[^a-zA-Z0-9]/_}"; }
 # item's graph both ways, closed items too (marked); --unit: the unit's open items with an after:
 # edge, and the open items outside it they wait on; neither: every open item with an edge
 _gr_cmd_graph() {
-  # --unit is the table's list flag (its key unit): here it chooses the graph, so its rows are not
-  # filtered by it again (what they wait on is outside the unit)
-  local unit="${CLI_FILTER[unit]:-}"
+  # --unit is the table's list flag (its key unit_id): here it chooses the graph, so its rows are
+  # not filtered by it again (what they wait on is outside the unit)
+  local unit="${CLI_FILTER[unit_id]:-}"
   [[ "$unit" != *$'\n'* && "$unit" != *,* && "$unit" != *[\*\?\[]* ]] || cli_usage_err "--unit: one unit's id"
-  unset 'CLI_FILTER[unit]'
+  unset 'CLI_FILTER[unit_id]'
   local ref="${1:-}" fmt="${CLI_OPT[format]:-text}" id e url store="" root=""
   case "$fmt" in text|mermaid) ;; *) cli_usage_err "--format $fmt: text or mermaid" ;; esac
   [[ -z "$ref" || -z "$unit" ]] || cli_usage_err "give an id or --unit, not both"
@@ -284,7 +284,7 @@ _gr_cmd_graph() {
   if [[ -n "$ref" ]]; then
     root="$ref"
     if [[ -z "${I_STATE[$root]+x}" ]]; then
-      _wim_find "$ref" && [[ "$FOUND" == item ]] || anfs_fail_next "$EX_NOTFOUND" "wim list" "$ref: no item of $(anfs_display "$WM_SRC") has that id or alias"
+      _wim_find "$ref" && [[ "$FOUND" == item ]] || anfs_fail_next "$EX_NOTFOUND" "wim list" "$ref: no item of $(anfs_display "$WM_SRC") has that id or name"
       root="$REPLY"
     fi
     _gr_reach "$root"
@@ -390,15 +390,15 @@ _gr_after_entry() {
   _gr_resolve "$a"
   case "${GRR_STATUS[$a]:-missing}" in
     found) ;;
-    ambiguous) anfs_fail_next 1 "dsm store list" "after: $a: in several stores; qualify it, <store id>:$a" ;;
-    *) anfs_fail_next 1 "wim list" "after: $a: no such item, here or in another store on this machine (dsm store list)" ;;
+    ambiguous) anfs_fail_next 1 "dsm store list" "after_ids: $a: in several stores; qualify it, <store id>:$a" ;;
+    *) anfs_fail_next 1 "wim list" "after_ids: $a: no such item, here or in another store on this machine (dsm store list)" ;;
   esac
   if [[ "${GRR_OWN[$a]}" == true ]]; then
-    [[ -n "${I_FILE[${GRR_ID[$a]}]:-}" ]] || anfs_fail_next 1 "wim list" "after: $a: no such item"
+    [[ -n "${I_FILE[${GRR_ID[$a]}]:-}" ]] || anfs_fail_next 1 "wim list" "after_ids: $a: no such item"
     REPLY="${GRR_ID[$a]}"
     return 0
   fi
-  [[ "${GRR_TYPE[$a]}" == items ]] || anfs_fail_next 1 "wim list" "after: $a: no such item, here or in another store on this machine (dsm store list)"
+  [[ "${GRR_TYPE[$a]}" == items ]] || anfs_fail_next 1 "wim list" "after_ids: $a: no such item, here or in another store on this machine (dsm store list)"
   if [[ "$a" != *:* ]]; then REPLY="${GRR_ID[$a]}"; else REPLY="${GRR_SID[$a]:-${a%%:*}}:${GRR_ID[$a]}"; fi
 }
 

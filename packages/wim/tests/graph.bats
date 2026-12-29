@@ -28,8 +28,8 @@ store() {
 
 # <id> <state> <after, as the flow list's text, or ""> [priority] [unit]
 item() {
-  printf -- '---\ntype: item\nid: %s\ntitle: Item %s\nkind: plan\nstate: %s\n%s%s%screated: 2026-12-0%s\n---\n\n# Item %s\n' \
-    "$1" "$1" "$2" "${3:+after: [$3]\n}" "${4:+priority: $4\n}" "${5:+unit: $5\n}" "${6:-1}" "$1"
+  printf -- '---\ntype: item\nid: %s\ntitle: Item %s\nkind: plan\nstate: %s\n%s%s%screated_at: 2026-12-0%s\n---\n\n# Item %s\n' \
+    "$1" "$1" "$2" "${3:+after_ids: [$3]\n}" "${4:+priority: $4\n}" "${5:+unit_id: $5\n}" "${6:-1}" "$1"
 }
 
 # alpha: a0 (done) <- a1 (ready) <- a2 (ready) <- a3 (draft); a1 <- a4 (ready, P1); a5 (ready, P1,
@@ -56,7 +56,7 @@ machine() {
 }
 
 # Each item's "<id>:<blocked>:<blocked_by joined by +>:<depth>:<unblocks>", in id order
-derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by | join("+")):\(.depth // "-"):\(.unblocks // "-")"] | join(" ")'; }
+derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by_ids | join("+")):\(.depth // "-"):\(.unblocks_count // "-")"] | join(" ")'; }
 
 @test "list: blocked, blocked_by, depth, unblocks; through a filter; --unblocked; a page's rows as every item's" {
   machine
@@ -74,8 +74,8 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by | join(
     [[ -n "$cur" ]] || break
   done
   [ "$(derived "$(jq -sc . <<< "$rows")")" = "$want" ]
-  run --separate-stderr wim list --repo alpha/docs --limit 4 --columns=id,blocked,blocked_by,depth,unblocks
-  [ "$output" = "$(_ANFS_TABLE=tsv wim list --repo alpha/docs --columns=id,blocked,blocked_by,depth,unblocks | head -4)" ]
+  run --separate-stderr wim list --repo alpha/docs --limit 4 --columns=id,blocked,blocked_by_ids,depth,unblocks_count
+  [ "$output" = "$(_ANFS_TABLE=tsv wim list --repo alpha/docs --columns=id,blocked,blocked_by_ids,depth,unblocks_count | head -4)" ]
   # a filter or a sort on a derived key, then the page
   run --separate-stderr wim list --repo alpha/docs --unblocked --limit 2 --json
   # what can start now (it was dsm next): ready, the first first
@@ -97,18 +97,18 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by | join(
 @test "list: an item of another store that is done satisfies after:, once it is (read from its clone)" {
   machine
   run wim list --repo alpha/docs --json
-  [ "$(jf "$output" '.[] | select(.id == "alp-a7a7") | .blocked_by | join(" ")')" = "bet-b1b1 alp-zzzz" ]
+  [ "$(jf "$output" '.[] | select(.id == "alp-a7a7") | .blocked_by_ids | join(" ")')" = "bet-b1b1 alp-zzzz" ]
   sed -i.bak 's/^state: ready/state: done/' spaces/beta/docs/items/bet-b1b1-beta-one.md && rm spaces/beta/docs/items/*.bak
   run wim list --repo alpha/docs --json
   # the missing id stays in the way
-  [ "$(jf "$output" '.[] | select(.id == "alp-a7a7") | .blocked_by | join(" ")')" = "alp-zzzz" ]
+  [ "$(jf "$output" '.[] | select(.id == "alp-a7a7") | .blocked_by_ids | join(" ")')" = "alp-zzzz" ]
 }
 
 @test "list --unblocked: ready and not blocked, by priority, then unblocks, then the oldest" {
   machine
   run wim list --unblocked --repo alpha/docs --json
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" '[.[] | .id + ":" + ((.priority // "-") | tostring) + ":" + (.unblocks | tostring)] | join(" ")')" = \
+  [ "$(jf "$output" '[.[] | .id + ":" + ((.priority // "-") | tostring) + ":" + (.unblocks_count | tostring)] | join(" ")')" = \
     "alp-a5a5:1:0 alp-a1a1:2:3 alp-a8a8:3:0" ]
   run wim list --unblocked --repo alpha/docs
   [[ "${lines[0]}" == alp-a5a5* ]]
@@ -123,11 +123,11 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by | join(
   run wim show alp-a9a9 --repo alpha/docs
   [[ "$output" == *"zzzzzzzzz9:zzz-q1q1  (its store is not on this machine)"* ]]
   run wim show alp-a1a1 --repo alpha/docs --json
-  [ "$(jf "$output" '"\(.blocked):\(.blocked_by | length):\(.depth):\(.unblocks)"')" = "false:0:0:3" ]
+  [ "$(jf "$output" '"\(.blocked):\(.blocked_by_ids | length):\(.depth):\(.unblocks_count)"')" = "false:0:0:3" ]
   run wim show alp-a1a1 --repo alpha/docs
   [[ "$output" == *"Depth: 0 (can start)"* ]] && [[ "$output" == *"Unblocks: 3"* ]]
   run wim show alp-a6a6 --repo alpha/docs --json
-  [ "$(jf "$output" '"\(.blocked):\(.blocked_by | join(" ")):\(.depth)"')" = "false:alp-a2a2:null" ]
+  [ "$(jf "$output" '"\(.blocked):\(.blocked_by_ids | join(" ")):\(.depth)"')" = "false:alp-a2a2:null" ]
 }
 
 @test "graph: an item's both ways, as layers; a unit's; Mermaid" {
@@ -163,9 +163,9 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by | join(
   machine
   run wim validate spaces/alpha/docs --json
   [ "$(jf "$output" '[.[] | select(.rule == "after") | .file + ":" + .status + ":" + .detail] | join("|")')" = \
-    "items/alp-a6a6-six.md:warn:done, but after: alp-a2a2 is not (ready)" ]
+    "items/alp-a6a6-six.md:warn:done, but after_ids: alp-a2a2 is not (ready)" ]
   [ "$(jf "$output" '[.[] | select(.rule == "ref") | .status + ":" + .detail] | join("|")')" = \
-    "fail:after: alp-zzzz is no item|warn:after: zzzzzzzzz9:zzz-q1q1: store zzzzzzzzz9 is not on this machine (dsm store list): it reads as blocked" ]
+    "fail:after_ids: alp-zzzz is no item|warn:after_ids: zzzzzzzzz9:zzz-q1q1: store zzzzzzzzz9 is not on this machine (dsm store list): it reads as blocked" ]
   [ "$(jf "$output" '[.[] | select(.rule == "cycle")] | length')" = 0 ]
   # a loop written by hand: a1 after a3 (a3 after a2 after a1)
   d=spaces/alpha/docs
@@ -173,7 +173,7 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by | join(
   run wim validate "$d" --json
   [ "$status" -eq 1 ]
   [ "$(jf "$output" '[.[] | select(.rule == "cycle") | .file + ":" + .status + ":" + .detail] | join("|")')" = \
-    "items/alp-a1a1-one.md:fail:after: a cycle: alp-a1a1 → alp-a3a3 → alp-a2a2 → alp-a1a1 (each after the next): no order can finish it" ]
+    "items/alp-a1a1-one.md:fail:after_ids: a cycle: alp-a1a1 → alp-a3a3 → alp-a2a2 → alp-a1a1 (each after the next): no order can finish it" ]
   run wim graph show --repo alpha/docs --json
   [ "$(jf "$output" '[.[] | select(.cycle) | .id] | sort | join(" ")')" = "alp-a1a1 alp-a2a2 alp-a3a3" ]
 }
@@ -181,24 +181,24 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by | join(
 @test "set after: another store's item; a cycle refused; new item --after the same" {
   machine
   d=spaces/alpha/docs
-  run wim update alp-a5a5 after=alp-a3a3 --repo alpha/docs
+  run wim update alp-a5a5 after_ids=alp-a3a3 --repo alpha/docs
   [ "$status" -eq 0 ]
-  grep -qx 'after: \[alp-a3a3\]' "$d/items/alp-a5a5-five.md"
-  run wim update alp-a1a1 after=alp-a3a3 --repo alpha/docs --no-commit
+  grep -qx 'after_ids: \[alp-a3a3\]' "$d/items/alp-a5a5-five.md"
+  run wim update alp-a1a1 after_ids=alp-a3a3 --repo alpha/docs --no-commit
   [ "$status" -eq 1 ]
-  [[ "$output" == *"after: a cycle: alp-a1a1 after alp-a3a3 → alp-a2a2 → alp-a1a1"* ]]
-  run wim update alp-a5a5 after=alp-a5a5 --repo alpha/docs --no-commit
+  [[ "$output" == *"after_ids: a cycle: alp-a1a1 after alp-a3a3 → alp-a2a2 → alp-a1a1"* ]]
+  run wim update alp-a5a5 after_ids=alp-a5a5 --repo alpha/docs --no-commit
   [ "$status" -eq 1 ]
-  run wim update alp-a5a5 after=bet-b1b1,bbbbbbbbb1:bet-b2b2 --repo alpha/docs --no-commit
+  run wim update alp-a5a5 after_ids=bet-b1b1,bbbbbbbbb1:bet-b2b2 --repo alpha/docs --no-commit
   [ "$status" -eq 0 ]
-  grep -qx 'after: \[bet-b1b1, bbbbbbbbb1:bet-b2b2\]' "$d/items/alp-a5a5-five.md"
-  run wim update alp-a5a5 after=bet-zzzz --repo alpha/docs --no-commit
+  grep -qx 'after_ids: \[bet-b1b1, bbbbbbbbb1:bet-b2b2\]' "$d/items/alp-a5a5-five.md"
+  run wim update alp-a5a5 after_ids=bet-zzzz --repo alpha/docs --no-commit
   [ "$status" -eq 1 ]
-  run wim update alp-a5a5 after=zzzzzzzzz9:zzz-q1q1 --repo alpha/docs --no-commit
+  run wim update alp-a5a5 after_ids=zzzzzzzzz9:zzz-q1q1 --repo alpha/docs --no-commit
   [ "$status" -eq 1 ]
   run wim create --repo alpha/docs --after bet-b1b1 --json 'Waits on beta'
   [ "$status" -eq 0 ]
-  grep -qx 'after: \[bet-b1b1\]' "$(jf "$output" .result.path)"
+  grep -qx 'after_ids: \[bet-b1b1\]' "$(jf "$output" .result.path)"
 }
 
 @test "search: one quoted phrase of several words that finds nothing says so" {

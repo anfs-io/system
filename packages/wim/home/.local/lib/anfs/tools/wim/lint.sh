@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC2153 # the globals are wim.sh's and items.sh's (I_*, U_*, R_*, WM_*)
 # wim validate: the rules of FORMAT.md that are the work's (its items, units, catalogs, the graph
-# of after:, the units' decisions, what git says of done items), a row per finding (anfs_finding,
+# of after_ids:, the units' decisions, what git says of done items), a row per finding (anfs_finding,
 # the validate group's). The store's own rules (its files and directories, front matter, ids
 # unique, renames, links, refs, the glossaries, documents, aliases) are dsm validate's. Sourced by
 # wim for validate only, after wim.sh, items.sh and graph.sh.
@@ -153,7 +153,7 @@ _wim_lint_decision() {
 }
 declare -gA _WIM_DSEEN=() _WIM_DLAST=()
 
-# [lint: ref] an after: entry <a> of <rel> that is not one of the store's items: another store's
+# [lint: ref] an after_ids: entry <a> of <rel> that is not one of the store's items: another store's
 # item (2.11: <store id>:<id>, or an id whose prefix is another store's) resolves (a store not on
 # this machine, or an id found in several: a warning; it reads as blocked), else no item (error).
 # As dsm record resolve says it (_gr_resolve's, run for every entry at once)
@@ -161,13 +161,13 @@ _wim_lint_after_ref() {
   local rel="$1" a="$2" st="${GRR_STATUS[$2]:-missing}" bare="${2#*:}"
   case "$st" in
     found)
-      [[ "${GRR_OWN[$a]}" != true ]] || { [[ -n "${I_FILE[${GRR_ID[$a]}]:-}" ]] || _lint "$rel" 1 ref error "after: $a is no item"; return; }
-      [[ "${GRR_TYPE[$a]}" == items ]] || _lint "$rel" 1 ref error "after: $a is no item of store ${GRR_STORE[$a]} (a ${GRR_TYPE[$a]})" ;;
-    ambiguous) _lint "$rel" 1 ref warning "after: $a is in several stores: qualify it, <store id>:$bare (it reads as blocked)" ;;
-    nostore) _lint "$rel" 1 ref warning "after: $a: store ${a%%:*} is not on this machine (dsm store list): it reads as blocked" ;;
-    noprefix) _lint "$rel" 1 ref error "after: $a is no item (no store here has the prefix ${bare%-*})" ;;
-    *) if [[ -n "${GRR_STORE[$a]:-}" ]]; then _lint "$rel" 1 ref error "after: $a is no item of store ${GRR_STORE[$a]}"
-       else _lint "$rel" 1 ref error "after: $a is no item"
+      [[ "${GRR_OWN[$a]}" != true ]] || { [[ -n "${I_FILE[${GRR_ID[$a]}]:-}" ]] || _lint "$rel" 1 ref error "after_ids: $a is no item"; return; }
+      [[ "${GRR_TYPE[$a]}" == items ]] || _lint "$rel" 1 ref error "after_ids: $a is no item of store ${GRR_STORE[$a]} (a ${GRR_TYPE[$a]})" ;;
+    ambiguous) _lint "$rel" 1 ref warning "after_ids: $a is in several stores: qualify it, <store id>:$bare (it reads as blocked)" ;;
+    nostore) _lint "$rel" 1 ref warning "after_ids: $a: store ${a%%:*} is not on this machine (dsm store list): it reads as blocked" ;;
+    noprefix) _lint "$rel" 1 ref error "after_ids: $a is no item (no store here has the prefix ${bare%-*})" ;;
+    *) if [[ -n "${GRR_STORE[$a]:-}" ]]; then _lint "$rel" 1 ref error "after_ids: $a is no item of store ${GRR_STORE[$a]}"
+       else _lint "$rel" 1 ref error "after_ids: $a is no item"
        fi ;;
   esac
 }
@@ -194,7 +194,7 @@ _wim_lint_bodies() {
       case "$t" in
         B) [[ -n "${open[$rel]:-}" ]] || continue
            for a in $(grep -oE "$WM_ID_PAT" <<< "$rest"); do
-             [[ "${after[$rel]:-}" == *" $a "* ]] || _lint "$rel" "$ln" blocked warning "Blocked by $a, but after: does not hold it"
+             [[ "${after[$rel]:-}" == *" $a "* ]] || _lint "$rel" "$ln" blocked warning "Blocked by $a, but after_ids: does not hold it"
            done ;;
         R) [[ -n "${open[$rel]:-}" ]] || continue
            _lint "$rel" "$ln" retired warning "$rest in an open item: done is state (a done part is its own item, or said in words)" ;;
@@ -281,12 +281,12 @@ _wim_lint() {
     rel="${I_FILE[$id]}"
     _wim_lint_item "$id"
     u="${I_UNIT[$id]}"
-    [[ -z "$u" || -n "${U_FILE[$u]:-}" ]] || _lint "$rel" 1 ref error "unit: $u is no unit ($WM_UDIR/$u.md)"
+    [[ -z "$u" || -n "${U_FILE[$u]:-}" ]] || _lint "$rel" 1 ref error "unit_id: $u is no unit ($WM_UDIR/$u.md)"
     for a in ${I_NEEDS[$id]}; do
       [[ "$a" == person || -n "${I_FILE[$a]:-}" ]] || _lint "$rel" 1 enum error "needs: $a is neither person nor an item"
     done
   done
-  # the graph of after: (graph.sh): the entries of other stores resolved at once, [lint: ref],
+  # the graph of after_ids: (graph.sh): the entries of other stores resolved at once, [lint: ref],
   # [lint: cycle], [lint: after]
   _gr_derive
   for id in "${ITEMS[@]}"; do
@@ -361,7 +361,7 @@ _wim_files_json() {
         | {type: $t, file: $rel, path: $path, fields: $fm,
            id: (($fm.id // null | if . == null then null else tostring end) //
                 (if $t == "units" then $stem else ($stem | capture("^(?<i>[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8})(-|$)").i // $stem) end)),
-           aliases: ([$fm.alias // empty] | flatten | map(tostring))}'
+           name: ($fm.name // null | if . == null then null else tostring end)}'
     done
     printf ']\n'
   } > "$out"

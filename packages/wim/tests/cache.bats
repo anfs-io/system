@@ -13,10 +13,10 @@ item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 setup() {
   wim_setup
   git init -q -b main "$HOME/docs"
-  file docs/.anfs/store.yml 'prefix: acme\nformat: "2.6"\n'
+  file docs/.anfs/store.yml 'prefix: acme\nformat: "3"\n'
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit: alpha\nalias: [falcon]\ncreated: 2026-12-01\n" "# One\n"
-  item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: bug\nstate: draft\nunit: alpha\nalias: [heron]\nafter: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\ncreated_at: 2026-12-01\n" "# One\n"
+  item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: bug\nstate: draft\nunit_id: alpha\nname: heron\nafter_ids: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
   cd "$HOME/docs"
   wim unit render >/dev/null
@@ -53,7 +53,7 @@ reads() { wim list --json | jq -c '[.[] | {id, state, title, blocked, blocked_by
   [ "$(wim list --json | jq -r '.[] | select(.id == "acme-x9z2") | .title')" = "Two again" ]
   [ "$(wim show acme-x9z2 --json | jq -r .title)" = "Two again" ]
   # a new file
-  item acme-n3w1-new "id: acme-n3w1\ntitle: New\nkind: idea\nstate: draft\nalias: [osprey]\n"
+  item acme-n3w1-new "id: acme-n3w1\ntitle: New\nkind: idea\nstate: draft\nname: osprey\n"
   [ "$(wim list --json | jq -r '[.[].id] | join(" ")')" = "acme-k3q7 acme-n3w1 acme-x9z2" ]
   [ "$(wim show osprey --json | jq -r .title)" = New ]
 }
