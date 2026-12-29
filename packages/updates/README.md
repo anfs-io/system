@@ -22,8 +22,9 @@ The policy is `updates:` in `~/.config/anfs/machine.yml`:
 updates:
   check: daily      # never, hourly, daily, weekly, or a schedule (every 6h, daily 09:00, weekly mon 09:00)
   download: false   # fetch ahead what an upgrade needs
+  install: ask      # ask, or tonight: a new set scheduled for the window (never at once)
   window: "03:00"   # when --tonight runs it: HH:MM (two hours), or HH:MM-HH:MM
-  notify: true      # tell you when something new is ready, and how a scheduled upgrade ended
+  notify: false     # tell you when something new is ready, and how an upgrade ended
 ```
 
 `anfs updates show` shows it, each value with where it comes from; `anfs updates set

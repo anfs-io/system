@@ -138,11 +138,12 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
   [ "$status" -eq 0 ]
   [[ "$output" == *"Check: daily (core's default)"* ]] || { echo "$output"; echo "$stderr"; false; }
   [[ "$output" == *"Download: false (core's default)"* ]]
-  [[ "$output" == *"Notify: true (core's default)"* ]]
+  [[ "$output" == *"Install: ask (core's default)"* ]]
+  [[ "$output" == *"Notify: false (core's default)"* ]]
   yq -i '.updates = {"check": "weekly", "window": "02:30-04:00"}' "$CFG/anfs/machine.yml"
   t updates show --json
   [ "$status" -eq 0 ]
-  [ "$(jq -c '[.check, .download, .window, .notify]' <<< "$output")" = '["weekly",false,"02:30-04:00",true]' ] || { echo "$output"; false; }
+  [ "$(jq -c '[.check, .download, .install, .window, .notify]' <<< "$output")" = '["weekly",false,"ask","02:30-04:00",false]' ] || { echo "$output"; false; }
   [ "$(jq -r '.layers.check' <<< "$output")" = machine ]
   [ "$(jq -r '.layers.download' <<< "$output")" = default ]
   [ "$(jq -r '.put_off' <<< "$output")" = 0 ]
@@ -152,12 +153,12 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
   yq -i '.updates = {"check": "monthly", "download": "yes", "frob": 1}' "$CFG/anfs/machine.yml"
   t updates show
   [ "$status" -eq 0 ]
-  [[ "$stderr" == *"updates: has no frob (its keys: check, download, window and notify)"* ]] || { echo "$stderr"; false; }
+  [[ "$stderr" == *"updates: has no frob (its keys: check, download, install, window and notify)"* ]] || { echo "$stderr"; false; }
   [[ "$stderr" == *"updates.check: monthly is not never, hourly, daily, weekly or a schedule"*"the default (daily) is used"* ]]
   [[ "$stderr" == *"updates.download: yes is not true or false; the default (false) is used"* ]]
   t updates show --json
   [ "$status" -eq 0 ]
-  [ "$(jq -c '[.check, .download, .window, .notify]' <<< "$output")" = '["daily",false,"03:00",true]' ] || { echo "$output"; echo "$stderr"; false; }
+  [ "$(jq -c '[.check, .download, .install, .window, .notify]' <<< "$output")" = '["daily",false,"ask","03:00",false]' ] || { echo "$output"; echo "$stderr"; false; }
 }
 
 @test "updates set writes machine.yml's updates: (checked first; KEY= the default again); -n changes nothing" {
@@ -176,6 +177,9 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
   [[ "$stderr" == *"check: fortnightly is not never, hourly, daily, weekly or a schedule"* ]]
   t updates set colour=blue
   [ "$status" -eq 64 ]
+  t updates set install=now
+  [ "$status" -eq 64 ]
+  [[ "$stderr" == *"install: now is not ask or tonight"* ]]
   t updates set download= window=
   [ "$status" -eq 0 ]
   [ "$(yq '.updates' "$CFG/anfs/machine.yml")" = null ]
@@ -380,6 +384,7 @@ events() { cat "$EVENTS"/*.jsonl 2>/dev/null | jq -r '.type | sub("^io.anfs."; "
 
 @test "the tick: the window come with the updater gone: dropped, the person told" {
   release
+  yq -i '.updates.notify = true' "$CFG/anfs/machine.yml"
   timer_on
   rm "$STUB/updater-on"
   now=$(date +%s)
@@ -455,8 +460,9 @@ STUB
   [ "$(jq -r '.kept | join(",")' "$UPS/last.json")" = "anfs-io/tap/anfs-core" ]
 }
 
-@test "the tick: a check when due, the person told once; not again until it is due" {
+@test "the tick: a check when due, the person told once (notify: true); not again until it is due" {
   release
+  yq -i '.updates.notify = true' "$CFG/anfs/machine.yml"
   t __upgrade_tick
   [ "$status" -eq 0 ]
   [ "$(cat "$STUB/notified")" = "Updates ready|anfs 0.52.0, 1 source: anfs upgrade, or anfs upgrade --tonight" ] || { echo "$output"; echo "$stderr"; cat "$STUB/notified"; cat "$STUB/calls"; false; }
@@ -478,6 +484,7 @@ STUB
 
 @test "the tick: the window come runs the upgrade (told how it ended); one missed moves a night on" {
   release
+  yq -i '.updates.notify = true' "$CFG/anfs/machine.yml"
   timer_on
   now=$(date +%s)
   mkdir -p "$UPS"
@@ -496,4 +503,25 @@ STUB
   not grep -qx 'ppm upgrade' "$STUB/calls"
   at=$(cut -f1 "$UPS/scheduled")
   (( at > now ))
+}
+
+@test "install: tonight: the tick schedules a new set for the window (never at once), once per set" {
+  release
+  timer_on
+  yq -i '.updates = {"install": "tonight", "notify": true}' "$CFG/anfs/machine.yml"
+  t __upgrade_tick
+  [ "$status" -eq 0 ] || { echo "$output"; echo "$stderr"; false; }
+  [ "$(cut -f3 "$UPS/scheduled")" = updates.install ]
+  not grep -qx 'ppm upgrade' "$STUB/calls"
+  [ "$(cat "$SRC/releases/anfs/release.yml")" = "version: 0.51.0" ]
+  [[ "$(cat "$STUB/notified")" == "Updates ready|anfs 0.52.0, 1 source: installs in the window, "*" (anfs upgrade --cancel)" ]] || { cat "$STUB/notified"; false; }
+  # dropped by the person: the same set is not scheduled again
+  t upgrade --cancel
+  t _ANFS_UPGRADE_NOW=$(( $(date +%s) + 90000 )) __upgrade_tick
+  [ ! -e "$UPS/scheduled" ]
+  # ask (the default): nothing scheduled
+  yq -i '.updates = {}' "$CFG/anfs/machine.yml"
+  rm -f "$UPS/installs" "$UPS/available"
+  t _ANFS_UPGRADE_NOW=$(( $(date +%s) + 200000 )) __upgrade_tick
+  [ ! -e "$UPS/scheduled" ]
 }

@@ -96,9 +96,9 @@ declare -gA _ANFS_UPGRADE_TIMER=(
   [label]=io.anfs.updates [unit]=anfs-updates.service [by]=anfs/updates [every]=$_ANFS_UPGRADE_TICK
   [desc]="anfs's updates: checks per machine.yml's updates:, runs an upgrade scheduled for its window"
 )
-_ANFS_UP_KEYS="check download window notify"
+_ANFS_UP_KEYS="check download install window notify"
 _ANFS_UP_BOOLS="download notify"
-_ANFS_UP_DEFAULTS=(check '"daily"' download false window '"03:00"' notify true)
+_ANFS_UP_DEFAULTS=(check '"daily"' download false install '"ask"' window '"03:00"' notify false)
 # The updater (anfs/updater): its runner, the copy at the paths register's lib.updater, which anfs
 # migrate never moves (anfs-3zpg1). ANFS_UPDATER_BIN set: a test's stub
 if [[ -z "${ANFS_UPDATER_BIN:-}" ]]; then
@@ -140,14 +140,16 @@ The host's update settings, machine.yml's updates: merged over core's
 defaults, each value with the layer it comes from; then the last check,
 the upgrade scheduled (and how often a busy host put it off) and the
 last upgrade" \
-    --detail "host:Name check download? window notify? layers{}:- checked scheduled put_off#:Put_off last last_at:- ready#"
+    --detail "host:Name check download? install window notify? layers{}:- checked scheduled put_off#:Put_off last last_at:- ready#"
   cli_cmd "updates update" "Set the host's update settings in machine.yml
 
 Each KEY=VALUE is checked first (none is written when one is not valid),
 then written into machine.yml's updates:; KEY= takes it off, its default
 again. The keys: check (never, hourly, daily, weekly or a schedule),
-download (true or false), window (HH:MM, two hours, or HH:MM-HH:MM),
-notify (true or false). -n prints the rows and changes nothing" \
+download (true or false), install (ask, or tonight: a new set is
+scheduled for the window, never installed at once), window (HH:MM, two
+hours, or HH:MM-HH:MM), notify (true or false). -n prints the rows and
+changes nothing" \
     --arg "assignment...: KEY=VALUE, or KEY= for the default" \
     --opt "-n --dry-run: The rows: each key, its value now and the new one; change nothing" \
     --example "anfs updates set window=02:00-04:00" --example "anfs updates set download=" --changes
@@ -230,6 +232,7 @@ _anfs_up_valid() {
       REPLY="never, hourly, daily, weekly or a schedule ($ANFS_SCHEDULE_HELP)"
       [[ "$v" =~ ^(never|hourly|daily|weekly)$ ]] || { [[ -n "$v" ]] && anfs_schedule_valid "$v"; } ;;
     download|notify) REPLY="true or false"; [[ "$v" == true || "$v" == false ]] ;;
+    install) REPLY="ask or tonight"; [[ "$v" == ask || "$v" == tonight ]] ;;
     window) REPLY="HH:MM or HH:MM-HH:MM"; [[ "$v" =~ $_ANFS_UP_WINDOW_RE ]] ;;
     *) REPLY="a key of updates: ($(_anfs_up_keys_said))"; return 1 ;;
   esac
@@ -574,7 +577,33 @@ _anfs_up_record() {
   _anfs_up_event upgrade.available ready="$n" anfs="$UP_HAVE" to="${UP_AVAIL:-$UP_HAVE}"
   $tell && [[ "${UP_SET[notify]}" == true ]] || return 0
   _anfs_up_summary
-  _anfs_up_notify "Updates ready" "$REPLY: anfs upgrade, or anfs upgrade --tonight"
+  if _anfs_up_scheduled; then
+    local s="$REPLY"
+    _anfs_up_time "$UP_S_AT"
+    _anfs_up_notify "Updates ready" "$s: installs in the window, $REPLY (anfs upgrade --cancel)"
+  else
+    _anfs_up_notify "Updates ready" "$REPLY: anfs upgrade, or anfs upgrade --tonight"
+  fi
+}
+
+# install: tonight (the tick's): a set not scheduled before is scheduled for the window, by
+# updates.install; never installed at once. Once per set (UP_DIR/installs: the set it scheduled),
+# so a set whose upgrade failed is not tried again each night. Usage: _anfs_up_auto <now>
+_anfs_up_auto() {
+  local sig done=""
+  [[ "${UP_SET[install]}" == tonight ]] && (( ${#UP_R_KIND[@]} > 0 )) || return 0
+  _anfs_up_scheduled && return 0
+  sig=$(_anfs_up_ready_text | cut -f1,2,4)
+  [[ ! -f "$UP_DIR/installs" ]] || done=$(cat "$UP_DIR/installs")
+  [[ "$sig" != "$done" ]] || return 0
+  if ! _anfs_up_updater_on; then
+    _anfs_log upgrade "install: tonight, and no updater to run it (anfs/updater): nothing scheduled"
+    return 0
+  fi
+  _anfs_up_schedule "$1" updates.install
+  printf '%s\n' "$sig" > "$UP_DIR/installs"
+  _anfs_up_time "$UP_W_AT"
+  _anfs_log upgrade "install: tonight: the upgrade scheduled for the window, $REPLY"
 }
 
 # What is ready in a few words, into REPLY: "anfs 0.52.0, 2 sources, 3 packages"
@@ -1119,7 +1148,13 @@ cmd___upgrade_tick() {
   fi
   [[ ! -f "$UP_CHECKED" ]] || last=$(cat "$UP_CHECKED" 2>/dev/null) || last=0
   [[ "$last" =~ ^[0-9]+$ ]] || last=0
-  # the check: anfs upgrade -n --fetch's, the person told of a new set
-  ! anfs_schedule_due "${UP_SET[schedule]}" "$now" "$last" || _anfs_up_fetch true
+  # the check: anfs upgrade -n --fetch's; with install: tonight a new set scheduled first, so
+  # the person is told when it installs
+  if anfs_schedule_due "${UP_SET[schedule]}" "$now" "$last"; then
+    _anfs_up_check true
+    _anfs_up_download
+    _anfs_up_auto "$now"
+    _anfs_up_record true
+  fi
   anfs_record_unlock "$UP_LOCK"
 }

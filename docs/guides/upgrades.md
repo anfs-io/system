@@ -75,11 +75,14 @@ yours to choose, in `~/.config/anfs/machine.yml`:
 updates:
   check: daily      # never, hourly, daily, weekly, or a time: daily 09:00, weekly mon 09:00, every 6h
   download: false   # download what an upgrade needs ahead, so it is quick
+  install: ask      # ask: wait for you; tonight: plan each new set for tonight's window
   window: "03:00"   # when a planned upgrade runs: 03:00 (for two hours), or 02:00-05:00
-  notify: true      # tell me when something new is ready, and how a planned upgrade went
+  notify: false     # tell me when something new is ready, and how an upgrade went
 ```
 
 Each key is optional: what you leave out keeps its default, shown above. `anfs updates
 show` shows your settings and where each value comes from; `anfs updates set download=true`
 changes one, and `anfs updates set download=` puts it back to its default.
-There is no setting that installs on its own: an upgrade always waits for you.
+Nothing installs the moment it is found: with `install: ask` an upgrade waits for you, and with
+`install: tonight` each new set is planned for tonight's window, as if you had run `anfs upgrade
+--tonight`.

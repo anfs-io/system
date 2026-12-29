@@ -101,10 +101,10 @@ SH
 # The line number of the first log line matching <pattern>
 at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
 
-@test "the system manifest validates: the toolkit, the updater and linger for it, nothing else" {
+@test "the system manifest validates: the toolkit, the updater, the updates timer and linger for them, nothing else" {
   run "$STM" show anfs/system
   [ "$status" -eq 0 ]
-  for p in anfs ppm psm wsm dsm node updater linger; do [[ "$output" == *"anfs/$p"* ]]; done
+  for p in anfs ppm psm wsm dsm node updater updates linger; do [[ "$output" == *"anfs/$p"* ]]; done
   # nor the extensions: containers (pcm, with podman and varlock) and machines are anfs package's
   [[ "$output" != *pmm* && "$output" != *qemu* && "$output" != *anfs/pcm* && "$output" != *anfs/podman* ]]
   # the base (the person, 2026-12-15): no container, no machine, not the bus nor the dashboard

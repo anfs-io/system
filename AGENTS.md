@@ -1778,9 +1778,10 @@ anfs-0ha10's, calls `anfs upgrade` through RPC.
   core's defaults through layers.sh (`anfs updates show`, each value's layer; `anfs
   updates set KEY=VALUE`, `KEY=` the default again). `check` (`never`, `hourly`, `daily`, `weekly`
   or a schedule.sh schedule; default `daily`), `download` (`brew fetch` ahead; default `false`),
-  `window` (`HH:MM`, two hours, or `HH:MM-HH:MM`, local; default `03:00`), `notify` (`anfs
-  notify` when a new set is ready and when a scheduled upgrade ends; default `true`). A value not
-  valid, or an unknown key, is warned about and the default used. No key installs unasked.
+  `install` (`ask`, the default, or `tonight`: the tick schedules a new set for the window, once
+  per set, never at once), `window` (`HH:MM`, two hours, or `HH:MM-HH:MM`, local; default
+  `03:00`), `notify` (`anfs notification send` when a new set is ready and when an upgrade ends;
+  default `false`). A value not valid, or an unknown key, is warned about and the default used.
 - **The check** (`anfs upgrade -n --fetch`; the timer's tick runs the same) fetches, then lists what is ready and what it brings: anfs
   itself (ppm's `lib/ppm/anfs.sh`: Homebrew's tap after `brew update`, its owner only, or a
   checkout's upstream `distro/lib/anfs/VERSION`; the release's notes, `docs/releases/<major>-<minor>.md`), each
