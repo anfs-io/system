@@ -130,3 +130,35 @@ no_quire() {
   [ "$(jq -c '.methods[] | select(.name == "wim.item.show") | .result.schema.properties.fields' <<< "$output")" = \
     '{"type":"object","additionalProperties":true}' ]
 }
+
+@test "wim item-type show: quire's item type passed through (a stub's as it is); text by detail.sh; a store" {
+  stub_quire
+  run --separate-stderr wim item-type show --json
+  [ "$status" -eq 0 ]
+  [ "$(jq -cS . <<< "$output")" = "$(jq -cS . "$STUB/item.json")" ]
+  [ "$(jq -r '.schema.properties.blocked_by_ids["x-quire-association"].inverse_of' <<< "$output")" = blocks ]
+  run --separate-stderr wim item-type show
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'Name: item\nTitle: Item\nVersion: 1\n'* ]]
+  [[ "$output" == *$'\nKinds:\n  - plan\n  - bug\n  - idea\n  - task\n  - chore\n'* ]]
+  [[ "$output" == *$'  - doing  (active)\n'* ]]
+  # --store names the store, from anywhere; an unknown one fails
+  cd "$HOME"
+  run --separate-stderr wim item-type show --store acme --json
+  [ "$status" -eq 0 ]
+  run --separate-stderr wim item-type show --store nosuch --json
+  [ "$status" -ne 0 ]
+}
+
+@test "wim __schema: wim.item_type.show, a read; no quire: 69" {
+  run --separate-stderr wim __schema
+  local m
+  m=$(jq -c '.methods[] | select(.name == "wim.item_type.show")' <<< "$output")
+  [ -n "$m" ]
+  [ "$(jq -r '."x-anfs-grant"' <<< "$m")" = read ]
+  [ "$(jq -r '.params | map(.name) | index("store") != null' <<< "$m")" = true ]
+  no_quire
+  run --separate-stderr wim item-type show --json
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == *"ppm install anfs/quire"* ]]
+}

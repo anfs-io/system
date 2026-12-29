@@ -179,6 +179,22 @@ read is {repo, error}; the others are still counted." \
   --opt "--store store...: One store each (its id, wsm repository id or label)" \
   --opt "--limit n: The first n rows of each list (default 5; 0: counts only)" \
   --example "wim count --store anfs/docs --store rws/docs --json" --result records
+cli_group item-type "The item type of a store: Quire's, as the store applies it" --default show
+cli_cmd "item-type show" "The item type of a store: its kinds, states, fields and schema
+
+The document type a store's items are (Quire's item: QUIRE.md in anfs/quire),
+as the store applies it: its kinds, its workflow states each in a category
+(open, active, done, dropped), the defaults, the tags with a meaning and its
+fields. --json is quire type show item's object as it is, the schema whole
+(x-quire-association, \$defs); a store's own values (its quire.yml) are
+applied here once egret lands. The SDK's models read it once per store." \
+  --example "wim item-type show --json  # the store's item type, its schema" \
+  --opt "--source dir: The source (default: the current directory's project's)" \
+  --opt "--store store: The store: its id, wsm repository id or label" \
+  --space "id: The source: this wsm space's document store" \
+  --detail "name:Name title version# description kinds[] default_kind states[name,category] default_state categories[] tags[tag,on,means] fields[]" \
+  --detail-json records
+
 cli_group unit "The units of the project's source" --default list
 cli_cmd "unit list" "The units: UNIT STATE ITEMS OPEN DONE OBJECTIVE
 
@@ -336,6 +352,7 @@ cmd_unit_list() { _wim_cmd_unit_list "$@"; }
 cmd_unit_render() { _wim_cmd_unit_render "$@"; }
 cmd_decision_list() { _wim_cmd_decision "$@"; }
 cmd_count() { _wim_cmd_count "$@"; }
+cmd_item_type_show() { _wim_cmd_item_type "$@"; }
 cmd_graph_show() {
   if [[ "${CLI_OPT[format]:-text}" == mermaid ]] && anfs_json_on; then cli_usage_err "--format mermaid is text: drop --json"; fi
   _gr_cmd_graph "$@"

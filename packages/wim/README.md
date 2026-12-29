@@ -32,6 +32,7 @@ It depends on dsm (and sqlite3, through it).
 | `wim verify <id>` | The person's review of an item (refused for an agent) |
 | `wim list --unblocked` | What can start now: ready and not blocked, the first first |
 | `wim graph show [<id>\|--unit u] [--format mermaid]` | The blocked-by graph (`blocked_by_ids`), as layers or a Mermaid flowchart |
+| `wim item-type show [--store s]` | The store's item type: Quire's (`quire type show item`, anfs/quire) as the store applies it; `--json` its object whole, the schema with `x-quire-association` (the SDK's models read it). wim's kinds, states and fields come from it |
 | `wim unit list \| render` | The units; `render` rewrites each unit's generated list of its items |
 | `wim feature list [<unit>]` | A unit's feature catalog, one row per feature in build order |
 | `wim decision list` | The units' decisions, newest first (the ADRs: `dsm doc list --type adr`) |

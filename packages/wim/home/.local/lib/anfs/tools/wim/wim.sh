@@ -50,7 +50,7 @@ _wim_quire() {
   local json t v
   json=$(quire type show item --json </dev/null 2>/dev/null) && [[ -n "$json" ]] ||
     anfs_fail 69 "quire is not installed: ppm install anfs/quire"
-  WM_ITEM_SCHEMA=""
+  WM_ITEM_SCHEMA="" WM_QUIRE_JSON="$json"
   while IFS=$'\t' read -r t v; do
     case "$t" in
       K) WM_KINDS="$v" ;;
@@ -66,6 +66,40 @@ _wim_quire() {
       (.states[] | "C\t" + .name + "=" + .category), "J\t" + (.schema | tojson)' <<< "$json" 2>/dev/null)
   [[ -n "${WM_KINDS:-}" && -n "${WM_STATES:-}" && -n "${WM_ITEM_FIELDS:-}" ]] ||
     anfs_fail 69 "quire's item type has no kinds, states or fields: ppm install anfs/quire"
+}
+
+# wim item-type show: the store's item type (the models' read, hearth Q1 d, Q5): quire's object
+# passed through under --json (_wim_quire's), the text by detail.sh. The store is resolved (an
+# unknown one fails as dsm says), where egret applies its quire.yml
+_wim_cmd_item_type() {
+  local t k v n a=()
+  _wim_source "${CLI_OPT[source]:-}"
+  case "${WM_SARGS[0]:-}" in
+    --store) a=("${WM_SARGS[1]}") ;;
+    --space) a=(--space "${WM_SARGS[1]}") ;;
+    --source) a=(--path "${WM_SARGS[1]}/") ;;
+  esac
+  _wim_dsm store show "${a[@]}" --json >/dev/null
+  _wim_quire
+  if anfs_json_on; then
+    jq -c '.' <<< "$WM_QUIRE_JSON"
+    return 0
+  fi
+  while IFS=$'\t' read -r t k v n; do
+    case "$t" in
+      f) anfs_field "$k" "$v" ;;
+      l) anfs_items "$k" ${v} ;;
+      s) anfs_entry states "$k" "$v" category="$v" ;;
+      g) anfs_entry tags "$k" "$n" on="$v" means="$n" ;;
+    esac
+  done < <(jq -r '(["name", "title", "version", "description", "default_kind", "default_state"][] as $k
+      | "f\t\($k)\t\(.[$k] // "" | tostring | gsub("[\t\n]"; " "))"),
+    "l\tkinds\t\(.kinds | join(" "))",
+    (.states[] | "s\t\(.name)\t\(.category)"),
+    "l\tcategories\t\(.categories | join(" "))",
+    (.tags[] | "g\t\(.tag)\t\(.on | gsub("[\t\n]"; " "))\t\(.means | gsub("[\t\n]"; " "))"),
+    "l\tfields\t\(.fields | join(" "))"' <<< "$WM_QUIRE_JSON")
+  anfs_detail
 }
 
 # The JSON Schema of item show's fields (cli_cmd --detail-schema, called for __schema only): Quire's

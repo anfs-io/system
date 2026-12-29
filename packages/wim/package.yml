@@ -45,3 +45,6 @@ meta:
     - {name: features, class: state, noun: feature}
     - {name: graphs, class: state, noun: graph}
     - {name: unit-decisions, class: state, noun: decision}
+    # a store's item type, Quire's as the store applies it (wim item-type show: hearth Q5; the
+    # models' read); quire keeps the standard types (its kind types), wim this store's view
+    - {name: item-types, class: state, noun: item-type}
