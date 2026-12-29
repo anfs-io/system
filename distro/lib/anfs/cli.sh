@@ -18,7 +18,7 @@
 # DECLARING
 #   cli_cmd <name> "<summary>" [--alias <name>]... [--opt "<spec>"]... [--arg "<spec>"]... [--passthrough] [--asks]
 #           [--grant read [--grant-write-if <option>] | --grant terminal] [--stable] [--writes-source]
-#           [--changes] [--space ["<KIND>: <help>"]] [--organization ["<KIND>: <help>"]]
+#           [--changes] [--host | --bus] [--space ["<KIND>: <help>"]] [--organization ["<KIND>: <help>"]]
 #           [--result text|messages|records]
 #           [--table "<HEADER:key>..."] [--detail "<key[shape][:Label]>..." [--detail-json array|records]]
 #   cli_group <name> "<summary>"       a command that only holds sub-commands
@@ -55,6 +55,16 @@
 #                                      records): it takes -n --dry-run, the plan, and changes
 #                                      nothing then (core AGENTS.md, "Every change to the machine
 #                                      is shown and reversible"; `anfs tool validate`'s dry-run row)
+#   --host                             the command changes the host itself, not the XDG and ANFS
+#                                      homes a job's sandbox moves (HOME's links and files outside
+#                                      them, launchd, systemd, podman, tart, the keychain, the
+#                                      tailnet, an outside service): cli_dispatch refuses it in a
+#                                      job's sandbox before it runs (paths.sh's anfs_host_ok, 1;
+#                                      its -n goes on; anfs-dvzsb). A label, never an option typed
+#   --bus                              an act the host's anfsd must see (an event it acts on, a key
+#                                      on the bus): refused the same way in a sandbox, whose event
+#                                      log and bus are the job's (paths.sh's anfs_bus_ok). A command
+#                                      whose arguments alone say so calls cli_guard bus itself
 #   --space ["<KIND>: <help>"]         the command acts in a space, the active space (scope.sh's
 #                                      anfs_active_space: the command line, ANFS_SPACE, the
 #                                      directory): it takes the shared --space SPACE, a space path
@@ -150,6 +160,8 @@
 #   __tables                 each --table command's name and its declaration, a NUL after each
 #   __commits                each --writes-source command's name, a NUL after each
 #   __changes                each --changes command's name, a NUL after each
+#   __hosts                  each --host or --bus command's name and its label, tab-separated,
+#                            a NUL after each (anfs tool validate's host row)
 #   __spaces                 each command's name, its function and what it declares of --space
 #                            and --organization (space, organization, both space-separated, a
 #                            list's space key: filter, its SPACE argument: argument),
@@ -305,6 +317,9 @@ declare -gA CLI_STABLE=()
 declare -gA CLI_WRITES_SOURCE=()
 # name -> 1 when the command changes the machine (cli_cmd --changes): it takes -n, the plan
 declare -gA CLI_CHANGES=()
+# name -> host or bus when the command changes the host or acts on what anfsd must see (cli_cmd
+# --host, --bus): refused in a job's sandbox before it runs (cli_guard)
+declare -gA CLI_HOST=()
 # name -> what it declares of the shared options (cli_cmd --space, --organization): "space",
 # "organization" or both, space-separated
 declare -gA CLI_SPACE_DECL=()
@@ -472,6 +487,10 @@ cli_cmd() {
       --stable) CLI_STABLE[$name]=1; shift ;;
       --writes-source) CLI_WRITES_SOURCE[$name]=1; shift ;;
       --changes) CLI_CHANGES[$name]=1; shift ;;
+      --host|--bus)
+        [[ -z "${CLI_HOST[$name]:-}" || "${CLI_HOST[$name]}" == "${1#--}" ]] ||
+          { echo "$CLI_TOOL: cli_cmd $name: --host and --bus: a command is one or the other" >&2; return 1; }
+        CLI_HOST[$name]="${1#--}"; shift ;;
       --space|--organization)
         a="${1#--}" tok=""
         if [[ "${2:-}" =~ ^[A-Za-z][A-Za-z0-9_-]*(\.\.\.)?:\  ]]; then tok="$2"; shift; fi
@@ -1540,6 +1559,13 @@ cli_dispatch() {
     done
     return 0
   fi
+  if [[ "${1:-}" == __hosts ]]; then
+    local t
+    for t in "${CLI_NAMES[@]}"; do
+      [[ -z "${CLI_HOST[$t]:-}" ]] || printf '%s\t%s\0' "$t" "${CLI_HOST[$t]}"
+    done
+    return 0
+  fi
   if [[ "${1:-}" == __details ]]; then
     local t
     for t in "${CLI_NAMES[@]}"; do
@@ -1604,6 +1630,8 @@ cli_dispatch() {
     _ANFS_DRY_RUN=false
     ! ${CLI_OPT[dry-run]:-false} || _ANFS_DRY_RUN=true
     _cli_space_opts "$CLI_COMMAND"
+    # what the host or its anfsd must see: never from a job's sandbox (cli_cmd --host, --bus)
+    [[ -z "${CLI_HOST[$CLI_COMMAND]:-}" ]] || cli_guard "${CLI_HOST[$CLI_COMMAND]}" || exit 1
     # A tool's own step between the line being read and the command running (ppm turns the
     # options into the variables its helpers read)
     ! declare -F cli_before_command >/dev/null || cli_before_command
@@ -1618,6 +1646,23 @@ cli_dispatch() {
   else
     "cmd_${CLI_COMMAND//[ -]/_}" "$@"
   fi
+}
+
+# Whether the running command may do <what> (default: the command) to the host (host) or on what
+# the host's anfsd must see (bus): not from a job's sandbox in the user's own HOME (paths.sh's
+# anfs_host_ok, anfs_bus_ok: one line on stderr, 1); its -n, which changes nothing, goes on.
+# cli_dispatch calls it for a command declared --host or --bus; a command whose arguments alone
+# say the act is the host's or the bus's (agm's headless session remove) calls it itself.
+# Usage: cli_guard host|bus [<what>] || exit 1
+cli_guard() {
+  [[ -n "${ANFS_AGM_SANDBOX:-}" ]] || return 0
+  ! ${CLI_OPT[dry-run]:-false} || return 0
+  declare -F anfs_host_ok >/dev/null || source "$_CLI_LIB/paths.sh"
+  case "$1" in
+    host) anfs_host_ok "${2:-$CLI_TOOL $CLI_COMMAND}" ;;
+    bus) anfs_bus_ok "${2:-$CLI_TOOL $CLI_COMMAND}" ;;
+    *) echo "$CLI_TOOL: cli_guard: host or bus, not '$1'" >&2; return 1 ;;
+  esac
 }
 
 # --json is a program's answer: nobody is there to be asked (units/cli/09). A command that would

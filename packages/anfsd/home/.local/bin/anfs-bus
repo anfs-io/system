@@ -108,18 +108,18 @@ cli_cmd up "Start NATS and anfsd, or the one named
 
 Start NATS and anfsd, or the one named: a row each (one running is
 kept as it is). -n prints the plan and changes nothing" --arg "[service]" \
-  --opt "-n --dry-run: Print the plan: each service and whether it starts; change nothing" --changes
+  --opt "-n --dry-run: Print the plan: each service and whether it starts; change nothing" --changes --host
 cli_cmd down "Stop anfsd and NATS, or the one named
 
 Stop anfsd and NATS, or the one named (they start again at the next
 login): a row each. -n prints the plan and changes nothing" --arg "[service]" \
-  --opt "-n --dry-run: Print the plan: each service it stops; change nothing" --changes
+  --opt "-n --dry-run: Print the plan: each service it stops; change nothing" --changes --host
 cli_cmd restart "Write the service again and restart it
 
 Write the service again and restart it (nats: server.conf from nats.env
 first; anfsd: ANFS_ANFSD_BIN or the release), both when none is named. -n
 prints the plan and changes nothing" --arg "[service]" \
-  --opt "-n --dry-run: Print the plan: each service it writes and restarts; change nothing" --changes
+  --opt "-n --dry-run: Print the plan: each service it writes and restarts; change nothing" --changes --host
 cli_cmd reload "Ask anfsd to read the dispatch rules again; nats: settings and joins
 
 anfsd (the default): SIGHUP, it reads the dispatch rules again. nats:
@@ -128,7 +128,7 @@ approve and revoke run it), then SIGHUP to NATS, which takes it without
 dropping a connection; anfsd is restarted when link.env changed (the
 sources and hubs it reads at its start). -n prints the plan and changes
 nothing" --arg "[service]" \
-  --opt "-n --dry-run: Print the plan: the service it asks to read again; change nothing" --changes
+  --opt "-n --dry-run: Print the plan: the service it asks to read again; change nothing" --changes --host
 cli_cmd logs "The services' log: the files (macOS) or the journal (Linux)" \
   --opt "-f --follow: Keep printing" --arg "[service]" --result text --grant-write-if follow
 cli_cmd test "Try a notification through the running anfsd
@@ -968,8 +968,5 @@ cmd_route_list() {
   done < <(TAB=$'\t' yq -p json -oy -r '.[] | [.route, .status, .space, .on, .notify, .reason, .space_id]
       | map(. // "" | tostring | sub("^$"; "-") | sub("[\t\n]"; " ")) | join(strenv(TAB))' <<< "$json") | anfs_table
 }
-
-# up, down, restart and reload are the host's services: never from a job's sandbox (anfs-xdfw1)
-cli_before_command() { anfs_host_command_ok || exit 1; }
 
 cli_dispatch "$@"

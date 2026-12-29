@@ -82,7 +82,7 @@ hand and what follows; exit 1 when a step failed) or refuse (the run ends
 canceled, its job stays). A policy change, a push under push: person and
 --through push are typed back at the terminal (never with -y). Unhandled
 work: redispatch (a headless session for the event after all: agm session
-create --event) or dismiss (nobody will handle it). A note or a report: done" \
+create --event) or dismiss (nobody will handle it). A note or a report: done" --bus \
   --opt "--through STEP: approve: also give the run's later steps now (install, push)" \
   --opt "--reason TEXT: refuse, dismiss, done: why" \
   --opt "--note TEXT: redispatch: appended to the run's prompt (what you decided)" \
@@ -96,7 +96,7 @@ Send a note (or, --kind report, a report) to SPACE's coordinator: kept by
 agm, and message.sent in SPACE's log, which wakes its coordinator. - reads
 the text from stdin. --to person --ask merge|install|push --job J: ask the
 person for a step of a job worked in by hand (no run, no verify:), in the
-space at . (its coordinator hears the outcome)" \
+space at . (its coordinator hears the outcome)" --bus \
   --opt "--to TO: A SPACE, or person (with --ask)" \
   --opt "--kind KIND: note (the default) or report" \
   --opt "--ask STEP: Ask the person for merge, install or push of --job" \
@@ -588,7 +588,6 @@ cmd_message_answer() {
     *) cli_usage_err "the verb is approve or refuse (an approval), redispatch or dismiss (unhandled work), done (a note or a report)" ;;
   esac
   [[ "$verb" == done ]] || _am_not_in_run "answer $verb"
-  _agm_bus_ok "message answer"
   _am_find "$q"
   case "$AM_KIND/$verb" in
     approval/approve) _am_approve "$AM_ID" ;;
@@ -723,7 +722,6 @@ cmd_message_send() {
 _am_ask() {
   local step="$1" job="${CLI_OPT[job]:-}" r repos="" id us ms dir
   _am_not_in_run "ask for a step (its job lands by its rule's land:)"
-  _agm_bus_ok "message send --ask"
   [[ "$step" == merge || "$step" == install || "$step" == push ]] || cli_usage_err "--ask is merge, install or push"
   [[ -n "$job" ]] || cli_usage_err "--job is required (agm job ls)"
   [[ "$job" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || cli_usage_err "--job takes a job's name (agm job ls), not '$job'"

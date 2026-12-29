@@ -419,7 +419,7 @@ space.<host>.<space id>, and the list of them, spaces.<host>. A row each:
 published (new or changed), kept (as it is) or removed (no longer
 installed). Without the list anfsd loads no space. Run when wsm installs or
 removes a space, by anfs bus up, restart and reload, and every 5 minutes
-(anfsd's clock: an edit or a pull); 69 without the bus. -n prints the plan" \
+(anfsd's clock: an edit or a pull); 69 without the bus. -n prints the plan" --bus \
   --opt "-n --dry-run: Print the plan: each key it would publish or remove; change nothing" --changes \
   --example "wsm projection apply -n"
 cli_cmd "projection validate" "Compare wsm's projection on the bus with the spaces' files

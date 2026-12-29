@@ -333,7 +333,7 @@ Give every installed harness what is declared for it: your instructions file
 file of yours there is left, said), the skills (psm apply: the user scope;
 wsm skill install: each installed space's), the spaces' MCP servers (wsm mcp
 sync, to each harness's adapter) and each adapter's hooks. -n says what it
-would do (agm installation validate's rows)" \
+would do (agm installation validate's rows)" --host \
   --opt "-n --dry-run: Say what would be done (agm installation validate)" \
   --example "agm apply -n" --example "agm apply" --changes
 # installation validate is the drift, cli_validate_installed's (agm help harnesses)

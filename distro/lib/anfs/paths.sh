@@ -599,17 +599,6 @@ anfs_bus_ok() {
   return 1
 }
 
-# A tool whose changes are the host's (pcm: podman's; ppm: HOME's links and brew; tsm: the
-# tailnet's): its cli_before_command calls this, so each command it declares --changes is refused
-# in a job's sandbox (anfs_host_ok); its -n, which changes nothing, goes on. After cli.sh has read
-# the line: CLI_TOOL, CLI_COMMAND, CLI_CHANGES, CLI_OPT.
-# Usage: anfs_host_command_ok || exit 1
-anfs_host_command_ok() {
-  [[ -n "${ANFS_AGM_SANDBOX:-}" && -n "${CLI_COMMAND:-}" && -n "${CLI_CHANGES[$CLI_COMMAND]:-}" ]] || return 0
-  ! ${CLI_OPT[dry-run]:-false} || return 0
-  anfs_host_ok "${CLI_TOOL:-anfs} $CLI_COMMAND"
-}
-
 # A systemd user unit directory (~/.config/systemd/user) after its units are removed: the empty
 # *.wants and *.requires directories `systemctl enable` made in it (only empty ones: another
 # unit's links keep theirs), then it and each parent while empty, up to but never $XDG_CONFIG_HOME

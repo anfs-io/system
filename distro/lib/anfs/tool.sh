@@ -764,7 +764,31 @@ _tc_static() {
     inside && /anfs_result/ && !/^[[:space:]]*#/ { print fn "=" FILENAME ":" FNR; n++ }
     inside && /^}/ { inside = 0 }
     n >= 9 { exit }' "${blind[@]}" 2>/dev/null | sed -E "s|=$pkg/home/|=|" | tr '\n' ' ')
-  # space (anfs-0zvi6 Q13 b): the cmd_ functions that resolve a space or an organisation
+  # host (anfs-dvzsb): the commands a job's sandbox refuses, as the tool declares them (cli.sh's
+# --host: it changes the host, not the homes the sandbox moves; --bus: an act the host's anfsd
+# must see), every one listed, so a review sees what the tool takes off the host. A list, never
+# a fail: whether a command is the host's is the declaration's judgement.
+# Usage: _tc_host <tool> <bin>
+_tc_host() {
+  local t="$1" bin="$2" name label
+  local -a host=() bus=()
+  _tc_run "$bin" __hosts
+  while IFS=$'\t' read -r -d '' name label; do
+    case "$label" in host) host+=("$name") ;; bus) bus+=("$name") ;; esac
+  done < "$_TC_T/out"
+  if (( ${#host[@]} + ${#bus[@]} == 0 )); then
+    _tc_row "$t" host skip "changes nothing of the host's (no --host or --bus)"
+    return 0
+  fi
+  local d="" h="" b=""
+  for name in "${host[@]}"; do h+="${h:+, }$name"; done
+  for name in "${bus[@]}"; do b+="${b:+, }$name"; done
+  [[ -z "$h" ]] || d="--host: $h"
+  [[ -z "$b" ]] || d+="${d:+; }--bus: $b"
+  _tc_row "$t" host ok "refused in a job's sandbox: $d"
+}
+
+# space (anfs-0zvi6 Q13 b): the cmd_ functions that resolve a space or an organisation
   # themselves (scope.sh's anfs_active_space, anfs_active_org); the dynamic half checks that each
   # one's command declares the shared --space or --organization (cli.sh)
   _TC_SPACE_FNS=$(awk '
@@ -990,6 +1014,7 @@ _tc_dynamic() {
   fi
   _tc_commit "$t" "$id" "$bin"
   _tc_dry_run "$t" "$id" "$bin"
+  _tc_host "$t" "$bin"
   _tc_space "$t" "$id" "$bin"
   _tc_detail "$t" "$id" "$bin"
   _tc_kinds "$t" "$id" "$bin"

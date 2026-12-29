@@ -417,7 +417,7 @@ services' units naming an old place are made to name the new. Refused,
 nothing moved, while a service, machine or container runs: each is said
 with the command that stops it. Ends with anfs installation validate (its
 layout rows: nothing left at an old place). Run again, it
-finds nothing to move. -n prints every move" \
+finds nothing to move. -n prints every move" --host \
   --opt "-n --dry-run: Print the plan: every move and every rewrite; change nothing" \
   --opt "-y --yes: Do not ask" \
   --example "anfs migrate -n" --example "anfs migrate -y" --changes
@@ -430,7 +430,7 @@ then the sources. Space contents are kept. It ends by listing what anfs's instal
 that is still there (mise and its tools, the base formulas,
 Homebrew if it installed it). -n prints the plan and changes nothing:
 the order, then each step's own -n (stm remove -n, each tool's implode
--n, ppm implode -n); at a terminal without -y the plan comes first." \
+-n, ppm implode -n); at a terminal without -y the plan comes first." --host \
   --changes \
   --opt "-n --dry-run: Print the plan, each step's own -n too; change nothing" \
   --opt "-y --yes: Do not ask before imploding" \
@@ -506,7 +506,7 @@ cli_cmd "service restart" "Restart services: down, then up (one not loaded is lo
 
 Each service named is restarted: launchd kickstart -k (bootstrapped when
 it was not loaded), systemd restart (a timer: its .timer). -n prints the
-plan and changes nothing. Reversible: nothing is asked" \
+plan and changes nothing. Reversible: nothing is asked" --host \
   --arg "service..." --example "anfs service restart nats anfsd" \
   --opt "-n --dry-run: Print the plan: each service and how it is now; change nothing" --changes
 cli_cmd "service down" "Bring services down: those named, or --all; --save keeps what ran
@@ -521,7 +521,7 @@ hook its package.yml declares (meta.save: agm's pauses dispatch, waits for
 the sessions to finish their step and stops them; refused while a job is
 mid-merge), then what was running, to a file of anfs's state (anfs path show
 tool anfs --state); refused while an earlier save is not brought back (anfs
-service up --saved). -n prints the plan, the hooks' with it" \
+service up --saved). -n prints the plan, the hooks' with it" --host \
   --arg "[service...]" --example "anfs service down --all --save -n" --example "anfs service down ui" \
   --opt "-a --all: Every service running here (a timer waiting too)" \
   --opt "--save: Save each package's state and what ran, for anfs service up --saved" \
@@ -536,7 +536,7 @@ With --saved each package's state then goes back through its hook (agm's:
 the sessions resumed, dispatch exactly as it was, the sessions outside the
 session host listed with the line that resumes each); the saved file goes
 once everything is back, else it stays for another up --saved. -n prints the
-plan" \
+plan" --host \
   --arg "[service...]" --example "anfs service up --saved -n" --example "anfs service up ui" \
   --opt "--saved: What anfs service down --save saved, and each package's state" \
   --opt "-n --dry-run: Print the plan: each service, the order, the hooks'; change nothing" --changes
@@ -3064,12 +3064,6 @@ cmd_rpc() {
     _rpc_request "$line"
   done
   rm -rf "$RPC_TMP"
-}
-
-# implode and service restart, down and up are the host's (HOME's links, every service): never from a job's
-# sandbox (anfs-xdfw1); its other changes are its homes', the sandbox's own
-cli_before_command() {
-  case "$CLI_COMMAND" in implode|"service restart"|"service down"|"service up") anfs_host_command_ok || exit 1 ;; esac
 }
 
 _anfs_forward "$@"

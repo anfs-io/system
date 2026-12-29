@@ -36,7 +36,7 @@ after it" \
   --opt "-n --dry-run: Print up's plan for them (ppm's for their packages too); change nothing" \
   --opt "-y --yes: Do not ask before installing a whole source/" --arg "container-spec..." \
   --organization "organization: Whose container a local one is (default: ANFS_SPACE's, else your own)" \
-  --example "pcm install postgres" --example "pcm install anfs/  # every service anfs defines (asks)" --changes
+  --example "pcm install postgres" --example "pcm install anfs/  # every service anfs defines (asks)" --changes --host
 cli_cmd "container up" "Start services
 
 Start services (detached) and what they depend on: a line for each, and
@@ -49,7 +49,7 @@ compose" \
   --opt "-n --dry-run: Print the plan: what starts, is made or bound, and why; change nothing" \
   --passthrough --arg "[container...]" \
   --example "pcm up glitchtip  # and postgres, valkey: what it depends on" \
-  --example "pcm up -v glitchtip  # show what podman compose prints" --changes
+  --example "pcm up -v glitchtip  # show what podman compose prints" --changes --host
 cli_cmd "container build" "Build services' images
 
 Build the images of services whose compose.yml has build: (podman compose
@@ -62,7 +62,7 @@ nothing. Other options go on to podman compose build" \
   --opt "-n --dry-run: Print the images it would build; change nothing" \
   --passthrough --arg "[container...]" \
   --example "pcm build  # in a project: its services" \
-  --example "pcm build -v myapp/tests --no-cache" --changes
+  --example "pcm build -v myapp/tests --no-cache" --changes --host
 cli_cmd "container down" "Stop services
 
 Stop services; refuses if running services depend on them; in a
@@ -70,7 +70,7 @@ project, none named is the project. -n prints what stops (dependents
 first) and changes nothing; other options go on to podman compose" --passthrough \
   --opt "-f --force: Stop the dependents first" \
   --opt "-n --dry-run: Print what stops and what it leaves; change nothing" --arg "[container...]" \
-  --example "pcm down glitchtip" --example "pcm down -f postgres  # and what runs on it" --changes
+  --example "pcm down glitchtip" --example "pcm down -f postgres  # and what runs on it" --changes --host
 cli_cmd "container remove" "Down, then delete everything pcm created for it
 
 Down, then delete everything pcm created for it: containers,
@@ -80,7 +80,7 @@ container.yml depends: on (each removed once nobody else asks for it).
 The resource is kept. The plan comes first; -n prints only it, with
 ppm's plan for the packages it lets go of (ppm remove -n)." \
   --opt "-y --yes: Do not ask before deleting" --opt "-f --force: Stop running dependents" \
-  --opt "-n --dry-run: Print the plan, ppm's for its packages too; change nothing" --arg "container..." --changes
+  --opt "-n --dry-run: Print the plan, ppm's for its packages too; change nothing" --arg "container..." --changes --host
 cli_cmd "container bind" "Run a service's bind hook for a host-run consumer
 
 Run the service's bind hook for a consumer that is not a pcm
@@ -90,7 +90,7 @@ Prints the hook's KEY=VALUE lines (secrets: never logged); --json, an object.
 -n prints the plan (up's, when it is not running) and runs no hook" \
   --opt "--as NAME: ANFS_PCM_DEPENDENT, who it is for (default: external)" \
   --opt "-n --dry-run: Print the plan: its start, if needed, and the hook; change nothing" \
-  --arg "container" --arg "[setting...]" --changes
+  --arg "container" --arg "[setting...]" --changes --host
 cli_cmd "container unbind" "Run a service's unbind hook for that consumer
 
 Run the service's unbind hook for that consumer, with the
@@ -98,7 +98,7 @@ same settings; a service that is not running is not started (what
 it bound is left in place, exit 1). -n prints the hook it would run" \
   --opt "--as NAME: ANFS_PCM_DEPENDENT, who it was for (default: external)" \
   --opt "-n --dry-run: Print the hook it would run; change nothing" \
-  --arg "container" --arg "[setting...]" --changes
+  --arg "container" --arg "[setting...]" --changes --host
 cli_cmd "container ps" "Running containers: CONTAINER STATUS SERVICE IMAGE PORTS FROM
 
 Running containers, a row each: CONTAINER (the service's) STATUS (podman's)
@@ -150,14 +150,14 @@ Save the service as it is: containers committed to images, its data
 copied; with no name, named for the time. -n prints the plan and changes
 nothing; replacing one of that name asks after it" \
   --opt "-n --dry-run: Print the plan: each image committed, the data copied; change nothing" \
-  --opt "-y --yes: Do not ask before replacing a snapshot of that name" --arg "container" --arg "[snapshot]" --changes
+  --opt "-y --yes: Do not ask before replacing a snapshot of that name" --arg "container" --arg "[snapshot]" --changes --host
 cli_cmd "snapshot remove" "Delete a snapshot
 
 Delete a snapshot: its images and its data. Not the active one (pcm
 reset the service first). -n prints what goes and changes nothing; without
 -y the same plan comes before the question" \
   --opt "-n --dry-run: Print the images, data and record that go; change nothing" \
-  --opt "-y --yes: Do not ask before deleting" --arg "container" --arg "snapshot" --changes
+  --opt "-y --yes: Do not ask before deleting" --arg "container" --arg "snapshot" --changes --host
 cli_cmd "container reset" "Recreate the service from a snapshot or its resource
 
 Recreate the service from a snapshot, or from its resource
@@ -165,7 +165,7 @@ with fresh data; replaces its data. -n prints the plan (its stop, the data
 replaced, up's plan) and changes nothing; without -y the same plan comes
 before the question" \
   --opt "-n --dry-run: Print the plan: its stop, the data replaced, up's plan; change nothing" \
-  --opt "-y --yes: Do not ask before replacing its data" --arg "container" --arg "[snapshot]" --changes
+  --opt "-y --yes: Do not ask before replacing its data" --arg "container" --arg "[snapshot]" --changes --host
 cli_cmd "container upgrade" "Upgrade a container's image, carrying its data over
 
 Upgrade a container to a newer image tag: the newest its dependents'
@@ -187,7 +187,7 @@ container, its upgrade_check's steps too" \
   --arg "[container...]" \
   --table "SERVICE:service STATUS:status SUPPORT:support PINNED:pinned TARGET:target NEXT:next SOURCE:source :source_behind? :variable :image :latest :dependents[] :blocked_by[] :product :cycle :eol" \
   --example "pcm upgrade -n" --example "pcm upgrade -n postgres" \
-  --example "pcm upgrade postgres --from ~/pgdata-17.old --from-tag 17-alpine" --changes
+  --example "pcm upgrade postgres --from ~/pgdata-17.old --from-tag 17-alpine" --changes --host
 # container validate's help (the validate group's, cli_standard; the rules are validate.sh's)
 CLI_VALIDATE_HELP[container]="Containers against pcm's rules: the definition alone; up runs it first
 
@@ -209,7 +209,7 @@ service, pcm's keys (x-pcm) commented. Any Compose file is a pcm project:
 pcm help projects" \
   --opt "--name NAME: The compose service's name (default: the image's)" --arg "[image]" \
   --opt "-n --dry-run: Print the file it would write; change nothing" \
-  --example "pcm init docker.io/library/postgres:17" --changes
+  --example "pcm init docker.io/library/postgres:17" --changes --host
 cli_group machine "The podman machine containers run in (macOS)"
 cli_cmd "machine resize" "Stop, resize and start the podman machine
 
@@ -217,7 +217,7 @@ Stop, resize and start the podman machine; no size is what
 runs needs (container.yml memory:) plus headroom. Confirms when containers
 run, after the plan; -n prints the plan and changes nothing" \
   --opt "-n --dry-run: Print the plan: the stop, the size, the start; change nothing" \
-  --opt "-y --yes: Do not ask before stopping running containers" --arg "[size]" --changes
+  --opt "-y --yes: Do not ask before stopping running containers" --arg "[size]" --changes --host
 cli_cmd "machine show" "Whether containers can run here (exit 69 when not)
 
 Exit 0 when containers can run on this machine; 69, saying why,
@@ -228,7 +228,7 @@ cli_cmd implode "Delete every container, network, volume and directory pcm creat
 Delete every container, network, volume and directory pcm
 created, whichever resource it came from. -n prints what goes and changes
 nothing" --opt "-n --dry-run: Print what goes; change nothing" \
-  --opt "-y --yes: Do not ask before imploding" --changes
+  --opt "-y --yes: Do not ask before imploding" --changes --host
 anfs_config_declare
 # core's git group: git diff's rows are what each container needs here (git.sh)
 CLI_GIT_DIFF_TABLE="CONTAINER:container STATUS:status NOTE:note :files#"

@@ -236,7 +236,7 @@ cli_cmd "image cd" "Change to an image resource (requires the pmm shell function
 cli_group network "Networks machines are on: names, fixed addresses, bridges (Linux)"
 cli_cmd "network list" "Networks: NETWORK STATUS KIND SUBNET MACHINES" \
   --table "NETWORK:network STATUS:status KIND:kind SUBNET:subnet MACHINES:machines"
-cli_cmd "network create" "Make a network now; recorded with pmm's data, not in networks.yml" \
+cli_cmd "network create" "Make a network now; recorded with pmm's data, not in networks.yml" --host \
   --opt "--kind KIND: nat, isolated or bridged" --opt "--subnet CIDR: For nat and isolated: 10.20.0.0/24" \
   --opt "--interface BRIDGE: For bridged: a bridge the host has" \
   --opt "--domain DOMAIN: Names resolve under it: web1.lab" \
@@ -246,12 +246,12 @@ cli_cmd "network path" "Print the file a host's networks are in (networks.yml)" 
 cli_cmd "network install" "Make the host's networks from networks.yml
 
 Make the host's networks from ~/.config/anfs/tools/pmm/networks.yml. A machine's
-networks are made with it; a project's own with its machines" \
+networks are made with it; a project's own with its machines" --host \
   --opt "-n --dry-run: Print the plan: each network made or kept; change nothing" --arg "network..." --changes
 cli_cmd "network remove" "Take networks away
 
 Take networks away; refused while machines are on one. networks.yml
-is kept" --opt "-y --yes: Do not ask before taking them away" \
+is kept" --host --opt "-y --yes: Do not ask before taking them away" \
   --opt "-n --dry-run: Print the plan: each network stopped and forgotten" --arg "network..." --changes
 cli_cmd "machine install" "Create and start machines
 
@@ -265,7 +265,7 @@ only validates" --opt "-y --yes: Do not ask before installing a whole source/" \
 cli_cmd implode "Stop every machine and delete everything pmm created
 
 Stop every machine and delete everything pmm created: machines, builds, networks.
--n prints what goes and changes nothing" --opt "-n --dry-run: Print what goes; change nothing" \
+-n prints what goes and changes nothing" --host --opt "-n --dry-run: Print what goes; change nothing" \
   --opt "-y --yes: Do not ask before imploding" --changes
 anfs_config_declare
 cli_standard

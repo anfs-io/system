@@ -75,7 +75,7 @@ is linked: ~/.agents/skills/<name> and each harness's skills folder.
 Anything else (owner/repo, owner/repo:<skill>, a URL) is the skills CLI's.
 <source>/ is every skill of a source (asks). Installing again puts a
 link back that npx replaced. -n prints the plan and changes nothing;
-without -y a whole source/'s plan comes before the question." \
+without -y a whole source/'s plan comes before the question." --host \
   --opt "-n --dry-run: Print the plan: each link made, each skills CLI add, each record; change nothing" \
   --opt "-y --yes: Do not ask before installing a whole source/" \
   --opt "--by CLAIM: Who asks, a label recorded in by: (default manual)" --arg "address..." --changes
@@ -94,7 +94,7 @@ cli_cmd "skill remove" "Let go of skills; removed once nobody asks for them
 Drop the claim --by names from each skill; one nobody else asks for is
 unlinked from ~/.agents/skills and each harness's folder (an npx skill:
 the skills CLI removes it) and forgotten. -n prints the plan and changes
-nothing; without -y the plan comes before the question." --changes \
+nothing; without -y the plan comes before the question." --host --changes \
   --opt "-n --dry-run: Print the plan: what goes, what stays and why; change nothing" \
   --opt "-y --yes: Do not ask before removing" \
   --opt "--by CLAIM: Who lets go: the label install recorded (default manual)" --arg "skill..."
@@ -103,12 +103,12 @@ cli_cmd "skill apply" "Put every recorded skill in place for every harness
 Put every recorded skill in place for every harness: a linked skill
 moved to another source is linked from there, a missing link made, an
 npx skill added for an agent it is missing for. -n prints the plan and
-changes nothing." --changes \
+changes nothing." --host --changes \
   --opt "-n --dry-run: Print the plan: each skill moved, each link made, each skills CLI add; change nothing"
 cli_cmd "skill upgrade" "Upgrade the npx skills, then apply
 
 Upgrade the npx skills (the skills CLI's update), then apply. -n prints
-the plan and changes nothing." --changes \
+the plan and changes nothing." --host --changes \
   --opt "-n --dry-run: Print the plan: the skills CLI's update, then apply's plan; change nothing"
 cli_cmd "skill prune" "Remove npx skills nobody recorded, and links whose skill is gone
 
@@ -116,7 +116,7 @@ Remove what nobody asks for any more: an npx skill the record does
 not name (unrecorded), and a recorded link whose skill no source has
 (dead): its entry, every claim on it, and its links in ~/.agents/skills
 and each harness's folder. A skill moved to another source is not dead:
-psm apply links it from there." \
+psm apply links it from there." --host \
   --opt "-y --yes: Do not ask before removing them" \
   --opt "-n --dry-run: Say what would be removed; change nothing" --changes
 cli_group agent "The agents skills are installed for"
@@ -127,7 +127,7 @@ cli_cmd "agent remove" "Unlink every installed skill from these agents
 Unlink every installed skill from these agents, leaving it in place
 for the others: each linked skill in the agent's own folder, and the
 npx skills (the skills CLI's remove for the agent). -n prints the plan
-and changes nothing; without -y the plan comes before the question." \
+and changes nothing; without -y the plan comes before the question." --host \
   --opt "-n --dry-run: Print the plan: each link unlinked, each skills CLI remove; change nothing" \
   --opt "-y --yes: Do not ask before unlinking" --arg "agent..." --changes
 cli_cmd cd "Change to the config directory (requires the psm shell function)"
@@ -135,7 +135,7 @@ cli_cmd implode "Remove every skill and psm's config and record
 
 Unlink every linked skill, remove the npx skills (the skills CLI's
 remove) and delete psm's config, data and state. -n prints the plan and
-changes nothing; without -y the plan comes before the question." \
+changes nothing; without -y the plan comes before the question." --host \
   --opt "-n --dry-run: Print the plan: each link, npx skill and directory removed; change nothing" \
   --opt "-y --yes: Do not ask before imploding" --changes
 # psm's block of a new space.yml, psm: (the space-sections contract, lib/anfs/sections.sh;

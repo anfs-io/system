@@ -71,15 +71,17 @@ whether it answers there; the app it runs, the Ruby it runs on (Homebrew's,
 or ANFS_UI_RUBY) and its bundle; the plugins it loads. Exit 1 when it is
 not running or does not answer" \
   --detail "service:Name status pid url answering app ruby bundle plugins# log"
-cli_cmd up "Load the service: it starts, and at every login" --changes \
+# up, down and restart are the host's service (io.anfs.ui, its port): --host, never from a job's
+# sandbox (anfs-xdfw1, anfs-dvzsb); __serve in the foreground is the way to try a job's ui (README)
+cli_cmd up "Load the service: it starts, and at every login" --changes --host \
   --opt "-n --dry-run: Say what would be loaded; change nothing"
-cli_cmd down "Unload the service (it starts again at the next login)" --changes \
+cli_cmd down "Unload the service (it starts again at the next login)" --changes --host \
   --opt "-n --dry-run: Say what would be unloaded; change nothing"
 cli_cmd restart "Write the service's unit again and load it
 
 Write the service's unit again and load it: the app starts again with the
 plugins installed now (ppm list --meta ui.plugin), the settings in
-anfs-ui.env, and the Ruby there is now (its bundle checked first)" --changes \
+anfs-ui.env, and the Ruby there is now (its bundle checked first)" --changes --host \
   --opt "-n --dry-run: Say what would be written and loaded; change nothing"
 cli_cmd logs "The service's log: the file (macOS) or the journal (Linux)" \
   --opt "-f --follow: Keep printing" --result text --grant-write-if follow
@@ -485,9 +487,5 @@ cmd___uninstall() {
   rm -rf -- "$ANFS_UI_STATE_HOME"
 }
 
-# up, down and restart are the host's service (io.anfs.ui, its port): never from a job's sandbox,
-# where they would load the live one with the sandbox's homes and the job's app (anfs-xdfw1);
-# __serve in the foreground is the way to try a job's ui (README)
-cli_before_command() { anfs_host_command_ok || exit 1; }
 
 cli_dispatch "$@"

@@ -51,6 +51,8 @@
 # toolkit API, anfs-rgori): "x-anfs-param" its kind (flag, value, filter, list, arg, yes,
 # passthrough) and, for an option, "x-anfs-option" its word (--dry-run, -n; --<key> for a filter,
 # --sort, --columns, --limit, --after and --offset). An argument's "x-anfs-arg" is its spec (... repeats, [..] optional).
+# A method declared --host or --bus says so, "x-anfs-host": "host" or "bus": a job's sandbox
+# refuses it (cli.sh's cli_guard).
 #
 # Every name (a param's, a method's words) is an identifier, a-z, 0-9 and _ (registry.bats holds
 # every tool to it): an --arg's word is the param's name, so `[spec-or-file...]`, never `[spec|file...]`.
@@ -313,6 +315,8 @@ _am_method() {
   local grant="${CLI_GRANT[$name]:-write}" wif="" stability=experimental
   [[ -z "${CLI_STABLE[$name]:-}" ]] || stability=stable
   [[ -z "${CLI_WRITE_IF[$name]:-}" ]] || { _am_opt_param "--${CLI_WRITE_IF[$name]}"; wif=",\"x-anfs-write-if\":\"$REPLY\""; }
+  # refused in a job's sandbox (cli_cmd --host, --bus; anfs-dvzsb)
+  [[ -z "${CLI_HOST[$name]:-}" ]] || wif+=",\"x-anfs-host\":\"${CLI_HOST[$name]}\""
   _am_str "$name"
   REPLY="{\"name\":$mname,\"summary\":$s,\"description\":$desc,\"paramStructure\":\"by-name\",\"params\":[$params],\"result\":{\"name\":\"result\",\"schema\":$result},\"x-anfs-command\":$REPLY,\"x-anfs-aliases\":[$aliases],\"x-anfs-grant\":\"$grant\"$wif,\"x-anfs-stability\":\"$stability\"}"
 }

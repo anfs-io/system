@@ -4,7 +4,7 @@
 # ANFS_AGM_SANDBOX=<job>, and HOME stays, so a launchd agent, a systemd unit, podman's containers,
 # tart's VMs and HOME's links are still the live ones. paths.sh's anfs_host_ok refuses with one
 # message; service.sh and rpc.sh call it before every write, load, stop, removal and signal, and
-# the host-wide tools before each --changes command (anfs_host_command_ok), -n and the reads
+# cli.sh before every command declared --host (anfs_bus_ok: --bus; anfs-dvzsb), -n and the reads
 # allowed. Without ANFS_AGM_SANDBOX nothing changes. A temp HOME with every XDG and ANFS home inside;
 # launchctl, systemctl, podman and tart are stubs that log what they are asked (never this
 # machine's launchd, user manager, engine or VMs).
@@ -70,6 +70,107 @@ calls() { cat "$STUB/calls.log" 2>/dev/null || true; }
   [[ "$stderr" == "anfs: agm dispatch pause refused: this shell is in $SB, whose event log and bus are the job's, so the host's anfsd would never see it; leave the job first (cd)" ]] || { echo "$stderr"; false; }
   ANFS_AGM_SANDBOX=sandbox-guard _ANFS_UNIT_USER_HOME="$T/elsewhere" run --separate-stderr bash -c 'source "$1/paths.sh"; anfs_bus_ok "agm dispatch pause"' _ "$LIB"
   [ "$status" -eq 0 ] && [ -z "$stderr" ]
+}
+
+# A tool of its own in $T/bin/demo: a --host command, a --bus one, a plain one, and one whose
+# argument alone makes it the bus's (cli_guard)
+demo_tool() {
+  cat > "$T/bin/demo" <<'S'
+#!/usr/bin/env bash
+source "$ANFS_LIB/bash.sh"; source "$ANFS_LIB/paths.sh"
+for l in log cli table; do source "$_ANFS_LIB_DIR/$l.sh"; done
+CLI_TOOL=demo CLI_DESCRIPTION="demo: a tool of a test's" CLI_COMMON="thing install"
+cli_group thing "Things"
+cli_group event "Events"
+cli_cmd "thing install" "Install a thing on the host" --changes --host --opt "-n --dry-run: The plan" --arg "name"
+cli_cmd "thing list" "The things" --table "THING:thing"
+cli_cmd "event send" "Send an event anfsd acts on" --bus --arg "text"
+cli_cmd "thing remove" "Remove a thing: a host one is the host's" --arg "name"
+cmd_thing_install() { echo "installed $1"; }
+cmd_thing_list() { anfs_table_row thing=a; anfs_table_end 2>/dev/null || true; }
+cmd_event_send() { echo "sent $1"; }
+cmd_thing_remove() { [[ "$1" != host* ]] || cli_guard host "demo thing remove $1" || exit 1; echo "removed $1"; }
+cli_standard
+cli_dispatch "$@"
+S
+  chmod +x "$T/bin/demo"
+}
+
+@test "cli.sh --host and --bus: refused in a sandbox before the command runs, -n goes on; outside it they run" {
+  demo_tool
+  ANFS_AGM_SANDBOX=sandbox-guard run --separate-stderr demo thing install a </dev/null
+  [ "$status" -eq 1 ] && [ -z "$output" ]
+  [[ "$stderr" == "anfs: demo thing install left alone: this shell is in $SB"* ]] || { echo "$stderr"; false; }
+  ANFS_AGM_SANDBOX=sandbox-guard run --separate-stderr demo event send hi </dev/null
+  [ "$status" -eq 1 ] && [ -z "$output" ] && [[ "$stderr" == "anfs: demo event send refused: this shell is in $SB"* ]]
+  ANFS_AGM_SANDBOX=sandbox-guard run --separate-stderr demo thing install -n a </dev/null
+  [ "$status" -eq 0 ] && [ "$output" = "installed a" ]
+  # the plain command, and an argument cli_guard lets through, run; the one it names is refused
+  ANFS_AGM_SANDBOX=sandbox-guard run --separate-stderr demo thing remove a </dev/null
+  [ "$status" -eq 0 ] && [ "$output" = "removed a" ]
+  ANFS_AGM_SANDBOX=sandbox-guard run --separate-stderr demo thing remove host-a </dev/null
+  [ "$status" -eq 1 ] && [[ "$stderr" == "anfs: demo thing remove host-a left alone"* ]]
+  # a HOME of its own is no sandbox's; no sandbox at all: they run
+  ANFS_AGM_SANDBOX=sandbox-guard _ANFS_UNIT_USER_HOME="$T/elsewhere" run demo thing install a </dev/null
+  [ "$status" -eq 0 ] && [ "$output" = "installed a" ]
+  run demo event send hi </dev/null
+  [ "$status" -eq 0 ] && [ "$output" = "sent hi" ]
+}
+
+@test "cli.sh: __hosts lists each labelled command, __schema says x-anfs-host; one command is one or the other" {
+  demo_tool
+  run bash -c 'demo __hosts | tr "\0" "\n"'
+  [ "$status" -eq 0 ]
+  [ "$output" = $'thing install\thost\nevent send\tbus' ] || { echo "$output"; false; }
+  run bash -c 'demo __schema | yq -p json -r ".methods[] | select(.name == \"demo.thing.install\" or .name == \"demo.event.send\" or .name == \"demo.thing.list\") | .name + \" \" + (.\"x-anfs-host\" // \"-\")"'
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"demo.thing.install host"* && "$output" == *"demo.event.send bus"* && "$output" == *"demo.thing.list -"* ]] || { echo "$output"; false; }
+  run bash -c 'source "$1/bash.sh"; source "$1/paths.sh"; source "$1/log.sh"; source "$1/cli.sh"; CLI_TOOL=demo; cli_cmd "x install" "X" --host --bus' _ "$LIB"
+  [ "$status" -eq 1 ] && [[ "$output" == *"--host and --bus: a command is one or the other"* ]]
+  # the hand-written list is gone: no tool asks paths.sh for anfs_host_command_ok
+  run bash -c 'source "$1/paths.sh"; declare -F anfs_host_command_ok' _ "$LIB"
+  [ "$status" -eq 1 ]
+}
+
+@test "anfs migrate refused in a sandbox (a package's migration writes HOME), its -n goes on" {
+  export ANFS_AGM_SANDBOX=sandbox-guard
+  run anfs migrate -y </dev/null
+  [ "$status" -eq 1 ] && [[ "$output" == *"anfs migrate left alone"*"$SB"* ]]
+  run anfs migrate -n </dev/null
+  [[ "$output" != *"left alone"* ]]
+}
+
+@test "agm apply and psm's changes refused in a sandbox (HOME's harness folders); their -n and lists go on" {
+  export ANFS_AGM_SANDBOX=sandbox-guard
+  export PATH="$REPO/packages/agm/home/.local/bin:$REPO/packages/psm/home/.local/bin:$PATH"
+  mkdir -p "$HOME/.agents/skills/live-skill"
+  printf '#!/bin/sh\necho "skills $*" >> "$STUB/calls.log"\n' > "$T/bin/skills"; chmod +x "$T/bin/skills"
+  [ "$(command -v skills)" = "$T/bin/skills" ]
+  run agm apply </dev/null
+  [ "$status" -eq 1 ] && [[ "$output" == *"agm apply left alone"*"$SB"* ]]
+  local c
+  for c in "skill install o/r" "skill remove x" "skill apply" "skill upgrade" "skill prune -y" "implode -y" "agent remove demo-agent"; do
+    run psm $c </dev/null
+    [ "$status" -eq 1 ] || { echo "psm $c: $status: $output"; false; }
+    [[ "$output" == *"psm "*"left alone"*"$SB"* ]] || { echo "psm $c: $output"; false; }
+  done
+  [ -d "$HOME/.agents/skills/live-skill" ]
+  [ -z "$(calls)" ]
+  run psm skill list </dev/null
+  [[ "$output" != *"left alone"* ]]
+}
+
+@test "agm message send and wsm projection apply refused in a sandbox (the bus is the host's anfsd's)" {
+  export ANFS_AGM_SANDBOX=sandbox-guard
+  export PATH="$REPO/packages/agm/home/.local/bin:$REPO/packages/wsm/home/.local/bin:$PATH"
+  run agm message send --to anfs/technical hello </dev/null
+  [ "$status" -eq 1 ] && [[ "$output" == *"agm message send refused"*"$SB"* ]] || { echo "$output"; false; }
+  run agm dispatch pause </dev/null
+  [ "$status" -eq 1 ] && [[ "$output" == *"agm dispatch pause refused"* ]]
+  run wsm projection apply </dev/null
+  [ "$status" -eq 1 ] && [[ "$output" == *"wsm projection apply refused"*"$SB"* ]] || { echo "$output"; false; }
+  run wsm projection apply -n </dev/null
+  [[ "$output" != *"refused: this shell"* ]]
 }
 
 @test "service.sh (macOS): in a sandbox no write, load, stop, remove, signal or restart; the state is read" {

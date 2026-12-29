@@ -40,11 +40,11 @@ what is queued waits, nothing is dropped, working sessions go on (agm session
 rm for them). The pause is on the bus (dispatch.pause in agm's bucket), so it
 holds with anfsd down; anfsd's breaker pauses too, after ANFS_ANFSD_BREAKER failing
 in a row. Without the bus nothing is written (anfsd starts none while it cannot
-read it)" \
+read it)" --bus \
   --opt "--reason TEXT: Why (said by anfs bus status and anfsd's log)" \
   --opt "-n --dry-run: Print the plan: the pause it would write; change nothing" --changes \
   --example "agm dispatch pause --reason 'the release'"
-cli_cmd "dispatch resume" "Start headless sessions again after a pause (or the breaker)" \
+cli_cmd "dispatch resume" "Start headless sessions again after a pause (or the breaker)" --bus \
   --opt "-n --dry-run: Print the plan: the resume it would write; change nothing" --changes
 cli_cmd "dispatch show" "Whether dispatch is paused, and why, as anfsd reads the bus" --detail "status paused?:- since by reason from"
 cli_group route "The routes of the installed spaces: which events wake a coordinator"
@@ -56,7 +56,7 @@ agm.routes), the key routes.<host>.<space id> in agm's KV bucket, where
 anfsd reads them. A row each: published (new or changed), kept (as it is) or
 removed (the space is no longer installed). A space with no key dispatches
 nothing. Run by anfs bus up, restart and reload, and when wsm installs or
-removes a space; 69 without the bus. -n prints the plan" \
+removes a space; 69 without the bus. -n prints the plan" --bus \
   --opt "-n --dry-run: Print the plan: each key it would publish or remove; change nothing" --changes \
   --example "agm route apply -n"
 cli_cmd "route list" "The routes of the installed spaces (space.yml's agm.routes)
@@ -119,10 +119,6 @@ _ag_kv() {
   source "$lib"
 }
 
-# An act anfsd must see (an event it acts on, a key in agm's bucket), refused in a job's sandbox
-# in one line (core's anfs_bus_ok; anfs-1e99h Q11); -n, which changes nothing, goes on
-_agm_bus_ok() { ${CLI_OPT[dry-run]:-false} || anfs_bus_ok "agm $1" || exit 1; }
-
 # The pause as the bus says it, into AG_PAUSE: paused, running, none (no pause key: anfsd holds
 # dispatch until agm dispatch resume), bad (a key that cannot be read: anfsd holds it) or unknown (the bus
 # could not be asked: _AG_PAUSE_WHY); and of the newest key AG_PAUSE_{SINCE,BY,REASON,FROM} (its
@@ -171,7 +167,6 @@ _ag_pause_write() {
 
 cmd_dispatch_pause() {
   local reason="${CLI_OPT[reason]:-paused by hand}" by
-  _agm_bus_ok "dispatch pause"
   by="${ANFS_ACTOR:-shell:${USER:-$(id -un)}}"
   [[ "$reason" != *[$'
 	']* ]] || anfs_fail 64 "--reason is one line"
@@ -193,7 +188,6 @@ cmd_dispatch_pause() {
 
 cmd_dispatch_resume() {
   local by
-  _agm_bus_ok "dispatch resume"
   by="${ANFS_ACTOR:-shell:${USER:-$(id -un)}}"
   _ag_pause_read
   if [[ "$AG_PAUSE" == running ]]; then
@@ -309,7 +303,6 @@ _ag_routes_plan() {
 
 cmd_route_apply() {
   local rc=0 row label change key value n=0 kept=0 gone=0
-  _agm_bus_ok "route apply"
   _ag_kv
   _ag_routes_plan || rc=$?
   (( rc == 0 )) || anfs_fail_next 69 "anfs bus status" "$AG_PLAN_WHY"

@@ -143,7 +143,7 @@ cli_cmd "package install" "Install packages and their dependencies" \
   --example "ppm install pcm  # pcm, every organisation's layer of it, and what it depends on" \
   --example "ppm install anfs/pcm  # anfs's" --example "ppm install @ai  # a category (asks)" \
   --example "ppm install -v pcm  # show what brew, mise and the hooks print" \
-  --example "ppm install --by onboard --if-missing git  # there, as it is; onboard asks for it too" --changes
+  --example "ppm install --by onboard --if-missing git  # there, as it is; onboard asks for it too" --changes --host
 cli_cmd "package upgrade" "Bring what the installed packages brought in up to date
 
 Bring what the installed packages brought in up to date: a package whose
@@ -164,7 +164,7 @@ software as ppm software list --status=outdated (and pinned) does;
   --example "ppm upgrade -n --json  # the same, {packages, software}, for a UI" \
   --example "ppm upgrade  # everything the packages brought in" \
   --example "ppm upgrade pcm  # pcm's, and its dependencies' (podman, varlock)" \
-  --example "ppm upgrade -v pcm  # show what the upgrade hooks print" --changes
+  --example "ppm upgrade -v pcm  # show what the upgrade hooks print" --changes --host
 cli_cmd "package remove" "Let go of packages; removed once nobody else asks for them
 
 Let go of packages: each is removed (with the software ppm installed
@@ -182,10 +182,10 @@ declare." \
   --opt "--by CLAIM: Who lets go: the label install recorded (default manual)" \
   --opt "-y --yes: Do not ask before removing (and do not print the plan first)" --arg "installed..." \
   --example "ppm rm -n pcm  # what removing pcm would take, brew's cascade too" \
-  --example "ppm rm pcm  # pcm, once nobody else asks for it" --changes
+  --example "ppm rm pcm  # pcm, once nobody else asks for it" --changes --host
 cli_cmd "package prune" "Remove the packages nobody asks for any more" \
   --opt "-n --dry-run: Print what would be removed; change nothing" \
-  --opt "-y --yes: Do not ask before removing them" --changes
+  --opt "-y --yes: Do not ask before removing them" --changes --host
 # show's keys (--detail): PPM_SHOW_DETAIL, declared by lib/ppm/packages.sh, where cmd_show is
 cli_cmd "package show" "A package: layers, dependencies, what is installed" \
   --opt "--files: Its files too: what is linked, and the package's home/" \
@@ -221,14 +221,14 @@ cli_cmd "file adopt" "Move files no package owns into <org/package> and stow the
 Move files no package owns into <org/package> (made when it is new) and
 link them from there. -n prints the plan and changes nothing." \
   --opt "-n --dry-run: Print the plan: the package made, each file copied and linked, each claim recorded; change nothing" \
-  --arg "target" --arg "file..." --writes-source --changes
+  --arg "target" --arg "file..." --writes-source --changes --host
 cli_cmd "file claim" "Copy stowed files into your repo and stow them from there
 
 Copy each linked file into a package of your repo (made when it is new)
 and link it from there. -n prints the plan and changes nothing." \
   --opt "-n --dry-run: Print the plan: the package made, each file copied and linked, each claim recorded; change nothing" \
   --opt "--repo ORG: Into that organisation's package (default: your own repo's organisation)" \
-  --opt "--package PACKAGE: Into that package (org/package names both)" --arg "file..." --writes-source --changes
+  --opt "--package PACKAGE: Into that package (org/package names both)" --arg "file..." --writes-source --changes --host
 cli_cmd "file release" "Remove claimed files and restore the original links
 
 Remove each claimed copy and link the file from its owner again (a plain
@@ -236,17 +236,17 @@ copy when the owner no longer has it); a package left empty goes. -n
 prints the plan and changes nothing; without -y the plan comes before
 the question." \
   --opt "-n --dry-run: Print the plan: each link restored, each copy and empty package deleted; change nothing" \
-  --opt "-y --yes: Do not ask before deleting the claimed copies" --arg "file..." --writes-source --changes
+  --opt "-y --yes: Do not ask before deleting the claimed copies" --arg "file..." --writes-source --changes --host
 cli_cmd "file protect" "Detach files from ppm; keep a local copy stow will not touch
 
 Detach each file from ppm: a link becomes a plain copy of what it shows,
 and ppm never links or touches it again. -n prints the plan and changes
-nothing." --arg "file..." --changes \
+nothing." --arg "file..." --changes --host \
   --opt "-n --dry-run: Print the plan: each link made a plain file, each path protected; change nothing"
 cli_cmd "file unprotect" "Let ppm manage the files again
 
 Let ppm manage each file again; it stays as it is until a package links
-it (ppm install -f). -n prints the plan and changes nothing." --arg "file..." --changes \
+it (ppm install -f). -n prints the plan and changes nothing." --arg "file..." --changes --host \
   --opt "-n --dry-run: Print the plan: each path no longer protected; change nothing"
 cli_cmd "package implode" "Remove every package ppm installed, then ppm's own files
 
@@ -254,7 +254,7 @@ Remove every package ppm installed (whoever asked for it), dependents
 first, then ppm's own directories and link. -n prints the plan and
 changes nothing: each package as ppm remove -n plans it, what brew's
 autoremove would take, the leftover links, the directories; without -y
-the plan comes before the question." --changes \
+the plan comes before the question." --changes --host \
   --opt "-n --dry-run: Print the plan: every package, link and directory that goes; change nothing" \
   --opt "-y --yes: Do not ask before imploding"
 # move: a package to another source with its history (lib/anfs/move.sh; cmd_move is lib/ppm/move.sh's)
@@ -368,9 +368,6 @@ main() {
 }
 
 cli_before_command() {
-  # what ppm installs is HOME's (its links) and the host's (brew, the hooks' services): never from
-  # a job's sandbox, whose homes only are the job's (anfs-xdfw1)
-  anfs_host_command_ok || exit 1
   config=${CLI_OPT[config]:-false} force=${CLI_OPT[force]:-false} reinstall=${CLI_OPT[reinstall]:-false}
   skip_deps=${CLI_OPT[skip-deps]:-false} yes=${CLI_OPT[yes]:-false} dry_run=${CLI_OPT[dry-run]:-false}
   if_missing=${CLI_OPT[if-missing]:-false}

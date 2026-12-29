@@ -499,6 +499,18 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   [[ "$output" != *"no CLI_NOUN"* ]] || { echo "$output"; false; }
 }
 
+@test "validate: host: lists the commands a job's sandbox refuses, as declared (--host, --bus); none is a skip (anfs-dvzsb)" {
+  run anfs tool new demo
+  local b="$SRC/packages/demo/home/.local/bin/demo"
+  run anfs tool validate -a "$SRC/packages/demo"
+  [[ "$output" == *$'demo\thost\tskip\tchanges nothing of the host\'s (no --host or --bus)'* ]] || { echo "$output"; return 1; }
+  sed -i.bak 's/^anfs_config_declare$/cli_cmd apply "Apply the items to the host" --changes --host --opt "-n --dry-run: The plan"\ncmd_apply() { :; }\ncli_cmd publish "Publish the items on the bus" --bus\ncmd_publish() { :; }\nanfs_config_declare/' "$b"
+  rm -f "$b.bak"
+  run anfs tool validate -a "$SRC/packages/demo"
+  [[ "$output" == *$'demo\thost\tok\trefused in a job\'s sandbox: --host: apply; --bus: publish'* ]] || { echo "$output"; return 1; }
+  [ "$(run_env "$b" __hosts | tr '\0' ' ')" = $'apply\thost publish\tbus ' ]
+}
+
 @test "validate: dry-run: new --records gives install and remove --changes and -n" {
   run anfs tool new rec --records
   run anfs tool validate "$SRC/packages/rec"

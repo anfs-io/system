@@ -159,13 +159,6 @@ case "$cmd" in
   *) load_machines ;;
 esac
 
-# The host's networks and pmm's implode (tart's whole store, the host's setup) never change from a
-# job's sandbox (anfs-xdfw1); its qemu machines are the job's (agm job env), tart's are refused
-# where tart is called (tart.sh)
-cli_before_command() {
-  case "$CLI_COMMAND" in "network create"|"network install"|"network remove"|implode) anfs_host_command_ok || exit 1 ;; esac
-}
-
 # A test that forgot _PMM_SOCK_DIR is stopped here, before any command (core.sh, sock_dir_path)
 [[ -z "${BATS_TEST_TMPDIR:-}" ]] || sock_dir_path >/dev/null || exit 69
 
