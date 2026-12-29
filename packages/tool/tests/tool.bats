@@ -511,6 +511,35 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   [ "$(run_env "$b" __hosts | tr '\0' ' ')" = $'apply\thost publish\tbus ' ]
 }
 
+@test "validate: cd and arg-kind: a new tool's are ok; a cd without its path, a path without its cd, a builtin cd, an object's argument that does not complete fail (anfs-glxb9)" {
+  run anfs tool new demo
+  local d="$SRC/packages/demo" b="$SRC/packages/demo/home/.local/bin/demo"
+  run anfs tool validate -a "$d"
+  [[ "$output" == *$'demo\tcd\tskip\tnames no place (no path, no cd)'* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *$'demo\targ-kind\tskip\tno argument names one of its kinds, an id or a ref'* ]] || { echo "$output"; return 1; }
+  # a cd with no path, a path (not --file) with no cd, an argument of a path that does not complete
+  sed -i.bak 's/^anfs_config_declare$/cli_cmd "item cd" "Go to an item" --arg "[item]"\ncli_group place "Places"\ncli_cmd "place path" "A place" --arg "spot" --result text\ncmd_place_path() { :; }\nanfs_config_declare/' "$b"
+  mkdir -p "$d/home/.config/sh/20-tools"
+  printf 'demo() { builtin cd "$(command demo path)"; }\n' > "$d/home/.config/sh/20-tools/demo.sh"
+  rm -f "$b.bak"
+  run anfs tool validate -a "$d"
+  [[ "$output" == *$'demo\tcd\tfail\ta cd with no path or show: item cd; a path with no cd (a file\'s: --file): place path; builtin cd in sh/20-tools (core\'s _anfs_cd does it): demo.sh; an argument that does not complete: place path SPOT'* ]] || { echo "$output"; return 1; }
+  # --file: a path to a file needs no cd
+  sed -i.bak 's/cli_cmd "place path" "A place" --arg "spot" --result text/cli_cmd "place path" "A place" --result text --file/; s/cli_cmd "item cd" "Go to an item" --arg "\[item\]"/cli_cmd "item path" "An item" --arg "[item]" --result text\ncmd_path() { :; }\ncli_cmd "item cd" "Go to an item" --arg "[item]"/' "$b"
+  rm -f "$b.bak" "$d/home/.config/sh/20-tools/demo.sh"
+  run anfs tool validate -a "$d"
+  [[ "$output" == *$'demo\tcd\tok\t1 cd, each with its path: item cd'* ]] || { echo "$output"; return 1; }
+  # an id that nothing completes; then completed
+  sed -i.bak 's/^anfs_config_declare$/cli_cmd "item update" "Change an item" --arg "id"\ncmd_update() { :; }\nanfs_config_declare/' "$b"
+  rm -f "$b.bak"
+  run anfs tool validate -a "$d"
+  [[ "$output" == *$'demo\targ-kind\tfail\tan object\'s argument that does not complete (complete_<word>): item update ID'* ]] || { echo "$output"; return 1; }
+  sed -i.bak 's/^anfs_config_declare$/complete_id() { :; }\nanfs_config_declare/' "$b"
+  rm -f "$b.bak"
+  run anfs tool validate -a "$d"
+  [[ "$output" == *$'demo\targ-kind\tok\t1 object arguments, each completes'* ]] || { echo "$output"; return 1; }
+}
+
 @test "validate: dry-run: new --records gives install and remove --changes and -n" {
   run anfs tool new rec --records
   run anfs tool validate "$SRC/packages/rec"

@@ -51,6 +51,9 @@
 # toolkit API, anfs-rgori): "x-anfs-param" its kind (flag, value, filter, list, arg, yes,
 # passthrough) and, for an option, "x-anfs-option" its word (--dry-run, -n; --<key> for a filter,
 # --sort, --columns, --limit, --after and --offset). An argument's "x-anfs-arg" is its spec (... repeats, [..] optional).
+# An argument's "x-anfs-kind" is its completion kind (cli.sh's cli_arg_kind: its word, when the
+# tool lists candidates for it, complete_<word>; dir and file complete paths), so a client (the
+# ui, a generated cd) offers the objects it names; none when nothing completes it.
 # A method declared --host or --bus says so, "x-anfs-host": "host" or "bus": a job's sandbox
 # refuses it (cli.sh's cli_guard).
 #
@@ -290,10 +293,13 @@ _am_method() {
       arg)
         _am_str "${_AM_PKIND[$p]}"
         if [[ "$d1" == many ]]; then
-          schema="{\"anyOf\":[{\"type\":[\"string\",\"number\"]},{\"type\":\"array\",\"items\":{\"type\":[\"string\",\"number\"]},\"minItems\":1}],\"x-anfs-arg\":$REPLY}"
+          schema="{\"anyOf\":[{\"type\":[\"string\",\"number\"]},{\"type\":\"array\",\"items\":{\"type\":[\"string\",\"number\"]},\"minItems\":1}],\"x-anfs-arg\":$REPLY"
         else
-          schema="{\"type\":[\"string\",\"number\"],\"x-anfs-arg\":$REPLY}"
+          schema="{\"type\":[\"string\",\"number\"],\"x-anfs-arg\":$REPLY"
         fi
+        # its completion kind: the word, when the tool completes it (complete_<word>, dir, file)
+        cli_arg_kind "${_AM_PKIND[$p]}" && schema+=",\"x-anfs-kind\":\"$REPLY\""
+        schema+="}"
         [[ "$d2" != required ]] || req=true
         ;;
     esac

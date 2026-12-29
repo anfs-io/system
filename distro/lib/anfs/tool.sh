@@ -737,6 +737,91 @@ _tc_static() {
   else _tc_row "$t" errors ok "no Error: lines"
   fi
 
+# cd (anfs-glxb9 Q6): a place a tool names by its name it goes to by it. Every `<noun> cd` has its
+# resolver (its noun's path, else its show: anfs path cd's path show), every `<noun> path` that
+# prints a directory (not declared --file) its cd, no file of the package's sh/20-tools/ runs
+# `builtin cd` itself (core's shell init generates the function: _anfs_cd), and a cd's or path's
+# argument completes (its x-anfs-kind). arg-kind (Q8): an argument named for one of the tool's
+# own kinds' nouns, or id or ref, completes too. fail for each one that does not.
+# Usage: _tc_cd <tool> <bin> [noun...]
+_tc_cd() {
+  local t="$1" bin="$2" name f
+  shift 2
+  local -a cds=() nocd=() noresolver=() bare=() selfcd=() objs=() noobj=()
+  local -A files=()
+  _tc_run "$bin" __files
+  while IFS= read -r -d '' name; do files[$name]=1; done < "$_TC_T/out"
+  _tc_run "$bin" __schema
+  if (( _TC_RC != 0 )) || ! jq -e .methods "$_TC_T/out" >/dev/null 2>&1; then
+    _tc_row "$t" cd skip "no __schema (exit $_TC_RC)"
+    _tc_row "$t" arg-kind skip "no __schema (exit $_TC_RC)"
+    return 0
+  fi
+  local nouns=" $* id ref " kind cmd arg
+  # each method: its command's full words, the argument's word and its kind (- for none); a
+  # method with no argument: one row, the word empty
+  while IFS=$'\t' read -r cmd arg kind; do
+    if [[ "$cmd" == cd || "$cmd" == *" cd" ]]; then
+      [[ " ${cds[*]} " == *" $cmd "* ]] || cds+=("$cmd")
+    fi
+    [[ -n "$arg" ]] || continue
+    if [[ "$cmd" == cd || "$cmd" == *" cd" || "$cmd" == path || "$cmd" == *" path" ]]; then
+      [[ "$kind" != - ]] || bare+=("$cmd ${arg^^}")
+    elif [[ "$nouns" == *" $arg "* ]]; then
+      objs+=("$cmd ${arg^^}")
+      [[ "$kind" != - ]] || noobj+=("$cmd ${arg^^}")
+    fi
+  done < <(jq -r '(.tool // "" | gsub(" "; ".")) as $p | .methods[] |
+      (.name | ltrimstr($p + ".") | gsub("[.]"; " ")) as $c |
+      ([.params[]? | select(."x-anfs-param" == "arg")] ) as $a |
+      if ($a | length) == 0 then [$c, "", "-"] | join("\t")
+      else $a[] | [$c, (.schema."x-anfs-arg" | gsub("[\\[\\]]|[.][.][.]"; "")), (.schema."x-anfs-kind" // "-")] | join("\t") end' \
+      "$_TC_T/out" 2>/dev/null)
+  # each command by its full words; __files names them as typed (the implicit noun left out)
+  local -A have=() full=() fls=()
+  local typed
+  while IFS=$'\t' read -r cmd typed; do have[$cmd]=1; full[$typed]="$cmd"; done < <(jq -r '(.tool // "" | gsub(" "; ".")) as $p |
+    .methods[] | [(.name | ltrimstr($p + ".") | gsub("[.]"; " ")), (."x-anfs-command" // "")] | join("\t")' "$_TC_T/out" 2>/dev/null)
+  for typed in "${!files[@]}"; do fls[${full[$typed]:-$typed}]=1; done
+  local n
+  for cmd in "${cds[@]}"; do
+    n="${cmd%cd}"
+    [[ -n "${have[${n}path]:-}" || -n "${have[${n}show]:-}" ]] || noresolver+=("$cmd")
+  done
+  for cmd in "${!have[@]}"; do
+    [[ "$cmd" == path || "$cmd" == *" path" ]] || continue
+    [[ -z "${fls[$cmd]:-}" ]] || continue
+    [[ -n "${have[${cmd%path}cd]:-}" ]] || nocd+=("$cmd")
+  done
+  if [[ -n "${_TC_PKG:-}" && -d "$_TC_PKG/home/.config/sh/20-tools" ]]; then
+    for f in "$_TC_PKG"/home/.config/sh/20-tools/*; do
+      [[ -f "$f" ]] || continue
+      grep -qE '(^|[^A-Za-z0-9_#])builtin[[:space:]]+cd([[:space:]]|$)' "$f" && selfcd+=("${f##*/}")
+    done
+  fi
+  local -a why=()
+  [[ ${#noresolver[@]} -eq 0 ]] || why+=("a cd with no path or show: $(_tc_some "${noresolver[@]}")")
+  [[ ${#nocd[@]} -eq 0 ]] || why+=("a path with no cd (a file's: --file): $(_tc_some "${nocd[@]}")")
+  [[ ${#selfcd[@]} -eq 0 ]] || why+=("builtin cd in sh/20-tools (core's _anfs_cd does it): $(_tc_some "${selfcd[@]}")")
+  [[ ${#bare[@]} -eq 0 ]] || why+=("an argument that does not complete: $(_tc_some "${bare[@]}")")
+  if [[ ${#why[@]} -gt 0 ]]; then
+    local w d=""
+    for w in "${why[@]}"; do d+="${d:+; }$w"; done
+    _tc_row "$t" cd fail "$d"
+  elif [[ ${#cds[@]} -gt 0 ]]; then
+    _tc_row "$t" cd ok "${#cds[@]} cd, each with its path: $(_tc_some "${cds[@]}")"
+  else
+    _tc_row "$t" cd skip "names no place (no path, no cd)"
+  fi
+  if [[ ${#noobj[@]} -gt 0 ]]; then
+    _tc_row "$t" arg-kind fail "an object's argument that does not complete (complete_<word>): $(_tc_some "${noobj[@]}")"
+  elif [[ ${#objs[@]} -gt 0 ]]; then
+    _tc_row "$t" arg-kind ok "${#objs[@]} object arguments, each completes"
+  else
+    _tc_row "$t" arg-kind skip "no argument names one of its kinds, an id or a ref"
+  fi
+}
+
   # stack-blind (units/cli/07 4b): a claim is the caller's label, stored and matched as given; no
   # tool matches another's prefix. stack: is anfs's (lib/anfs/stacks.sh), space: wsm's
   local -a blind=()
@@ -1318,6 +1403,8 @@ _tc_kinds() {
   [[ ${#kinds[@]} -eq 0 || "${kc[${kinds[0]}]}" != state ]] || _TC_GRAMMAR_STATE=1
   _tc_grammar "$t" "$bin" "${nouns[@]}"
   _TC_GRAMMAR_STATE=""
+  # cd and arg-kind need the kinds' nouns too
+  _tc_cd "$t" "$bin" "${nouns[@]}"
   # what it runs is not here (exit 69, as command-help skips it): its commands cannot be read
   if (( _TC_RC == 69 )); then _tc_row "$t" validate skip "its commands: exit 69 (what it runs is not here)"
   else _tc_validate "$t" "$id" cmds "${ruled[@]}"
