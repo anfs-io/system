@@ -2,6 +2,11 @@
 
 source "https://rubygems.org"
 
+# anfs-model (vendored beside anfs-sdk; keel, anfs-klmu0): the models are ActiveModel, an external
+# association's value a GlobalID. activemodel brings activesupport (and its i18n, tzinfo,
+# concurrent-ruby, ...); no Rails, no ActiveRecord
+gem "activemodel", "~> 8.1"
+gem "globalid", "~> 1.5"
 gem "kramdown", "~> 2.5"
 # GitHub-flavoured Markdown for items (lists after a line, code spans across a hard wrap, tables)
 gem "kramdown-parser-gfm", "~> 1.1"
