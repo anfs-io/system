@@ -1,10 +1,10 @@
 ---
 type: note
-title: Format 2.6
-format: 2.6
+title: Format 3
+format: 3
 ---
 
-# Format 2.6
+# Format 3
 
 The one source of the rules for a document store that dsm reads (its *source*): its units, items,
 documents, questions, notices and the progress derived from git. Version 2, decided 2026-12-15
@@ -14,11 +14,16 @@ documents, questions, notices and the progress derived from git. Version 2, deci
 what `after` derives (7.1: blocked, the ready queue, the graph) and `after` across stores,
 2026-12-19 (anfs-rbv2c); 2.5, the store's own files (`.anfs/store.yml`, the trailer `Dsm-Item:`
 and the commits' map, `stores.also`, a register-only store), 2026-12-20 (anfs-hgiui, anfs-4ysxi);
-2.6, every active item an alias, a word it is said by (2.4), 2026-12-24 (anfs-w6ker).
+2.6, every active item an alias, a word it is said by (2.4), 2026-12-24 (anfs-w6ker); 3, one
+naming standard for front matter and dsm's index (Rails' conventions, OKF's fields kept as OKF
+names them: the docs store's `standards/naming.md`), every field renamed by it and an item's one
+name, 2026-12-29 (anfs-gzh5w).
 2.1 to 2.4 are additive: a source that declares 2 lints as before (2.11's and 2.12's checks apply
 to every source: they find nothing in one that names no other store and holds no `notices/`;
 7.1's find what its `after` already says). 2.5 asks each store once for `dsm migrate` (11); 2.6
-once for `dsm migrate --to 2.6` (its items' `aka:` made `alias:`, every active item a word).
+once for `dsm migrate --to 2.6` (its items' `aka:` made `alias:`, every active item a word). 3
+renames fields: a store below it is refused by every reader, its migration named, until `dsm
+migrate --to 3` has run once (11).
 `dsm validate` checks every rule marked **[lint]**; the rule's name (its RULE) is in brackets. MUST, SHOULD
 and MAY are normative.
 
@@ -38,6 +43,7 @@ matter, 2.9):
 ```
 <source>/
   README.md                       what the project is
+  index.md                        OKF's bundle fields (okf_version, title, description) and a short body (1)
   .anfs/id                        the store's id (2.6)
   .anfs/store.yml                 the store's own settings: its prefix, its format, its documents (2.6)
   .anfs/commits-map.tsv           written once by `dsm migrate`: commits from before dsm, to their items (7)
@@ -71,12 +77,22 @@ matter, 2.9):
   as documents when they have a type (2.9).
 - Nothing generated is committed but a unit's item list (2.2), `MIGRATION.md` and the
   commits' map (7).
+- **The bundle** (format 3, OKF's 3 and 8.1): a store's root `index.md` says it is an OKF bundle,
+  front matter `okf_version: "0.3"`, `title` and `description` (one sentence: what the store holds
+  and when to read it), then a short body naming its top directories, written by hand; `dsm migrate
+  --to 3` writes one when the store has none. There are no per-directory indexes (`dsm doc list`,
+  `wim list` and the ui are them). **[lint: reserved]** `index.md` and `log.md` are OKF's reserved
+  names: no document or record of the store is called so but the root's `index.md` (an error; a
+  log is `<id>-<slug>.log.md`, 2.5).
 
 ## 2. Front matter
 
 The front matter is YAML, read by dsm without yq: `key: value`, quoted values, flow lists
 (`[a, b]`), block lists, block scalars, nested maps (as text). Dates are `YYYY-MM-DD`; datetimes
-ISO 8601 with an offset. Every key not in a type's table is **[lint: field]** a warning, so a
+ISO 8601 with an offset, quoted (`"2026-12-29T10:04:37+08:00"`). The names follow one standard
+(the docs store's `standards/naming.md`): snake_case; a record's key `id`; a reference
+`<singular>_id`, a list of them `<singular>_ids`; a datetime `_at`, a date `_on`; a boolean without
+`is_`; an actor `<verb>_by`; and OKF's own fields keep OKF's names and shapes (2.1). Every key not in a type's table is **[lint: field]** a warning, so a
 misspelt key is caught. `status` is never work state (OKF and other formats use it for how settled
 a document is).
 
@@ -85,10 +101,11 @@ a document is).
 | Field | Type | Rule |
 |---|---|---|
 | `type` | `unit`, `item`; a document's type (2.9) | required on a unit and an item **[lint: type]**: `unit` under `units/`, `item` under `items/`; on a document, 2.9 |
-| `generated` | map `{by: <actor>, at: <datetime>}` | SHOULD when an agent wrote the document; actor `<harness>/<version>` (`claude-code/2.3.1`), `human:<id>`, `process:<id>` |
-| `verified` | list of `{by, at}` | MAY: a person's review. A report marks a claim that rests on a document an agent generated and nobody verified since (`verified[].at` ≥ `generated.at`). `wim verify <id>` adds one (the person's; refused for an agent) |
+| `generated` | map `{by: <actor>, at: <datetime>}` | SHOULD when an agent wrote the document; actor `<harness>/<version>` (`claude-code/2.3.1`), `human:<id>`, `process:<id>`. `at` is OKF's: the last meaningful change to the content (a format, whitespace or link fix does not move it); the creation is `created_at` (2.3, 2.9.2). OKF's map, kept as a map: the standard's named exception |
+| `verified` | list of `{by, at}` | MAY: a person's review, OKF's list of events (each kept as history; a map, not flattened). A report marks a claim that rests on a document an agent generated and nobody verified since (`verified[].at` ≥ `generated.at`). `wim verify <id>` adds one (the person's; refused for an agent) |
 | `tags` | list of strings | MAY; the namespaces dsm reads are 2.8's |
 | `status` | `draft`, `stable`, `deprecated` | MAY: OKF's meaning (settledness), never work state |
+| `x-<name>` | any | MAY: OKF's extension prefix, never checked; a key another tool shares is `x-anfs-<name>` |
 
 ### 2.2 Units: `units/<unit>.md`
 
@@ -98,9 +115,8 @@ a document is).
 | `id` | the file's stem | yes | **[lint: id]** equal to the stem |
 | `objective` | one sentence | yes | **[lint: required]** |
 | `state` | `idea`, `active`, `paused`, `dropped` | yes | intent only **[lint: enum]**; a unit is *done* when every item of it is `done` or `dropped` (derived) |
-| `milestones` | list of `M<n>` | no | DELIVERABLE.md's milestones it serves; goes when epics replace them (below) |
 | `tags` | list | no | its product areas, `area/<x>` (2.8), when it has some |
-| `v1_status` | string | no | the status sentence format 1 wrote; kept by the migration for one release, then removed |
+| `refs` | list | no | its references (2.11) |
 
 A unit is a **part of the project**, long-lived: its decisions (`D<n>`, 3) and its feature catalog
 (2.7). Grouping work has a second axis, never a hierarchy over units: an **epic** is an outcome
@@ -131,20 +147,21 @@ Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `##
 | `title` | one line, ≤ 100 characters | yes | **[lint: required]**, **[lint: title]** |
 | `kind` | `plan`, `bug`, `idea`, `task` | yes | **[lint: enum]**. Promoting an idea to a plan changes `kind`, never the file or the id |
 | `state` | `draft`, `ready`, `done`, `dropped` | yes | **[lint: enum]**: the only status written by hand |
-| `unit` | a unit's id | no | **[lint: ref]** resolves |
-| `after` | list of item ids: the store's own, or another store's (`<store id>:<id>`, or an id whose prefix is another store's: 2.11) | no | what must be done first **[lint: ref]**; what it derives (blocked, depth, unblocks) and its checks (**[lint: cycle]**, **[lint: after]**): 7.1 |
+| `unit_id` | a unit's id | no | **[lint: ref]** resolves |
+| `after_ids` | list of item ids: the store's own, or another store's (`<store id>:<id>`, or an id whose prefix is another store's: 2.11) | no | what must be done first **[lint: ref]**; what it derives (blocked, depth, unblocks) and its checks (**[lint: cycle]**, **[lint: after]**): 7.1 |
 | `needs` | `person` (or a list holding it) | no | a step only the person can take (4) |
-| `created` | date | SHOULD | |
-| `closed` | date | no | when it became `done` or `dropped` |
-| `repos` | list of repo names | no | where its commits are expected |
-| `report` | a bug report's id (`r-20261022-1`) | no | a bug reported before 2.5; read as one of its aliases |
-| `issue` | `<owner>/<repo>#<n>` | no | the GitHub issue it came from or was filed as; one item per issue |
-| `alias` | list | no (2.6: SHOULD, an active item's) | its aliases (2.4): the word it is said by (`falcon`), and the names it had before (format 1's `machines/09`, a catalog's row `crm#x`, a bug report's id); **[lint: alias]** |
+| `created_at` | datetime, quoted | SHOULD | when it was created (`wim create` writes the instant) |
+| `closed_at` | datetime, quoted | no | when it became `done` or `dropped` |
+| `repo_names` | list of repo labels | no | where its commits are expected (today's labels: `kernel`, `extensions`) |
+| `name` | one word, a string | SHOULD, an active item's | the word it is said by (`falcon`, 2.4); **[lint: name]** |
 | `objective` | one sentence | no | |
 | `priority` | 0 (highest) to 4 | no | beads' scale; Backlog.md's high, medium, low are 1, 2, 3 |
-| `assignee` | an actor | no | who has it, when someone does |
-| `v1_status` | string | no | as a unit's |
+| `refs` | list | no | its references (2.11) |
 | `generated`, `verified`, `tags`, `status` | | no | 2.1 |
+
+An item's old fields are gone in 3: `unit`, `after`, `created`, `closed`, `repos` and `alias` are
+the names above; `report`, `issue`, `assignee` and `v1_status` are dropped, their values kept in
+git only (11, 3). A key that is not in the table is [lint: field]'s warning.
 
 The body is the spec. A bug says what was expected, what happened, how to reproduce. An idea may
 be one paragraph. A plan MAY use these sections, in this order (the shapes of spec-kit and
@@ -173,32 +190,34 @@ ever fed to beads (or carried into Linear as an external id):
   500 items, 5 up to 1500, then 6 (beads' adaptive lengths, at most 8). `wim create`
   (through `dsm record create`) allocates one and retries on a clash; nothing ever reuses one.
 - One id space for every kind: the kind can change, the id cannot, so the prefix never encodes it.
-  Old names (format 1's `machines/09`) stay findable in `alias`.
+  Old names (format 1's `machines/09`, a bug report's id) stay in git only (format 3).
 
-**Aliases** (2.6, anfs-w6ker). An id is for files, links, trailers and `after:`; an alias is for
-people: one plain English word an item is said by, out loud too ("on falcon, question 3, yes").
+**Names** (2.6, anfs-w6ker; one word since 3, anfs-gzh5w). An id is for files, links, trailers and
+`after_ids`; a name is for people: one plain English word an item is said by, out loud too ("on
+falcon, question 3, yes").
 
-- `alias:` holds every name the item is found by: its word, and the names it had before
-  (`[falcon, machines/09]`); its word is the first that is lowercase letters only. A name with a
-  `#` (a catalog's row) is quoted.
+- `name:` is one word, a string, lowercase letters only (`name: falcon`). An item has one name or
+  none; the names an item had before (format 1's `machines/09`, a catalog's row, a bug report's id)
+  stay in git only.
 - **The word** is one of core's list (`lib/anfs/words`, beside core's libraries: common words of at most two
   syllables, easy to say and to hear, none a homophone of another, nothing offensive, none a word
   the asks are answered with, a letter's or a number's sound). `wim create` gives an active item
-  one (a promoted catalog row too; `--alias` gives it its own), first in its list.
+  one (a promoted catalog row too; `--name` gives it its own).
 - **Unique among the active items** (draft and ready), and reused once its item is closed: no
   active item has another's, nor an item's id or a unit's (those are found first). A closed item
-  made active again (`wim update <id> state=ready`) keeps its word unless an active item has it
+  made active again (`wim update <id> state=ready`) keeps its name unless an active item has it
   now; then it is given a new one, in its log.
 - **Taken wherever an id is**: `wim show falcon`, `update`, `log create`, `promote`, `dsm show`,
-  `dsm ask`, the ui's `/items/falcon`, the RPC. An alias no active item has names the most recently
-  closed item that has it (its `closed:` date), its id said on stderr. Links, `after:` and
-  `Dsm-Item:` keep the id: `wim update <id> after=falcon` writes the id.
-- Shown beside the id: `wim list`'s and `dsm list`'s ALIAS, `wim show`, `dsm show`, `--json`'s
-  `alias` (the word) and `aliases` (every name), the ui's item page. `wim update <id>
-  alias=<names>` sets them.
-- **[lint: alias]**: a name of the list's shape (no space, quote, bracket, brace or comma); an
-  active item's alias another active item has, or an item's or a unit's id (errors); in a 2.6
-  store, an active item with no word (warning).
+  `dsm ask`, the ui's `/items/falcon`, the RPC. A name no active item has names the most recently
+  closed item that has it (its `closed_at`), its id said on stderr. Links, `after_ids` and
+  `Dsm-Item:` keep the id: `wim update <id> after_ids=falcon` writes the id.
+- Shown beside the id: `wim list`'s and `dsm list`'s NAME, `wim show`, `dsm show`, `--json`'s
+  `name`, the ui's item page. `wim update <id> name=<word>` sets it.
+- The rule dsm follows is the record kind's declaration (its `package.yml`'s `alias:` key in the
+  kinds register: the fields that hold the name, when a record holds it, what orders those that
+  no longer do); the declaration's key keeps its name, only the item's field is renamed.
+- **[lint: name]**: a name is one word, letters a-z only; an active item's name another active
+  item has, or an item's or a unit's id (errors); an active item with no name (warning).
 
 ### 2.5 Logs
 
@@ -243,7 +262,7 @@ anfsd:
 
 ```yaml
 # the store's .anfs/store.yml
-format: 2.6                     # the format it declares (2.1: documents, 2.9; 2.6: aliases, 2.4); absent: 2
+format: "3"                     # the format it declares (3: the naming standard, 11); below 3: refused, the migration named
 prefix: anfs                    # its items' id prefix (2.4), and its name (its label; a second store
                                 # with the same prefix is named <prefix>.<space>, its ids ambiguous: 2.11)
 planned: [mail]                 # optional: repos to come, by the name they will have
@@ -251,7 +270,7 @@ priorities:                     # optional: what each priority (0-4) means in th
   1: a small team misses it in week one
   2: wanted in the first months
 docs:                           # optional: its documents (2.9)
-  adr: {dir: adrs, pattern: "[0-9][0-9][0-9][0-9]-*.md"}   # where its ADRs are (3); adr: is its alias
+  adr: {dir: adrs, pattern: "[0-9][0-9][0-9][0-9]-*.md"}   # where its ADRs are (3); adr: is another name for it
   standard: {dir: standards}    # where its standards are
   types: [canon]                # its own document types
   status: {canon: [ground-truth, decided, draft, proposed, superseded]}   # its own words, per type
@@ -293,7 +312,7 @@ glossary:                       # optional: its glossaries (2.13)
   layer that does.
 - **`planned`**: the repos the project will have and does not yet (an engine not split out, a
   service to come), by the name they will have. Named, never resolved or counted: an item's
-  `repos:` and a catalog's own columns may name one. **[lint: project]** a name that is a repo anfs
+  `repo_names` and a catalog's own columns may name one. **[lint: project]** a name that is a repo anfs
   knows here now is a warning: move it to its space (a repository, or a `source:` entry).
 - **`priorities`**: what `priority` 0-4 means here, in words (a product's P1 is "a small team misses
   it in week one", not beads' urgency). `P1` in a catalog's row is `priority: 1`. A key that is not
@@ -302,8 +321,8 @@ glossary:                       # optional: its glossaries (2.13)
 - **`docs`** (2.9): per type, its home (`dir`, relative to the source) and, for `adr`, its file
   names (`pattern`, a glob; default section 3's), for a project whose ADRs were published before it
   adopted the format and are cited by their names ("ADR 0008"); `types`, the project's own document
-  types; `status`, its own status words per type. **`adr`** at the top level, format 2's, is the
-  alias of `docs.adr` (`docs.adr` wins when both are there). A record keeps its name and its own
+  types; `status`, its own status words per type. **`adr`** at the top level, format 2's, is another
+  name for `docs.adr` (`docs.adr` wins when both are there). A record keeps its name and its own
   shape there; **[lint: adr]** the directory exists (error) and a `.md` in it that does not match
   the pattern is a warning (a README or index.md aside). Anything else in `docs` that is not a map
   is **[lint: project]** an error.
@@ -334,7 +353,7 @@ file, 2.3) that the row names. Any project may keep one; none has to.
 
 - **Row order is the build order**: the first row of the unit's catalog is built first. No `rank:`
   key; to change the order, move the row. Priority (how much it matters) and order (when it is
-  built) are apart; dependencies between scheduled rows are their items' `after:`.
+  built) are apart; dependencies between scheduled rows are their items' `after_ids`.
 - **A row's id is its slug**, `<unit>#<slug>`: the `Slug` cell, else the feature's name as an
   item's file name makes it (lowercase words of a-z and 0-9 joined by `-`, at most 40 characters):
   `crm#filters-sort-search`. It is valid wherever an item's id is read: `wim show
@@ -342,9 +361,9 @@ file, 2.3) that the row names. Any project may keep one; none has to.
   a row needs no item file. A feature renamed keeps its slug with a `Slug` cell.
 - **A row becomes an item** when it needs more than a row (a spec, a plan, a log, `needs`):
   `wim promote <unit>#<slug>` writes a plan item (its title the feature, its Spec the row's What,
-  its unit, `priority`, area tag, `deferred`, state `done` for a ✓ row, and `alias: [<word>,
-  "<unit>#<slug>"]` (a word when it is active, 2.4; the slug, so trailers already written with it
-  stay its) and names it in the row's `Item` cell.
+  its unit, `priority`, area tag, `deferred`, state `done` for a ✓ row, and `name: <word>` (when
+  it is active, 2.4) and names it in the row's `Item` cell, so trailers already written with the
+  row's slug count for it (7).
 - **[lint: features]**: an item a row names exists (error), is named by no other row (error) and
   belongs to the catalog's unit (warning); a done item's row shows `✓`, and a `✓` row's item is
   done; a row's priority is its item's; a `Deferred` row's item is tagged `deferred` (warnings);
@@ -383,8 +402,8 @@ other tag is the project's own.
 
 Everything in a source is either **work** (a unit or an item: it has a state, and progress from
 git) or a **document** (it has a type and, where it matters, a status, a date and relations). A
-source opts in by `format: 2.1` in its `.anfs/store.yml` (2.6); the rules below marked **[lint]**
-apply only then. `dsm migrate --to 2.1` writes the front matter (10 below).
+store that declares its format (2.1 and later, every store 3 now: `.anfs/store.yml`, 2.6) is
+checked by the rules below marked **[lint]**.
 
 **A document** is a `.md` file of the source that is not a unit's or an item's own file and has a
 type: its front matter's `type`, else the one its place gives it (the table's Where), so one scan
@@ -398,7 +417,7 @@ attachment's directory, or in the directory beside a document of the same name (
 | Class | `type` | What | Where | |
 |---|---|---|---|---|
 | decision | `adr` | a decision that crosses units, layers or projects (MADR 4) | `adr/` (`docs.adr`) | standalone; a unit's own decisions stay `### D<n>.` (3) |
-| norm | `standard` | a living rule developers follow: a convention, a contract, a style | `standards/` (`docs.standard`) | standalone, owned by its `unit` |
+| norm | `standard` | a living rule developers follow: a convention, a contract, a style | `standards/` (`docs.standard`) | standalone, owned by its `unit_id` |
 | norm | `guide` | a developers' explanation: how something works inside, how the project is developed | anywhere but `units/`, `items/`; `guides/` suggested | standalone |
 | snapshot | `research` | an evaluation, a survey, a comparison, an inventory: things outside, options | `<id>-<slug>.research.md`; a unit's `<unit>.research-<topic>.md` | **attached** |
 | snapshot | `review` | an assessment of something of ours: a review, an audit, a critique | `<id>-<slug>.review.md` (`.critique.md`, `.audit-<x>.md`); `<unit>.review-<topic>-<date>.md` | **attached** |
@@ -428,22 +447,22 @@ attachment's directory, or in the directory beside a document of the same name (
 | `type` | every document | 2.9.1's, or the project's; a document's place gives it when absent (an attachment's part name, a home) |
 | `title` | standalone | SHOULD; else its `#` heading, else its file name |
 | `description` | every typed document | SHOULD: one sentence. For research, a review or findings, **what it concluded**: the line the ui lists |
-| `date` | adr, research, review, findings, report, release, context | required on these: when it was decided or written. A living document's "updated" is derived from git, never written |
+| `created_at` | adr, research, review, findings, report, release, context | required on these: when it was decided or written, a datetime, quoted. A living document's "updated" is derived from git, never written |
 | `status` | adr: `proposed`, `accepted`, `rejected`, `deprecated`, `superseded` (MADR); standard, guide, note (and roadmap, deliverable): `draft`, `stable`, `deprecated` (OKF; absent is stable); the project's words (`docs.status`) | a snapshot has none: its item's `state` is its lifecycle |
-| `unit` | any | the unit it belongs to; a standard's **owner**. An attachment's is its item's or its unit's (derived) |
-| `items` | standalone | the items it concerns or came from (ids; an old name resolves) |
-| `decisions` | standard, guide | what justifies it: ADR paths (`adr/anfs-001-x.md`) and unit decisions (`units/records.md#d20`) |
-| `supersedes` | adr, standard | the documents it replaces (paths from the source's root) |
-| `superseded_by` | adr, standard | MAY: derived from the newer one's `supersedes`, never required (an accepted ADR stays untouched), kept when written |
-| `decision-makers` | adr | MADR's: actors |
+| `unit_id` | any | the unit it belongs to; a standard's **owner**. An attachment's is its item's or its unit's (derived) |
+| `item_ids` | standalone | the items it concerns or came from (ids; a name resolves) |
+| `decision_ids` | standard, guide | what justifies it: ADR paths (`adr/anfs-001-x.md`) and unit decisions (`units/records.md#d20`) |
+| `superseded_ids` | adr, standard | the documents it replaces, on the newer one (paths from the source's root) |
+| `superseded_by` | adr, standard | MAY: OKF's (one path, on the older one; meaningful with `deprecated`), derived from the newer one's `superseded_ids` when absent, never required (an accepted ADR stays untouched), kept when written |
+| `decision_makers` | adr | MADR's `decision-makers`, snake_cased: actors |
 | `generated`, `verified`, `tags` | any | 2.1 |
 | `x-<name>` | any | the project's own, never checked (OKF's extension prefix; OKF v0.3 SHOULDs `x-<producer>-<name>`, which is one of these: a key shared with other tools SHOULD name its producer, `x-anfs-<name>`) |
 | a report's own | report | the fields of the tool that wrote it (rsm: its window, counts, findings, scores), never checked here: [lint: field] leaves a report's keys alone |
 | a release's own | release | vrm's (its version, tag, window, parts, gate, artifacts, steps), never checked here: [lint: field] leaves a release's keys alone |
 | a context's own | context | cxm's (its space, store, window, digest, summary, facts), never checked here: [lint: field] leaves a context's keys alone |
 
-**Relations are written on one side and derived on the other**, as `after` and `blocks`. A document
-writes `unit`, `items`, `decisions` and `supersedes`; dsm derives for every unit and item its
+**Relations are written on one side and derived on the other**, as `after_ids` and `blocks`. A
+document writes `unit_id`, `item_ids`, `decision_ids` and `superseded_ids`; dsm derives for every unit and item its
 **documents** (those naming it, its attachments, and a unit's items' documents), for an ADR or a
 unit's decision **the standards it justifies**, for a superseded document **its successor**, and
 for every document **what links to it** (the relative links [lint: link] reads). Items get no new
@@ -462,8 +481,8 @@ matter is what dsm and the ui read. There is no single `docs/` directory.
 
 | Type | Lifecycle | Edits |
 |---|---|---|
-| adr | proposed → accepted or rejected; accepted → deprecated or superseded (a newer ADR's `supersedes`) | **its body frozen once accepted**: only `status` (and the front matter) may change; a correction is a new ADR that supersedes it |
-| standard | draft → stable → deprecated (`supersedes` on its replacement) | **living**: edited in place, each change a commit with the trailer of the item that changed it, so `git log` is its history. A change of substance is a unit's `D<n>` or an ADR, named in `decisions` |
+| adr | proposed → accepted or rejected; accepted → deprecated or superseded (a newer ADR's `superseded_ids`) | **its body frozen once accepted**: only `status` (and the front matter) may change; a correction is a new ADR that supersedes it |
+| standard | draft → stable → deprecated (`superseded_ids` on its replacement) | **living**: edited in place, each change a commit with the trailer of the item that changed it, so `git log` is its history. A change of substance is a unit's `D<n>` or an ADR, named in `decision_ids` |
 | guide | draft → stable → deprecated | living |
 | glossary | living | edited in place the moment a term is settled, in the commit of the item that settled it (its trailer), so `git log` is the history of the words |
 | research, review, findings | none of their own: written once, dated, then read-only | a correction is a log entry on the item, or a second dated review |
@@ -482,17 +501,17 @@ Agents find standards by `dsm doc list --type standard`.
   `adr` and an `adr` lives there, `standards/` only `standard` and a `standard` lives there
   (errors); an attachment's front matter type agrees with its part name when both are known
   (warning).
-- **[lint: doc-required]** `date` on an adr, research, review, findings or report that has front
+- **[lint: doc-required]** `created_at` on an adr, research, review, findings or report that has front
   matter (an attachment without any is typed by its name and not asked); a title or a `#` heading
   on a standalone document (warnings).
 - **[lint: enum]** `status` by type (2.9.2), or the project's words (`docs.status`); a status on a
   snapshot is a warning.
-- **[lint: ref]** `unit`, `items`, `decisions`, `supersedes` and `superseded_by` resolve (errors):
+- **[lint: ref]** `unit_id`, `item_ids`, `decision_ids`, `superseded_ids` and `superseded_by` resolve (errors):
   a unit, an item (or an old name), a file of the source, a unit's `### D<n>.`.
 - **[lint: frozen]** an accepted ADR's body (below its front matter, its Status, Date and Deciders
   lines aside) changed since it was accepted, counted from the commit that declared 2.1 (warning).
-- **[lint: superseded]** an ADR with `status: superseded` is named by some document's `supersedes`;
-  a standard another's `supersedes` names is `deprecated` (warnings).
+- **[lint: superseded]** an ADR with `status: superseded` is named by some document's `superseded_ids`;
+  a standard another's `superseded_ids` names is `deprecated` (warnings).
 - **[lint: untyped]** a `.md` under `notes/`, `adr/`, `standards/`, `guides/`, `reports/`, `releases/` or `context/` (a
   README or index.md aside) with no front matter (warning).
 - **[lint: field]** extends to documents: a key outside 2.9.2's table, but `x-*`, is a warning.
@@ -500,10 +519,12 @@ Agents find standards by `dsm doc list --type standard`.
 
 #### 2.9.6 The command line, and the ui
 
-- `dsm doc list [--type t] [--unit u] [--status s] [--tags x]`: `DOCUMENT TYPE DATE STATUS UNIT TITLE`;
-  logs and transcripts only when `--type` names them (or `--all`). `--json` adds `description`,
-  `items`, `attached_to`, `attached_kind`, `decisions`, `supersedes`, `superseded_by`, `justifies`,
-  `linked_from`, `updated` (git), `generated`, `verified`, `tags`, `typed`, `frozen`, `file`.
+- `dsm doc list [--type t] [--unit u] [--status s] [--tags x]`: `DOCUMENT TYPE DATE STATUS UNIT TITLE`
+  (DATE the day of `created_at`); logs and transcripts only when `--type` names them (or `--all`).
+  `--json`'s keys are the fields' names (`unit_id`); it adds `created_at`, `description`,
+  `item_ids`, `attached_to`, `attached_kind`, `decision_ids`, `superseded_ids`, `superseded_by`,
+  `justifies`, `linked_from`, `updated` (git), `generated`, `verified`, `tags`, `typed`, `frozen`,
+  `file`. A list's flag is the word of a reference's key: `--unit` filters `unit_id`.
 - `dsm decision list`: every ADR, newest first; `wim decision list`: every unit's decision (its
   `### D<n>.`, and a list numbered under `## Decisions` before format 2), newest first.
 - `dsm show <path>`: a document, its fields and both directions of every relation; `dsm show`
@@ -512,7 +533,7 @@ Agents find standards by `dsm doc list --type standard`.
   type's home; an ADR gets the next `<prefix>-NNN` (or the project's `docs.adr.pattern` numbering)
   and `status: proposed`; the glossary is `GLOSSARY.md` at the root, its shape's first lines (2.13). `dsm doc create --attach research|review|findings <id>` writes a
   typed attachment of an item: its skeleton, or with `--from` the document given, its front matter
-  merged (type, date, the description); `-n`, `--replace` and `--commit` as a document's.
+  merged (type, created_at, the description); `-n`, `--replace` and `--commit` as a document's.
 - The ui's Documents pages: `/docs`, every document, filtered by type, status,
   unit, tags and date, the description its second line; `/docs/decisions`; a document's page with
   its relations both ways; an item's typed attachments; a unit's documents.
@@ -554,15 +575,16 @@ own lifecycle beside the item's file (an answer does not change the item):
 
 ```yaml
 type: qa
-item: anfs-7k3q
+record_id: anfs-7k3q           # the record it is beside: an item's id, or a notice's (2.12)
 rounds:                        # one per dsm ask, oldest first; round: its place, from 1
   - round: 1
-    asked_by: {harness: <name>, session: <id>}   # ANFS_ACTOR (else human:<user>); the session:
-    asked_at: "2026-12-19T14:00:00+08:00"             # ANFS_ACTOR (none: no session:)
+    asked_by: <harness>        # ANFS_ACTOR (else human:<user>)
+    session_id: <id>           # ANFS_ACTOR's session (none: no session_id)
+    asked_at: "2026-12-19T14:00:00+08:00"
     questions:
       - id: Q1                 # Q<n>, unique in the file, numbered on across rounds, never reused
         prompt: Ship it behind a flag?    # markdown
-        type: bool             # bool | select | multi | text
+        kind: bool             # bool | select | multi | text
         options: [a, b]        # select and multi only: two or more, unique, no commas
         state: answered        # open | answered | discuss | withdrawn
         value: true            # bool true/false; select an option; multi a list of options (in
@@ -581,23 +603,24 @@ the truth; the event is only what wakes a waiter. What can be rebuilt from git m
 (anfs-adru2); a half-typed answer is the browser's, never the file's.
 
 - `dsm ask <id> --question TEXT [--type t] [--options a,b]`, or `--from FILE` (a list of
-  `{prompt, type, options}`, or `{questions: [...]}`): a round; prints the ids and the item's link.
+  `{prompt, kind, options}`, or `{questions: [...]}`): a round; prints the ids and the item's link.
 - `dsm answer <id> <Q> [value] [--note TEXT] [--discuss | --withdraw]`: the value checked
   against the question (multi a comma list, `-` none; a value starting with `-` after `--`).
 - `dsm wait <id> [--answered all|any] [--timeout S]`: for the questions open when it starts;
   exit 0 when all (or any) are no longer open, 1 at the timeout; woken by the item's
   `question.*` events, any `source.pulled`, and the file changing. Built to run in the background.
 - `dsm question list [id] [--state s,...]`: `QUESTION ITEM STATE TYPE ANSWER PROMPT`, the oldest asked
-  first; `--json` a row per question (item, title, item_state, unit, url, file, round, id, prompt,
-  type, options, state, value, note, asked_by, session, asked_at, answered_by, answered_at).
+  first; `--json` a row per question (record_id, title, item_state, unit, url, file, round, id,
+  prompt, kind, options, state, value, note, asked_by, session_id, asked_at, answered_by,
+  answered_at).
 - The ui: the answer panel beside the item's document (a form per question, saved one at a time),
   and the inbox `/questions` (every project's open questions; the rail's count, Home).
 
-**[lint: qa]** the file is YAML, `type: qa`, `item:` its file's id and an item; `rounds` a list,
-each with its `round`, `asked_by.harness`, `asked_at` and questions; each question has an id
-`Q<n>` unique in the file, a prompt, a type and a state of the sets above, options exactly as its
+**[lint: qa]** the file is YAML, `type: qa`, `record_id:` its file's id and an item; `rounds` a list,
+each with its `round`, `asked_by`, `asked_at` and questions; each question has an id
+`Q<n>` unique in the file, a prompt, a kind and a state of the sets above, options exactly as its
 type needs; open has no value, answered has one, and anything not open has `answered_by` and
-`answered_at`; a value is of its type (an option, a list of options, true/false, a string).
+`answered_at`; a value is of its kind (an option, a list of options, true/false, a string).
 
 ### 2.11 References across stores (format 2.2)
 
@@ -606,7 +629,7 @@ foreign key across databases names a row: a store and an id (anfs-ici0c, "Refere
 stores"). There are no wiki-style links or embeds: front matter, ids in prose, and plain Markdown
 links.
 
-- **The canonical form** is a map, `{store: <store id>, id: <item id or doc path>}`: the store's id
+- **The canonical form** is a map, `{store_id: <store id>, record_id: <item id or doc path>}`: the store's id
   is its `.anfs/id` (the one that names its index; its wsm repository id, `rws/docs`, is read too),
   the id an item's id, a unit's id, or a document's path from the store's root. It is what a key
   holding a reference to another store takes (a notice's `document`, 2.12).
@@ -616,9 +639,9 @@ links.
 
   ```yaml
   refs:
-    - {store: j5ftceiysh, id: rws-b1b1}    # canonical
-    - store: j5ftceiysh                     # the same map, as a block
-      id: notes/pricing.md
+    - {store_id: j5ftceiysh, record_id: rws-b1b1}   # canonical
+    - store_id: j5ftceiysh                          # the same map, as a block
+      record_id: notes/pricing.md
     - j5ftceiysh:rws-x1y2                   # the same, one string
     - lgat-x1y2                             # its prefix says which store
   ```
@@ -631,8 +654,10 @@ links.
 - **A Markdown link** to an item's file (`[x](../items/rws-x1y2-slug.md)`, a relative path; into
   another store's clone too) is a reference to that item.
 - **Backlinks are computed, never written**: dsm's index of each store (anfs-adru2) records the
-  references its files make (the `links` table: path, line, via `refs` / `prose` / `link`, store as
-  written, target), and a reader ATTACHes every store's index to find what names a record.
+  references its files make (the `links` table: path, line, via `refs` / `prose` / `link`,
+  `store_id` as written, `target_id`), and a reader ATTACHes every store's index to find what names
+  a record. `refs` is a list of references, so it keeps its name: one reference alone would be a
+  `<singular>_id` field, a list of them across stores is this array of maps (anfs-gzh5w Q7).
 - `dsm show <id>` reads an id of any store on the machine (by its prefix: the stores above
   first, then the others) and `<store id>:<id>`; an id found in two stores warns and names the
   other. Its `refs` (what the record names: `id, type, store, store_id, repo, path, title, state,
@@ -660,7 +685,7 @@ is **in force** is what a newcomer reads first (anfs-ici0c, "Announcements inste
   and the one a list is read for (its role, its status, what it may see).
 - **Self-contained.** A notice says what it means without its document: a title and a summary
   (markdown) enough to act on, who owes what and by when; `document` points at the canonical one,
-  `{store, id}` (2.11), for those who can read that store.
+  `{store_id, record_id}` (2.11), for those who can read that store.
 
 ```yaml
 # A notice of the register (FORMAT.md 2.12). Written by dsm notice ...: not by hand.
@@ -668,35 +693,38 @@ type: notice
 id: org-ffud                   # the register's prefix; the file is notices/<id>.yml
 title: Brand guideline v2
 summary: Use the new logo from 1 February.   # markdown
-poster: org/marketing       # the posting space (Accountable)
+poster_id: org/marketing       # the posting space (Accountable)
 posted_at: "2027-01-05T20:00:00+08:00"
-posted_by: human:rj         # ANFS_ACTOR, else human:<user>
+posted_by: human:rj            # ANFS_ACTOR, else human:<user>
 state: proposed                # as written: proposed | final | withdrawn
-document: {store: m1m2m3m4m5, id: mkt-br4n}  # MAY: the canonical document (2.11)
+document: {store_id: m1m2m3m4m5, record_id: mkt-br4n}  # MAY: the canonical document (2.11)
 audience: all                  # all (the default), or a list of spaces
-raci:                          # each role a list of spaces; a space in one role only
-  responsible: [org/tech]      # must act: an item of theirs whose refs: names the notice
-  accountable: [org/marketing] # the poster
-  consulted: [org/product]     # must respond
-  informed: []                 # told; nothing owed
-comment_by: "2027-01-20"       # MAY: a proposal's comment period, through that day
-supersedes: org-a1b2           # MAY: the notice this one replaces
-expires: "2027-12-31"          # MAY: in force through that day
+responsible_ids: [org/tech]    # RACI, each role a list of spaces, a space in one role only: must act
+                               # (an item of theirs whose refs: names the notice)
+accountable_ids: [org/marketing]   # the poster
+consulted_ids: [org/product]   # must respond
+informed_ids: []               # told; nothing owed
+comments_due_on: "2027-01-20"  # MAY: a proposal's comment period, through that day
+superseded_id: org-a1b2        # MAY: the notice this one replaces
+expires_on: "2027-12-31"       # MAY: in force through that day
 final_at: "..."                # when a proposal was made final (dsm notice finalize)
-withdrawn: {at: "...", by: human:rj, space: org/marketing, reason: "..."}  # withdrawn only
+withdrawn_at: "..."            # withdrawn only: when, who, the space, why
+withdrawn_by: human:rj
+withdrawn_space_id: org/marketing
+withdrawn_reason: "..."
 ```
 
 - **States.** Written: `proposed` (`--comment-by` or `--proposed`), `final` (the default, or
   `dsm notice finalize`), `withdrawn` (`dsm notice withdraw`). Read: `superseded` (a final
-  notice names it in `supersedes`; a withdrawn or proposed successor does not, so withdrawing v2
-  puts v1 back in force), `expired` (the day after `expires`). Withdrawn wins over superseded,
+  notice names it in `superseded_id`; a withdrawn or proposed successor does not, so withdrawing v2
+  puts v1 back in force), `expired` (the day after `expires_on`). Withdrawn wins over superseded,
   superseded over expired.
 - **In force**: the state is final (not withdrawn, superseded or expired) and the notice is visible
   to the asking space: the audience is all, it is the poster, or it, a space above it or a space
   below it is named in the audience or the RACI.
-- **Responses** are a Q&A sidecar (2.10's shape), `notices/<id>.qa.yml` (`item:` the notice's id),
-  written at posting when the notice names Responsible or Consulted spaces: one `bool` question per
-  such space, with `space` and `role` (keys of its own beside 2.10's). `dsm notice respond`
+- **Responses** are a Q&A sidecar (2.10's shape), `notices/<id>.qa.yml` (`record_id:` the notice's
+  id), written at posting when the notice names Responsible or Consulted spaces: one `bool`
+  question per such space, with `space_id` and `role` (keys of its own beside 2.10's). `dsm notice respond`
   answers the asking space's question (or `--question Q<n>`): `--ack yes|no`, `--comment TEXT` (the
   note), `--discuss`; the ui's answer panel on the notice's page is it. A response is one commit of
   the sidecar with `Dsm-Item: <notice id>`.
@@ -724,12 +752,13 @@ withdrawn: {at: "...", by: human:rj, space: org/marketing, reason: "..."}  # wit
   panel, the rail's count and Home's "Notices for you".
 
 **[lint: notice]** `notices/` holds `<id>.yml` and `<id>.qa.yml` only; a notice is YAML, `type:
-notice`, `id:` its file's and of the store's prefix, with `title`, `summary`, `poster` (a space
-id), `posted_at` and a written `state`; `audience` all or spaces; `raci` only the four roles,
-each a list of spaces, `accountable` the poster; `comment_by` and `expires` dates; `supersedes`
-a notice of this register, not itself; `document` a `{store, id}` that resolves (a store not here:
-a warning); a withdrawn notice has `withdrawn.at`. A sidecar belongs to a notice and is 2.10's
-shape (`[lint: qa]`'s checks, `item:` the notice).
+notice`, `id:` its file's and of the store's prefix, with `title`, `summary`, `poster_id` (a space
+id), `posted_at` and a written `state`; `audience` all or spaces; the four roles'
+`responsible_ids`, `accountable_ids`, `consulted_ids` and `informed_ids` each a list of spaces,
+`accountable_ids` the poster; `comments_due_on` and `expires_on` dates; `superseded_id` a notice of
+this register, not itself; `document` a `{store_id, record_id}` that resolves (a store not here: a
+warning); a withdrawn notice has `withdrawn_at`. A sidecar belongs to a notice and is 2.10's shape
+(`[lint: qa]`'s checks, `record_id:` the notice).
 
 ### 2.13 Glossaries (format 2.5)
 
@@ -806,7 +835,7 @@ unit. These three, and nothing else:
 | Marker | Meaning | Agrees with |
 |---|---|---|
 | `**Needs the person:**` | a step only the person can take, then the step | `needs: person` on an item that is not done **[lint: needs]**, both ways |
-| `**Blocked by:**` | followed by item ids | each id is in `after` **[lint: blocked]** |
+| `**Blocked by:**` | followed by item ids | each id is in `after_ids` **[lint: blocked]** |
 | `**Decided:**` | a one-line decision in a log or an item | a unit's decision uses 3 instead |
 
 - **[lint: marker]** any other `**Label:**` at a line's start in an item or a unit (warning).
@@ -842,16 +871,16 @@ tool adds is checked against this table when a project brings it.
 | a source | a `.beads` database (a rig) | a repo's `.specify/` and `specs/` | a project's `backlog/` (a workspace holds several: a store each) | a team | a bundle |
 | unit | a label | | a label | Project | a directory of concepts |
 | epic, child epic (2.2: no record yet) | an epic (`parent-child`) | | a milestone (`backlog/milestones/m-<n> - <title>.md`) | initiative | |
-| item, its id `anfs-7k3q` | issue, the same id (`<prefix>-<base36 hash>`) | `specs/NNN-feature/` (a plan item) | `backlog/tasks/` task (`BACK-<n>`, a counter: kept in `alias`, or ours as its id) | Issue (the id as external id) | a concept file; its path is its id |
+| item, its id `anfs-7k3q` | issue, the same id (`<prefix>-<base36 hash>`) | `specs/NNN-feature/` (a plan item) | `backlog/tasks/` task (`BACK-<n>`, a counter: ours as its id) | Issue (the id as external id) | a concept file; its path is its id |
 | `kind` plan, bug, idea, task | `issue_type` feature, bug, feature + label `idea`, task; theirs `story` a plan, `spike` an idea, `decision` a document, `gate`, `message`, `molecule` skipped | a plan is a feature | `type` | issue type or label | `type: item` |
 | `state` draft, ready, done, dropped | `status` deferred, open, closed, closed + label `dropped`; `in_progress`, `blocked`, `pinned`, `hooked` read as progress or ignored | `**Status**: Draft` in spec.md | `status` To Do (draft: `backlog/drafts/`), To Do, Done (`backlog/completed/`), archived (`backlog/archive/`: dropped) | Backlog, Todo, Done, Canceled | `status` draft, stable, -, deprecated |
 | progress (7) | `in_progress` while active | | In Progress; `workflow_history`, `field_updated_at`, `modified_files` (ours from git: dropped on import) | started (from activity) | |
-| `after` | `blocks` dependencies (its other edge types, `related`, `discovered-from`, `supersedes`, ..., lost one way); `external:<project>:<capability>` across rigs | phase order in tasks.md | `dependencies` | blocked-by relations | links |
+| `after_ids` | `blocks` dependencies (its other edge types, `related`, `discovered-from`, `supersedes`, ..., lost one way); `external:<project>:<capability>` across rigs | phase order in tasks.md | `dependencies` | blocked-by relations | links |
 | blocked, the ready queue (7.1, derived) | `bd ready`, `bd blocked`, `bd graph` (its layers) | | `--ready`, `task flow` (step: our depth; `downstreamCount`: our unblocks) | the blocked flag | |
 | `needs: person` | `assignee` the person, or a `human` gate | | `assignee`; its "Waiting for you" inbox | assignee (the agent as delegate) | |
-| `priority`, `assignee`, `tags` | `priority` 0-4, `assignee` (claims: `--claim`, leases with `--ttl`), `labels` | P1, P2 of a user story | `priority` high/medium/low, `assignee` (`--take-over`), `labels` | priority, assignee, labels | `tags` |
+| `priority`, `tags` (no assignee: format 3) | `priority` 0-4, `assignee` (claims: `--claim`, leases with `--ttl`), `labels` | P1, P2 of a user story | `priority` high/medium/low, `assignee` (`--take-over`), `labels` | priority, assignee, labels | `tags` |
 | `refs` (2.11) | | | `references` | | links |
-| `created`, `closed` | `created_at`, `closed_at` | `**Created**` | `created_date`, `updated_date` | created, completed | `generated.at` |
+| `created_at`, `closed_at` | `created_at`, `closed_at` | `**Created**` | `created_date`, `updated_date` | created, completed | none (`generated.at` is the last change) |
 | `## Spec` | `description`, `acceptance_criteria` | `spec.md` | `## Description`, `## Acceptance Criteria` (between `<!-- SECTION:...:BEGIN -->` markers) | description | the body |
 | `## Plan` | `design` | `plan.md`, `research.md`, `data-model.md`, `contracts/` | `## Implementation Plan` | description | |
 | `## Tasks` | child issues `anfs-7k3q.1` | `tasks.md` (`T001 [P] [US1]`) | `## Definition of Done`, `subtasks` | sub-issues | |
@@ -862,7 +891,7 @@ tool adds is checked against this table when a project brings it.
 | AGENTS.md, the project's principles | | `.specify/memory/constitution.md` | AGENTS.md's and CLAUDE.md's managed block (`backlog agent-instructions`) | | |
 | DELIVERABLE milestones (epics, 2.2) | `milestone` issues | | milestones | initiatives, milestones | |
 | `generated`, `verified` | | | | | the same fields |
-| front matter's own keys | | | | | `x-<producer>-<name>` (2.9.2) |
+| front matter's own keys | | | | | `x-<producer>-<name>` (2.9.2; ours bare: 6.1) |
 
 What changed since 2026-12-15 (anfs-ha6fp's research, read 2026-12-19): **Backlog.md 2.0** (a
 breaking release) dropped its MCP server for the CLI and `agent-instructions`, made a project a
@@ -886,6 +915,27 @@ and src/core/task-flow.ts (2.0.0); GitHub,
 OKF v0.3 ([SPEC.md](https://github.com/open-knowledge-format/open-knowledge-format/blob/main/SPEC.md)).
 Read 2026-12-15, again 2026-12-19 (anfs-io/docs `items/anfs-ha6fp-*.research.md`).
 
+### 6.1 Departures from OKF
+
+A format 3 store is a conformant OKF v0.3 bundle (every front matter a YAML map; `index.md` and
+`log.md` in their shapes, 1, 2.5), and it keeps OKF's meaning where OKF has a field: `type`,
+`generated: {by, at}` with `at` the last meaningful change, `verified: [{by, at}]`, `status`,
+`superseded_by`, `tags` and the `x-` prefix, by OKF's names and shapes (the standard's first rule;
+the OKF evaluation, anfs-gzh5w's research). What departs, on purpose, each read by an OKF consumer
+as OKF's rules say:
+
+- **An ADR's status** is MADR's (`accepted`, `proposed`, `superseded`), outside OKF's vocabulary:
+  an OKF consumer reads an accepted ADR as not current knowledge.
+- **An item's `state`** (`draft`, `ready`, `done`, `dropped`) is work, not OKF's `status`: a done
+  or dropped item reads as current knowledge to OKF.
+- **Our own keys are bare** (`unit_id`, `after_ids`, `kind`, `state`, `needs`, `name`), not
+  `x-anfs-<name>` as OKF SHOULDs: they are the format's, and extension keys to OKF.
+- **`decision_makers`** is MADR 4's `decision-makers`, snake_cased by the standard.
+- **No per-directory `index.md`**: only the root's (1), the store's lists being dsm's and wim's
+  commands and the ui (a committed generated index is a collision hot spot).
+- **Actors** in older files are bare `claude-code`, without OKF's `<producer>/<version>`; they
+  stay as history, and new ones take OKF's form (2.1).
+
 ## 7. Progress, derived
 
 | What | From |
@@ -896,13 +946,13 @@ Read 2026-12-15, again 2026-12-19 (anfs-io/docs `items/anfs-ha6fp-*.research.md`
 | a unit's progress | its items, counted by state and by derived progress |
 | waits on the person | `needs: person` on an item that is not done or dropped, with its marker's line |
 
-- **The code repos** are the item's `repos:` (by name: a clone's directory name), else the store's
+- **The code repos** are the item's `repo_names` (by label: a clone's directory name), else the store's
   repos: its space's tree, its `source:` entries too (2.6), never the store itself. Progress is read from
   them only: the commit that writes an item's own file (which carries its trailer) is never its
   progress, nor is a branch of the source (anfs-ay5g).
 - **Trailers** on every commit of an item, in every repo, the docs included: `Dsm-Item: <id>`.
   A catalog's row is named by its slug, `Dsm-Item: <unit>#<slug>` (2.7): it counts for the
-  row's item when the row names one (or an item's alias is the slug), else for the row. Branch
+  row's item when the row names one, else for the row. Branch
   names are not read for slugs: a topic branch carries several rows; the trailers say which.
   Write them in one block at the end of the message (`git commit --trailer`), where git reads
   them. dsm reads a trailer in any *trailer paragraph*: a paragraph after the subject whose
@@ -918,36 +968,35 @@ Read 2026-12-15, again 2026-12-19 (anfs-io/docs `items/anfs-ha6fp-*.research.md`
   two `#` header lines, then `<full sha>` TAB `<ref>` a line, sorted, one line per commit and ref;
   never edited by hand. dsm reads only `Dsm-Item:` and the map. Running `dsm migrate` again adds
   the commits made since with the old trailer (by a host not updated yet) and changes nothing else.
-- Commits from before format 2 carry no trailer. A report groups them by an item's alias
-  (`machines/09` in the message), an id in the message, or an item's path; such a group is
-  `inferred: true`.
+- Commits from before format 2 carry no trailer. A report groups them by an id in the message
+  or an item's path; such a group is `inferred: true`.
 
 ### 7.1 Blocked, the ready queue, the graph (format 2.4), derived
 
-Like progress, what `after` means for an item is derived at every read and never written
+Like progress, what `after_ids` means for an item is derived at every read and never written
 (anfs-rbv2c; beads' `bd ready`, Backlog.md's `--ready` and Flow). `state: ready` stays intent
 ("specified, may start"); whether it *can* start is this.
 
-- **Open** is `draft` or `ready`. An `after` entry is **satisfied** when the item it names is
+- **Open** is `draft` or `ready`. An `after_ids` entry is **satisfied** when the item it names is
   `done` or `dropped`. An entry that names no item, a bare id found in several stores, and an
   entry of a store not on this machine are **never satisfied** (unknown is not done).
-- **`blocked_by`**: an item's unsatisfied entries; **`blocked`**: an open item with any.
+- **`blocked_by_ids`**: an item's unsatisfied entries; **`blocked`**: an open item with any.
 - **`depth`** (an open item's): the longest chain of open items before it; 0 when none (it can
   start, if ready); an unsatisfied entry of another store, or a missing one, counts as one step.
-  **`unblocks`** (an open item's): how many open items of its store wait on it, directly or through
+  **`unblocks_count`** (an open item's): how many open items of its store wait on it, directly or through
   others. A closed item has neither. Nothing is weighed by duration: dsm has no estimates.
 - **Another store's entry** is read from that store's clone (2.11's resolution): `<store id>:<id>`,
-  or an id whose prefix is another store's alone; `wim update <id> after=...` writes it so, and
+  or an id whose prefix is another store's alone; `wim update <id> after_ids=...` writes it so, and
   refuses one that names nothing here or is ambiguous.
-- `wim list` and `wim show --json` have `blocked`, `blocked_by`, `depth`, `unblocks`; `wim list
+- `wim list` and `wim show --json` have `blocked`, `blocked_by_ids`, `depth`, `unblocks_count`; `wim list
   --unblocked` is the ready queue (ready and not blocked, by priority, then unblocks, then the
   oldest); `wim graph show [<id>|--unit u] [--format mermaid]` the graph as layers
   (layer 0 can start; a layer's items may run side by side) or a Mermaid flowchart; the ui's List,
   Board (a Blocked column: Ready is what can start), an item's and a unit's pages.
 
-**[lint: cycle]** a loop of `after` edges among the store's items, whatever their states (error,
+**[lint: cycle]** a loop of `after_ids` edges among the store's items, whatever their states (error,
 once per loop, on its first item); `wim update` refuses to write one. **[lint: after]** a `done`
-item whose `after` holds an entry not satisfied (warning: it was closed before what it waited on).
+item whose `after_ids` holds an entry not satisfied (warning: it was closed before what it waited on).
 **[lint: ref]** an entry of another store: its store not on this machine, or the id in several
 stores, is a warning (it reads as blocked); an id no store has is an error.
 
@@ -963,8 +1012,8 @@ id is the stable part, so a title change that renames the slug is a rename the l
 - Commit only your paths: `git add -- <new files>` then `git commit --only -m "..." -- <paths>`;
   never `-a`, never a commit of the whole index.
 - An item's state, kind and fields change through wim where it can: `wim update <id>
-  state=<state> [--note]` (`closed:` and a `## Log` line; typed `wim set` too), `wim update <id>
-  priority|assignee|unit|after|tags=<value>` (several in one), `wim promote <id>` (a plan, its
+  state=<state> [--note]` (`closed_at` and a `## Log` line; typed `wim set` too), `wim update <id>
+  priority|unit_id|after_ids|name|tags=<value>` (a field by its name; several in one), `wim promote <id>` (a plan, its
   sections added; `<unit>#<slug>`: a catalog's row made an item), `wim verify <id>` (the person's
   review), each one commit of the item (and the units whose list changed) with its trailer.
 - New work, a finding or a bug is a new item: `wim create --kind idea --unit <unit> "<title>"`
@@ -983,7 +1032,7 @@ clean store's one row (its format and counts). On a terminal the rows not ok (`-
 the counts and `next:`. Exit 0 with no fail, 1 with one (`--strict`: a warn too). The rules:
 `frontmatter`, `type`, `id`,
 `required`, `enum`, `field`, `title`, `ref`, `attachment`, `path`, `renamed`, `needs`, `blocked`,
-`marker`, `retired`, `link`, `alias` (2.4), `xref` (2.11), `cycle` and `after` (7.1), `decisions`, `items-list`, `project` (`.anfs/store.yml`, 2.6), `migrate` (2.6), `adr`
+`marker`, `retired`, `link`, `name` (2.4), `reserved` (1), `xref` (2.11), `cycle` and `after` (7.1), `decisions`, `items-list`, `project` (`.anfs/store.yml`, 2.6), `migrate` (2.6), `adr`
 (2.6), `features` (2.7), `tags` (2.8), `qa` (2.10), `notice` (2.12), `glossary` and `vocabulary`
 (2.13), `unmerged` (the last only when the source is a store dsm finds: it reads the store's
 repos); `info` is a severity a store may give a rule (2.13's vocabulary): an `ok` row;
@@ -991,7 +1040,7 @@ in a 2.1 source, `doc-type`, `doc-required`, `frozen`, `superseded` and `untyped
 `ref` and `field` over documents too (2.9.5). The work's rules are `wim validate`'s (`wim validate
 [dir]`, the same rows and exits): each item's and unit's fields, `needs`, `blocked`, `cycle` and
 `after`, `decisions`, `items-list`, `features`, `tags` and `unmerged`; `dsm validate` checks the
-store's, the rest (its files, front matter, ids, aliases, links, refs, renames, documents, the
+store's, the rest (its files, front matter, ids, names, links, refs, renames, documents, the
 questions, the register, the glossaries, the settings).
 
 `wim item validate` and `wim unit validate` (`[ref...]`, `--staged`: pre-commit's) check each
@@ -1000,6 +1049,33 @@ pattern, its file's name), `required`, `title`, `enum` (kind, state), `field`. A
 units is refused on a fail among them (core's pre-commit); the rest are the store's.
 
 ## 11. Changes
+
+- **3**, 2026-12-29 (anfs-gzh5w, acorn): one naming standard for front matter and dsm's index,
+  Rails' conventions with OKF's fields as OKF names them (the docs store's `standards/naming.md`).
+  Renamed: an item's `unit` `unit_id`, `after` `after_ids`, `created` and `closed` `created_at` and
+  `closed_at` (datetimes now, quoted ISO 8601 with an offset), `repos` `repo_names`, `alias` (a list)
+  `name` (one word); a document's `date` `created_at`, `unit` `unit_id`, `items` `item_ids`,
+  `decisions` `decision_ids`, `supersedes` `superseded_ids`, `decision-makers` `decision_makers`;
+  a reference's `{store, id}` `{store_id, record_id}` (its string form still read); a qa file's
+  `item` `record_id`, a round's `asked_by: {harness, session}` `asked_by` and `session_id`, a
+  question's `type` `kind`; a notice's `poster` `poster_id`, `raci` the four `<role>_ids`,
+  `comment_by` `comments_due_on`, `supersedes` `superseded_id`, `expires` `expires_on`,
+  `withdrawn` its four `withdrawn_*`, a response's `space` `space_id`. Dropped, kept in git only:
+  an item's `report`, `issue`, `assignee` and `v1_status`, a unit's `milestones` and `v1_status`,
+  the old names an item's `alias` held. Kept as OKF's: `type`, `generated`, `verified`, `tags`,
+  `status`, `superseded_by`, `x-`. New: a root `index.md` (1), `[lint: reserved]`, `[lint: name]`
+  (was `alias`), departures from OKF said (6.1). The commands' `--json` keys take the fields' names
+  (`name`, `unit_id`, `after_ids`, `created_at`, `blocked_by_ids`, `unblocks_count`) and a list's
+  NAME column; dsm's index is schema 18 on the same standard (`internal_metadata`,
+  `record_changes`). `dsm migrate --to 3` moves a store once: it rewrites the front matter of
+  every record, document, attachment, `.qa.yml` and notice by the one name map
+  (`format/names3.tsv`, which the history indexer also reads), takes `created_at` and `closed_at`
+  from git (the commit that added the file; the first that set it done or dropped), 14:00 local
+  on the recorded day where git has none (its log counts them), rewrites `repo_names`' old labels to
+  today's (`core` `kernel`, `stack` `extensions`), writes a root `index.md` when there is none, sets
+  `format: "3"` and makes one commit per store; bodies stay byte for byte; a second run finds
+  nothing and says so. A store below 3 is refused by every reader, the error naming `dsm migrate
+  --to 3`: never a silent wrong read, never a reader of both names.
 
 - **2.6**, 2026-12-24 (anfs-w6ker): aliases (2.4): `aka:` is `alias:`, the one field of an item's
   names, its word among them; every active item a word of dsm's list, unique among the active
