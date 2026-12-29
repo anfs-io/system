@@ -22,7 +22,7 @@ case "$1" in
   check) [[ ! -f "$FIX/missing" ]] || { cat "$FIX/missing"; exit 1; } ;;
   fingerprint) echo "$0"; [[ ! -f "$FIX/extra" ]] || cat "$FIX/extra" ;;
   run)
-    env | grep -E '^ANFS_(IMAGE|INSTALL)_' | LC_ALL=C sort > "$FIX/env"
+    env | grep -E '^ANFS_(PMM_IMAGE|INSTALL)_' | LC_ALL=C sort > "$FIX/env"
     { pwd -P; [[ -d "$ANFS_INSTALL_WORK" ]] && echo work-is-there; cat "$ANFS_INSTALL_VARS"; } > "$FIX/seen"
     echo secret > "$ANFS_INSTALL_STATE/admin-password"
     echo "fix installed"
@@ -285,7 +285,7 @@ STUB
 @test "test: an installer image's test.sh runs on the host, with the boot's forward, sockets and the install's state" {
   nas
   cat > "$_PMM_IMAGES_DIR/nas/test.sh" <<'EOF'
-env | grep -E '^ANFS_(IMAGE|TEST|INSTALL)_' | LC_ALL=C sort > "$FIX/test-env"
+env | grep -E '^_?ANFS_(PMM_IMAGE|TEST|INSTALL)_' | LC_ALL=C sort > "$FIX/test-env"
 pwd -P > "$FIX/test-pwd"
 echo "ok  on the host"
 EOF

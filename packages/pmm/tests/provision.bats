@@ -36,11 +36,11 @@ FIX
 }
 
 # An ssh that runs the remote command line here, as the shell at the other end would parse it,
-# with sudo doing nothing and none of the host's ANFS_PMM_IMAGE_*: what the two guest scripts do to
-# their arguments, for real
+# with sudo doing nothing and none of the host's ANFS_PMM_IMAGE_*, ANFS_PMM_MACHINE_* or ROLE: what
+# the two guest scripts do to their arguments, for real
 local_ssh() {
   mkdir -p "$T/bin"
-  printf '%s\n' '#!/usr/bin/env bash' 'for v in $(compgen -v ANFS_PMM_IMAGE_); do unset "$v"; done' \
+  printf '%s\n' '#!/usr/bin/env bash' 'for v in $(compgen -v ANFS_PMM_IMAGE_) $(compgen -v ANFS_PMM_MACHINE_) ROLE; do unset "$v"; done' \
     'sudo() { while [[ "$1" != -- ]]; do shift; done; shift; "$@"; }' 'eval "${*: -1}"' > "$T/bin/ssh"
   chmod +x "$T/bin/ssh"
   PATH="$T/bin:$PATH"
@@ -346,6 +346,18 @@ local_ssh() {
   [ "$status" -eq 0 ] && [ -z "$output" ]
   run "$ANFS_PMM_LIB_HOME/provisioners/sh" frobnicate
   [ "$status" -ne 0 ]
+}
+
+@test "the sh provisioner: a machine's step sees ANFS_PMM_MACHINE_NAME, _SOURCE and the machine's environment:, not _ENV (f770e4b7)" {
+  local_ssh
+  echo key > "$T/k"; echo pub > "$T/k.pub"
+  guest_ssh_qemu "$T/g" "$T/k" 2222 pmm
+  printf '%s\n' 'set -u' 'echo "name=$ANFS_PMM_MACHINE_NAME source=$ANFS_PMM_MACHINE_SOURCE role=$ROLE env=${ANFS_PMM_MACHINE_ENV:-unset}"' > "$T/node.sh"
+  run env ANFS_PMM_IMAGE_GUEST_EXEC="$T/g/exec" ANFS_PMM_IMAGE_NAME=deb ANFS_PMM_MACHINE_NAME=lab-box ANFS_PMM_MACHINE_SOURCE=lab \
+    ANFS_PMM_MACHINE_ENV=ROLE ROLE=web "$ANFS_PMM_LIB_HOME/provisioners/sh" run "$T/node.sh"
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ "$output" = "name=lab-box source=lab role=web env=unset" ]
 }
 
 # A source that is a git repository with one commit

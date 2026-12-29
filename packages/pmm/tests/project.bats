@@ -43,7 +43,7 @@ case "$1" in
   fingerprint) echo "$2" ;;
   run)
     echo "$(pwd -P) $2" >> "$FIX/runs"
-    env | grep -E '^(ANFS_(IMAGE|MACHINE)_|ROLE=)' | LC_ALL=C sort > "$FIX/env.$(basename "$2")"
+    env | grep -E '^(ANFS_PMM_(IMAGE|MACHINE)_|ROLE=)' | LC_ALL=C sort > "$FIX/env.$(basename "$2")"
     $ANFS_PMM_IMAGE_GUEST_EXEC id -u
     exit "$(cat "$FIX/rc" 2>/dev/null || echo 0)" ;;
 esac

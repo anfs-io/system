@@ -33,7 +33,7 @@ case "${1:-}" in
     for v in $(compgen -v ANFS_PMM_IMAGE_); do
       case "$v" in ANFS_PMM_IMAGE_GUEST_*|ANFS_PMM_IMAGE_DIR|ANFS_PMM_IMAGE_WORK_DIR) ;; *) env+=("$v=${!v}") ;; esac
     done
-    for v in $(compgen -v ANFS_MACHINE_); do
+    for v in $(compgen -v ANFS_PMM_MACHINE_); do
       [[ "$v" == ANFS_PMM_MACHINE_ENV ]] || env+=("$v=${!v}")
     done
     for v in ${ANFS_PMM_MACHINE_ENV:-}; do
