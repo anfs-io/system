@@ -9,7 +9,7 @@ module Anfs
       # the document store manager: a space's document stores, records, documents, questions and
       # register
       #
-      # The tool dsm (anfs/dsm). dsm: 5 methods, the groups doc, attachment, decision, record,
+      # The tool dsm (anfs/dsm). dsm: 5 methods, the groups doc, attachment, decision, record, view,
       # question, notice, store, section, config, git.
       class Dsm < ::Anfs::SDK::Tool
         # The dsm doc commands
@@ -30,6 +30,11 @@ module Anfs
         # The dsm record commands
         def record
           @record ||= Record.new(@client)
+        end
+
+        # The dsm view commands
+        def view
+          @view ||= View.new(@client)
         end
 
         # The dsm question commands
@@ -1164,6 +1169,7 @@ module Anfs
           #
           # @param sql [String, Numeric] A tool's SQL over the index, read-only (- stdin; README, The index)
           #   (file)
+          # @param view [String, Numeric] A tool's view's rows, --json (dsm view list) (tool)
           # @param where [String, Numeric, Array<String, Numeric>] Only those whose KEY is one of the values
           #   (KEY=: none); once per key (key=values; repeatable)
           # @param keys [String, Numeric] Only these front matter keys in fields; body, git, text, files: those
@@ -1207,6 +1213,7 @@ module Anfs
           #   is then {"exit" => 0}
           def list(
             sql: nil,
+            view: nil,
             where: nil,
             keys: nil,
             up: nil,
@@ -1242,6 +1249,7 @@ module Anfs
           )
             params = {
               "sql" => sql,
+              "view" => view,
               "where" => where && Array(where),
               "keys" => keys,
               "up" => up,
@@ -1754,6 +1762,76 @@ module Anfs
               "id" => id
             }
             _call("dsm.record.wait", params, &)
+          end
+        end
+
+        # dsm view: 1 method
+        class View < ::Anfs::SDK::Tool
+          # The result of dsm.view.list: a row with the fields file (String, nil), package (String, nil), rows
+          # (String, nil), tool (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            file: nil,
+            package: nil,
+            rows: nil,
+            tool: nil
+          )
+
+          # The views the installed packages declare: TOOL PACKAGE FROM
+          #
+          # A package's meta.dsm.view (its package.yml): its SQL over the index and the
+          # view whose rows dsm record list --view <tool> gives (FROM), named for the
+          # package (anfs/wim's is wim). --json: tool, package, rows and file (the SQL's
+          # path).
+          #
+          # Method dsm.view.list (dsm view list; aliases: ls). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param package [String, Array<String>] Only the rows whose package matches: globs (--package=GLOBS)
+          # @param rows [String, Array<String>] Only the rows whose rows matches: globs (--rows=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            yes: nil,
+            tool: nil,
+            package: nil,
+            rows: nil,
+            file: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "tool" => tool,
+              "package" => package,
+              "rows" => rows,
+              "file" => file,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "pattern" => pattern
+            }
+            _call("dsm.view.list", params, &)
           end
         end
 

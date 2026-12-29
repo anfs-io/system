@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# Vendor the models (anfs-io/sdk's gem anfs-model: keel, anfs-klmu0) into the ui, beside the SDK
+# they read through: its model/lib, README.md and gemspec at a commit of an sdk checkout (default:
+# its main), into vendor/anfs-model/, with vendor/anfs-model/VENDORED saying which (the commit, the
+# gem's version, the schema its generated models are from). Replaces what is there; nothing else is
+# touched. The ui requires it from there (lib/anfs/kit.rb), so no gem is installed and the dev image
+# is not rebuilt for it (its gems, activemodel and globalid, are the Gemfile's). Vendor the SDK
+# from the same commit (bin/vendor-sdk): the models call what that SDK has.
+#
+#   bin/vendor-model <sdk checkout> [<ref>]      e.g. bin/vendor-model ~/src/sdk main
+set -euo pipefail
+[[ $# -ge 1 && -d "$1/model/lib/anfs/model" ]] || { echo "usage: vendor-model <sdk checkout> [<ref>]" >&2; exit 64; }
+sdk=$(cd "$1" && pwd)
+ref=${2:-main}
+ui=$(cd "$(dirname "$0")/.." && pwd)
+commit=$(git -C "$sdk" rev-parse --verify "$ref^{commit}")
+out="$ui/vendor/anfs-model"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git -C "$sdk" archive "$commit" model/lib model/README.md model/anfs-model.gemspec | tar -x -C "$tmp"
+version=$(sed -n 's/^ *VERSION = "\(.*\)"$/\1/p' "$tmp/model/lib/anfs/model/version.rb")
+schema=$(sed -n 's/^# Generated from .*(anfs: the toolkit API, \(.*\)) by$/\1/p' "$tmp/model/lib/anfs/model/generated/models.rb")
+rm -rf "$out"
+mkdir -p "$out"
+cp -R "$tmp/model/." "$out/"
+cat > "$out/VENDORED" <<VENDORED
+# The models as the ui vendors them (bin/vendor-model): do not edit these files; vendor again.
+repository: anfs-io/sdk
+commit: $commit
+committed: $(git -C "$sdk" show -s --format=%cI "$commit")
+version: $version
+schema: $schema
+VENDORED
+echo "vendored anfs-model $version (sdk@${commit:0:7}, schema $schema) into ${out#"$ui/"}"

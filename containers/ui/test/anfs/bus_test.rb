@@ -230,6 +230,8 @@ module NatsServer
   def url = "nats://127.0.0.1:#{@port}"
   def config = Anfs::Bus::Config.new(url:, user: "reader", password_file:)
 
+  # JSON.generate, not to_json: the app loads ActiveSupport (anfs-model's), whose to_json writes >
+  # as \u003e, which nats-server's config does not read
   def start_server(port = -1)
     File.write(File.join(@dir, "server.conf"), <<~CONF)
       listen: 127.0.0.1:#{port}
@@ -239,7 +241,7 @@ module NatsServer
           {user: "admin", password: "adminpw"}
           {user: "reader", password: "#{password}", permissions: {
             subscribe: {allow: ["anfs.>", "_INBOX.>"]}
-            publish: {allow: #{PERMISSIONS.to_json}}
+            publish: {allow: #{JSON.generate(PERMISSIONS)}}
           }}
         ]
       }

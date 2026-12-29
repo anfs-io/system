@@ -43,6 +43,17 @@ module Anfs
       end
     end
 
+    # A call whose result is never typed (Client includes it)
+    module RawCalls
+      # One method's result as anfs gave it (the JSON parsed), never typed: for a reader of the
+      # fields a method's declared result lacks (anfs-model's rows of wim's view through
+      # dsm.record.list, keel). The version check, its errors and a write's cache clearing as call's
+      def call_raw(method, params = {})
+        server_version if version_check?
+        after_write(method) { send_request(method, params) }
+      end
+    end
+
     # A client of the toolkit API (`anfs rpc`, core AGENTS.md "The toolkit API"): JSON-RPC 2.0, a
     # request per line. The tools are its accessors (client.wim.item.list, client.pmm.image.list,
     # generated from the schema); #call reaches any method, a tool's the schema does not cover too.
@@ -227,6 +238,8 @@ module Anfs
       end
     end
 
+    Client.include(RawCalls)
+
     # A client whose reads go through its cache (Client#cached): its tools as the client's, and call
     class Cached
       include Tools::Accessors
@@ -239,6 +252,7 @@ module Anfs
       end
 
       def call(method, params = {}, &) = client.call_cached(method, params, &)
+      def call_raw(...) = client.call_raw(...)
       def request(...) = client.request(...)
       def cached = self
       def changed! = client.changed!

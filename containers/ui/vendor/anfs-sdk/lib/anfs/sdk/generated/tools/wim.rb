@@ -1416,7 +1416,7 @@ module Anfs
           end
         end
 
-        # wim unit: 3 methods
+        # wim unit: 4 methods
         class Unit < ::Anfs::SDK::Tool
           # The result of wim.unit.list: a row with the fields done (String, nil), items (String, nil),
           # objective (String, nil), open (String, nil), path (String, nil), state (String, nil), unit (String,
@@ -1428,6 +1428,24 @@ module Anfs
             open: nil,
             path: nil,
             state: nil,
+            unit: nil,
+            url: nil
+          )
+
+          # The result of wim.unit.show: the object with the fields done (String, nil), item_ids
+          # (Array<String>), items (String, nil), objective (String, nil), open (String, nil), path (String,
+          # nil), state (String, nil), tags (Array<String>), title (String, nil), unit (String, nil), url
+          # (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            done: nil,
+            item_ids: :array,
+            items: nil,
+            objective: nil,
+            open: nil,
+            path: nil,
+            state: nil,
+            tags: :array,
+            title: nil,
             unit: nil,
             url: nil
           )
@@ -1522,6 +1540,39 @@ module Anfs
               "dir" => dir
             }
             _call("wim.unit.list", params, &)
+          end
+
+          # One unit: its state, objective and items' counts, as unit list's row
+          #
+          # The unit's fields for a reader that holds an item's unit_id (an item's
+          # unit): unit list's row, then its title, tags and the ids of its items in
+          # their order; 1 when the store has no such unit. wim show <unit> is the
+          # whole of it (its documents, features and body).
+          #
+          # Method wim.unit.show (wim unit show). Grant: read. Package: anfs/wim.
+          # Experimental: it may change or go in any release.
+          #
+          # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param unit [String, Numeric] (required; the argument unit; unit)
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            unit:,
+            store: nil,
+            space: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "store" => store,
+              "space" => space,
+              "yes" => yes,
+              "unit" => unit
+            }
+            _call("wim.unit.show", params, &)
           end
 
           # Rewrite each unit's generated list of its items (## Items)

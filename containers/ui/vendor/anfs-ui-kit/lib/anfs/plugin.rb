@@ -141,7 +141,7 @@ module Anfs
     def action(verb, &block) = (@actions[verb.to_s] = block)
 
     # A method's result through the toolkit API (Anfs::Result: rows is the value, any shape), kept
-    # READ_TTL seconds under the request: a typed method (read { |anfs| anfs.wim.item.list(repo:) }), or
+    # READ_TTL seconds under the request: a typed method (read { |anfs| anfs.wim.item.list(store:) }), or
     # any by name (read("tool.group.verb", key: value): a stack tool's)
     def read(method = nil, params = {}, &)
       request = @rpc.request(method, params, &) or raise Error, "#{name}: a read that makes no request"

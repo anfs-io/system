@@ -1,10 +1,14 @@
 # frozen_string_literal: true
 
-# The vendored SDK and ui toolkit (bin/vendor-sdk, bin/vendor-ui-kit: no gem installed, the dev
-# image not rebuilt for them) on the load path, the toolkit loaded and told what this app is
+# The vendored SDK, models and ui toolkit (bin/vendor-sdk, bin/vendor-model, bin/vendor-ui-kit: no
+# gem installed, the dev image not rebuilt for them) on the load path, the toolkit loaded and told
+# what this app is; the models (anfs-model, keel: anfs-klmu0) loaded for the plugins whose pages
+# read through them (wim's items list and an item's page), their gems the Gemfile's
 $LOAD_PATH.unshift(File.expand_path("../../vendor/anfs-sdk/lib", __dir__),
+                   File.expand_path("../../vendor/anfs-model/lib", __dir__),
                    File.expand_path("../../vendor/anfs-ui-kit/lib", __dir__))
 require "anfs/ui_kit"
+require "anfs/model"
 
 # Native (anfs-0ha10: the package anfs/ui, its user service, `anfs ui` runs it with _ANFS_UI_NATIVE=1):
 # restarted by its own command, its version the package's, its settings its own; else the

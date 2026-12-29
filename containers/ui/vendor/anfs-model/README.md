@@ -1,0 +1,61 @@
+# anfs-model (Ruby)
+
+anfs's records as ActiveModel models over [anfs-sdk](../ruby/README.md) (anfs-io/docs item
+anfs-sbfx0): one model per noun of the toolkit API whose commands list and show it, generated
+from the same schema as the SDK. An app keeps only its routes, permissions and controllers; the
+records are these.
+
+```ruby
+require "anfs/model"
+Anfs::Model.client = Anfs.client(socket: true, grant: "write")   # default: Anfs.client
+
+Anfs::Space.where(organization: "anfs")          # wsm.space.list(spec: "anfs/"): a Relation
+Anfs::Space.find("anfs").children                # the spaces one segment under its path
+Anfs::Item.where(space: "anfs", state: "draft").order(:priority).limit(20)
+item = Anfs::Item.find("anfs-x", space: "anfs")  # wim.item.show
+item.state = "done"
+item.save                                        # wim.item.update id state=done: false and errors on a refusal
+item.promote                                     # another verb of its noun
+Anfs::Item.create(space: "anfs", title: "Quote for acme", kind: "task", priority: 1)
+```
+
+## The grammar
+
+A noun with `list` and `show` is a model: `list` is `where`/`all` (a Relation), `show` `find`,
+`create` `create`, `update` `save` (the changed fields only), `remove` `destroy`; every other
+verb is a method, on the record when it takes the key. Its key is the show's argument (or `id`).
+Every model is `Anfs::Model::<Tool>::<Noun>`; a noun one tool alone has is also `Anfs::<Noun>`
+(`Anfs::Space`, `Anfs::Item`, `Anfs::Package`, ...), unless anfs's ui-kit has that name
+(`Catalog`, `Kind`, `Plugin`, `Store`). The generated models are `lib/anfs/model/generated/`
+(`bin/generate model`: never edited); what the grammar cannot say is `overrides/` (the space tree)
+and the generator's `OVERRIDES` (a key, a name, a version field).
+
+A model found through a `space:` or `store:` keeps it (its `scope`) for its show, save and
+destroy.
+
+## Not a database
+
+`where` sends nothing until the relation is read (`to_a`, `each`, `first`, `count`), then one
+call of the list's command with its filters (globs, as the command takes them); a key the command
+lacks raises `UnknownFilter`. `limit`, `offset`, `after` and `order` are the command's: a page has
+`total` and `next_cursor`. A relation of another model is a method that reads (`space.items`), and
+`preload(:items)` reads it for every row in one call when the target's filter takes globs
+(`CannotPreload` otherwise).
+
+## Writes, errors and stale edits
+
+The commands are the authority: a model validates nothing. A write the command refuses is the
+record's `errors` and `false` (`save!` raises `RecordInvalid`): a field error (core's
+`cli_field_err`: the SDK's `field` and `field_code`) on its field, any other on `:base`. The API's
+own errors (`Refused` under the read grant, `ConnectionError`, `NeedsTerminal`) raise as the SDK's.
+
+A record carries its `version` when its noun's results do; save sends it as the update's `--if`
+when the command takes one, and a record changed since it was read raises `StaleObjectError`
+(exit 75: `reload`, then change it again). `save_request` is the Request a save would send, unsent
+(a ui's job runs it).
+
+## Tests
+
+`bundle exec rake` (Minitest, then RuboCop): the models over the SDK's `Transport::Fake`, the
+generated files against the schema, and a read-only smoke test against the installed `anfs rpc`
+under the read grant (`ANFS_SDK_LIVE=0` skips it).

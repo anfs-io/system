@@ -3564,9 +3564,9 @@ module Anfs
 
           # Each part of the bus and whether it is ok
           #
-          # Each part of the bus: nats, jetstream (the stream ANFS), anfsd, the
-          # shipper's lag, the recorder (direct publishes into the log), dispatch (rules, runs), the harnesses
-          # the rules use, podman
+          # Each part of the bus: nats, jetstream (the stream ANFS), anfsd, dsmd
+          # (with anfs/dsmd installed: its socket), the shipper's lag, the recorder (direct publishes into the
+          # log), dispatch (rules, runs), the harnesses the rules use, podman
           # when pcm is installed (its events followed), notify (OS notifications), linger on Linux, the inbox
           # (what waits on you), and a
           # post-merge row per source (the suite on main after it moved: running, the last result); exit 1

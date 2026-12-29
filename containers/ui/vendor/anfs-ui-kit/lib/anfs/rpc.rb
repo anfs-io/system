@@ -30,7 +30,8 @@ module Anfs
 
   # The ui's one way to the tools: the toolkit API through the Ruby SDK (anfs-io/sdk, vendored in
   # vendor/anfs-sdk: bin/vendor-sdk), in the container the socket pcm gives it (ANFS_RPC_URL,
-  # ANFS_RPC_TOKEN), on the host a pipe to the installed `anfs rpc` (exec:). Every read, a job's
+  # ANFS_RPC_TOKEN), on the host anfsd's socket when it serves the API, else a pipe to the
+  # installed `anfs rpc` (exec:). Every read, a job's
   # streaming call, About's version and the Restart go through it and come back as a Result: it never
   # raises, the SDK's errors are a Result's error, exit and command, so a panel can show them.
   #
@@ -47,13 +48,20 @@ module Anfs
     # A read's response, within this (seconds); a streaming call has none
     TIMEOUT = 90
 
-    # The SDK's client: the socket (ANFS_RPC_URL) in the container; on the host the installed
-    # anfs (ANFS_BIN_DIR's) through a pipe, under the write grant as the person's own ui
+    # The SDK's client: the socket (ANFS_RPC_URL) in the container; on the host, under the write
+    # grant as the person's own ui, this machine's socket when anfsd serves the API (its marker,
+    # $ANFS_STATE_HOME/rpc/resident: anfsd's forward to dsmd and its reads kept by store version;
+    # macOS 127.0.0.1:<rpc/port> with token.write, the SDK reading the token from its file), else
+    # the installed anfs (ANFS_BIN_DIR's) through a pipe
     def self.client(env = ENV)
       return SDK::Client.new(env:, timeout: TIMEOUT) unless env["ANFS_RPC_URL"].to_s.empty?
+      return SDK::Client.new(socket: true, grant: "write", env:, timeout: TIMEOUT) if resident?(env)
 
       SDK::Client.new(exec: true, grant: "write", env:, timeout: TIMEOUT)
     end
+
+    # anfsd serves the toolkit API here (kernel AGENTS.md "Resident: anfsd serves it")
+    def self.resident?(env = ENV) = File.exist?(File.join(SDK::Socket.state(env), "rpc", "resident"))
 
     # clock: its cache's (Anfs::SDK::Cache, the client's: one for every read through it)
     def initialize(client: self.class.client, clock: Clock::REAL)
