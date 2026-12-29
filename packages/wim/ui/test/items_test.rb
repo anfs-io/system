@@ -7,6 +7,7 @@
 # <this ui/>
 require "plugin_helper"
 require_relative "counts_support"
+require_relative "store_engine"
 
 # the Items plugin: what every test below shares
 class WimItemsBase < PluginTest
@@ -65,6 +66,10 @@ class WimItemsBase < PluginTest
     super
     plugin_app(dir) do |method, params|
       reads << [method, params]
+      # the models' reads (the list, an item's page) from the same fixtures (StoreEngine)
+      engine = StoreEngine.answer(method, params, fixtures, item_type: fixture("item-type.json"))
+      next engine unless engine.nil?
+
       # a list read up the tree (--up) is the store's own list where a test gives no other
       missing = { "exit" => 1, "error" => "no fixture for #{method} #{params}" }
       fixtures.fetch(params.empty? ? method : [method, params]) do
@@ -144,7 +149,11 @@ class WimItemsListTest < WimItemsBase
     assert_has(body, 'data-href="/admin/items/anfs-skck"',
                'data-branch="anfs-skck-a-linear-style-ui-over-dsm-items-for"',
                "All done and dropped (3) ›", "9 of 12 items")
-    assert_has(reads, ["wim.item.list", { "store" => repo, "up" => true }]) # Admin's: every store's, its own rows
+    # on the models (Admin's: every store's): the store's items and their units, once the store's
+    # models are built (its show and its item type)
+    units = fixture("list.json").map { it["unit_id"] }.uniq
+    assert_has(reads, ["dsm.record.list", { "store" => "tkj76y3abc", "view" => "wim" }],
+               ["wim.unit.list", { "store" => "tkj76y3abc", "unit" => units }])
   end
 
   test "gives the title the free width, the other columns their content's (anfs-9oniv)" do
@@ -622,8 +631,10 @@ class WimItemsAboveTest < WimItemsBase
 
   def setup
     super
-    fixtures["dsm.store.list"] += [fixture("store-list.json").first.merge("store" => "org", "space" => "org",
-                                                                          "source_id" => org, "prefix" => "org")]
+    # the store above it (dsm store list's above: its parent space's), the org's
+    fixtures["dsm.store.list"] = [fixture("store-list.json").first.merge("above" => ["org"]),
+                                  fixture("store-list.json").first.merge("store" => "org", "space" => "org",
+                                                                         "source_id" => org, "prefix" => "org")]
     fixtures["wsm.repo.list"] += [{ "repository" => org, "dir" => "/home/me/spaces/org/docs" }]
     fixtures[["wim.item.list", { "store" => repo, "up" => true }]] =
       fixture("list.json").map { it.merge("store" => "anfs") } + [above]
@@ -730,10 +741,19 @@ class WimItemTest < WimItemsBase
     refute_has(body, "items-refs")
   end
 
-  test "says what wim said when it fails" do
+  test "says so when the store has no item of that id: a 404" do
     get "/admin/items/anfs-zzzz"
 
-    assert_has(body, "wim did not answer", "no fixture for wim.item.show", "anfs-zzzz")
+    assert_equal(404, last_response.status)
+    assert_has(body, "No item <code>anfs-zzzz</code> in this store.")
+  end
+
+  test "says what the store said when its read fails" do
+    fixtures[["dsm.record.list", { "store" => "tkj76y3abc", "view" => "wim", "where" => ["id=anfs-skck"] }]] =
+      { "exit" => 1, "error" => "dsm did not answer" }
+    get "/admin/items/anfs-skck"
+
+    assert_has(body, "dsm did not answer")
   end
 end
 
@@ -799,7 +819,7 @@ class WimFeaturesTest < WimItemsBase
 
   test "is linked from an item's unit and from the list's unit groups" do
     get "/admin/items/anfs-skck"
-    assert_has(body, '<a href="/admin/units/toolkit-api">toolkit-api</a>')
+    assert_match(%r{<a href="/admin/units/toolkit-api"[^>]*>toolkit-api</a>}, body)
     get "/admin/items", group: "unit"
     assert_has(body, '<a href="/admin/units/dsm" class="items-catalog-link')
   end
@@ -1060,11 +1080,16 @@ class WimOtherProjectTest < WimItemsBase
   end
 
   test "opens an item of a store no organisation has in Admin, its store by its id's prefix" do
+    # what it blocks: an item of its store that waits on it
+    fixtures[["wim.item.list", { "store" => rws }]] << fixture("list.json")[3].merge(
+      "id" => "rws-c3d4", "unit_id" => "sites", "store" => "rws", "blocked_by_ids" => ["rws-udlp"]
+    )
     get "/admin/items/rws-udlp"
 
     assert_predicate(last_response, :ok?)
-    assert_has(reads, ["wim.item.show", { "ref" => "rws-udlp", "store" => rws }])
-    assert_has(body, '<a href="/admin/items/rws-a1b2">rws-a1b2</a>', '<a href="/admin/items/rws-c3d4">rws-c3d4</a>')
+    assert_has(reads, ["dsm.record.show", { "ref" => "rws-udlp", "store" => rws }])
+    assert_match(%r{<a href="/admin/items/rws-a1b2"[^>]*>rws-a1b2</a>}, body)
+    assert_match(%r{<a href="/admin/items/rws-c3d4"[^>]*>rws-c3d4</a>}, body)
     assert_equal([["/admin/items", "Items"]], crumb_links)
     refute_has(body, "repo=")
   end
@@ -1074,8 +1099,9 @@ class WimOtherProjectTest < WimItemsBase
     get "/admin/items", state: "ready"
 
     assert_predicate(last_response, :ok?)
-    assert_has(reads, ["wim.item.list", { "store" => rws, "up" => true }],
-               ["wim.item.list", { "store" => repo, "up" => true }])
+    # each store's own, on its models
+    assert_has(reads, ["dsm.record.list", { "store" => "rws-tkj76y3abc", "view" => "wim" }],
+               ["dsm.record.list", { "store" => "tkj76y3abc", "view" => "wim" }])
     assert_match(%r{data-href="/rws/items/anfs-[a-z0-9]+[?"]}, body)
     assert_match(%r{data-write="/rws/items/anfs-[a-z0-9]+"}, body)
     assert_match(%r{data-href="/admin/items/anfs-[a-z0-9]+[?"]}, body) # anfs-dev's: no organisation here
@@ -1099,7 +1125,7 @@ class WimOtherProjectTest < WimItemsBase
   test "leaves the links of a page that named no project as they were" do
     get "/admin/items/anfs-skck"
 
-    assert_has(body, '<a href="/admin/units/toolkit-api">toolkit-api</a>')
+    assert_match(%r{<a href="/admin/units/toolkit-api"[^>]*>toolkit-api</a>}, body)
     assert_equal([["/admin/items", "Items"]], crumb_links)
     refute_has(body, "repo=")
   end
@@ -1170,9 +1196,10 @@ class WimIdsTest < WimItemsBase
     assert_match(WimUi::ID, "anfs-m8dwu")
     refute_match(WimUi::ID, "anfs-abc")
     get "/admin/items/anfs-m8dwu"
-    assert_predicate(last_response, :ok?)
+    assert_has(body, "No item <code>anfs-m8dwu</code>") # the item's page: the store has none of it
     get "/admin/items/anfs-abc"
     assert_equal(404, last_response.status)
+    refute_has(body, "No item")
   end
 end
 
@@ -1208,12 +1235,13 @@ class WimOrganizationTest < WimItemsBase
   test "knows the store from the path: no ?repo= in its links; an old link with ?repo= still opens" do
     get "/rws/items/rws-udlp"
     assert last_response.ok?
-    assert_has(body, '<a href="/rws/units/sites">sites</a>', '<a href="/rws/items/rws-a1b2">rws-a1b2</a>')
+    assert_match(%r{<a href="/rws/units/sites"[^>]*>sites</a>}, body)
+    assert_match(%r{<a href="/rws/items/rws-a1b2"[^>]*>rws-a1b2</a>}, body)
     refute_has(body, "repo=")
 
     get "/rws/items/rws-udlp", repo: rws
     assert last_response.ok?
-    assert_has(body, '<a href="/rws/units/sites">sites</a>')
+    assert_match(%r{<a href="/rws/units/sites"[^>]*>sites</a>}, body)
     refute_has(body, "repo=rws")
   end
 
@@ -1227,7 +1255,7 @@ class WimOrganizationTest < WimItemsBase
     assert_has(tabs, 'href="/rws/infra/items/board"')
     refute_has(tabs, 'href="/rws/items/board"') # the rail's are the organisation's (its root space's)
     get "/rws/infra/items/rws-udlp"
-    assert_has(body, '<a href="/rws/infra/units/sites">sites</a>')
+    assert_match(%r{<a href="/rws/infra/units/sites"[^>]*>sites</a>}, body)
     crumbs = body[%r{<nav aria-label="breadcrumb".*?</nav>}m]
     assert_has(crumbs, 'href="/rws/infra/items"')
   end
@@ -1237,5 +1265,102 @@ class WimOrganizationTest < WimItemsBase
     assert_equal "/rws/items/rws-a1b2", WimUi.home_path("rws", project, "/items/rws-a1b2")
     # Admin's Home: under /admin (anfs/ui places it), whose page goes to the space's
     assert_equal "/items/x", WimUi.home_path(nil, project, "/items/x")
+  end
+end
+
+# The list and an item's page on the models (keel, anfs-klmu0): a store's Item from its item type,
+# read through the ui's one connection, each page's reads its relations' and their preloads under
+# strict_loading. The budgets are calls once the store's models are built (the first page's
+# dsm.store.show and wim.item_type.show); the rail's count (wim count, kept COUNT_TTL seconds) is
+# beside them, on a page's first draw only.
+class WimModelsTest < WimItemsBase
+  include RwsProject
+
+  # What a page read: each [method, params], the rail's count apart
+  def visit(path, **params)
+    before = reads.size
+    get path, params
+    assert_predicate(last_response, :ok?, last_response.body[0, 300])
+    rail, page = reads.drop(before).partition { it.first == "wim.count" }
+    [page, rail.size]
+  end
+
+  def store_id = "tkj76y3abc"
+
+  test "builds a store's models once: its show and its item type, on the first page that reads them" do
+    get "/admin/items"
+    built = reads.select { %w[dsm.store.show wim.item_type.show].include?(it.first) }
+    assert_equal([["dsm.store.show", { "store" => repo }], ["wim.item_type.show", { "store" => store_id }]], built)
+
+    reads.clear
+    get "/admin/items"
+    get "/admin/items/anfs-skck"
+    refute_includes(reads.map(&:first), "wim.item_type.show")
+  end
+
+  test "reads the list in 2 calls: every item, and their units; the rail's count beside them" do
+    get "/admin/items"
+    calls, rail = visit("/admin/items")
+
+    units = fixture("list.json").map { it["unit_id"] }.uniq
+    assert_equal([["dsm.record.list", { "store" => store_id, "view" => "wim" }],
+                  ["wim.unit.list", { "store" => store_id, "unit" => units }]], calls)
+    assert_equal(0, rail) # kept COUNT_TTL seconds
+    assert_has(body, "9 of 12 items")
+  end
+
+  test "reads an item's page in 6 calls: its row, its unit, what it blocks, its record, its graph, its questions" do
+    get "/admin/items/anfs-skck"
+    calls, = visit("/admin/items/anfs-skck")
+
+    assert_equal(6, calls.size, calls.inspect)
+    assert_has(calls, ["dsm.record.list", { "store" => store_id, "view" => "wim", "where" => ["id=anfs-skck"] }],
+               ["wim.unit.list", { "store" => store_id, "unit" => ["toolkit-api"] }],
+               ["dsm.record.list", { "store" => store_id, "view" => "wim", "where" => ["blocked_by_ids=anfs-skck"] }],
+               ["dsm.record.show", { "ref" => "anfs-skck", "store" => repo }],
+               ["wim.graph.show", { "id_arg" => "anfs-skck", "store" => repo }],
+               ["dsm.question.list", { "id" => "anfs-skck", "store" => repo }])
+    refute_has(calls.map(&:first), "wim.item.show") # wim show: 1.5 s; its prose is dsm record show's
+  end
+
+  test "reads what it waits on in one call more, and those in another store in one call for that store" do
+    skck = fixtures[["wim.item.show", { "ref" => "anfs-skck", "store" => repo }]]
+    skck["blocked_by_ids"] = %w[anfs-2erw anfs-gone]
+    rws_project
+    # rws's first item (rws-anfs-skck), and one of a store this machine has not
+    skck["fields"] = skck["fields"].merge(
+      "external_blocked_by" => [{ "store_id" => "rws-#{store_id}", "record_id" => "rws-anfs-skck" },
+                                { "store_id" => "nowhere000", "record_id" => "far-a1b2" }]
+    )
+    fixtures[["wim.item.list", { "store" => rws }]][0]["id"] = "rws-anfs-skck"
+    get "/admin/items/anfs-skck"
+    calls, = visit("/admin/items/anfs-skck")
+
+    waits = { "store" => store_id, "view" => "wim", "where" => %w[id=anfs-2erw,anfs-gone] }
+    elsewhere = { "store" => "rws-#{store_id}", "view" => "wim", "where" => %w[id=rws-anfs-skck] }
+    assert_has(calls, ["dsm.record.list", waits], ["dsm.record.list", elsewhere])
+    facts = body[%r{<aside class="items-properties.*?</aside>}m]
+    # a record of the store's: its title and state; one it has not, as wim names it
+    assert_match(%r{<a href="/admin/items/anfs-2erw" title="[^"]+ \(ready\)">anfs-2erw</a>}, facts)
+    assert_has(facts, '<a href="/admin/items/anfs-gone">anfs-gone</a>', ">Blocked by, elsewhere</dt>",
+               '<a href="/admin/items/rws-anfs-skck"', "A Linear-style ui over dsm items",
+               '<span class="text-muted-foreground" title="Store nowhere000 is not reachable here">far-a1b2</span>')
+  end
+
+  test "reads no association lazily: strict_loading raises on one the page did not preload" do
+    get "/admin/items"
+    registry = WimUi::Models.registry(ui, repo)
+    item = registry.model(:item).in(repo).strict_loading.preload(:unit).to_a.first
+
+    assert_equal("toolkit-api", item.unit&.key) # preloaded
+    assert_raises(Anfs::Model::StrictLoadingViolationError) { item.blocked_by.to_a }
+  end
+
+  test "keeps nothing anfsd keeps by store version: a page read again reads it again" do
+    get "/admin/items"
+    first, = visit("/admin/items")
+    again, = visit("/admin/items")
+
+    assert_equal(first, again)
   end
 end

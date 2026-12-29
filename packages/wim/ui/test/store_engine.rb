@@ -1,0 +1,141 @@
+# frozen_string_literal: true
+
+# The reads the models make (anfs-model's gateway: keel, anfs-klmu0), answered from the same fixtures
+# the plugin's other pages read, as the store engine answers them: dsm record list --view wim's rows
+# are wim list's (packages/dsm/tests/views.bats holds them equal), its --type items rows their front
+# matter, dsm record show the record wim show gives (its body, sections, commits, fields), wim unit
+# list the units the rows name, wim item-type show the store's item type (fixtures/item-type.json,
+# recorded from `wim item-type show --json`). A store is named by its id (the models') or its wsm
+# repository id (the pages'), dsm.store.list's fixture saying which is which. A test that changes
+# a fixture (a list, an item) changes what the models read too.
+module StoreEngine
+  # The schema's fields an item's front matter holds (fixtures/item-type.json's fields)
+  FIELDS = %w[type id title kind state unit_id blocked_by_ids external_blocked_by needs created_at closed_at
+              repo_names name objective priority refs generated verified tags status].freeze
+
+  module_function
+
+  # The answer to a model's read, from fixtures (a test's Hash, by [method, params]); nil when the
+  # read is none of theirs, or the test gives its answer itself (a failure, a record of its own):
+  # the test's fixtures answer it. A store's show is always the engine's (over the test's own: its
+  # id and its source the store's, every store its own id, as dsm gives them)
+  def answer(method, params, fixtures, item_type:)
+    return if method != "dsm.store.show" && fixtures.key?([method, params])
+    return item_type if method == "wim.item_type.show"
+
+    READS[method]&.call(params, fixtures)
+  end
+
+  READS = {
+    "dsm.store.show" => ->(params, fixtures) { store_show(params["store"], fixtures) if params.key?("store") },
+    "dsm.record.list" => ->(params, fixtures) { record_list(params, fixtures) if params["view"] || params["type"] },
+    "dsm.record.show" => lambda do |params, fixtures|
+      fixtures[["wim.item.show", { "ref" => params["ref"], "store" => params["store"] }]]
+    end,
+    "wim.unit.list" => ->(params, fixtures) { unit_list(params, fixtures) }
+  }.freeze
+
+  # dsm store show's object for a store (the test's own fixture, else one made from dsm store list's
+  # row), its id and its source's the row's
+  def store_show(name, fixtures)
+    row = store_row(name, fixtures) or return { "exit" => 1, "error" => "no store #{name}" }
+    shown = fixtures.fetch(["dsm.store.show", { "store" => name }]) { {} }
+    shown.merge("id" => store_id(row, fixtures), "store" => row["store"], "space" => row["space"],
+                "prefix" => row["prefix"],
+                "source" => (shown["source"] || {}).merge("id" => row["source_id"], "path" => row["source"]))
+  end
+
+  # A store's id: its row's, unless an earlier row has it too (a test's second store, made from the
+  # first's row), then one of its own
+  def store_id(row, fixtures)
+    first = Array(fixtures["dsm.store.list"]).find { it["id"] == row["id"] }
+    first.equal?(row) || first.nil? ? row["id"] : "#{row["store"]}-#{row["id"]}"
+  end
+
+  # A store's dsm store list row by any of its names: its id, its wsm repository id, its label
+  # (a store dsm knows by its directory alone, no source id: its space's, by the repo's space)
+  def store_row(name, fixtures)
+    rows = Array(fixtures["dsm.store.list"])
+    rows.find { [store_id(it, fixtures), it["source_id"], it["store"]].include?(name) } ||
+      rows.find { it["source_id"].to_s.empty? && it["space"] == name.to_s.split("/").first }
+  end
+
+  # A store's wsm repository id: its row's source id, else (dsm knows it by its directory alone) its
+  # space's docs
+  def repo_of(row) = row["source_id"].to_s.empty? ? "#{row["space"]}/docs" : row["source_id"]
+
+  # The store's items (wim list's rows: its own, a list up the tree has the stores above too), as
+  # the view's rows or as records with their front matter, those the where's KEY=V[,V...] match
+  def record_list(params, fixtures)
+    row = store_row(params["store"], fixtures) or return { "exit" => 1, "error" => "no store #{params["store"]}" }
+    list = list_of(row, fixtures) or return { "exit" => 1, "error" => "no list of #{params["store"]}" }
+
+    rows = store_rows(list, repo_of(row), params["where"], fixtures)
+           .select { [nil, row["store"]].include?(it["store"]) && where?(it, params["where"]) }
+    params["view"] ? rows : rows.map { { "id" => it["id"], "type" => "items", "fields" => it.slice(*FIELDS) } }
+  end
+
+  # A store's list: wim list's (its own, or up the tree), else (a store above another) its rows in
+  # that one's list up the tree
+  def list_of(row, fixtures)
+    own = { "store" => repo_of(row) }
+    fixtures[["wim.item.list", own]] || fixtures[["wim.item.list", own.merge("up" => true)]] ||
+      above_rows(row, fixtures)
+  end
+
+  # A store's rows in the lists of the stores below it (wim list --up: each row's store its label)
+  def above_rows(row, fixtures)
+    lists = fixtures.select { |key, value| key.is_a?(Array) && key.first == "wim.item.list" && value.is_a?(Array) }
+    rows = lists.values.flatten.select { it["store"] == row["store"] }
+    rows.empty? ? nil : rows.uniq { it["id"] }
+  end
+
+  # The store's records: its list's rows; a read by ids or by what names an item (an item's page
+  # and its preloads) finds too the items the test's shows and graphs give: wim show's over the
+  # list's row of that id (the page's truth: a test changes the item it shows), a graph's rows where
+  # no list or show has the id
+  SHOWN_ONLY = %w[fields body sections commit_log documents files refs backlinks items].freeze
+
+  def store_rows(list, repo, wheres, fixtures)
+    return list if Array(wheres).none? { it.start_with?("id=", "blocked_by_ids=") }
+
+    rows = list.to_h { [it["id"], it] }
+    shows(fixtures, repo, "wim.item.show").each do |shown|
+      next if shown["kind"] == "unit" || !shown["id"]
+
+      rows[shown["id"]] = rows.fetch(shown["id"], {}).merge(shown.except(*SHOWN_ONLY))
+    end
+    shows(fixtures, repo, "wim.graph.show").flatten.each { rows[it["id"]] ||= it }
+    rows.values
+  end
+
+  # The test's answers to a method of a store's (wim show's records, wim graph show's rows)
+  def shows(fixtures, repo, method)
+    fixtures.filter_map do |key, value|
+      next unless key.is_a?(Array) && key.first == method
+
+      value if key.last.is_a?(Hash) && key.last["store"] == repo && [Hash, Array].include?(value.class)
+    end
+  end
+
+  def where?(row, wheres)
+    Array(wheres).all? do |where|
+      key, values = where.split("=", 2)
+      values = values.to_s.split(",")
+      value = row[key]
+      value.is_a?(Array) ? value.map(&:to_s).intersect?(values) : values.include?(value.to_s)
+    end
+  end
+
+  # wim unit list's rows of the units asked (unit: a list or a comma list), each its objective when
+  # the test's unit (wim show <unit>) says it
+  def unit_list(params, fixtures)
+    row = store_row(params["store"], fixtures)
+    repo = row ? repo_of(row) : params["store"]
+    Array(params["unit"]).flat_map { it.to_s.split(",") }.map do |unit|
+      shown = fixtures[["wim.item.show", { "ref" => unit, "store" => repo }]]
+      objective = shown.is_a?(Hash) ? shown.dig("fields", "objective") : nil
+      { "unit" => unit, "state" => "active", "objective" => objective, "items" => nil, "open" => nil, "done" => nil }
+    end
+  end
+end

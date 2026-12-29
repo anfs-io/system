@@ -6,6 +6,7 @@
 # renamed.
 # Run: core/containers/ui/bin/plugin-test <this ui/>
 require "plugin_helper"
+require_relative "store_engine"
 require_relative "counts_support"
 
 # two stores, and what each reads
@@ -71,6 +72,10 @@ class WimCountsBase < PluginTest
       next counts if method == "wim.count"
       next version_for(params["store"].first, version[params["store"].first]) if method == "dsm.count"
 
+      # the models' reads (the list, an item's page) from the same fixtures (StoreEngine)
+      engine = StoreEngine.answer(method, params, fixtures, item_type: fixture("item-type.json"))
+      next engine unless engine.nil?
+
       fixtures.fetch(params.empty? ? method : [method, params]) do
         fixtures.fetch([method, params.except("up")]) { { "exit" => 1, "error" => "no fixture: #{method} #{params}" } }
       end
@@ -85,14 +90,16 @@ class WimCountsTest < WimCountsBase
     get "/admin/items"
 
     assert_predicate(last_response, :ok?)
-    assert_includes(reads, ["wim.count", { "store" => [repo, other], "limit" => WimUi::Counts::LIMIT.to_s }])
-    assert_equal(1, reads.count { |method, _| method == "wim.count" })
+    # every read of it is the one call for every store (anfsd keeps it by the stores' versions: the
+    # ui never does, Anfs::KeptByVersion)
+    counted = [{ "store" => [repo, other], "limit" => WimUi::Counts::LIMIT.to_s }]
+    assert_equal(counted, asked("wim.count").map(&:last).uniq)
     # three waiting in each store
     assert_match(%r{aria-label="6 waiting on you">6</span>}, body)
 
     get "/admin"
     assert_has(body, "anfs-dj40", "rws-anfs-dj40", "Waiting on you")
-    assert_equal(1, reads.count { |method, _| method == "wim.count" })
+    assert_equal(counted, asked("wim.count").map(&:last).uniq)
   end
 
   test "reads no store's whole list for them" do
@@ -101,8 +108,16 @@ class WimCountsTest < WimCountsBase
     assert_empty(reads.map(&:first) & %w[wim.item.list dsm.question.list])
   end
 
-  test "reads every store's list for Admin's page, each once" do
+  test "reads every store's items for Admin's page, each once, on its models" do
     get "/admin/items"
+
+    assert_equal([["dsm.record.list", { "store" => "tkj76y3abc", "view" => "wim" }],
+                  ["dsm.record.list", { "store" => "rws-tkj76y3abc", "view" => "wim" }]], asked("dsm.record.list"))
+    assert_empty(lists)
+  end
+
+  test "reads every store's list for Admin's board, each once" do
+    get "/admin/items/board"
 
     assert_equal([["wim.item.list", { "store" => repo, "up" => true }],
                   ["wim.item.list", { "store" => other, "up" => true }]], lists)
@@ -130,19 +145,19 @@ class WimCountsTest < WimCountsBase
   end
 end
 
-# a store's list read again only when its version moved
+# a store's list (the board's, the unit page's, Waiting's) read again only when its version moved
 class WimListVersionTest < WimCountsBase
   test "serves the list again while the store's version is the same, and reads it when it moved" do
-    get "/admin/items"
+    get "/admin/items/board"
     assert_equal(1, lists.count { |_, params| params["store"] == repo })
 
     plugin.changed!
-    get "/admin/items"
+    get "/admin/items/board"
     assert_equal(1, lists.count { |_, params| params["store"] == repo }, "the same version: not read again")
 
     version[repo] = "v2"
     plugin.changed!
-    get "/admin/items"
+    get "/admin/items/board"
     assert_equal(2, lists.count { |_, params| params["store"] == repo }, "a new version: read again")
 
     get "/admin/items/board"
@@ -152,9 +167,9 @@ class WimListVersionTest < WimCountsBase
   test "reads a store with stores above it as the ui's read keeps it, not by version" do
     fixtures["dsm.store.list"] = stores.map { it.merge("above" => ["x"]) }
 
-    get "/admin/items"
+    get "/admin/items/board"
     plugin.changed!
-    get "/admin/items"
+    get "/admin/items/board"
 
     assert_equal(2, lists.count { |_, params| params["store"] == repo })
   end

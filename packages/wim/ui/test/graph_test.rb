@@ -9,6 +9,7 @@
 # wim graph show's keys.
 # Run: core/containers/ui/bin/plugin-test <this ui/>
 require "plugin_helper"
+require_relative "store_engine"
 
 # the Items plugin's ready queue and graph: what every test below shares
 class WimGraphBase < PluginTest
@@ -77,6 +78,10 @@ class WimGraphBase < PluginTest
   def setup
     super
     plugin_app(dir) do |method, params|
+      # the models' reads (the list, an item's page) from the same fixtures (StoreEngine)
+      engine = StoreEngine.answer(method, params, fixtures, item_type: fixture("item-type.json"))
+      next engine unless engine.nil?
+
       missing = { "exit" => 1, "error" => "no fixture for #{method} #{params}" }
       fixtures.fetch(params.empty? ? method : [method, params]) do
         fixtures.fetch([method, params.except("up")], missing)
@@ -161,7 +166,10 @@ class WimGraphItemTest < WimGraphBase
 
     facts = body[%r{<aside class="items-properties.*?</aside>}m]
     assert_has(facts, ">Blocked by</dt>", ">Blocks</dt>", ">Depth</dt>", ">Unblocks</dt>",
-               '<a href="/admin/items/anfs-dnae">anfs-dnae</a>', "<dd class=\"m-0 min-w-0\">4</dd>")
+               "<dd class=\"m-0 min-w-0\">4</dd>")
+    # each a preloaded record: its title and state in the link's tooltip
+    assert_match(%r{<a href="/admin/items/anfs-dnae" title="[^"]+ \(ready\)">anfs-dnae</a>}, facts)
+    assert_has(facts, 'href="/admin/items/anfs-2ee4"', 'href="/admin/items/anfs-qnx7"', 'href="/admin/items/anfs-z9ih"')
     refute_has(facts, ">After</dt>")
   end
 

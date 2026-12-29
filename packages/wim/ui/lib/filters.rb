@@ -27,7 +27,7 @@ module WimUi
     facet "blocked", "Blocked", value: ->(item) { WimUi.blocked_value(item) }
     facet "tags", "Tags"
     # Which docs store: the page's own and each above it (wim list --up, anfs-hw0r8)
-    facet "store", "Store"
+    facet "store", "Store", value: ->(item) { WimUi.store_label(item) }
     sorts SORT_COLUMNS, default: SORT_DEFAULT
 
     # The list's groupings (anfs-6vcb: a choice, none by default): none, by state, by unit, by product

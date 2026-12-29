@@ -93,14 +93,20 @@ Anfs::Plugin.define("items", label: "Items") do
       plugin_page(title, Views::Items::Page.new(project:, projects:, failed:, view:, bar:, may_act:))
     end
     # The store's items and those of each store above it (its parent spaces' docs: anfs-hw0r8), each
-    # row its store's (a facet when there are two); in Admin every store's
-    list = -> { project && (admin ? WimUi::Admin.list(plugin, projects) : WimUi::Lists.read(plugin, project)) }
+    # row its store's (a facet when there are two); in Admin every store's. The list's are the
+    # models' (WimUi::Models: every item and its unit, a store's in two calls, each row's repo
+    # set); the board's still wim list's (the SDK's rows)
+    board = -> { project && (admin ? WimUi::Admin.list(plugin, projects) : WimUi::Lists.read(plugin, project)) }
+    items = -> { project && WimUi::Models.list(self, project, projects) }
     # The filter sidebar's view of the list (lib/filters.rb): the query string, over the items read;
     # the List's choices are not counted (anfs-c662z: the person, the counts off the Items list), the
     # Board's are
     filtered = lambda do |path, title, view|
-      result = list.call
-      rows = result&.ok? ? WimUi.with_repos(Array(result.rows), project, projects) : []
+      result = (view == Views::Items::List ? items : board).call
+      rows = if !result&.ok? then []
+             elsif view == Views::Items::List then Array(result.rows)
+             else WimUi.with_repos(Array(result.rows), project, projects)
+             end
       filters = WimUi::Filters.parse(r.query_string, rows)
       path = WimUi.at(self, path)
       page.call(title, view.new(result:, filters:, path:, column: r.params["column"], params: r.GET, fold: true),
@@ -134,15 +140,12 @@ Anfs::Plugin.define("items", label: "Items") do
       # Admin's: its store's space's page, else its store's (WimUi.admin_store)
       project = WimUi.admin_store(self, projects, id) if admin
       r.get do
-        # the item, its questions (dsm's records) and its dependency graph both ways (anfs-rbv2c;
-        # wim graph show), at once
-        repo = project&.repo
-        item, questions, graph = if project
-                                   WimUi.read_all(plugin, ->(anfs) { anfs.wim.item.show(ref: id, store: repo) },
-                                                  WimUi::Questions.call(id, repo),
-                                                  ->(anfs) { anfs.wim.graph.show(id_arg: id, store: repo) })
-                                 end
-        page.call(id, Views::Items::Item.new(result: item, id:, back: WimUi.back(r.params["back"], items_path),
+        # the item on the models (its unit, blocked_by, blocks and external_blocked_by preloaded), its
+        # record (dsm record show: its body, commits, documents, refs), its questions (dsm's records)
+        # and its dependency graph both ways (anfs-rbv2c; wim graph show), at once (WimUi::Models.page)
+        item, record, graph, questions = (WimUi::Models.page(self, plugin, project, id) if project)
+        response.status = 404 if project && item.nil?
+        page.call(id, Views::Items::Item.new(item:, record:, id:, back: WimUi.back(r.params["back"], items_path),
                                              questions: WimUi::Questions.hashes(questions), may_act:, graph:))
       end
       # A change to it: the one write its params name (state=done, priority=2), as a job, in the

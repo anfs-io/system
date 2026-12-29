@@ -7,7 +7,7 @@ module WimUi
   module_function
 
   # When an item last changed, as far as wim list says: closed_at, else created_at (ISO times)
-  def updated(item) = [item.closed_at, item.created_at].compact.map(&:to_s).max
+  def updated(item) = [item.closed_at, item.created_at].compact.map { iso(it) }.max
 
   # The list's columns, each sortable by its header on the server (Anfs::Sort, anfs-6vcb): the state
   # by the board's order (active, ready, draft, done, dropped), the priority as a number (none last

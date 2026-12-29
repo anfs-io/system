@@ -11,11 +11,16 @@ module Views
     class Item < Phlex::HTML
       include Parts
 
+      # item: the item on the models (WimUi::Models.page: its unit, blocked_by, blocks and
+      # external_blocked_by preloaded), nil when the store has none of that id, or a failed read's
+      # Anfs::Result; record: dsm record show <id>'s result (its body, commits, documents, refs), nil
+      # none read
       # questions: dsm question list <id>'s result, its rows Hashes (the answer panel: Answers;
       # WimUi::Questions.hashes), nil none read
       # graph: wim graph show <id>'s result (its Dependencies section), nil none read
-      def initialize(result:, id: nil, back: "/items", questions: nil, may_act: true, graph: nil)
-        @result = result
+      def initialize(item:, record: nil, id: nil, back: "/items", questions: nil, may_act: true, graph: nil)
+        @item = item
+        @record = record
         @graph = graph
         @id = id
         @back = back
@@ -24,10 +29,11 @@ module Views
       end
 
       def view_template
-        render Views::Crumbs.new(trail: WimUi.trail(@back, @id || @result&.rows&.id, paths.items_path))
-        return failure(@result) unless @result&.ok?
+        render Views::Crumbs.new(trail: WimUi.trail(@back, @id || @item&.id, paths.items_path))
+        return failure(@item) if @item.is_a?(Anfs::Result)
+        return missing unless @item
 
-        @item = @result.rows
+        @shown = @record&.ok? ? @record.rows : nil
         # The item is the selection (S, P, ⌘. act on it); not drawn as a selected row. On a wide
         # desktop the item and its side panel are panes, each scrolling on its own (the ui-kit's
         # .pane-layout, anfs-0326r); under that the page scrolls as one, the side panel (questions,
@@ -41,10 +47,14 @@ module Views
               needs
             end
             div(class: "min-w-0 max-w-3xl lg:mt-4") do
-              sections
+              if @shown then sections
+              elsif @record then failure(@record)
+              end
               render Graph.new(result: @graph, id: @item.id, back: @back) if @graph
-              render Documents.new(record: @item)
-              render Refs.new(record: @item, back: @back)
+              if @shown
+                render Documents.new(record: @shown)
+                render Refs.new(record: @shown, back: @back)
+              end
               timeline
             end
           end
@@ -57,6 +67,15 @@ module Views
       end
 
       private
+
+      # No item of that id in the page's store (a 404)
+      def missing
+        p(class: "muted items-missing") do
+          plain "No item "
+          code { @id.to_s }
+          plain " in this store."
+        end
+      end
 
       def questions? = @questions&.ok? && Array(@questions.rows).any?
 
@@ -76,7 +95,7 @@ module Views
             span { WimUi::GROUP_LABELS.fetch(WimUi.column(@item), @item.state.to_s) }
             if @item.unit_id
               span { "·" }
-              unit_link(@item.unit_id)
+              unit_of(@item)
             end
           end
           h1(class: "m-0 mt-1 text-xl font-semibold leading-snug text-balance") { @item.title }
@@ -103,17 +122,18 @@ module Views
           fact("Progress") { progress_badge(@item) } if @item.progress
           fact("Kind") { plain @item.kind.to_s }
           fact("Priority") { plain "P#{@item.priority}" } unless @item.priority.nil?
-          fact("Unit") { unit_link(@item.unit_id) } if @item.unit_id
+          fact("Unit") { unit_of(@item) } if @item.unit_id
           fact("Created") do
             closed = @item.closed_at && "closed #{WimUi.day(@item.closed_at)}"
             plain [WimUi.day(@item.created_at), closed].compact.join(", ")
           end
-          if (agent = WimUi.agent(@item))
+          if @shown && (agent = WimUi.agent(@shown))
             fact("Written by") { plain agent }
           end
           fact("Tags") { plain Array(@item.tags).join(", ") } if Array(@item.tags).any?
           tasks
-          links("Blocked by", @item.blocked_by_ids)
+          links("Blocked by", @item.blocked_by, @item.blocked_by_ids)
+          externals
           links("Blocks", @item.blocks)
           graph_facts
           fact("Branch") { code(class: "text-xs [overflow-wrap:anywhere]") { WimUi.branch(@item) } }
@@ -136,17 +156,53 @@ module Views
         end
       end
 
-      # Ids, each its page; one of another store written <store id>:<id> is its id's (wim show
-      # finds an id of any store by its prefix)
-      def links(term, ids)
+      # The items it names, each its page: a preloaded association's records (their title and state
+      # in the tooltip), in the order of ids when given (blocked_by_ids: one the store has no item of
+      # still linked, as wim lists it)
+      def links(term, records, ids = records.map(&:id))
         return if Array(ids).empty?
 
+        found = records.to_h { [it.id, it] }
         fact(term) do
           ids.each_with_index do |id, index|
             plain ", " if index.positive?
-            id.to_s.include?(":") ? a(href: item_href(id.split(":").last)) { id } : item_link(id)
+            record = found[id]
+            a(href: item_href(id), title: record && "#{record.title} (#{record.state})") { id }
           end
         end
+      end
+
+      # What it waits on in other stores (external_blocked_by: GlobalIDs, each located through its
+      # store where this machine has it): the record's id and title, its page when its store is one
+      # the ui addresses; one whose store is not reachable here said so
+      def externals
+        located = WimUi::Models.externals(@item)
+        return if located.empty?
+
+        fact("Blocked by, elsewhere") do
+          ul(class: "m-0 list-none p-0") do
+            located.each do |gid, record|
+              li(class: "items-external") { external(gid, record) }
+            end
+          end
+        end
+      end
+
+      def external(gid, record)
+        id = gid.model_id
+        unless record
+          return span(class: "text-muted-foreground", title: "Store #{gid.app} is not reachable here") { id }
+        end
+
+        repo = WimUi.store_of_id(id)
+        repo ? a(href: item_href(id, repo), title: record.state.to_s) { id } : plain(id)
+        plain " #{record.title}"
+      end
+
+      # Its unit's page, the unit's objective in its tooltip (the preloaded unit, Quire's unit_id)
+      def unit_of(item)
+        unit = item.unit
+        a(href: paths.unit_path(item.unit_id), title: unit&.objective) { item.unit_id }
       end
 
       # What wim derives from blocked_by_ids (anfs-rbv2c), an open item's
@@ -160,7 +216,7 @@ module Views
 
       # The body's sections, its needs paragraph left out (shown above, once)
       def sections
-        WimUi.sections(WimUi.without_needs(@item.body)).each do |title, text|
+        WimUi.sections(WimUi.without_needs(@shown.body)).each do |title, text|
           next if title == "Log"
 
           section(class: "items-section") do
@@ -175,14 +231,14 @@ module Views
         section(class: "items-section items-timeline") do
           h2(class: "items-section-title") { "Timeline" }
           commits
-          log = WimUi.sections(@item.body).find { |title, _| title == "Log" }
+          log = WimUi.sections(@shown&.body).find { |title, _| title == "Log" }
           render Views::Markdown.new(log.last) if log
-          p(class: "muted") { "Nothing yet." } if !log && Array(@item.commit_log).empty?
+          p(class: "muted") { "Nothing yet." } if !log && Array(@shown&.commit_log).empty?
         end
       end
 
       def commits
-        log = Array(@item.commit_log)
+        log = Array(@shown&.commit_log)
         return if log.empty?
 
         open = log.reject(&:merged)

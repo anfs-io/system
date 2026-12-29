@@ -5,6 +5,7 @@
 # dsm show after its migration to 2.1, the same keys; $HOME as /home/me). Each document opens on
 # dsm's plugin's page of it (/docs/<path>).
 require "plugin_helper"
+require_relative "store_engine"
 
 # an item's and a unit's documents: what every test below shares
 class WimDocumentsBase < PluginTest
@@ -31,6 +32,10 @@ class WimDocumentsBase < PluginTest
   def setup
     super
     plugin_app(dir) do |method, params|
+      # the models' reads (the list, an item's page) from the same fixtures (StoreEngine)
+      engine = StoreEngine.answer(method, params, fixtures, item_type: fixture("item-type.json"))
+      next engine unless engine.nil?
+
       fixtures.fetch(params.empty? ? method : [method, params]) do
         { "exit" => 1, "error" => "no fixture for #{method} #{params}" }
       end

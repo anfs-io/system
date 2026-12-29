@@ -6,6 +6,7 @@
 # its item renamed to anfs-skck); the inbox of every store's is dsm's plugin's (its
 # questions_test.rb). Run: core/containers/ui/bin/plugin-test <this ui/>
 require "plugin_helper"
+require_relative "store_engine"
 require_relative "counts_support"
 
 # the Items plugin's questions: what every test below shares
@@ -40,6 +41,10 @@ class WimQuestionsBase < PluginTest
   def setup
     super
     plugin_app(dir) do |method, params|
+      # the models' reads (the list, an item's page) from the same fixtures (StoreEngine)
+      engine = StoreEngine.answer(method, params, fixtures, item_type: fixture("item-type.json"))
+      next engine unless engine.nil?
+
       fixtures.fetch(params.empty? ? method : [method, params]) do
         { "exit" => 1, "error" => "no fixture for #{method} #{params}" }
       end
