@@ -163,7 +163,14 @@ record list --view <tool> --json` their rows as one array, store by store, in `n
 as `--sql` runs a tool's SQL; `--where` and `--keys` apply over each row's JSON as over a
 record's front matter, the same SQL (`--where id=a,b` the ids; `true` is `1`; `--keys` those
 keys alone, in the order asked). The view's SQL has no other store: an entry of another store
-reads as wim's would before it resolves it (wim list does, `wim_ext`). dsmd (anfs/dsmd) runs
+reads as wim's would before it resolves it (wim list does, `wim_ext`). What each commit changed of
+a record is `record_changes` (record, commit, field, old and new value, the commit's time): its
+default branch's first-parent history of the records' files read once and then from the last
+commit read on (`changes_head`), each top-level front matter field as the store's format names it
+now (the 3 and 3.1 renames: `format/names3.tsv`), a file's appearance its every field from none, a
+removal every field to none; a rename and a format's migration (the commit that moves
+`.anfs/store.yml`'s format) record nothing. wim stats show counts when items were created and
+closed from it (anfs-m8uj0 Q16 c). dsmd (anfs/dsmd) runs
 the same declared SQL over its snapshot. `dsm validate` reads the references the files make and (from `<store id>.renames` beside
 it, read on from the last validate's commit) the renames in git's history from there.
 
@@ -250,6 +257,9 @@ anfs/ui's, tested there).
 
 
 ## Changes
+
+- **0.53.0-dev.1**, 2026-12-30 (anfs-m8uj0 Q16 c): the index fills `record_changes`, each field a
+  commit changed, read on from `changes_head`; a rename and a format's migration none.
 
 - **0.53.0-dev.1**, 2026-12-29 (anfs-2zt2u): FORMAT 3.1, blocked by: an item's `after_ids` is
   `blocked_by_ids`, the marker `**Blocked by:**` is `**Waiting on:**` (its rule `waiting`, and

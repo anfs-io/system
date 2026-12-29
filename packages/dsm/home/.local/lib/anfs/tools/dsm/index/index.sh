@@ -397,6 +397,8 @@ _idx_current() {
   local r
   $IDX_OK || { anfs_debug "index: none of schema $IDX_SCHEMA"; return 1; }
   [[ "${IDX_M[source_head]:-}" == "$IDX_NOW_HEAD" ]] || { anfs_debug "index: the source's HEAD moved"; return 1; }
+  # record_changes read up to HEAD (an index made before they were: filled at its next read)
+  [[ "${IDX_M[changes_head]-x}" == "$IDX_NOW_HEAD" ]] || { anfs_debug "index: the records' changes not read to HEAD"; return 1; }
   [[ "${IDX_M[source_dirty]:-}" == "$IDX_NOW_DIRTY" ]] || { anfs_debug "index: the source's working tree changed"; return 1; }
   [[ "${IDX_M[repos_key]:-}" == "$IDX_NOW_REPOS_KEY" && "${IDX_M[repo_paths]:-}" == "${IDX_R[*]}" ]] ||
     { anfs_debug "index: the project's repos changed"; return 1; }
@@ -463,14 +465,16 @@ _idx_apply() {
     fi
     _idx_src_script
     _idx_repos_script
+    _idx_changes_script
     _idx_events_script
     local k v
-    for k in source_head source_dirty repos_key repo_paths repo_list scopes event_cursor prefixes map types built_at generation; do
+    for k in source_head source_dirty repos_key repo_paths repo_list scopes event_cursor prefixes map types changes_head built_at generation; do
       case "$k" in
         prefixes) _ref_prefixes; v="$REPLY" ;;
         map) _idx_map_key; v="$REPLY" ;;
         types) _idx_types_key; v="$REPLY" ;;
         source_head) v="$IDX_NOW_HEAD" ;;
+        changes_head) v="${IDX_CHG_HEAD-$IDX_NOW_HEAD}" ;;
         source_dirty) v="$IDX_NOW_DIRTY" ;;
         repos_key) v="$IDX_NOW_REPOS_KEY" ;;
         repo_paths) v="${IDX_R[*]}" ;;
@@ -970,6 +974,192 @@ _idx_branches() {
     "$k" "$k" "$IDX_TMP/b$k" "$k" "$IDX_TMP/i$k" "$k" | _idx_ascii_rs $'\n'
   printf 'INSERT OR IGNORE INTO branches SELECT %s, CAST(ord AS INTEGER), name, sha FROM b%d;\nINSERT OR IGNORE INTO branch_records SELECT %s, name, CAST(k AS INTEGER), id FROM i%d;\nDROP TABLE b%d; DROP TABLE i%d;\n' \
     "$q" "$k" "$q" "$k" "$k" "$k"
+}
+
+# --- What each commit changed of a record's fields (record_changes) ------------------------------
+
+# The changes' awk. Inputs, in order: MAP (names3.tsv), the blobs (git cat-file --batch: each
+# record's and the store files' blob), then the log (git log --raw: C<US>sha<US>time lines, each
+# commit's raw lines after it). Per commit, per record (its front matter's id:, else its file
+# name's by its type's rule), its front matter before and after, every key's value as written
+# (a scalar unquoted, a block list [a, b], a block map {k: v, ...}), a commit before format 3 or
+# 3.1 read through MAP's key rows (a key renamed, a dropped one gone); out one row per key whose
+# value differs: id US sha US field US old US old-null US new US new-null US time RS. A commit
+# that changes the store's declared format (STORE's format:, README's <OLD>-format: before it)
+# records nothing. TYPES: <dir> TAB <file regex> TAB <WHERE word of MAP> TAB <id rule>, each type's
+# |-joined; ID: the id's ERE
+# shellcheck disable=SC2016
+_IDX_CHANGES_AWK='
+BEGIN { RS = "\n"; nt = split(TYPES, tl, "|"); for (i = 1; i <= nt; i++) { split(tl[i], f, "\t"); tdir[i] = f[1]; tre[i] = f[2]; twh[i] = f[3]; trule[i] = f[4] } }
+FILENAME == MAP {
+  if ($0 ~ /^#/ || $0 == "") next
+  n = split($0, f, "\t")
+  if (f[1] != "key" || (f[2] != "item" && f[2] != "unit")) next
+  if (n >= 5 && f[5] == "3.1") m31[f[2], f[3]] = f[4]; else m3[f[2], f[3]] = f[4]
+  next
+}
+FILENAME == BLOBS {
+  if (inblob) {
+    rem -= length($0) + 1; line++
+    blobline(cur, $0, line)
+    if (rem <= 0) { endkey(cur); inblob = 0; sep = (rem == 0) }
+    next
+  }
+  if (sep) { sep = 0; if ($0 == "") next }
+  if (split($0, h, " ") == 3 && h[2] == "blob") {
+    cur = h[1]; rem = h[3] + 0; line = 0; infm = 0; key = ""
+    if (rem > 0) inblob = 1; else sep = 1
+  }
+  next
+}
+function blobline(s, l, n,   k, v) {
+  if (!((s, "\001") in fmv) && (index(l, "format:") == 1 || index(l, OLD "-format:") == 1)) {
+    v = l; sub(/^[^:]*:[ \t]*["\047]?/, "", v); sub(/["\047]?([ \t].*)?$/, "", v)
+    if (v ~ /^[0-9]/) fmv[s, "\001"] = v
+  }
+  if (n == 1) { if (l == "---") infm = 1; return }
+  if (!infm) return
+  if (l == "---" || l == "...") { endkey(s); infm = 0; return }
+  if (l ~ /^[A-Za-z_][A-Za-z0-9_.-]*:([ \t]|$)/) {
+    endkey(s)
+    k = l; sub(/:.*/, "", k); v = substr(l, length(k) + 2); sub(/^[ \t]+/, "", v); sub(/[ \t]+$/, "", v)
+    key = k; kv = v; blk = ""; bk = ""
+    fmk[s] = fmk[s] SUBSEP k
+    return
+  }
+  if (key == "") return
+  v = l; sub(/^[ \t]+/, "", v); sub(/[ \t]+$/, "", v)
+  if (v == "") return
+  if (v ~ /^- /) { v = substr(v, 3); bk = (bk == "" ? "list" : bk); v = unq(v) }
+  else bk = (bk == "" ? "map" : bk)
+  blk = blk (blk == "" ? "" : ", ") v
+}
+function endkey(s,   v) {
+  if (key == "") return
+  if (blk != "") v = (bk == "list" ? "[" blk "]" : "{" blk "}")
+  else v = unq(kv)
+  gsub("[\036\037]", " ", v)
+  fmv[s, key] = v
+  key = ""
+}
+function unq(v,   q) {
+  if (v ~ /^".*"$/ && length(v) >= 2) { v = substr(v, 2, length(v) - 2); gsub(/\\"/, "\"", v); gsub(/\\\\/, "\\", v) }
+  else if (v ~ /^\047.*\047$/ && length(v) >= 2) { v = substr(v, 2, length(v) - 2); gsub(/\047\047/, "\047", v) }
+  return v
+}
+# the log
+substr($0, 1, 2) == "C\037" { flush(); split($0, c, "\037"); sha = c[2]; tm = c[3]; nr = 0; fmtchg = 0; delete ro; delete rn; delete rt; delete seenid; next }
+/^:/ {
+  split($0, a, "\t"); p = a[2]; split(a[1], m, " "); os = m[3]; ns = m[4]
+  if (p == STORE || p == "README.md") {
+    o = ((os, "\001") in fmv) ? fmv[os, "\001"] : ""; nw = ((ns, "\001") in fmv) ? fmv[ns, "\001"] : ""
+    if (o != nw) fmtchg = 1
+    next
+  }
+  t = typeof(p); if (!t) next
+  id = ""
+  if (ns !~ /^0+$/ && (ns, "id") in fmv) id = fmv[ns, "id"]
+  else if (os !~ /^0+$/ && (os, "id") in fmv) id = fmv[os, "id"]
+  if (id == "") id = stem(p, t)
+  if (id == "") next
+  if (!(id in seenid)) { seenid[id] = 1; ids[++nr] = id; rt[id] = t }
+  if (os !~ /^0+$/ && !(id in ro)) ro[id] = os
+  if (ns !~ /^0+$/) rn[id] = ns
+  next
+}
+function typeof(p,   i, d, b) {
+  for (i = 1; i <= nt; i++) {
+    d = tdir[i]
+    if (substr(p, 1, length(d) + 1) != d "/") continue
+    b = substr(p, length(d) + 2)
+    if (b ~ /\// || b !~ tre[i]) continue
+    sub(/\.[^.]*$/, "", b); if (b ~ /\./) return 0
+    return i
+  }
+  return 0
+}
+function stem(p, t,   b) {
+  b = p; sub(/.*\//, "", b); sub(/\.[^.]*$/, "", b)
+  if (trule[t] == "prefix" && match(b, "^" ID "(-|$)")) { b = substr(b, 1, RLENGTH); sub(/-$/, "", b) }
+  return b
+}
+# a key as named now: format 3 (m3), then 3.1 (m31); "-" a key dropped
+function now(w, k) {
+  if ((w, k) in m3) k = m3[w, k]
+  if (k != "-" && (w, k) in m31) k = m31[w, k]
+  return k
+}
+function fields(s, w, out,   n, ks, i, k) {
+  delete out
+  if (s == "") return
+  n = split(fmk[s], ks, SUBSEP)
+  for (i = 2; i <= n; i++) { k = now(w, ks[i]); if (k == "-" || (k in out)) continue; out[k] = fmv[s, ks[i]]; ord[++no] = k }
+}
+function flush(   i, id, w, k) {
+  if (sha == "" || fmtchg) { sha = ""; return }
+  for (i = 1; i <= nr; i++) {
+    id = ids[i]; w = twh[rt[id]]
+    no = 0; delete ord
+    fields((id in ro) ? ro[id] : "", w, A)
+    fields((id in rn) ? rn[id] : "", w, B)
+    for (j = 1; j <= no; j++) {
+      k = ord[j]; if (k in done) continue; done[k] = 1
+      ina = (k in A); inb = (k in B)
+      if (ina && inb && A[k] == B[k]) continue
+      printf "%s\037%s\037%s\037%s\037%d\037%s\037%d\037%s\036", id, sha, k, (ina ? A[k] : ""), !ina, (inb ? B[k] : ""), !inb, tm
+    }
+    delete done
+  }
+  sha = ""
+}
+END { flush() }
+'
+
+# The source's part of record_changes: the commits of HEAD's first-parent line since changes_head
+# (internal_metadata's: the last HEAD they were read to), every commit when there is none, it is
+# no longer HEAD's ancestor (a rewrite: the rows read again) or this is a full build. Each commit's
+# row of commits (the source's, merged) is its commit_id
+_idx_changes_script() {
+  IDX_CHG_HEAD="$IDX_NOW_HEAD"
+  _idx_changes || { IDX_CHG_HEAD="${IDX_M[changes_head]:-}"; anfs_warn "dsm index: the records' changes could not be read: read again at the next refresh"; }
+}
+# IDX_CHG_HEAD: what changes_head becomes (the old one when this failed: read again next time)
+_idx_changes() {
+  local old="${IDX_M[changes_head]:-}" range t g re q
+  local -a dirs=() rv=()
+  [[ -n "$IDX_NOW_HEAD" ]] || { printf 'DELETE FROM record_changes;\n'; return 0; }
+  $IDX_OK || old=""
+  [[ "$old" != "$IDX_NOW_HEAD" ]] || return 0
+  if [[ -n "$old" ]] && git -C "$FMT_SRC" merge-base --is-ancestor "$old" "$IDX_NOW_HEAD" 2>/dev/null; then
+    rv=("$old..$IDX_NOW_HEAD")
+  else
+    printf 'DELETE FROM record_changes;\n'
+    rv=("$IDX_NOW_HEAD")
+  fi
+  _rec_types
+  local types=""
+  for t in "${REC_TYPES[@]}"; do
+    g="${REC_GLOB[$t]}" re="${g//./\\.}" re="${re//\*/[^/]*}" re="^${re//\?/[^/]}\$"
+    types+="${types:+|}${REC_DIR[$t]}"$'\t'"$re"$'\t'"${REC_NOUN[$t]}"$'\t'"${REC_IDRULE[$t]}"
+    dirs+=("${REC_DIR[$t]}/")
+  done
+  [[ ${#dirs[@]} -gt 0 ]] || return 0
+  git -C "$FMT_SRC" -c core.quotepath=off log --reverse --first-parent --diff-merges=first-parent --no-renames --no-abbrev \
+    --raw --format="C$US%H$US%cI" "${rv[@]}" -- "${dirs[@]}" "$DSM_STORE_FILE" README.md 2>/dev/null > "$IDX_TMP/rclog" || return 1
+  [[ -s "$IDX_TMP/rclog" ]] || return 0
+  LC_ALL=C awk -F'\t' '/^:/ { split($1, m, " "); if (m[3] !~ /^0+$/) print m[3]; if (m[4] !~ /^0+$/) print m[4] }' "$IDX_TMP/rclog" |
+    LC_ALL=C sort -u | git -C "$FMT_SRC" cat-file --batch > "$IDX_TMP/rcblobs" 2>/dev/null || return 1
+  LC_ALL=C awk -v MAP="$ANFS_DSM_LIB_HOME/format/names3.tsv" -v BLOBS="$IDX_TMP/rcblobs" -v TYPES="$types" \
+    -v ID="$FMT_ID_PAT" -v STORE="$DSM_STORE_FILE" -v OLD="$DSM_OLD_TOOL" "$_IDX_CHANGES_AWK" \
+    "$ANFS_DSM_LIB_HOME/format/names3.tsv" "$IDX_TMP/rcblobs" "$IDX_TMP/rclog" > "$IDX_TMP/rc" || return 1
+  [[ -s "$IDX_TMP/rc" ]] || return 0
+  _idx_q "$FMT_SRC"; q="$REPLY"
+  printf "CREATE TEMP TABLE rc(record_id, sha, field, old, old_null, new, new_null, time);\n.import --ascii '%s' rc\n" "$IDX_TMP/rc" |
+    _idx_ascii_rs $'\x1e'
+  printf 'INSERT INTO record_changes(record_id, commit_id, field, old_value, new_value, changed_at)
+  SELECT r.record_id, (SELECT c.id FROM commits c WHERE c.repo_path = %s AND c.sha = r.sha AND c.merged = 1),
+    r.field, CASE r.old_null WHEN '"'1'"' THEN NULL ELSE r.old END, CASE r.new_null WHEN '"'1'"' THEN NULL ELSE r.new END, r.time
+  FROM rc r ORDER BY r.rowid;\nDROP TABLE rc;\n' "$q"
 }
 
 # The event log's part: core's anfs_event_from from internal_metadata's cursor (from the start when there is

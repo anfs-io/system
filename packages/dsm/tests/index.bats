@@ -35,7 +35,7 @@ SELECT 'commit_trailers', * FROM commit_trailers ORDER BY repo_path, commit_sha,
 SELECT 'branches', * FROM branches ORDER BY repo_path, name;
 SELECT 'branch_records', * FROM branch_records ORDER BY repo_path, branch_name, position;
 SELECT 'events', * FROM events ORDER BY id;
-SELECT 'record_changes', * FROM record_changes ORDER BY id;
+SELECT 'record_changes', r.record_id, c.sha, r.field, r.old_value, r.new_value, r.changed_at FROM record_changes r LEFT JOIN commits c ON c.id = r.commit_id ORDER BY r.id;
 SELECT 'fts', (SELECT count(*) FROM records_fts), (SELECT count(*) FROM docs_fts), (SELECT count(*) FROM questions_fts), (SELECT count(*) FROM commits_fts);
 SELECT 'internal_metadata', key, CASE key WHEN 'event_cursor' THEN json_remove(value, '$.at') ELSE value END FROM internal_metadata WHERE key NOT IN ('generation', 'built_at', 'build_at', 'build_kind', 'build_ms') ORDER BY key;
 SQL
@@ -245,6 +245,58 @@ setup() {
   rm -f "$(IDX)"
   lists "$WANT"
   [ "$(dump)" = "$rebuilt" ]
+}
+
+@test "index: record_changes: each field a commit changed; a rename none, a format's migration none; the old names read as now" {
+  dsm index >/dev/null
+  at() { local t="$1"; shift; GIT_COMMITTER_DATE="$t" GIT_AUTHOR_DATE="$t" "$@"; }
+  rows() { DB "SELECT r.field || '|' || coalesce(r.old_value, '-') || '|' || coalesce(r.new_value, '-') || '|' || r.changed_at FROM record_changes r WHERE r.record_id = '$1' ORDER BY r.id"; }
+  # the store's format declared (a commit of no record), then an item in format 2's names
+  file docs/.anfs/store.yml 'format: "2.6"\n'
+  at 2026-12-02T09:00:00+08:00 commit_docs format
+  item acme-p0p0-pear "id: acme-p0p0\ntitle: \"Pear: one\"\nkind: idea\nstate: draft\nunit: alpha\nafter:\n  - acme-k3q7\ncreated: 2026-12-02\n"
+  at 2026-12-02T10:00:00+08:00 commit_docs pear
+  sed -i.bak 's/^state: draft/state: ready/' items/acme-p0p0-pear.md && rm -f items/*.bak
+  at 2026-12-03T11:00:00+08:00 commit_docs ready
+  # the migration: the format moved, every key renamed, a value reshaped: no change recorded
+  file docs/.anfs/store.yml 'format: "3.1"\n'
+  item acme-p0p0-pear "id: acme-p0p0\ntitle: \"Pear: one\"\nkind: idea\nstate: ready\nunit_id: alpha\nblocked_by_ids: [acme-k3q7]\ncreated_at: \"2026-12-02T14:00:00+08:00\"\n"
+  at 2026-12-04T08:00:00+08:00 commit_docs migrate
+  # a rename of its file: none either
+  git mv items/acme-p0p0-pear.md items/acme-p0p0-pear-renamed.md
+  at 2026-12-04T09:00:00+08:00 commit_docs rename
+  awk '/^state: ready$/ { print "state: done"; print "closed_at: \"2026-12-05T09:30:00+08:00\""; next } { print }' items/acme-p0p0-pear-renamed.md > x && mv x items/acme-p0p0-pear-renamed.md
+  at 2026-12-05T09:30:00+08:00 commit_docs done
+  git rm -q items/acme-x9z2-two.md
+  at 2026-12-06T12:00:00+08:00 commit_docs gone
+  want="type|-|item|2026-12-02T10:00:00+08:00
+id|-|acme-p0p0|2026-12-02T10:00:00+08:00
+title|-|Pear: one|2026-12-02T10:00:00+08:00
+kind|-|idea|2026-12-02T10:00:00+08:00
+state|-|draft|2026-12-02T10:00:00+08:00
+unit_id|-|alpha|2026-12-02T10:00:00+08:00
+blocked_by_ids|-|[acme-k3q7]|2026-12-02T10:00:00+08:00
+created_at|-|2026-12-02|2026-12-02T10:00:00+08:00
+state|draft|ready|2026-12-03T11:00:00+08:00
+state|ready|done|2026-12-05T09:30:00+08:00
+closed_at|-|2026-12-05T09:30:00+08:00|2026-12-05T09:30:00+08:00"
+  dsm index >/dev/null
+  [ "$(rows acme-p0p0)" = "$want" ] || { diff <(rows acme-p0p0) <(printf '%s\n' "$want") >&2; false; }
+  # each row its commit's: the done one's is the commit that made it
+  [ "$(DB "SELECT c.sha FROM record_changes r JOIN commits c ON c.id = r.commit_id WHERE r.record_id = 'acme-p0p0' AND r.field = 'closed_at'")" = "$(git rev-parse HEAD~1)" ]
+  # a record gone: each of its fields gone; the setup's records appeared in its first commit
+  [ "$(DB "SELECT count(*) FROM record_changes WHERE record_id = 'acme-x9z2' AND new_value IS NULL")" = 8 ]
+  [ "$(DB "SELECT new_value FROM record_changes WHERE record_id = 'alpha' AND field = 'objective'")" = "The first unit" ]
+  # read to HEAD; a rebuild makes the same rows
+  [ "$(DB "SELECT value FROM internal_metadata WHERE key = 'changes_head'")" = "$(git rev-parse HEAD)" ]
+  dsm index --rebuild >/dev/null
+  [ "$(rows acme-p0p0)" = "$want" ]
+  # an index read before the history was (no changes_head): filled at its next read
+  DB "DELETE FROM record_changes; DELETE FROM internal_metadata WHERE key = 'changes_head'"
+  run dsm index --check
+  [ "$status" -eq 1 ]
+  dsm ls >/dev/null
+  [ "$(rows acme-p0p0)" = "$want" ]
 }
 
 @test "index: reads at once, each refreshing: one wins, the others are thrown away or redone; the index is whole" {
