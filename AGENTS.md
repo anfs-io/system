@@ -872,7 +872,10 @@ images/<name>/                 an image (a kind of its own, beside machines/): i
   (rows not ok on stderr, next: `pmm validate <kind> <name>`). Not yet static: the image's ISO and
   cloud image rules read iso's catalog itself (`iso validate` is a later step), and a
   provisioner's or installer's `check`, the host's arch and a network's subnet against the
-  installed ones read this host.
+  installed ones read this host. A provisioner or installer this host has not, or whose `check`
+  fails here, is a fail of a work tree's resource and a warn of a tree's (`_v_host`: `--staged`,
+  `--at`, the pre-commit hook), so a source's commit never waits on this host's packages
+  (c4dbf876).
 - **Compose's keys** (units/machines/07): `volumes:` (`HOST:GUEST[:ro]` or `{source, target,
   read_only}`; HOST relative to the resource's directory, `/*` each directory under it at
   `GUEST/<dir>`; `mach_volumes`, `vol_expand`), `networks:` (a list of names, or `name:

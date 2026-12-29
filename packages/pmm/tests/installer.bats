@@ -107,6 +107,56 @@ v() { load_images; run pmm_validate image "$@"; }
   [[ "$output" == *"fingerprint names $T/gone, which is not there"* ]]
 }
 
+@test "validate --staged, the pre-commit hook: a kind this host lacks, or whose check fails here, warns; the work tree fails (c4dbf876)" {
+  # the kinds register knows pmm's images (as ppm's installed pmm would say), loaded again
+  load ../../core/tests/kinds
+  seed_kinds pmm
+  _ANFS_KINDS_LOADED="" ANFS_KINDS=()
+  source "$ANFS_LIB/validate.sh"
+  # a source's image whose kind another package provides, not installed here; a README change staged
+  R="$T/repo"
+  mkdir -p "$R/images/truenas"
+  printf 'distro: truenas\narch: [amd64]\niso: {amd64: t-amd64}\ninstaller: truenas\n' > "$R/images/truenas/image.yml"
+  echo "# TrueNAS" > "$R/images/truenas/README.md"
+  git -C "$R" init -q
+  git -C "$R" add -A
+  git -C "$R" -c user.email=t@example.com -c user.name=t commit -qm init
+  echo "a path fixed" >> "$R/images/truenas/README.md"
+  git -C "$R" add images/truenas/README.md
+  cd "$R"
+  CLI_OPT[staged]=true
+  run pmm_validate image
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\tinstaller\twarn\t'*"nothing provides the 'truenas' installer"* ]]
+  [ "$(nrows fail)" -eq 0 ]
+  CLI_OPT[staged]=false
+  run anfs_validate_hook pre-commit
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nothing provides the 'truenas' installer"* ]]
+  # the kind is here but its check fails on this host: a warn in a tree too
+  sed -i.bak 's/installer: truenas/installer: fix/' images/truenas/image.yml && rm images/truenas/image.yml.bak
+  git add images/truenas/image.yml
+  echo "websocat is not installed" > "$FIX/missing"
+  run anfs_validate_hook pre-commit
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"installer fix: websocat is not installed"* ]]
+  # the work tree is what a build here needs: both fail
+  run pmm_validate image "$R/images/truenas"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *$'\tinstaller\tfail\t'*"websocat is not installed"* ]]
+  rm "$FIX/missing"
+  # a rule of the image itself still refuses at the hook
+  echo "user: {name: admin}" >> images/truenas/image.yml
+  mkdir -p images/truenas/provision; echo 'echo x' > images/truenas/provision/10-x.sh
+  git add images/truenas
+  run anfs_validate_hook pre-commit
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"no step can run in it"* ]]
+}
+
 @test "the build key: the kind's name and what its fingerprint names; no finalize" {
   nas
   load_images

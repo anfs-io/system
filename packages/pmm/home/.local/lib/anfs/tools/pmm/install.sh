@@ -230,7 +230,8 @@ inst_build() {
 }
 
 # What validate says of an installer root (validate_image): the kind is there and ready, its
-# fingerprint names what is there, an ISO per arch, and nothing that cannot apply
+# fingerprint names what is there, an ISO per arch, and nothing that cannot apply. The kind's being
+# there and ready is this host's (_v_host: a warn of a tree's, --staged and the pre-commit hook)
 _validate_installer() {
   local id="$1" dir yml kind distro out f arch
   dir=$(img_dir "$id")
@@ -260,10 +261,10 @@ _validate_installer() {
   [[ ! -d "$dir/files" ]] || _v_warn "files/ is never copied: an installer image runs no steps"
   inst_env "$id" "$(img_arches "$id" | head -n1)"
   if [[ -z "$INST_BIN" ]]; then
-    _v_err "installer: nothing provides the '$kind' installer (\$ANFS_PMM_CONFIG_HOME/installers/$kind): install the package that does (ppm ls --all --meta pmm.installers)"
+    _v_host "installer: nothing provides the '$kind' installer (\$ANFS_PMM_CONFIG_HOME/installers/$kind): install the package that does (ppm ls --all --meta pmm.installers)"
     return 0
   fi
-  out=$(inst_call check 2>&1) && [[ -z "$out" ]] || { _v_err "installer $kind: ${out:-its check failed}"; return 0; }
+  out=$(inst_call check 2>&1) && [[ -z "$out" ]] || { _v_host "installer $kind: ${out:-its check failed}"; return 0; }
   if ! out=$(key_installer "$id" "$(img_arches "$id" | head -n1)" 2>&1 >/dev/null); then
     [[ -n "$out" ]] || out="installer: the fingerprint of the $kind installer failed"
     _v_err "$(paste -sd' ' - <<< "$out")"

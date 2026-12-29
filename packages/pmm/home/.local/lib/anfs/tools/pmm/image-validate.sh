@@ -6,7 +6,9 @@
 # The ISO rule reads iso's catalog itself (anfs_iso_known, iso_sha256: lib/anfs/iso.sh), as it did:
 # asking iso (`iso validate <id>`) instead is a later step of anfs-g2buy. So are the rows that read
 # this host, not the image (a provisioner's or an installer's check, a proxmox or tart build's
-# host): they are warnings or fails of what a build here needs.
+# host): they are warnings or fails of what a build here needs. A provisioner's or an installer's
+# missing or failing check is a fail of a work tree's image and a warn of a tree's (_v_host:
+# --staged, --at, the pre-commit hook), so a source's commit never waits on this host's packages.
 
 # The ISO a root image names for <arch>: a release (<id>@<version>) in the catalog, whose entry
 # pins its sha256 (releases:, or a fixed entry's checksum)
@@ -160,11 +162,11 @@ _validate_image() {
     [[ -f "$f" ]] || continue   # a directory is not a step: a provisioner's own tree may be one
     [[ -z "$from" && -n "$(img_installer "$id")" ]] && break   # refused above (_validate_installer)
     ext=$(prov_ext "$f") || { _v_err "provision/$(basename "$f") has no extension: a step's provisioner is its extension (10-base.sh)"; continue; }
-    bin=$(prov_bin "$ext") || { _v_err "provision/$(basename "$f"): nothing provides .$ext steps: install the package that does"; continue; }
+    bin=$(prov_bin "$ext") || { _v_host "provision/$(basename "$f"): nothing provides .$ext steps: install the package that does"; continue; }
     [[ -s "$f" ]] || _v_warn "provision/$(basename "$f") is empty"
     if [[ "$seen" != *" $ext "* ]]; then
       seen+="$ext "
-      out=$(prov_call check "$f" 2>&1) && [[ -z "$out" ]] || { _v_err ".$ext steps: ${out:-its check failed}"; continue; }
+      out=$(prov_call check "$f" 2>&1) && [[ -z "$out" ]] || { _v_host ".$ext steps: ${out:-its check failed}"; continue; }
     fi
     # as the build key reads it: what it names is there too
     out=$(key_step "$bin" "$f" 2>&1 >/dev/null) || _v_err "provision/$(basename "$f"): $(paste -sd' ' - <<< "${out:-its fingerprint failed}")"

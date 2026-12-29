@@ -290,6 +290,13 @@ local_ssh() {
   [[ "$output" == *"provision/30-empty.fix is empty"* ]]
   [[ "$output" != *"roles"* ]]
   [ "$(nrows fail)" -eq 3 ] && [ "$(nrows warn)" -eq 1 ]
+  # in a tree (--staged, --at: the pre-commit hook) what this host lacks is a warn (c4dbf876)
+  source "$ANFS_LIB/validate.sh"
+  _ANFS_VALIDATE_TREE="$T/tree" run pmm_validate image d
+  echo "$output"
+  [[ "$output" == *$'\twarn\tprovision/50-site.yml: nothing provides .yml steps'* ]]
+  [[ "$output" == *$'\twarn\t.fix steps: ansible is not installed'* ]]
+  [ "$(nrows fail)" -eq 1 ] && [ "$(nrows warn)" -eq 3 ]
   # and nothing is built from it
   run cmd_image_build d
   [ "$status" -ne 0 ]

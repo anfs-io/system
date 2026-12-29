@@ -108,6 +108,30 @@ EOF
   [[ "$output" == *"name 'Bad.Name': lowercase letters, digits"* ]]
 }
 
+@test "validate in a tree (--staged, --at: the pre-commit hook): a provisioner this host has not, or not ready here, warns (c4dbf876)" {
+  fix_provisioner
+  : > "$P/nope.fix"; : > "$P/site.yml"
+  project "$P" "$(printf 'machines:\n  web:\n    image: deb\n    provision:\n      - fix: nope.fix\n      - ansible: site.yml')"
+  in_dir "$P"
+  echo "fixer 2.0" > "$FIX/missing"
+  run pmm_validate machine web
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *$'\tprovision\tfail\tprovision: nothing provides ansible steps'* ]]
+  [[ "$output" == *$'\tprovision\tfail\tprovision: the fix provisioner is not ready: fixer 2.0'* ]]
+  # a tree's record is checked as it is, not against this host's packages
+  source "$ANFS_LIB/validate.sh"
+  _ANFS_VALIDATE_TREE="$T/tree" run pmm_validate machine web
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *$'\tprovision\twarn\tprovision: nothing provides ansible steps'* ]]
+  [[ "$output" == *$'\tprovision\twarn\tprovision: the fix provisioner is not ready: fixer 2.0'* ]]
+  # what the record itself gets wrong still fails
+  rm "$P/nope.fix"
+  _ANFS_VALIDATE_TREE="$T/tree" run pmm_validate machine web
+  [ "$status" -ne 0 ]
+}
+
 @test "the format: an entry is checked as a machine.yml is, with gui: and provision:; validate checks the file" {
   fix_provisioner
   project "$P" "$(printf 'machines:\n  web:\n    image: deb\n    gui: big\n    colour: red\n    provision:\n      - fix: nope.fix\n      - nothing.sh\n      - ansible: site.yml\n  Bad:\n    image: deb')"

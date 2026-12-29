@@ -67,6 +67,11 @@ _v_row() {
 }
 _v_err()  { V_ERRORS=$((V_ERRORS + 1)); _v_row fail "$@"; }
 _v_warn() { V_WARNINGS=$((V_WARNINGS + 1)); _v_row warn "$@"; }
+# What this host lacks for a build of the thing (no provisioner or installer for its kind, or its
+# check failing here): a fail of a work tree's resource, which is built here; a warn of a tree's
+# (--staged, --at: the pre-commit hook, a release's gate), whose record is checked as it is, not
+# against this host's packages (c4dbf876)
+_v_host() { if [[ -n "${_ANFS_VALIDATE_TREE:-}" ]]; then _v_warn "$@"; else _v_err "$@"; fi; }
 
 # The rows not ok so far, aligned on stderr with the counts (up's, build's, a test's); none when
 # every one is ok. Usage: _pmm_v_said <what, for the counts: machine validate>
@@ -184,7 +189,14 @@ validate_machine() {
   v=$(mach_get "$id" .nested)
   case "$v" in ""|true|false) ;; *) _v_err "nested '$v' (true or false)" ;; esac
   validate_disks "$id"
-  while IFS= read -r line; do [[ -z "$line" ]] || _v_err "$line"; done < <(mach_steps_problems "$id")
+  # a provisioner this host has not, or whose check fails here: this host's (_v_host)
+  while IFS= read -r line; do
+    case "$line" in
+      "") ;;
+      "provision: nothing provides "*|"provision: the "*" provisioner is not ready: "*) _v_host "$line" ;;
+      *) _v_err "$line" ;;
+    esac
+  done < <(mach_steps_problems "$id")
   while IFS= read -r line; do
     case "$line" in
       error*) _v_err "${line#error }" ;;
