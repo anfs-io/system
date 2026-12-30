@@ -2356,7 +2356,9 @@ _tilde() { anfs_display "$1"; }
 # implode, plumbing (an undeclared cmd_: anfs __detached). Every run gets --json but a streaming call of a
 # read (its text, as a person reads it); a read also ANFS_LOG=off. The command a 77 names is the
 # request's, without the --json. Every run has stdin /dev/null, ANFS_RPC=1 (no terminal: confirm
-# and sudo exit 77) and ANFS_RPC_TIMEOUT seconds (60; a streaming call has none).
+# and sudo exit 77) and a time limit (a streaming call has none): the API's default (ANFS_RPC_TIMEOUT,
+# _rpc_default_limit), or what the request's timeout asks for, up to its method's declared most
+# (cli_cmd --timeout, x-anfs-timeout; none declared: the default); past it, error 124 naming it.
 #
 # A tool outside the toolkit (an extensions' tool) is reachable when the package that ships it says
 # so: meta: {rpc: true}. Its tools are the links its ppm tracker records, .local/bin/<tool> (one
@@ -2626,7 +2628,7 @@ _rpc_run() {
     mkfifo "$dir/tick"
     # the timeout: a read on a fifo nobody writes, then the run's group: TERM, KILL what is left
     ( exec {fd}<>"$dir/tick"
-      read -r -t "$RPC_TIMEOUT" -u "$fd" _ ||
+      read -r -t "$RPC_RUN_TIMEOUT" -u "$fd" _ ||
         { : > "$dir/timeout"; kill -TERM -- "-$pid"; read -r -t 2 -u "$fd" _; kill -KILL -- "-$pid"; } ) 2>/dev/null &
     wpid=$!
     wait "$pid" || rc=$?
@@ -2635,7 +2637,7 @@ _rpc_run() {
   fi
 
   if [[ -f "$dir/timeout" ]]; then
-    _rpc_error 124 "timed out after ${RPC_TIMEOUT}s" "{\"exit\":124,\"command\":$cmd}"
+    _rpc_error 124 "timed out after ${RPC_RUN_TIMEOUT}s" "{\"exit\":124,\"command\":$cmd}"
     return 0
   fi
   if $streaming; then
@@ -2711,9 +2713,10 @@ _rpc_map() {
   fi
   case "${out[0]:-}" in
     ok)
-      RPC_ARGV=("${prefix[@]}" "${out[@]:2}")
-      # the grant as the declaration says it, for these params; its command, the method's
-      RPC_MAPPED_GRANT=${out[1]} RPC_MAPPED_CMD=${rest//./ }
+      RPC_ARGV=("${prefix[@]}" "${out[@]:3}")
+      # the grant as the declaration says it, for these params; its command, the method's; the
+      # most seconds a call of it may ask for (cli_cmd --timeout; empty: the default)
+      RPC_MAPPED_GRANT=${out[1]} RPC_MAPPED_CMD=${rest//./ } RPC_MAPPED_LIMIT=${out[2]}
       ;;
     invalid) _rpc_error $RPC_E_PARAMS "${out[1]:-invalid params}"; return 1 ;;
     unknown) _rpc_error $RPC_E_METHOD "no method $method: ${out[1]:-}"; return 1 ;;
@@ -2721,14 +2724,27 @@ _rpc_map() {
   esac
 }
 
+# The API's default time limit, in seconds, into REPLY: ANFS_RPC_TIMEOUT, else 60. The one place
+# it is said: anfs rpc's runs, and rpc.discover's info.x-anfs-timeout, which anfsd's runs take
+_rpc_default_limit() {
+  REPLY="${ANFS_RPC_TIMEOUT:-60}"
+  [[ "$REPLY" =~ ^[0-9]+$ ]]
+}
+
 # A method of a tool. Usage: _rpc_call <method> <params json>
 _rpc_call() {
-  local method="$1" params="$2"
+  local method="$1" params="$2" limit
   local -a h
-  # streaming is the API's, not the command's
-  mapfile -d '' -t h < <(printf '%s' "$params" | yq -p json -o yaml -0 '((.streaming // false) | tag), (.streaming // false), (del(.streaming) | @json)' 2>/dev/null)
+  # streaming and timeout are the API's, not the command's
+  mapfile -d '' -t h < <(printf '%s' "$params" | yq -p json -o yaml -0 '((.streaming // false) | tag), (.streaming // false), (.timeout | tag), (.timeout // "" | tostring), (del(.streaming) | del(.timeout) | @json)' 2>/dev/null)
   [[ "${h[0]:-}" == '!!bool' ]] || { _rpc_error $RPC_E_PARAMS "streaming is a boolean"; return 0; }
-  _rpc_map "$method" "${h[2]:-}" || return 0
+  [[ "${h[2]:-}" == '!!null' || ( "${h[2]:-}" == '!!int' && "${h[3]:-}" =~ ^[1-9][0-9]*$ ) ]] ||
+    { _rpc_error $RPC_E_PARAMS "timeout is seconds, a whole number above 0"; return 0; }
+  RPC_MAPPED_LIMIT=""
+  _rpc_map "$method" "${h[4]:-}" || return 0
+  # the lower of what it asks for (else the default) and its method's most (else the default)
+  limit=${RPC_MAPPED_LIMIT:-$RPC_TIMEOUT} RPC_RUN_TIMEOUT=${h[3]:-$RPC_TIMEOUT}
+  (( ${#RPC_RUN_TIMEOUT} <= 9 && RPC_RUN_TIMEOUT <= limit )) || RPC_RUN_TIMEOUT=$limit
   _rpc_run "${h[1]}" false
 }
 
@@ -2941,6 +2957,7 @@ _rpc_versions() {
 # anfs-klmu0); a client ignores them.
 
 RPC_STREAMING_PARAM='{"name":"streaming","description":"The API'"'"'s, not the command'"'"'s: each line as a call.output JSON-RPC notification, then the response","required":false,"schema":{"type":"boolean"}}'
+RPC_TIMEOUT_PARAM='{"name":"timeout","description":"The API'"'"'s, not the command'"'"'s: the most seconds the call may run, up to its method'"'"'s x-anfs-timeout (none: info.x-anfs-timeout, the default); without it, the default. A streaming call has no limit","required":false,"schema":{"type":"integer","minimum":1}}'
 
 # The built-in methods, as JSON (an array's members)
 _rpc_builtins() {
@@ -3003,11 +3020,11 @@ _rpc_discover_tool() {
   # the methods a resident server keeps, its package's own declaration (_rpc_served)
   _rpc_served
   _rpc_served_of "$pkg"; local served="$REPLY"
-  REPLY=$(SKIP=" $skip " STREAMING="$RPC_STREAMING_PARAM" PKG="$pkg" SRC="$src" SERVED="$served" \
+  REPLY=$(SKIP=" $skip " STREAMING="$RPC_STREAMING_PARAM" TIMEOUT="$RPC_TIMEOUT_PARAM" PKG="$pkg" SRC="$src" SERVED="$served" \
     yq -p json -o json -I0 '.tool as $t | (strenv(SERVED) | from_json) as $sv | [.methods[] | (.["x-anfs-command"] | split(" ")) as $w
       | select(($w | .[-1]) != "implode")
       | select((strenv(SKIP) | test(" " + ($w | .[0]) + " ")) | not)
-      | .params += [strenv(STREAMING) | from_json]
+      | .params += [strenv(STREAMING) | from_json, strenv(TIMEOUT) | from_json]
       | .["x-anfs-tool"] = $t
       | .["x-anfs-stability"] = (.["x-anfs-stability"] | select(. == "stable") // "experimental")
       | .["x-anfs-package"] = (strenv(PKG) | select(. != "") // null)
@@ -3057,7 +3074,9 @@ _rpc_discover() {
   done
   _rpc_versions
   version=${REPLY#\{\"version\":} version=${version%%,*}
-  _rpc_result "{\"openrpc\":\"1.3.2\",\"info\":{\"title\":\"anfs: the toolkit API\",\"version\":$version,\"description\":\"anfs rpc: JSON-RPC 2.0, a request per line (core AGENTS.md, The toolkit API). x-anfs-grant: the grant a method needs (terminal: never run through the API, error 77); x-anfs-stability: stable (before 1.0 it breaks only with a release note, then only in a major release) or experimental (it may change in any release); info.version: the API's, an SDK checks it; x-anfs-tool, x-anfs-package, x-anfs-source: what runs it; x-anfs-tools: each tool's summary.\"},\"methods\":[$methods],\"x-anfs-tools\":{$tools},\"components\":{\"schemas\":{\"Messages\":$AM_MESSAGES_SCHEMA,\"Message\":$AM_MESSAGE_SCHEMA,\"Page\":$AM_PAGE_SCHEMA},\"errors\":{\"Failed\":{\"code\":1,\"message\":\"a call whose tool exited N > 0: the code is N (1-255), data {exit, command}\"},\"UsedWrongly\":{\"code\":64,\"message\":\"used wrongly\"},\"Missing\":{\"code\":69,\"message\":\"something it needs is missing\"},\"NeedsTerminal\":{\"code\":77,\"message\":\"needs a person at a terminal (a confirm without yes, sudo, a method whose grant is terminal): data {exit, needs: terminal, command}\"},\"TimedOut\":{\"code\":124,\"message\":\"timed out (ANFS_RPC_TIMEOUT)\"},\"Unauthorized\":{\"code\":-32001,\"message\":\"unauthorized: the first line is {token}\"},\"Refused\":{\"code\":-32002,\"message\":\"refused: a write under the read grant, implode, anfs rpc, plumbing\"},\"Busy\":{\"code\":-32003,\"message\":\"a detached call of that name is running\"},\"NoDetachedCall\":{\"code\":-32004,\"message\":\"no detached call of that name\"}}}}"
+  # checked by both callers (anfs rpc, __rpctable)
+  _rpc_default_limit || true
+  _rpc_result "{\"openrpc\":\"1.3.2\",\"info\":{\"title\":\"anfs: the toolkit API\",\"version\":$version,\"x-anfs-timeout\":$((10#$REPLY)),\"description\":\"anfs rpc: JSON-RPC 2.0, a request per line (core AGENTS.md, The toolkit API). x-anfs-grant: the grant a method needs (terminal: never run through the API, error 77); x-anfs-stability: stable (before 1.0 it breaks only with a release note, then only in a major release) or experimental (it may change in any release); info.version: the API's, an SDK checks it; info.x-anfs-timeout: the seconds a call runs at most unless it asks for more with timeout, up to its method's x-anfs-timeout; x-anfs-tool, x-anfs-package, x-anfs-source: what runs it; x-anfs-tools: each tool's summary.\"},\"methods\":[$methods],\"x-anfs-tools\":{$tools},\"components\":{\"schemas\":{\"Messages\":$AM_MESSAGES_SCHEMA,\"Message\":$AM_MESSAGE_SCHEMA,\"Page\":$AM_PAGE_SCHEMA},\"errors\":{\"Failed\":{\"code\":1,\"message\":\"a call whose tool exited N > 0: the code is N (1-255), data {exit, command}\"},\"UsedWrongly\":{\"code\":64,\"message\":\"used wrongly\"},\"Missing\":{\"code\":69,\"message\":\"something it needs is missing\"},\"NeedsTerminal\":{\"code\":77,\"message\":\"needs a person at a terminal (a confirm without yes, sudo, a method whose grant is terminal): data {exit, needs: terminal, command}\"},\"TimedOut\":{\"code\":124,\"message\":\"timed out after its limit, which the message names: info.x-anfs-timeout, or what the request's timeout asked for up to the method's x-anfs-timeout\"},\"Unauthorized\":{\"code\":-32001,\"message\":\"unauthorized: the first line is {token}\"},\"Refused\":{\"code\":-32002,\"message\":\"refused: a write under the read grant, implode, anfs rpc, plumbing\"},\"Busy\":{\"code\":-32003,\"message\":\"a detached call of that name is running\"},\"NoDetachedCall\":{\"code\":-32004,\"message\":\"no detached call of that name\"}}}}"
 }
 
 # The method table of a resident server (plumbing, never through anfs rpc: anfsd's toolkit API,
@@ -3075,6 +3094,7 @@ cmd___rpctable() {
   local doc t bins="" watch="" f aliases="" n
   local -a seen=()
   RPC_ID=null
+  _rpc_default_limit || { echo "anfs: ANFS_RPC_TIMEOUT is seconds" >&2; exit 64; }
   doc=$(_rpc_discover)
   doc=${doc#'{"jsonrpc":"2.0","id":null,"result":'} doc=${doc%\}}
   [[ "$doc" == '{'* ]] || { echo "anfs: rpc.discover gave no document" >&2; exit 1; }
@@ -3168,9 +3188,10 @@ _rpc_request() {
 }
 
 cmd_rpc() {
-  RPC_GRANT="${CLI_OPT[grant]:-read}" RPC_TIMEOUT="${ANFS_RPC_TIMEOUT:-60}"
+  RPC_GRANT="${CLI_OPT[grant]:-read}"
   [[ "$RPC_GRANT" == read || "$RPC_GRANT" == write ]] || cli_usage_err "--grant is read or write"
-  [[ "$RPC_TIMEOUT" =~ ^[0-9]+$ ]] || cli_usage_err "ANFS_RPC_TIMEOUT is seconds"
+  _rpc_default_limit || cli_usage_err "ANFS_RPC_TIMEOUT is seconds"
+  RPC_TIMEOUT=$((10#$REPLY))
   command -v yq >/dev/null 2>&1 || { echo "anfs: yq is required" >&2; exit 69; }
   export ANFS_RPC=1
   ! declare -F anfs_rpc_no_space >/dev/null || anfs_rpc_no_space

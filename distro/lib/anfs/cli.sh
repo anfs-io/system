@@ -106,6 +106,12 @@
 #                                      only with a release note, from 1.0 only in a major release.
 #                                      Without it the method is experimental (the schema's
 #                                      x-anfs-stability; core AGENTS.md, "The toolkit API")
+#   --timeout 600                      the most seconds a call of its method through the toolkit
+#                                      API may ask to run (the schema's x-anfs-timeout): a caller
+#                                      asks for up to it (the request's timeout); without asking,
+#                                      the API's default (ANFS_RPC_TIMEOUT). For a command that may
+#                                      outlast the default (a start that pulls an image, waits for
+#                                      health); a streaming call has no limit
 #   --result text                      what its --json is, for a command that declares no --table
 #                                      or --detail (the toolkit API's result schema, methods.sh):
 #                                      text (a path, a log: text under --json too), messages (an
@@ -329,6 +335,9 @@ declare -gA CLI_STABLE=()
 # result depends only on the stores it names, kept by their version: anfsd's cache, anfs-klmu0);
 # its method says "x-anfs-cache": "store" (methods.sh). Nothing else reads it
 declare -gA CLI_CACHE=()
+# name -> the most seconds a toolkit API call of it may ask for (cli_cmd --timeout N); its method
+# says "x-anfs-timeout": N (methods.sh), and __argv prints it after the grant
+declare -gA CLI_TIMEOUT=()
 # name -> 1 when the command writes into a source (cli_cmd --writes-source): it takes --commit and
 # --no-commit, and what it recorded with anfs_wrote is committed at its end when asked (commit.sh)
 declare -gA CLI_WRITES_SOURCE=()
@@ -513,6 +522,12 @@ cli_cmd() {
         [[ "${2:-}" == store ]] ||
           { echo "$CLI_TOOL: cli_cmd $name: --cache is store, not '${2:-}'" >&2; return 1; }
         CLI_CACHE[$name]="$2"
+        shift 2
+        ;;
+      --timeout)
+        [[ "${2:-}" =~ ^[1-9][0-9]*$ ]] ||
+          { echo "$CLI_TOOL: cli_cmd $name: --timeout is seconds, a whole number above 0, not '${2:-}'" >&2; return 1; }
+        CLI_TIMEOUT[$name]="$2"
         shift 2
         ;;
       --writes-source) CLI_WRITES_SOURCE[$name]=1; shift ;;

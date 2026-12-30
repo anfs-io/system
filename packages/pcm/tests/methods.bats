@@ -38,8 +38,20 @@ method() { "$PCM" __schema </dev/null | yq -p json -o json -I0 ".methods[] | sel
 @test "pcm.container.run: __argv maps setting to one --setting each, before the container and its command" {
   run bash -c "printf '%s' '{\"container\":\"ruby-ci\",\"setting\":[\"RUBY_CI_SRC=/src/a b\",\"RUBY_CI_TAG=4.0\"],\"passthrough\":[\"--\",\"ruby-ci\",\"/src\"]}' | '$PCM' __argv container run | tr '\0' '|'"
   [ "$status" -eq 0 ]
-  [[ "$output" == 'ok|write|run|--setting=RUBY_CI_SRC=/src/a b|--setting=RUBY_CI_TAG=4.0|ruby-ci|--|ruby-ci|/src|' ]]
+  [[ "$output" == 'ok|write||run|--setting=RUBY_CI_SRC=/src/a b|--setting=RUBY_CI_TAG=4.0|ruby-ci|--|ruby-ci|/src|' ]]
   # one setting may be a string
   run bash -c "printf '%s' '{\"container\":\"ruby-ci\",\"setting\":\"RUBY_CI_TAG=4.0\"}' | '$PCM' __argv container run | tr '\0' '|'"
-  [[ "$output" == 'ok|write|run|--setting=RUBY_CI_TAG=4.0|ruby-ci|' ]]
+  [[ "$output" == 'ok|write||run|--setting=RUBY_CI_TAG=4.0|ruby-ci|' ]]
+}
+
+@test "a start declares its time limit: install, up and bind x-anfs-timeout 600; __argv says it after the grant" {
+  local json m
+  json=$("$PCM" __schema </dev/null)
+  for m in install up bind; do
+    [ "$(yq -p json -o json -I0 ".methods[] | select(.name == \"pcm.container.$m\") | .[\"x-anfs-timeout\"]" <<< "$json")" = 600 ]
+  done
+  # the others none: the default is their most
+  [ "$(yq -p json -o json -I0 '.methods[] | select(.name == "pcm.container.list") | has("x-anfs-timeout")' <<< "$json")" = false ]
+  run bash -c "printf '%s' '{\"container\":\"postgres\",\"as\":\"cnfs/app\",\"setting\":[\"database=app\"]}' | '$PCM' __argv container bind | tr '\0' '|'"
+  [ "$output" = 'ok|write|600|bind|--as=cnfs/app|postgres|database=app|' ]
 }

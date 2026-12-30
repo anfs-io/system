@@ -5,6 +5,9 @@
 # its first kind's noun (containers): `cli_cmd "container list"` is typed `pcm list`, the method
 # pcm.container.list (set before the declarations: lib/anfs/cli.sh)
 CLI_NOUN=container
+# What starts a service (install, up, bind: an image pulled, its health waited for,
+# ANFS_PCM_HEALTH_TIMEOUT) declares --timeout 600: a toolkit API call of it may ask for up to 10
+# minutes (the request's timeout); the default limit (60 s) holds unless it asks
 cli_cmd "container list" "Every service defined, and its state
 
 Every resource and its state: CONTAINER STATUS VERSION. STATUS is
@@ -36,7 +39,8 @@ after it" \
   --opt "-n --dry-run: Print up's plan for them (ppm's for their packages too); change nothing" \
   --opt "-y --yes: Do not ask before installing a whole source/" --arg "container-spec..." \
   --organization "organization: Whose container a local one is (default: ANFS_SPACE's, else your own)" \
-  --example "pcm install postgres" --example "pcm install anfs/  # every service anfs defines (asks)" --changes --host
+  --example "pcm install postgres" --example "pcm install anfs/  # every service anfs defines (asks)" --changes --host \
+  --timeout 600
 cli_cmd "container up" "Start services
 
 Start services (detached) and what they depend on: a line for each, and
@@ -49,7 +53,8 @@ compose" \
   --opt "-n --dry-run: Print the plan: what starts, is made or bound, and why; change nothing" \
   --passthrough --arg "[container...]" \
   --example "pcm up glitchtip  # and postgres, valkey: what it depends on" \
-  --example "pcm up -v glitchtip  # show what podman compose prints" --changes --host
+  --example "pcm up -v glitchtip  # show what podman compose prints" --changes --host \
+  --timeout 600
 cli_cmd "container build" "Build services' images
 
 Build the images of services whose compose.yml has build: (podman compose
@@ -90,7 +95,7 @@ Prints the hook's KEY=VALUE lines (secrets: never logged); --json, an object.
 -n prints the plan (up's, when it is not running) and runs no hook" \
   --opt "--as NAME: ANFS_PCM_DEPENDENT, who it is for (default: external)" \
   --opt "-n --dry-run: Print the plan: its start, if needed, and the hook; change nothing" \
-  --arg "container" --arg "[setting...]" --changes --host
+  --arg "container" --arg "[setting...]" --changes --host --timeout 600
 cli_cmd "container unbind" "Run a service's unbind hook for that consumer
 
 Run the service's unbind hook for that consumer, with the

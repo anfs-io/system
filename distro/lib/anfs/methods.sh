@@ -9,7 +9,8 @@
 #                                     method an OpenRPC method object (anfs rpc's rpc.discover
 #                                     gathers them, with each tool's package and source)
 #   <tool> __argv <command words...>  the params (a JSON object, on stdin) as the command's argv
-#                                     (NUL after each word): "ok", the grant, then the argv; or
+#                                     (NUL after each word): "ok", the grant, its time limit (cli_cmd
+#                                     --timeout's seconds; empty: none declared), then the argv; or
 #                                     "invalid" or "unknown", then the message. Always exit 0, so
 #                                     a caller tells a tool that has no __argv (anything else)
 #                                     from one whose method was refused
@@ -24,6 +25,10 @@
 #
 # THE STABILITY is the declaration's too: cli_cmd --stable is "x-anfs-stability": "stable", any
 # other method "experimental" (the compatibility policy: core AGENTS.md, "The toolkit API").
+#
+# THE TIME LIMIT is the declaration's: cli_cmd --timeout N is "x-anfs-timeout": N, the most seconds
+# a call may ask for (the request's timeout, anfs rpc's and anfsd's: the lower of the two; without
+# asking, the API's default, ANFS_RPC_TIMEOUT); none, no key: the default is its most.
 #
 # THE CACHE is the declaration's: cli_cmd --cache store is "x-anfs-cache": "store", a read whose
 # result depends only on the stores it names, which a resident server (anfsd) may keep while each
@@ -350,6 +355,8 @@ _am_method() {
   [[ -z "${CLI_HOST[$name]:-}" ]] || wif+=",\"x-anfs-host\":\"${CLI_HOST[$name]}\""
   # kept by the stores' versions (cli_cmd --cache store)
   [[ -z "${CLI_CACHE[$name]:-}" ]] || wif+=",\"x-anfs-cache\":\"${CLI_CACHE[$name]}\""
+  # the most seconds a call may ask for (cli_cmd --timeout)
+  [[ -z "${CLI_TIMEOUT[$name]:-}" ]] || wif+=",\"x-anfs-timeout\":${CLI_TIMEOUT[$name]}"
   _am_str "$name"
   REPLY="{\"name\":$mname,\"summary\":$s,\"description\":$desc,\"paramStructure\":\"by-name\",\"params\":[$params],\"result\":{\"name\":\"result\",\"schema\":$result},\"x-anfs-command\":$REPLY,\"x-anfs-aliases\":[$aliases],\"x-anfs-grant\":\"$grant\"$wif,\"x-anfs-stability\":\"$stability\"}"
 }
@@ -505,7 +512,7 @@ cli_method_argv() {
     _am_opt_param "--${CLI_WRITE_IF[$name]}"
     [[ -z "${given[$REPLY]:-}" || " ${opts[*]} " != *" --${CLI_WRITE_IF[$name]} "* ]] || grant=write
   fi
-  printf 'ok\0%s\0' "$grant"
+  printf 'ok\0%s\0%s\0' "$grant" "${CLI_TIMEOUT[$name]:-}"
   # shellcheck disable=SC2086 # the command's words
   printf '%s\0' $name
   [[ ${#opts[@]} -eq 0 ]] || printf '%s\0' "${opts[@]}"

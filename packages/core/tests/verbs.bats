@@ -84,12 +84,12 @@ SH
   printf '%s' "$output" | yq -e -p json '.methods[] | select(.name == "demo.widget.list") | .["x-anfs-command"] == "list"'
   printf '%s' "$output" | yq -e -p json '.methods[] | select(.name == "demo.widget.list") | .["x-anfs-aliases"] | join(",") == "ls"'
   run bash -c "printf '{\"widget\":\"w1\",\"part\":\"p1\"}' | '$TOOL' __argv widget part create | tr '\0' ' '"
-  [ "$output" = "ok write part create w1 p1 " ]
+  [ "$output" = "ok write  part create w1 p1 " ]
   run bash -c "printf '{\"pattern\":[\"a\"]}' | '$TOOL' __argv widget list | tr '\0' ' '"
-  [ "$output" = "ok read list a " ]
+  [ "$output" = "ok read  list a " ]
   # the typed name maps too (what anfs rpc sent before the tool declared its noun)
   run bash -c "printf '{}' | '$TOOL' __argv list | tr '\0' ' '"
-  [ "$output" = "ok read list " ]
+  [ "$output" = "ok read  list " ]
 }
 
 @test "the grant is the verb's: list and show read, remove write, cd a terminal's" {

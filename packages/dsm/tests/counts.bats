@@ -121,5 +121,5 @@ tree() {
   tree
   local argv
   argv=$(dsm __argv count <<< '{"store": ["org/tech/docs", "org/marketing/docs"], "limit": 2}' | tr '\0' ' ')
-  [ "$argv" = "ok read count --store=org/tech/docs --store=org/marketing/docs --limit=2 " ]
+  [ "$argv" = "ok read  count --store=org/tech/docs --store=org/marketing/docs --limit=2 " ]
 }

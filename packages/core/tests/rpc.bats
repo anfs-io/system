@@ -46,6 +46,7 @@ cli_cmd install "Records its argv" --opt "-y --yes: Do not ask" --arg "what..."
 cli_cmd remove "Asks first" --opt "-y --yes: Do not ask" --arg "what"
 cli_cmd fail "Fails"
 cli_cmd hang "Hangs"
+cli_cmd slow "Hangs, and may be asked for 2 s" --timeout 2
 cli_cmd noisy "Out and err"
 cli_cmd act "An action on the helpers" --opt "-y --yes: Do not ask" --arg "what..."
 cli_cmd quiet "Prints nothing"
@@ -65,6 +66,7 @@ cmd_remove() { anfs_confirm "remove deletes \$1" "Remove?"; echo "removed \$1"; 
 cmd_fail() { echo "first" >&2; echo "the last line" >&2; exit 3; }
 # A grandchild, as a tool's \$(yq ...) on a hung mount: the timeout must reach past the tool's children
 cmd_hang() { local x; x=\$(bash -c 'echo \$\$ > "\$1"; exec sleep 30' - "$BATS_TEST_TMPDIR/hang.pid"; true); }
+cmd_slow() { cmd_hang; }
 cmd_noisy() { echo one; echo two >&2; echo three; }
 cmd_act() { anfs_note "starting"; for w; do anfs_item "\$w" installed; done; anfs_summary "Installed \$# things"; anfs_next "ppm show \$1"; echo "text on stderr" >&2; }
 cmd_quiet() { :; }
@@ -269,6 +271,30 @@ gone() {
   ANFS_RPC_TIMEOUT=1 run rpc --grant write <<<"$(req ppm.hang)"
   [ "$output" = "$(fail 124 '"timed out after 1s"' '{"exit":124,"command":["ppm","hang"]}')" ]
   gone "$(cat "$BATS_TEST_TMPDIR/hang.pid")"
+}
+
+@test "the time limit: the default unless the call asks, up to its method's declared most; the error names it" {
+  # asked for less than the default: that
+  ANFS_RPC_TIMEOUT=3 run rpc --grant write <<<"$(req ppm.slow '{"timeout":1}')"
+  [ "$output" = "$(fail 124 '"timed out after 1s"' '{"exit":124,"command":["ppm","slow"]}')" ]
+  gone "$(cat "$BATS_TEST_TMPDIR/hang.pid")"
+  # not asked: the default, though the method may run longer
+  ANFS_RPC_TIMEOUT=1 run rpc --grant write <<<"$(req ppm.slow)"
+  [ "$output" = "$(fail 124 '"timed out after 1s"' '{"exit":124,"command":["ppm","slow"]}')" ]
+  # asked for more than it declares: its most
+  ANFS_RPC_TIMEOUT=1 run rpc --grant write <<<"$(req ppm.slow '{"timeout":30}')"
+  [ "$output" = "$(fail 124 '"timed out after 2s"' '{"exit":124,"command":["ppm","slow"]}')" ]
+  # a method that declares none: the default is its most
+  ANFS_RPC_TIMEOUT=1 run rpc --grant write <<<"$(req ppm.hang '{"timeout":30}')"
+  [ "$output" = "$(fail 124 '"timed out after 1s"' '{"exit":124,"command":["ppm","hang"]}')" ]
+  # within it, the call's result, the param the API's (never the command's)
+  run rpc <<<"$(req ppm.list '{"timeout":5}')"
+  [ "$output" = "$(ok '[{"name":"core/a b","v":1}]')" ]
+  # seconds, a whole number above 0
+  for t in 0 '"5"' 1.5 true -3; do
+    run rpc --grant write <<<"$(req ppm.slow "{\"timeout\":$t}")"
+    [ "$output" = "$(fail -32602 '"timeout is seconds, a whole number above 0"')" ] || { echo "$t: $output"; false; }
+  done
 }
 
 @test "an unknown method, an rpc.* one, a bad name: method not found, and the next is responded to" {
@@ -586,7 +612,7 @@ cli_cmd list "Services
 
 The details." --alias ls --grant read --opt "-a --all: Every one" --table "SERVICE:service PORTS:ports[] UP:up? :count#"
 cli_cmd show "A service" --grant read --arg "service: Which" --opt "--dry-run: Say what" --detail "service status ports[] up? mounts[name,ro?] env{} env.home"
-cli_cmd up "Start" --opt "-f --force: Replace" --opt "--to SPEC: Where" --arg "service..." --arg "[extra]"
+cli_cmd up "Start" --opt "-f --force: Replace" --opt "--to SPEC: Where" --arg "service..." --arg "[extra]" --timeout 300
 cli_cmd exec "Run in it" --passthrough --arg "service" --opt "-u USER: As"
 cli_cmd down "Stop" --arg "service" --opt "--label TEXT...: A label (again for more)"
 cli_cmd path "Its directory" --arg "service" --grant read --result text --stable
@@ -605,15 +631,15 @@ SH
 @test "__argv: options from the params, then the arguments in order; a value starting with - after a --" {
   mapped_tool
   run bash -c "printf '%s' '{\"service\":[\"a\",\"b\"],\"force\":true,\"to\":\"x y\",\"yes\":false,\"extra\":2}' | '$BIN/pcm' __argv up | tr '\0' '|'"
-  [ "$output" = 'ok|write|up|--force|--to=x y|a|b|2|' ]
+  [ "$output" = 'ok|write|300|up|--force|--to=x y|a|b|2|' ]
   run bash -c "printf '%s' '{\"service\":\"-x\"}' | '$BIN/pcm' __argv down | tr '\0' '|'"
-  [ "$output" = 'ok|write|down|--|-x|' ]
+  [ "$output" = 'ok|write||down|--|-x|' ]
   run bash -c "printf '%s' '{\"service\":\"s\",\"u\":\"root\",\"passthrough\":[\"--\",\"ls\",\"-l\"]}' | '$BIN/pcm' __argv exec | tr '\0' '|'"
-  [ "$output" = 'ok|write|exec|-u|root|s|--|ls|-l|' ]
+  [ "$output" = 'ok|write||exec|-u|root|s|--|ls|-l|' ]
   run bash -c "printf '%s' '{\"state\":\"x\",\"sort\":[\"-up\",\"service\"],\"ports\":\"80\",\"pattern\":\"a*\",\"all\":true}' | '$BIN/pcm' __argv list | tr '\0' '|'"
   [ "$output" = "invalid|unknown param 'state' (pcm.list: all yes service ports up count sort columns limit after offset pattern)|" ]
   run bash -c "printf '%s' '{\"sort\":[\"-up\",\"service\"],\"ports\":\"80\",\"pattern\":\"a*\",\"all\":true}' | '$BIN/pcm' __argv list | tr '\0' '|'"
-  [ "$output" = 'ok|read|list|--sort=-up,service|--ports=80|--all|a*|' ]
+  [ "$output" = 'ok|read||list|--sort=-up,service|--ports=80|--all|a*|' ]
   run bash -c "printf '' | '$BIN/pcm' __argv up | tr '\0' '|'"
   [ "$output" = "invalid|missing param 'service'|" ]
   run bash -c "printf '%s' '{\"service\":\"a\",\"force\":\"yes\"}' | '$BIN/pcm' __argv up | tr '\0' '|'"
@@ -624,9 +650,9 @@ SH
   run bash -c "printf '%s' '{\"service\":\"a\",\"to\":[\"x\",\"y\"]}' | '$BIN/pcm' __argv up | tr '\0' '|'"
   [ "$output" = "invalid|param 'to' takes one value, not an array|" ]
   run bash -c "printf '%s' '{\"service\":\"a\",\"label\":[\"x\",\"y z\"]}' | '$BIN/pcm' __argv down | tr '\0' '|'"
-  [ "$output" = 'ok|write|down|--label=x|--label=y z|a|' ]
+  [ "$output" = 'ok|write||down|--label=x|--label=y z|a|' ]
   run bash -c "printf '%s' '{\"service\":\"a\",\"label\":\"x\"}' | '$BIN/pcm' __argv down | tr '\0' '|'"
-  [ "$output" = 'ok|write|down|--label=x|a|' ]
+  [ "$output" = 'ok|write||down|--label=x|a|' ]
   run bash -c "printf '%s' '[1]' | '$BIN/pcm' __argv down | tr '\0' '|'"
   [ "$output" = "invalid|params is an object, by name (not by position)|" ]
   run bash -c "printf '{}' | '$BIN/pcm' __argv help | tr '\0' '|'"
@@ -817,7 +843,12 @@ SH
   # and called: its methods run in anfs's own process
   run rpc <<<"$(req anfs.config.validate)"
   [ "$status" -eq 0 ] && [[ "$output" == *'"result":'* && "$output" != *'"error":'* ]] || { echo "$output"; false; }
-  [ "$(q '.result.methods[] | select(.name == "pcm.up") | .params[-1].name')" = '"streaming"' ]
+  [ "$(q '[.result.methods[] | select(.name == "pcm.up") | .params[-2:][].name]')" = '["streaming","timeout"]' ]
+  [ "$(q '.result.methods[] | select(.name == "pcm.up") | .params[-1].schema')" = '{"type":"integer","minimum":1}' ]
+  # the default limit, the API's (ANFS_RPC_TIMEOUT, else 60); a method declares its most
+  [ "$(q '.result.info["x-anfs-timeout"]')" = 60 ]
+  [ "$(q '.result.methods[] | select(.name == "pcm.up") | .["x-anfs-timeout"]')" = 300 ]
+  [ "$(q '.result.methods[] | select(.name == "pcm.down") | has("x-anfs-timeout")')" = false ]
   # what is refused is left out: anfs rpc, implode, anfs's names for the tools
   [ "$(q '[.result.methods[] | select(.name == "anfs.rpc" or .name == "anfs.implode" or .name == "anfs.package" or .name == "anfs.space")] | length')" = 0 ]
   [ "$(q '.result.components.errors.NeedsTerminal.code')" = 77 ]
