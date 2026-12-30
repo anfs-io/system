@@ -1089,7 +1089,7 @@ _fmt_lint_aliases() {
   for id in "${ITEMS[@]}"; do
     rel="${I_FILE[$id]}" a="${I_NAME[$id]}"
     if [[ -n "$a" ]]; then
-      [[ "$a" =~ ^[a-z]+(-[a-z]+){0,2}$ ]] || _lint "$rel" 1 name error "name $a: a word of the letters a-z, or two or three joined by -"
+      [[ "$a" =~ ^$DSM_NAME_PAT$ ]] || _lint "$rel" 1 name error "name $a: a word of the letters a-z, or two or three joined by -"
       if [[ -n "${I_FILE[$a]:-}" ]]; then _lint "$rel" 1 name error "name $a is an item's id: the item is found by it"
       elif [[ -n "${U_FILE[$a]:-}" ]]; then _lint "$rel" 1 name error "name $a is a unit's id: give the item another (wim set $id name=...)"
       elif [[ -n "${seen[$a]:-}" ]]; then _lint "$rel" 1 name error "name $a is ${seen[$a]}'s too: a name is one item's, never reused (wim set $id name=...)"

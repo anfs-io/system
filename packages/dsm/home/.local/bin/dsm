@@ -579,9 +579,12 @@ the store above it (its parent space's docs), above every one up to the top;
 spaces each installed space that reads it as its docs (its own, or the nearest
 up the tree): its dir and its register; deprecated the old keys it is read from (unmigrated: no .anfs/store.yml yet,
 dsm migrate). A store whose settings cannot be read is a warning naming it,
-and is left out; so is an id that names no repo (dsm validate)." \
+and is left out; so is an id that names no repo (dsm validate). --json's
+rules are the store's rules, declared (the id and name grammars, each record
+kind's place and the pattern its paths match), what any client applies and
+never copies; their version moves when one of them does (dsm help stores)." \
   --opt "--store store: Only this store: its id, wsm repository id or label" \
-  --table "STORE:store SPACE:space KIND:kind SOURCE:source REPOS:repos[] :id :file :settings :source_id :prefix :ids[] :deprecated[] :up :above[] :spaces{}"
+  --table "STORE:store SPACE:space KIND:kind SOURCE:source REPOS:repos[] :id :file :settings :source_id :prefix :ids[] :deprecated[] :up :above[] :spaces{} :format :rules{}"
 cli_cmd "store show" "One document store: its space, id, settings and repos
 
 Above: the stores above it, nearest first (its parent spaces' docs), which a
@@ -598,7 +601,7 @@ in (exit 1 when none); none: the current directory's, as dsm list finds it
 (its files, or a repo whose commits count for it)." --arg "[store]: A store (its id, wsm repository id or label), or a space" \
   --opt "--path file: The store this file is in (it need not exist yet)" \
   --space "id: The store the wsm space reads (its own, else the nearest up the tree)" \
-  --detail "store:Name id space for_space:- docs:- register:- kind file settings prefix id_pattern source{} source.id:Source_id source.path:Source above[store,space,id,source_id,path]:Above repos[id,path,common] unresolved[id,severity] deprecated[] planned[] priorities{} adr{} adr.dir:ADR_directory adr.pattern:ADR_names"
+  --detail "store:Name id space for_space:- docs:- register:- kind file settings prefix format id_pattern source{} source.id:Source_id source.path:Source above[store,space,id,source_id,path]:Above repos[id,path,common] unresolved[id,severity] deprecated[] planned[] priorities{} adr{} adr.dir:ADR_directory adr.pattern:ADR_names rules{}:-"
 cli_cmd "store path" "Print a document store's directory
 
 Its clone (dsm store list's SOURCE): STORE any of its names (its id, its
@@ -745,6 +748,22 @@ until dsm migrate moves it onto these; dsm validate says so.
 
 What is found is cached ($XDG_CACHE_HOME/anfs/tools/dsm/stores.tsv), found again when
 the source lists, a space, a clone, a space.yml or a store's settings change.
+
+A store's rules are declarations any client applies, never code it copies
+(anfs-89xei): store list, store show and index --json give them as rules:
+
+  version         a digest of the rest: keep them by it, read again when it moves
+  id_pattern      its ids (FORMAT.md 2.4); name_pattern an item's name
+  id_kind         the kind a bare id names (the items')
+  kinds[]         each record kind dsm keeps (the kinds register's): its dir and
+                  files, its place (the template a record's file is, from
+                  the kind's place:), match (the ERE its
+                  records' paths match, the id its group 1), id (prefix or
+                  name), names (its name's fields), roles and links
+
+A path is a record of the kind whose match it matches; a record's file is its
+place filled in. dsm reads the same rules (refs, the name lint). Ruby clients
+read them through the SDK's Store object (anfs-model's Anfs::Model::Store).
 TOPIC
 }
 
@@ -921,7 +940,7 @@ _store_repos() {
 }
 
 cmd_store_list() {
-  local i only="" r out c up above sp k
+  local i only="" r out c up above sp k rules=""
   _stores_load
   if _wsm_source; then
     _project_of_source "$REPLY" || anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$(anfs_display "$REPLY"): no document store (no space's dsm.stores names it)"
@@ -942,8 +961,13 @@ cmd_store_list() {
       [[ ${#CHAIN[@]} -lt 2 ]] || up="${P_NAME[${CHAIN[1]}]}"
       # the installed spaces that read it as their docs store (their own, or the nearest up the
       # tree): each one's directory and the register it resolves to
-      sp='{}'
+      sp='{}' FMT_DECLARED=""
       if anfs_json_on || [[ "${_ANFS_TABLE:-}" == json ]]; then
+        # the store's rules (records.sh's _rec_rules): the same for every store dsm reads now
+        [[ -n "$rules" ]] || { _format_lib; _rec_rules || anfs_fail 1 "the store's rules could not be read"; rules="$REPLY"; }
+        # the format its settings declare (FORMAT.md 2.6: .anfs/store.yml's format:)
+        FMT_SRC="${P_SPATH[$i]}"
+        _doc_declared
         for k in "${!P_SPNAME[@]}"; do
           [[ -n "${P_SID[$i]}" && "${P_SPSID[$k]}" == "${P_SID[$i]}" ]] || continue
           sp=$(jq -c --arg s "${P_SPNAME[$k]}" --arg d "${P_SPDIR[$k]}" --arg r "${P_SPREG[$k]:-}" \
@@ -951,7 +975,7 @@ cmd_store_list() {
         done
       fi
       anfs_row "${P_NAME[$i]}" "${P_SPACE[$i]:--}" "${P_STYPE[$i]}" "${P_SPATH[$i]}" "$out" "${P_STORE[$i]}" "${P_FILE[$i]}" "${P_CFILE[$i]}" \
-        "${P_SID[$i]}" "${P_PREFIX[$i]:-${P_NAME[$i]}}" "${P_IDS[$i]//$RS/ }" "${P_DEP[$i]}" "$up" "$above" "$sp"
+        "${P_SID[$i]}" "${P_PREFIX[$i]:-${P_NAME[$i]}}" "${P_IDS[$i]//$RS/ }" "${P_DEP[$i]}" "$up" "$above" "$sp" "${FMT_DECLARED:-}" "${rules:-$sp}"
     done
   } | anfs_table
 }
@@ -991,6 +1015,11 @@ cmd_store_show() {
   anfs_field file "${P_FILE[$i]}"
   anfs_field settings "${P_CFILE[$i]}"
   anfs_field prefix "${P_PREFIX[$i]:-${P_NAME[$i]}}"
+  # the format its settings declare (FORMAT.md 2.6)
+  _format_lib
+  FMT_SRC="${P_SPATH[$i]}"
+  _doc_declared
+  anfs_field format "$FMT_DECLARED"
   # the id grammar, the store engine's one definition (dsm.sh's; anfs-akuyt)
   anfs_field id_pattern "^$DSM_ID_PAT\$"
   anfs_field source.id "${P_SID[$i]}"
@@ -1030,6 +1059,11 @@ cmd_store_show() {
   fi
   anfs_field adr.dir "${_CFG_ADR_DIR:+${P_SPATH[$i]}/$_CFG_ADR_DIR}"
   anfs_field adr.pattern "$_CFG_ADR_PATTERN"
+  # the store's rules, declared (--json's only: records.sh's _rec_rules)
+  if anfs_json_on; then
+    _rec_rules || anfs_fail 1 "the store's rules could not be read"
+    anfs_block rules "$REPLY" --json
+  fi
   anfs_detail
 }
 

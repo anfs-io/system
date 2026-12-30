@@ -66,6 +66,54 @@ SH
   [[ ! acme-k3 =~ $p ]]
 }
 
+@test "the store's rules, declared: each kind's place and the pattern its paths match, the grammars, a version (sagebrush Q5 d)" {
+  run dsm store show --json
+  [ "$status" -eq 0 ]
+  r=$(jq -c '.rules // .result.rules' <<< "$output")
+  [ "$(jq -r '.id_pattern' <<< "$r")" = '^[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}$' ]
+  [ "$(jq -r '.name_pattern' <<< "$r")" = '^[a-z]+(-[a-z]+){0,2}$' ]
+  [ "$(jq -r '.id_kind' <<< "$r")" = items ]
+  [[ "$(jq -r '.version' <<< "$r")" =~ ^[0-9a-f]{12}$ ]]
+  # the items' kind: its place as declared (wim's package.yml), its match the place's, the id group 1
+  [ "$(jq -r '.kinds[] | select(.kind == "items") | [.noun, .dir, .place, .id, (.names | join(" ")), .roles.state, .roles.unit] | join(" ")' <<< "$r")" = \
+    "item items items/{id}-{slug}.md prefix name state unit_id" ]
+  m=$(jq -r '.kinds[] | select(.kind == "items") | .match' <<< "$r")
+  [[ items/acme-k3q7-one.md =~ $m ]] && [ "${BASH_REMATCH[1]}" = acme-k3q7 ]
+  [[ items/acme-k3q7.md =~ $m ]]
+  [[ ! items/acme-k3q7-one.research.md =~ $m ]]
+  [[ ! units/acme-k3q7-one.md =~ $m ]]
+  [[ ! x/items/acme-k3q7-one.md =~ $m ]]
+  u=$(jq -r '.kinds[] | select(.kind == "units") | [.place, .id, .match] | join(" ")' <<< "$r")
+  [ "${u% *}" = "units/{name}.md name" ]
+  [[ units/alpha.md =~ ${u##* } ]] && [ "${BASH_REMATCH[1]}" = alpha ]
+  # the same rules in store list's row and beside the index's version
+  run dsm store list --json
+  [ "$(jq -c '.[0].rules' <<< "$output")" = "$r" ]
+  run dsm index --json
+  [ "$status" -eq 0 ]
+  [ "$(jq -c '.result.rules' <<< "$output")" = "$r" ]
+  [ -n "$(jq -r '.result.version' <<< "$output")" ]
+}
+
+@test "the rules' version moves with a declaration; dsm reads the same place (a path's record)" {
+  run dsm store show --json
+  v=$(jq -r '.rules.version' <<< "$output")
+  run dsm record resolve items/acme-k3q7-one.md units/alpha.md --json
+  [ "$(jq -r '[.[] | .type] | join(" ")' <<< "$output")" = "items units" ]
+  # wim's items placed in work/ (the register's cache, as a package's new declaration would make it)
+  cache="$XDG_STATE_HOME/anfs/kinds/declared"
+  grep -q 'items/{id}-{slug}.md' "$cache"
+  sed -i.bak 's|items/{id}-{slug}\.md|work/{id}-{slug}.md|; s|items/\*\.md|work/*.md|' "$cache"
+  mkdir -p work && git mv items/acme-k3q7-one.md work/ && git commit -qm moved
+  run dsm store show --json
+  [ "$(jq -r '.rules.version' <<< "$output")" != "$v" ]
+  [ "$(jq -r '.rules.kinds[] | select(.kind == "items") | .place' <<< "$output")" = "work/{id}-{slug}.md" ]
+  m=$(jq -r '.rules.kinds[] | select(.kind == "items") | .match' <<< "$output")
+  [[ work/acme-k3q7-one.md =~ $m && ! items/acme-k3q7-one.md =~ $m ]]
+  run dsm record resolve work/acme-k3q7-one.md --json
+  [ "$(jq -r '.[0].type' <<< "$output")" = items ]
+}
+
 @test "the items' directory is the kind's with a meaning (type:), not the first of id: prefix (a report's)" {
   # rsm's reports are of id: prefix too, and come first in the register (as on a host that has
   # both: the register's order is the packages')

@@ -167,8 +167,12 @@ _ref_exists() {
   if [[ "$t" == */* || "$t" == *.md ]]; then
     [[ "$t" != *..* && -f "$src/$t" ]] || return 1
     REPLY="$t" RR_TYPE=doc
-    [[ -z "$REC_IDIR" || ! "$t" =~ ^$REC_IDIR/($FMT_ID_PAT)(-[^./]*)?\.md$ ]] || RR_TYPE=item
-    [[ -z "$REC_UDIR" || ! "$t" =~ ^$REC_UDIR/[^/.]+\.md$ ]] || RR_TYPE=unit
+    # an item's or a unit's own file, by its kind's declared place (the store's rules)
+    _rec_place_re "$REC_ITYPE"
+    [[ -z "$REPLY" || ! "$t" =~ $REPLY ]] || RR_TYPE=item
+    _rec_place_re "$REC_UTYPE"
+    [[ -z "$REPLY" || ! "$t" =~ $REPLY ]] || RR_TYPE=unit
+    REPLY="$t"
     return 0
   fi
   [[ -n "$REC_UDIR" && -f "$src/$REC_UDIR/$t.md" ]] || return 1

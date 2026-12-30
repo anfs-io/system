@@ -209,7 +209,10 @@ list --json`) and the items with their states the vocabulary check reads the ope
 wim's `list --json`; anfs-l2a6f). It names no field or place of another's kind (sagebrush,
 anfs-89xei): the record directories are the kinds register's, a record's state, closing time and
 unit the fields its kind's `roles:` name, its name `alias:`'s; and the id grammar is given out once
-(`id_pattern`, `dsm store show --json` and `dsm index --json`), for every tool that reads ids.
+(`id_pattern`, `dsm store show --json` and `dsm index --json`), for every tool that reads ids. So
+are all the store's rules (`rules`: the id and name grammars, each record kind's place and the
+pattern of its paths, their version; `dsm help stores`): a client applies them, never copies them,
+and dsm reads the same (sagebrush Q5 d).
 `~/.local/lib/anfs/tools/dsm` is dsm's own; core's library is the only one tools share (anfs-860hm, Q5:
 commands only). Core's `tests/calls.sh` fails on a package that loads another's library.
 
@@ -272,6 +275,12 @@ anfs/ui's, tested there).
 
 
 ## Changes
+
+- **0.53.0-dev.1**, 2026-12-30 (anfs-89xei Q5 d): the store's rules, declared: `dsm store
+  list|show --json` and `dsm index --json` give `rules` (each record kind's place and the pattern
+  its paths match, the id and name grammars, the kind a bare id names, a version that moves with
+  them; cached in `rules.json`), and `format` beside the facts; dsm's refs read an item's and a
+  unit's path by the same places, the name lint by the same grammar (`dsm help stores`).
 
 - **0.53.0-dev.1**, 2026-12-30 (anfs-89xei): dsm reads the declared places and fields: the record
   directories from the kinds register (`units/` and `items/` are wim's), a store by its

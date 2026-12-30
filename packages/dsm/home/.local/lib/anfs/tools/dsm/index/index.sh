@@ -1429,7 +1429,12 @@ _idx_cmd() {
   read -r ni nd nq nc ne <<< "$counts"
   if anfs_json_on; then
     _idx_version || anfs_fail 1 "the index of $(anfs_display "$FMT_SRC") could not be read"
-    anfs_result db "$IDX_DB" source "$FMT_SRC" version "$REPLY" read "${IDX_DID:-}" records# "$ni" docs# "$nd" questions# "$nq" commits# "$nc" events# "$ne" ms# "$ms" id_pattern "^$DSM_ID_PAT\$"
+    local ver="$REPLY" out
+    # the store's rules beside its version (records.sh's _rec_rules): what a client applies
+    _rec_rules || anfs_fail 1 "the store's rules could not be read"
+    out=$(anfs_result db "$IDX_DB" source "$FMT_SRC" version "$ver" read "${IDX_DID:-}" records# "$ni" docs# "$nd" questions# "$nq" commits# "$nc" events# "$ne" ms# "$ms" id_pattern "^$DSM_ID_PAT\$")
+    # both on stdin: never a JSON value as an argument (ARG_MAX: a store's rules grow with its kinds)
+    printf '%s\n%s\n' "$out" "$REPLY" | jq -cs '.[0] as $o | .[1] as $r | $o | if has("result") then .result.rules = $r else .rules = $r end'
     return 0
   fi
   printf '%s: %s records, %s documents, %s questions, %s commits, %s events\n' "$(anfs_display "$IDX_DB")" "$ni" "$nd" "$nq" "$nc" "$ne"

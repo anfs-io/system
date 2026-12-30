@@ -127,9 +127,10 @@ _rs_repos() {
   _rs_stores
   # the ids in the order written (dsm store list's ids), each one's clone (store show's repos)
   while IFS=$'\t' read -r id dir; do [[ -z "$id" ]] || path[$id]="$dir"; done < <(jq -r '.repos // [] | .[] | [.id, .path] | @tsv' <<< "$RS_JSON")
+  # both documents on stdin, never a JSON value as an argument (ARG_MAX; a store show grows)
   while IFS= read -r id; do [[ -z "$id" ]] || ids+=("$id"); done < <(
-    jq -r --arg s "$_RS_NAME" --argjson me "$RS_JSON" '(map(select(.store == $s)) | first | .ids // null) //
-      (($me.repos // [] | map(.id)) + ($me.unresolved // [] | map(.id))) | .[]' <<< "$RS_STORES")
+    printf '%s\n%s\n' "$RS_STORES" "$RS_JSON" | jq -rs --arg s "$_RS_NAME" '.[1] as $me | (.[0] | map(select(.store == $s)) | first | .ids // null) //
+      (($me.repos // [] | map(.id)) + ($me.unresolved // [] | map(.id))) | .[]')
   [[ -z "$want" ]] || IFS=$'\x1e' read -ra wants <<< "$want"
   for id in "${ids[@]}"; do
     label="${id##*/}" dir="${path[$id]:-}"

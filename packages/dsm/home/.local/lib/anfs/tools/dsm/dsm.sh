@@ -35,6 +35,9 @@ DSM_PREFIX_PAT="[a-z][a-z0-9]{0,$(( DSM_ID_PREFIX_MAX - 1 ))}"
 DSM_ID_PAT="$DSM_PREFIX_PAT-[0-9a-z]{$DSM_ID_HASH_MIN,$DSM_ID_HASH_MAX}"
 # its shape for an awk with no intervals ({m,n}: mawk's): the lengths checked apart (the parts above)
 DSM_ID_SHAPE="[a-z][a-z0-9]*-[0-9a-z]+"
+# An item's name (FORMAT.md 2.4, the word alias: gives it): a word of a-z, or two or three joined
+# by -; given out beside the id grammar (the store's rules: records.sh's _rec_rules)
+DSM_NAME_PAT="[a-z]+(-[a-z]+){0,2}"
 _DSM_HOT="${_DSM_HOT:-false}"
 EX_NOTFOUND="${EX_NOTFOUND:-1}"
 

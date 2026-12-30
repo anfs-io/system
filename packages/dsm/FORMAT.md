@@ -212,7 +212,11 @@ ever fed to beads (or carried into Linear as an external id):
   Old names (format 1's `machines/09`, a bug report's id) stay in git only (format 3).
 - **One definition** (anfs-akuyt): the grammar is the store engine's, given out by `dsm store show
   --json` and `dsm index --json` as `id_pattern` (`^[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}$`); a tool
-  that reads ids reads it there (wim and rsm do, anfs-89xei), never a copy.
+  that reads ids reads it there (wim and rsm do, anfs-89xei), never a copy. It is one of the
+  store's **rules** (`rules` in `dsm store list|show --json` and `dsm index --json`; `dsm help
+  stores`): with it the name's grammar (`name_pattern`) and each record kind's place, the template
+  a record's file is (`items/{id}-{slug}.md`), and the pattern its paths match (`match`), with a
+  `version` that moves when one does. A client applies them, never copies them (sagebrush Q5 d).
 
 **Names** (2.6, anfs-w6ker; one word since 3, anfs-gzh5w). An id is for files, links, trailers and
 `blocked_by_ids`; a name is for people: one plain English word an item is said by, out loud too ("on

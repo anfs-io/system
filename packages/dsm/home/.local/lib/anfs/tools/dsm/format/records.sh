@@ -120,6 +120,73 @@ _rec_alias_field() {
   REPLY="${REC_AFIELDS[$REC_ITYPE]:-}" REPLY="${REPLY%% *}"
 }
 
+# --- The store's rules, declared (anfs-89xei, sagebrush Q5 d) ---------------------------------
+#
+# A store's rules are declarations any client applies, never code a client copies: each record
+# kind's place (its template, place:) and the ERE its records' paths match, the id grammar and the
+# name grammar, given out by dsm index, store show and store list (--json's rules) with a version
+# that moves when one of them does. dsm reads the same: _ref_exists's item and unit paths by
+# _rec_place_re, the lint's names by DSM_NAME_PAT.
+
+# Type <t>'s place (place:, e.g. items/{id}-{slug}.md) as the ERE its records' paths match, into
+# REPLY ("" none declared): anchored, the record's id its group 1. {id} is the id by the type's id:
+# rule (prefix: the store's id grammar; name: a name, as {name}), {name} a name (no / or .),
+# -{slug} an optional slug, {slug} a slug; a . is literal. A path with a dot in its stem is an
+# attachment, never a record (FORMAT.md 1), so no part matches a dot
+declare -gA _REC_RE=()
+_rec_place_re() {
+  local t="$1" p id
+  REPLY=""
+  [[ -n "$t" ]] || return 0
+  [[ -z "${_REC_RE[$t]+x}" ]] || { REPLY="${_REC_RE[$t]}"; return 0; }
+  _rec_types
+  p="${REC_PLACE[$t]:-}"
+  if [[ -n "$p" ]]; then
+    if [[ "${REC_IDRULE[$t]}" == prefix ]]; then id="($DSM_ID_PAT)"; else id='([^/.]+)'; fi
+    p="${p//./\\.}"
+    p="${p//-\{slug\}/(-[^/.]+)?}"
+    p="${p//\{slug\}/[^/.]+}"
+    p="${p//\{name\}/$id}"
+    p="${p//\{id\}/$id}"
+    REPLY="^$p\$"
+  fi
+  _REC_RE[$t]="$REPLY"
+}
+
+# The store's rules as JSON (compact), into REPLY, once a run: {version, id_pattern, name_pattern,
+# id_kind, kinds: [{kind, noun, dir, files, place, match, id, names, roles, links}]}: id_pattern the
+# store's ids (FORMAT.md 2.4), name_pattern an item's name, the word alias: gives it (2.4), id_kind
+# the kind a bare id names (the items': REC_ITYPE, the kind of id: prefix with a meaning); each record kind
+# dsm keeps, its directory and its files' glob, its place and the ERE of its paths (_rec_place_re:
+# the id its group 1), its id rule (prefix or name), the fields its names are in, its roles (the
+# fields read for what they are) and its links. version: a digest of the rest, what a client keeps
+# them by. Kept in $ANFS_DSM_CACHE_HOME/rules.json beside what it was made from (its first line),
+# made again when that differs
+_rec_rules() {
+  [[ -z "${_REC_RULES:-}" ]] || { REPLY="$_REC_RULES"; return 0; }
+  local t rows="" body v key ck="" cj="" cache="$ANFS_DSM_CACHE_HOME/rules.json"
+  _rec_types
+  for t in "${REC_TYPES[@]}"; do
+    _rec_place_re "$t"
+    rows+="$t$US${REC_NOUN[$t]}$US${REC_DIR[$t]}$US${REC_GLOB[$t]}$US${REC_PLACE[$t]}$US$REPLY$US${REC_IDRULE[$t]}$US${REC_AFIELDS[$t]}$US${ANFS_KIND_ROLES[$t]:-}$US${REC_LINKS[$t]}"$'\n'
+  done
+  key="${rows//$'\n'/$RS}$GS$DSM_ID_PAT$GS$DSM_NAME_PAT$GS$REC_ITYPE"
+  if [[ -f "$cache" ]]; then { IFS= read -r ck; IFS= read -r cj; } < "$cache" || true; fi
+  if [[ "$ck" == "$key" && "$cj" == "{"* ]]; then _REC_RULES="$cj" REPLY="$cj"; return 0; fi
+  body=$(printf '%s' "$rows" | jq -cRn --arg us "$US" --arg idp "^$DSM_ID_PAT\$" --arg np "^$DSM_NAME_PAT\$" --arg ik "$REC_ITYPE" '
+    def words: split(" ") | map(select(. != ""));
+    {id_pattern: $idp, name_pattern: $np, id_kind: (if $ik == "" then null else $ik end),
+     kinds: [inputs | select(. != "") | split($us) |
+       {kind: .[0], noun: .[1], dir: .[2], files: .[3], place: .[4], match: .[5], id: .[6],
+        names: (.[7] | words),
+        roles: (.[8] | words | map(select(contains(":")) | {key: (split(":")[0]), value: (split(":")[1:] | join(":"))}) | from_entries),
+        links: (.[9] | words)}]}') || return 1
+  v=$(printf '%s' "$body" | git hash-object --stdin) || return 1
+  _REC_RULES=$(jq -c --arg v "${v:0:12}" '{version: $v} + .' <<< "$body") || return 1
+  mkdir -p -- "${cache%/*}" 2>/dev/null && anfs_write_atomic "$cache" "$key"$'\n'"$_REC_RULES"$'\n' 2>/dev/null || true
+  REPLY="$_REC_RULES"
+}
+
 # The type <path> (relative to the store) is a record of, into REPLY: a file of one of its
 # directory whose name matches its glob and has no dot in its stem (one with a dot is an
 # attachment of a record: <id>-<slug>.research.md, a document); 1 when none
