@@ -9,14 +9,11 @@ require "date"
 require "delegate"
 
 module WimUi
-  STATES = %w[draft ready done dropped].freeze
-  PRIORITIES = (0..4).map(&:to_s).freeze
   # An item's id, the one pattern routes (plugin.rb's matcher :item_id), actions and links use
   ID_PATTERN = "[a-z][a-z0-9]*-[a-z0-9]{4,}"
   ID = /\A#{ID_PATTERN}\z/
   # A unit's id (units/<unit>.md): matcher :unit
   UNIT_PATTERN = "[A-Za-z0-9_][A-Za-z0-9_.-]*"
-  ITEM_FILE = %r{\Aitems/(#{ID_PATTERN})-[^./]+\.md\z}
   # The writes PATCH /items/:id takes, each one param (state=done, priority=2): the plugin's actions
   WRITES = %w[state priority].freeze
   # A wsm repository id: <space>/<path>, as dsm --store takes it (a write's, which the route names)
@@ -30,8 +27,6 @@ module WimUi
   GROUP_ORDER = %w[active ready blocked draft done dropped].freeze
   GROUP_LABELS = { "active" => "Active", "ready" => "Ready", "blocked" => "Blocked", "draft" => "Draft",
                    "done" => "Done", "dropped" => "Dropped" }.freeze
-  # Done and dropped are history: hidden unless a state filter asks for them
-  CLOSED = %w[done dropped].freeze
   NEEDS = /\A\*\*Needs the person:\*\*\s*/
   DAY = 86_400
 
@@ -156,10 +151,10 @@ module WimUi
 
   def board(items) = COLUMNS.keys.to_h { |col| [col, sort(items.select { column(it) == col })] }
 
-  # Waiting on the person: needs person, not done or dropped; the longest waiting first (the oldest
+  # Waiting on the person: needs person, not closed (Workflow); the longest waiting first (the oldest
   # created: the item says no more of when its needs was set), then by priority
   def waiting(items)
-    items.select { it.needs == "person" && !CLOSED.include?(it.state) }
+    items.select { it.needs == "person" && !Workflow.closed?(it.state) }
          .sort_by { [date(it.created_at), it.priority.nil? ? 9 : it.priority.to_i] }
   end
 
@@ -192,6 +187,7 @@ module WimUi
   def quiet?(row) = %w[done dropped deferred].include?(row.state)
 end
 
+require_relative "workflow"
 require_relative "reads"
 require_relative "sorting"
 require_relative "sources"

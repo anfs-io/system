@@ -18,10 +18,11 @@ module WimUi
   # dropped left out of the list unless a state filter is set (shown, closed). sort and dir (the
   # list's order: Anfs::Sort over WimUi::SORT_COLUMNS) and per ride along; page does not.
   class Filters < Anfs::Facets
-    facet "state", "State", fixed: STATES
+    # state's and priority's choices are the stores' item types' (Workflow, turnip): #facets
+    facet "state", "State"
     facet "kind", "Kind"
     facet "unit", "Unit", value: lambda(&:unit_id)
-    facet "priority", "Priority", fixed: PRIORITIES
+    facet "priority", "Priority"
     facet "needs", "Needs"
     # What wim derives from after: (anfs-rbv2c): an open item waiting on an open one, or not
     facet "blocked", "Blocked", value: ->(item) { WimUi.blocked_value(item) }
@@ -48,14 +49,27 @@ module WimUi
 
     def href(path, **) = WimUi.with_query(path, pairs(**))
 
-    # Done and dropped are history: the list leaves them out unless a state filter is set
+    # The declared facets, state's and priority's choices offered first in the stores' order (their
+    # item types': Workflow), blocked's none for a closed item
+    def facets
+      @facets ||= self.class.facets.map do |facet|
+        case facet.key
+        when "state" then facet.with(fixed: Workflow.states)
+        when "priority" then facet.with(fixed: Workflow.priorities)
+        else facet
+        end
+      end
+    end
+
+    # The closed states (a category done or dropped: Workflow) are history: the list leaves them
+    # out unless a state filter is set
     def hides_closed? = !@selected.key?("state")
 
     # The items the list shows: what the filters match, history left out unless asked for
-    def shown = hides_closed? ? apply.reject { CLOSED.include?(it.state) } : apply
+    def shown = hides_closed? ? apply.reject { Workflow.closed?(it.state) } : apply
 
     # What the list left out: the closed items the filters match
-    def closed = hides_closed? ? apply.select { CLOSED.include?(it.state) } : []
+    def closed = hides_closed? ? apply.select { Workflow.closed?(it.state) } : []
 
     def grouped? = group != NO_GROUP
 

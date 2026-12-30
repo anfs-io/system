@@ -9,15 +9,15 @@ module WimUi
   # The Blocked filter's value: yes or no for an open item (wim says), none for a closed one or
   # where wim says nothing
   def blocked_value(item)
-    return if CLOSED.include?(item.state) || item.blocked.nil?
+    return if Workflow.closed?(item.state) || item.blocked.nil?
 
     blocked?(item) ? "yes" : "no"
   end
 
   # The entries of an item's blocked_by_ids still in its way: those whose state (states: id =>
-  # state, the items the page has) is not done or dropped; one the page does not have counts, as
+  # state, the items the page has) is not closed (Workflow); one the page does not have counts, as
   # wim counts it (unknown is not done). Which are open is a filter, never a field (FORMAT.md 7.1)
-  def in_the_way(item, states = {}) = Array(item.blocked_by_ids).reject { CLOSED.include?(states[it]) }
+  def in_the_way(item, states = {}) = Array(item.blocked_by_ids).reject { Workflow.closed?(states[it]) }
 
   # What a blocked item waits on, as its tooltip says it
   def waits_on(item, states = {}) = "Waits on #{in_the_way(item, states).join(", ")}"
@@ -70,7 +70,7 @@ module WimUi
     # store's, or none) when wim says the row is blocked (unknown is not done)
     def in_the_way(row, rows)
       states = rows.to_h { [it.id, it.state] }
-      Array(row.blocked_by_ids).select { states.key?(it) ? !CLOSED.include?(states[it]) : row.blocked == true }
+      Array(row.blocked_by_ids).select { states.key?(it) ? !Workflow.closed?(states[it]) : row.blocked == true }
     end
 
     # The rows as a Mermaid flowchart, left to right: an edge from what blocks to what it blocks

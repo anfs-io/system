@@ -151,3 +151,13 @@ module StoreEngine
     end
   end
 end
+
+# The fixtures' workflow (fixtures/item-type.json's states, categories and priorities), as a store's
+# models learn it when first read (WimUi::Workflow): a test of a model or a view alone has it too
+module StoreEngine
+  # (after the plugin is loaded: a test's setup, after plugin_app)
+  def self.learn_fixtures!
+    type = JSON.parse(File.read(File.join(__dir__, "fixtures", "item-type.json")))
+    WimUi::Workflow.learn("fixtures", Anfs::Model::Quire::Schema.new(type))
+  end
+end

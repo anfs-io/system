@@ -36,7 +36,7 @@ module Views
         search(value: @filters.query, placeholder: "Search id, name or title…",
                label: "Search the id, name or title",
                max: WimUi::Filters::QUERY_MAX)
-        WimUi::Filters.facets.each do |facet|
+        @filters.facets.each do |facet|
           next if @filters.known(facet).empty?
           # the stores (its own and those above it, anfs-hw0r8): a choice only when there are two
           next if facet.key == "store" && @filters.known(facet).size < 2
@@ -267,7 +267,7 @@ module Views
           end
         end
         p(class: "mt-3 text-sm") do
-          a(href: @filters.href(@path, selected: @filters.selected.merge("state" => WimUi::CLOSED)),
+          a(href: @filters.href(@path, selected: @filters.selected.merge("state" => WimUi::Workflow.closed)),
             class: "text-primary", data: LINK) { "All done and dropped (#{closed.size}) ›" }
         end
       end

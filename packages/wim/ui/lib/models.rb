@@ -29,15 +29,18 @@ module WimUi
     # the first time (dsm.store.show, wim.item_type.show), none after; what each request located
     # forgotten (reset!)
     def registry(scope, repo)
-      client = client(scope)
-      registry = LOCK.synchronize { (KEPT[client] ||= {})[repo] ||= build(client, repo) }
+      registry = kept(client(scope), repo)
       registry.reset!
       registry
     end
 
+    # A store's registry, built the first time
+    def kept(client, repo) = LOCK.synchronize { (KEPT[client] ||= {})[repo] ||= build(client, repo) }
+
     def build(client, repo)
       Anfs::Model.load(store: repo, client:, extensions: EXTENSIONS).tap do |registry|
         registry.model(:item).action_on_strict_loading_violation = violation
+        Workflow.learn(repo, registry.schema)
       end
     end
 
@@ -155,6 +158,6 @@ module WimUi
                        command: (error.command if remote), code: (error.code if remote))
     end
 
-    def forget = LOCK.synchronize { KEPT.clear }
+    def forget = LOCK.synchronize { KEPT.clear }.then { Workflow.forget }
   end
 end

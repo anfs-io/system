@@ -44,6 +44,9 @@ class WimItemsBase < PluginTest
 
   def body = last_response.body
 
+  # The store's item type (wim item-type show --json)
+  def item_type = fixture("item-type.json")
+
   # The organisations the ui has (anfs-r569a: a store's records are at its space's page in one)
   def organizations!(*names)
     orgs = names.map do |name|
@@ -67,7 +70,7 @@ class WimItemsBase < PluginTest
     plugin_app(dir) do |method, params|
       reads << [method, params]
       # the models' reads (the list, an item's page) from the same fixtures (StoreEngine)
-      engine = StoreEngine.answer(method, params, fixtures, item_type: fixture("item-type.json"))
+      engine = StoreEngine.answer(method, params, fixtures, item_type:)
       next engine unless engine.nil?
 
       # a list read up the tree (--up) is the store's own list where a test gives no other
@@ -77,6 +80,55 @@ class WimItemsBase < PluginTest
       end
     end
     WimUi::Lists.forget
+    StoreEngine.learn_fixtures!
+  end
+end
+
+# turnip (anfs-s8q3a): the states, the closed ones and the priorities are the store's item type's,
+# never the ui's
+class WimWorkflowTest < WimItemsBase
+  # a store's own workflow: shipped its done, done an open state, priorities 1 to 3
+  def item_type
+    type = fixture("item-type.json")
+    schema = type["schema"]
+    type.merge("states" => [{ "name" => "draft", "category" => "open" }, { "name" => "ready", "category" => "open" },
+                            { "name" => "shipped", "category" => "done" }, { "name" => "done", "category" => "open" }],
+               "schema" => schema.merge("properties" => schema["properties"].merge(
+                 "priority" => { "type" => "integer", "minimum" => 1, "maximum" => 3 }
+               )))
+  end
+
+  def setup
+    super
+    WimUi::Workflow.forget
+  end
+
+  def teardown
+    WimUi::Workflow.forget
+    StoreEngine.learn_fixtures!
+    super
+  end
+
+  test "offers the store's states and priorities, and hides only what its type calls closed" do
+    get "/admin/items"
+
+    assert_equal(%w[draft ready shipped done], WimUi::Workflow.states)
+    assert_has(body, 'name="state" value="shipped" disabled', 'name="priority" value="1" disabled',
+               'name="priority" value="3" disabled')
+    # the menus' writes (the sidebar's filters offer what the rows have)
+    refute_has(body, 'name="state" value="dropped" disabled', 'name="priority" value="0" disabled',
+               'name="priority" value="4" disabled')
+    # done is open in this store: its items are listed
+    assert_includes(ids, "anfs-6p3i")
+  end
+
+  test "writes only a state or a priority of the store's" do
+    write "/admin/items/anfs-skck", { repo:, state: "dropped" }
+    write "/admin/items/anfs-skck", { repo:, priority: "0" }
+    assert_empty(plugin_jobs.started)
+    write "/admin/items/anfs-skck", { repo:, state: "shipped" }
+    write "/admin/items/anfs-skck", { repo:, priority: "3" }
+    assert_equal([["state=shipped"], ["priority=3"]], plugin_jobs.started.map { it[:request].params["assignment"] })
   end
 end
 
@@ -299,7 +351,7 @@ end
 
 # the Items plugin: sorting by a column's header, on the server (anfs-6vcb)
 class WimItemsSortTest < WimItemsBase
-  def items = (@items ||= WimUi::Item.many(fixture("list.json")).reject { WimUi::CLOSED.include?(it.state) })
+  def items = (@items ||= WimUi::Item.many(fixture("list.json")).reject { WimUi::Workflow.closed?(it.state) })
 
   # The values a column sorts by, in the order the page shows its rows
   def values(key)

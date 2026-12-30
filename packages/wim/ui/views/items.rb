@@ -264,8 +264,8 @@ module Views
       end
 
       def menus
-        menu("items-state", "Set state", "state", WimUi::STATES) { "wim update <id> state=#{it}" }
-        menu("items-priority", "Set priority", "priority", WimUi::PRIORITIES) { "wim update <id> priority=#{it}" }
+        menu("items-state", "Set state", "state", WimUi::Workflow.states) { "wim update <id> state=#{it}" }
+        menu("items-priority", "Set priority", "priority", WimUi::Workflow.priorities) { "wim update <id> priority=#{it}" }
         palette
       end
 
@@ -294,8 +294,8 @@ module Views
                 data: { items__palette_target: "input", action: "input->items--palette#filter " \
                                                                 "keydown.enter->items--palette#run" })
           ul do
-            WimUi::STATES.each { write("State: #{it}", "items-state-form", "state", it) }
-            WimUi::PRIORITIES.each { write("Priority: #{it}", "items-priority-form", "priority", it) }
+            WimUi::Workflow.states.each { write("State: #{it}", "items-state-form", "state", it) }
+            WimUi::Workflow.priorities.each { write("Priority: #{it}", "items-priority-form", "priority", it) }
             command("Copy the id", type: "button", data: { action: "items--items#copyId" })
             command("Copy the branch name", type: "button", data: { action: "items--items#copyBranch" })
             command("Open", type: "button", data: { action: "items--items#open" })

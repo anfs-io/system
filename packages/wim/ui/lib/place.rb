@@ -8,18 +8,26 @@ module WimUi
   # another. In Admin EVERY (no store: its pages are every store's, WimUi::Admin), when there is one
   def self.context(plugin, request, scope = nil)
     org = org(scope)
-    return admin_context(plugin) unless org
+    return admin_context(plugin, scope) unless org
 
     id = space(scope) || org.name
     projects, failed = projects(plugin, org.name)
     project = place_store(projects, id)
     request.env[PLACE_STORE] = project&.repo
+    learn!(scope, project, projects)
     [projects, failed, project]
   end
 
-  def self.admin_context(plugin)
+  def self.admin_context(plugin, scope = nil)
     projects, failed = projects(plugin)
-    [projects, failed, (EVERY unless projects.empty?)]
+    project = (EVERY unless projects.empty?)
+    learn!(scope, project, projects)
+    [projects, failed, project]
+  end
+
+  # The workflows of the stores a page lists read (their item types: Workflow), once each
+  def self.learn!(scope, project, projects)
+    Workflow.read!(scope, Models.stores(project, projects)) if scope && project
   end
 
   # The store space id reads, among projects: the one whose spaces name it (dsm store list's: what

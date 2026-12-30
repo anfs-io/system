@@ -190,10 +190,10 @@ Anfs::Plugin.define("items", label: "Items") do
   end
 
   # What a write runs (PATCH /items/:id: subject is the id): wim update <id> state=<state>, draft,
-  # ready, done or dropped (wim.item.update)
+  # one of the store's states (its item type's: WimUi::Workflow) (wim.item.update)
   action "state" do |params, anfs|
     id, repo, state = params.values_at("subject", "repo", "state")
-    next unless WimUi::ID.match?(id.to_s) && WimUi::STATES.include?(state)
+    next unless WimUi::ID.match?(id.to_s) && WimUi::Workflow.state?(repo, state)
     next unless WimUi.projects(self).first.any? { it.repo == repo }
 
     anfs.wim.item.update(id:, assignment: ["state=#{state}"], store: repo)
@@ -212,10 +212,10 @@ Anfs::Plugin.define("items", label: "Items") do
   # on you (POST /items/waiting/messages/:id/answers, answer=approve); agm checks it fits the message
   action("message") { |params, anfs| WimUi::Messages.answer(anfs, params) }
 
-  # wim update <id> priority=<0-4> (wim.item.update)
+  # wim update <id> priority=<p>, one of the store's priorities (WimUi::Workflow) (wim.item.update)
   action "priority" do |params, anfs|
     id, repo, value = params.values_at("subject", "repo", "priority")
-    next unless WimUi::ID.match?(id.to_s) && WimUi::PRIORITIES.include?(value)
+    next unless WimUi::ID.match?(id.to_s) && WimUi::Workflow.priority?(repo, value)
     next unless WimUi.projects(self).first.any? { it.repo == repo }
 
     anfs.wim.item.update(id:, assignment: ["priority=#{value}"], store: repo)

@@ -12,7 +12,7 @@ module WimUi
     # inherited from), the store (a Project, nil when dsm does not list it) and its items (an
     # Anfs::Result, nil unread)
     Facts = Data.define(:space, :docs, :project, :list) do
-      def open_items = Array(list&.rows).reject { CLOSED.include?(it.state) }
+      def open_items = Array(list&.rows).reject { Workflow.closed?(it.state) }
     end
 
     module_function
@@ -24,6 +24,8 @@ module WimUi
 
       project = stores.find { it.repo == docs["repository"] }
       return Facts.new(space: id, docs:, project: nil, list: nil) unless project
+
+      Workflow.read!(plugin, [project.repo]) if plugin.respond_to?(:opts)
 
       Facts.new(space: id, docs:, project:, list: plugin.read(&WimUi.list_call(project.repo)))
     end

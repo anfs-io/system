@@ -7,6 +7,7 @@
 # other tests). The store itself is dsm's plugin's section (Docs store).
 # Run: core/containers/ui/bin/plugin-test <this ui/>
 require "plugin_helper"
+require_relative "store_engine"
 
 # the Items plugin on a space's page: what every test below shares
 class WimSpaceBase < PluginTest
@@ -39,6 +40,8 @@ class WimSpaceBase < PluginTest
         { "exit" => 1, "error" => "no fixture for #{method} #{params}" }
       end
     end
+    # the store's workflow, as its models would learn it (no item type read here)
+    StoreEngine.learn_fixtures!
   end
 end
 
