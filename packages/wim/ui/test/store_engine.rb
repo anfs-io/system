@@ -25,7 +25,7 @@ module StoreEngine
   def answer(method, params, fixtures, item_type:)
     return if method != "dsm.store.show" && fixtures.key?([method, params])
     return item_type if method == "wim.item_type.show"
-    return report_type if method == "rsm.report_type.show"
+    return ReportEngine.report_type if method == "rsm.report_type.show"
 
     READS[method]&.call(params, fixtures)
   end
@@ -36,7 +36,7 @@ module StoreEngine
       if params["view"] == "wim.units"
         unit_list({ "store" => params["store"], "unit" => units_of(params["where"]) }, fixtures)
       elsif params["view"] == "rsm" || params["type"] == "reports"
-        report_list(params, fixtures)
+        ReportEngine.list(params, fixtures)
       elsif params["view"] || params["type"]
         record_list(params, fixtures)
       end
@@ -85,18 +85,6 @@ module StoreEngine
     rows = store_rows(list, repo_of(row), params["where"], fixtures)
            .select { [nil, row["store"]].include?(it["store"]) && where?(it, params["where"]) }
     params["view"] ? rows : rows.map { { "id" => it["id"], "type" => "items", "fields" => it.slice(*FIELDS) } }
-  end
-
-  # The store's report type, Quire's as the store applies it (rsm report-type show)
-  def report_type = (@report_type ||= JSON.parse(File.read(File.join(__dir__, "fixtures", "report-type.json"))))
-
-  # The store's reports (the test's rsm.report.list of it: rsm list's rows, the view's), as the
-  # view's rows or as records with their front matter, those the where's KEY=V[,V...] match
-  def report_list(params, fixtures)
-    row = store_row(params["store"], fixtures) or return { "exit" => 1, "error" => "no store #{params["store"]}" }
-    reports = Array(fixtures[["rsm.report.list", { "store" => repo_of(row) }]]).select { where?(it, params["where"]) }
-    fields = report_type["fields"]
-    params["view"] ? reports : reports.map { { "id" => it["id"], "type" => "reports", "fields" => it.slice(*fields) } }
   end
 
   # A store's list: wim list's (its own, or up the tree), else (a store above another) its rows in
@@ -177,5 +165,23 @@ module StoreEngine
   def self.learn_fixtures!
     type = JSON.parse(File.read(File.join(__dir__, "fixtures", "item-type.json")))
     WimUi::Workflow.learn("fixtures", Anfs::Model::Quire::Schema.new(type))
+  end
+end
+
+# The store's other type, its reports: its report type, Quire's as the store applies it (rsm
+# report-type show), and its reports (the test's rsm.report.list of it: rsm list's rows, the
+# view's), as the view's rows or as records with their front matter, those the where's match
+module ReportEngine
+  module_function
+
+  def report_type = (@report_type ||= JSON.parse(File.read(File.join(__dir__, "fixtures", "report-type.json"))))
+
+  def list(params, fixtures)
+    row = StoreEngine.store_row(params["store"], fixtures) or
+      return { "exit" => 1, "error" => "no store #{params["store"]}" }
+    reports = Array(fixtures[["rsm.report.list", { "store" => StoreEngine.repo_of(row) }]])
+              .select { StoreEngine.where?(it, params["where"]) }
+    fields = report_type["fields"]
+    params["view"] ? reports : reports.map { { "id" => it["id"], "type" => "reports", "fields" => it.slice(*fields) } }
   end
 end
