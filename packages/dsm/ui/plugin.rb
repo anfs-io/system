@@ -64,7 +64,7 @@ Anfs::Plugin.define("docs", label: "Docs store") do
     end
   end
 
-  matcher :record_id, /(#{DsmUi::ID_PATTERN})/
+  matcher :record_id, /(#{DsmUi::SEGMENT_PATTERN})/
   matcher :doc_path, /(#{DsmUi::DOC_PATTERN})/
   matcher :attachment_path, /(#{DsmUi::ATTACHMENT_PATTERN})/
   # Every link is at its store's place (DsmUi.carry, anfs-r569a): no link names a store, the path
@@ -212,10 +212,11 @@ Anfs::Plugin.define("docs", label: "Docs store") do
     end
     r.post(:record_id, "responses") do |id|
       store = admin ? DsmUi.admin_store(self, projects, id) : project
-      plugin_act("respond", id, "repo" => store.repo) if store
+      plugin_act("respond", id, "repo" => store.repo) if store && DsmUi.ref?(id, store.repo)
     end
     r.get :record_id do |id|
       project = DsmUi.admin_store(self, projects, id) if admin
+      project = nil unless project && DsmUi.ref?(id, project.repo)
       result = project && plugin.read { it.dsm.notice.show(id:, store: project.repo) }
       plugin_page(id, Views::Register::Notice.new(result:, id:, may_act: may_act?))
     end

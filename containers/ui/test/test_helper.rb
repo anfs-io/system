@@ -88,6 +88,7 @@ App.opts[:jobs] = Anfs::Jobs.new(hub: App.opts[:hub], rpc: NO_TOOLS)
 App.opts[:restart] = Anfs::Restart.new(rpc: NO_TOOLS)
 App.opts[:about] = Anfs::About.new(rpc: NO_TOOLS, help: App.opts[:help])
 App.opts[:organizations] = Anfs::Organizations.new(rpc: NO_TOOLS)
+App.opts[:stores] = Anfs::Stores.new(rpc: NO_TOOLS)
 App.opts[:catalog] = Anfs::Catalog.new(rpc: NO_TOOLS)
 
 # pcm's and pmm's kinds (containers, images, machines) are their packages' ui plugins' (anfs-k61py):

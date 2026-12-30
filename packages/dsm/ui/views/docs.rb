@@ -38,8 +38,9 @@ module Views
       # document's; repo: its store's, when not the page's (Admin's rows)
       def source_href(ref, repo = nil)
         path, anchor = ref.to_s.split("#", 2)
-        href = if (id = path[DsmUi::ITEM_FILE, 1]) then item_href(id, repo)
-               elsif (unit = path[DsmUi::UNIT_FILE, 1]) then unit_href(unit, repo)
+        record = DsmUi.record_of(path, repo)
+        href = if DsmUi.item?(record, repo) then item_href(record.id, repo)
+               elsif record&.kind == "units" then unit_href(record.id, repo) # wim's kind, its /units pages
                else paths.doc_path(path, repo:)
                end
         anchor ? "#{href}##{anchor}" : href
@@ -400,7 +401,7 @@ module Views
       # The record it is attached to: an item's id, a unit's name
       def attached_href
         id = @doc.attached_to
-        DsmUi::ID.match?(id) ? item_href(id) : unit_href(id)
+        DsmUi.ref?(id) ? item_href(id) : unit_href(id)
       end
 
       def fact(term, &)

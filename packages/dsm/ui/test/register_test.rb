@@ -127,6 +127,14 @@ class DsmNoticeTest < DsmRegisterBase
     assert_has(body, "org/tech: Responsible")
   end
 
+  test "reads no notice for a segment the store's rules say is no id (dsm's grammar, the SDK's Store)" do
+    short = v2.sub(/-[0-9a-z]+\z/, "-b4")
+    get "/admin/register/#{short}"
+    refute_has(body, "Brand guideline v2")
+    get "/admin/register/#{v2}"
+    assert_has(body, "Brand guideline v2")
+  end
+
   test "draws the answer panel for the responses, posting to the notice's responses" do
     get "/admin/register/#{proposal}"
 
