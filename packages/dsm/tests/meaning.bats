@@ -65,3 +65,17 @@ SH
   [[ acme-k3q7 =~ $p ]]
   [[ ! acme-k3 =~ $p ]]
 }
+
+@test "the items' directory is the kind's with a meaning (type:), not the first of id: prefix (a report's)" {
+  # rsm's reports are of id: prefix too, and come first in the register (as on a host that has
+  # both: the register's order is the packages')
+  : > "$XDG_STATE_HOME/anfs/kinds/declared"
+  BATS_TEST_TMPDIR=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P) seed_kinds dsm rsm wim
+  item acme-r2d2-three "id: acme-r2d2\ntitle: Three\nkind: plan\nstate: triage\nunit_id: alpha\nname: robot\n" "# Three\n\nAfter acme-k3q7 and [two](acme-x9z2-two.md).\n"
+  git add -A && git commit -qm three
+  run dsm validate
+  [[ "$output" != *"xref"*"fail"* ]]
+  run dsm show acme-r2d2 --json
+  [ "$(jq -r '.type // .result.type' <<< "$output")" = items ]
+  [ "$(jq -r '[(.refs // .result.refs)[] | .id] | sort | join(" ")' <<< "$output")" = "acme-k3q7 acme-x9z2" ]
+}

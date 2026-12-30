@@ -45,8 +45,10 @@ _rec_types() {
   anfs_kinds_load
   declare -gA REC_NOUN=() REC_DIR=() REC_GLOB=() REC_PLACE=() REC_IDRULE=() REC_AFIELDS=()
   declare -gA REC_LINKS=() REC_OF_NOUN=()
-  # the directory of the type whose ids are the store's (id: prefix: its items), as declared
+  # the items' directory, as declared: the type of id: prefix whose kind gives a type of it (type:,
+  # its meaning: wim's items; a report's ids are the store's too), else the first of id: prefix
   REC_IDIR=""
+  local first=""
   while IFS= read -r t; do
     [[ -n "$t" && -n "${ANFS_KIND_PLACE[$t]:-}" ]] || continue
     # its records' files: the first glob of files: (the others are its attachments' and
@@ -58,7 +60,10 @@ _rec_types() {
     REC_DIR[$t]="${g%/*}" REC_GLOB[$t]="${g##*/}"
     REC_PLACE[$t]="${ANFS_KIND_PLACE[$t]}" REC_IDRULE[$t]="${ANFS_KIND_ID[$t]:-name}"
     REC_LINKS[$t]="${ANFS_KIND_LINKS[$t]:-}"
-    [[ -n "$REC_IDIR" || "${REC_IDRULE[$t]}" != prefix ]] || REC_IDIR="${REC_DIR[$t]}"
+    if [[ "${REC_IDRULE[$t]}" == prefix ]]; then
+      [[ -n "$first" ]] || first="${REC_DIR[$t]}"
+      [[ -n "$REC_IDIR" || -z "${ANFS_KIND_TYPE[$t]:-}" ]] || REC_IDIR="${REC_DIR[$t]}"
+    fi
     # its names' fields (alias:'s fields): a record's word is its own for ever, open or closed;
     # nothing here knows a field's value (FORMAT.md 2.4, anfs-wzp7s)
     json='{}'
@@ -67,6 +72,7 @@ _rec_types() {
     a=$(jq -r '(.fields // []) | join(" ")' <<< "$json" 2>/dev/null) || a=""
     REC_AFIELDS[$t]="$a"
   done < <(anfs_kinds_stored dsm)
+  REC_IDIR="${REC_IDIR:-$first}"
 }
 
 # The type <path> (relative to the store) is a record of, into REPLY: a file of one of its
