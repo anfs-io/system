@@ -46,6 +46,7 @@ cli_cmd text "Text" --grant read --result text
 cli_cmd lines "JSON Lines" --grant read
 cli_cmd logs "A log" --grant read --grant-write-if follow --opt "-f --follow: Keep printing"
 cli_cmd hang "Hangs" --grant read
+cli_cmd wait "Hangs; a call may ask for 2 s" --grant read --timeout 2
 cli_cmd login "Signs in" --grant terminal
 cli_cmd implode "Removes everything" --opt "-y --yes: Do not ask"
 # two JSON values (a table each): text, as anfs rpc makes it
@@ -59,6 +60,7 @@ cmd_text() { printf 'one\\ttwo\\n"three"\\n'; }
 cmd_lines() { anfs_info "No services"; anfs_next "anfs source list"; }
 cmd_logs() { echo "a log line"; }
 cmd_hang() { sleep 20; }
+cmd_wait() { sleep 20; }
 cmd_login() { echo signed; }
 cmd_implode() { echo imploded; }
 cli_dispatch "\$@"
@@ -138,6 +140,20 @@ same() {
 @test "the timeout: 124, the same error" {
   req 1 ppm.hang > "$REQS"
   ANFS_RPC_TIMEOUT=1 same read "1 requests run here, 0"
+}
+
+@test "the time limit: the default unless a call asks, up to its method's most; the same answers" {
+  {
+    req 1 ppm.wait
+    req 2 ppm.wait '{"timeout":30}'
+    req 3 ppm.hang '{"timeout":30}'
+    req 4 ppm.list '{"timeout":2}'
+    req 5 ppm.wait '{"timeout":0}'
+  } > "$REQS"
+  # the bad timeout is the CLI's to refuse
+  ANFS_RPC_TIMEOUT=1 same read "4 requests run here, 1"
+  grep -qF '"id":2,"error":{"code":124,"message":"timed out after 2s"' "$BATS_TEST_TMPDIR/anfsd"
+  grep -qF '"id":1,"error":{"code":124,"message":"timed out after 1s"' "$BATS_TEST_TMPDIR/anfsd"
 }
 
 @test "anfsd ran the reads itself: one process each, no anfs rpc" {
