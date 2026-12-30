@@ -102,12 +102,13 @@ cli_cmd "job list" "Every job: its branch, repos, status and number
 
 A job's status is the worst of its repos': missing, dirty, ahead N, clean, merged" \
   --table "JOB:job BRANCH:branch REPOS:repos[] STATUS:status NUMBER:number ITEM:item"
-cli_cmd "job overlap" "The files two or more jobs change: the work that may conflict when they merge
+cli_cmd "job overlap" "The files two or more jobs change
 
-Each job's changes in each repo: its branch's commits since it left main and
-its worktree's uncommitted ones. A row a file that two or more jobs change, the
-jobs and their items; a merged job changes nothing. Read before starting work
-beside a job, or before merging one: a file in a row merges after the other." \
+The work that may conflict as they merge. Each job's changes in each repo: its
+branch's commits since it left main and its worktree's uncommitted ones. A row
+a file that two or more jobs change, the jobs and their items; a merged job
+changes nothing. Read before starting work beside a job, or before merging one:
+a file in a row merges after the other." \
   --table "REPO:repo PATH:path JOBS:jobs[] ITEMS:items[]" \
   --example "agm job overlap" --example "agm job overlap --repo=kernel"
 cli_cmd "job show" "One job: its repos' worktrees and branches, its number and variables

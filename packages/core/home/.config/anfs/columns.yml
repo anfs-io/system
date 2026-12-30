@@ -146,6 +146,7 @@ columns:
   - IMPLEMENTATION
   - IP
   - ITEMS
+  - JOBS
   - JOINS
   - KEPT
   - KEYS

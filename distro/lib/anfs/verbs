@@ -98,6 +98,7 @@ withdraw     action  write    -    post        withdrawn    -     own       take
 cut          action  write    yes  -           cut          -     own       start a release: its parts' versions set
 gate         action  read     -    -           -            -     own       whether a release may go on: its checks
 freeze       action  write    yes  -           frozen       -     own       fix a release's parts at their commits
+overlap      action  read     -    -           -            -     own       say which files two or more jobs change: the work that may conflict as they merge
 record       action  write    yes  -           recorded     -     own       record a frozen release as published
 gather       action  write    yes  -           gathered     -     own       collect a context's sources into its records
 discover     action  write    yes  -           discovered   -     own       find the devices and hosts on a site
