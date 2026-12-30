@@ -134,7 +134,7 @@ anfs_skill_require() {
 # sources holds it (resolve.sh, in a subshell: the caller's anfs_sources stays); empty for none
 _anfs_skill_package_meta() {
   # (the caller's kind settings, wsm's space.yml and nesting, are not packages')
-  REPLY=$(_ANFS_RESOLVE_MARKER="" _ANFS_NAME_NEST=false; anfs_sources packages && anfs_dir "$1" 2>/dev/null) || REPLY=""
+  REPLY=$(_ANFS_RESOLVE_MARKER=package.yml _ANFS_NAME_NEST=false; anfs_sources packages && anfs_dir "$1" 2>/dev/null) || REPLY=""
   [[ -z "$REPLY" ]] || REPLY="$REPLY/package.yml"
 }
 

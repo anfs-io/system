@@ -3,7 +3,7 @@
 # quickly. They read file names only. Sourced by ~/.local/bin/ppm; functions only.
 
 # Every package the sources hold: <org>/<name>, and the name a bare one reaches (resolve.sh)
-complete_package() { _ppm_gitsrc_env; anfs_complete_kind packages; }
+complete_package() { _ppm_gitsrc_env; anfs_complete_kind packages package.yml; }
 # What install takes: a package, or <org>/ for all of an organisation's
 complete_package_spec() { complete_package; anfs_complete_origins; }
 # What is installed: <org>/name, and the name

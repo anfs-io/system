@@ -24,7 +24,7 @@ _ppm_repos_loaded() {
 }
 
 # The directory of package <org>/<pkg>, into REPLY: the one of the organisation's sources that
-# holds packages/<pkg>/. False, REPLY empty, when none does, or when two do (refused: resolve.sh
+# holds packages/<pkg>/package.yml. False, REPLY empty, when none does, or when two do (refused: resolve.sh
 # warns, naming both). Forks nothing.
 # Usage: ppm_pkg_dir_reply <org>/<pkg>
 ppm_pkg_dir_reply() {
@@ -33,7 +33,7 @@ ppm_pkg_dir_reply() {
   [[ "$1" == */* && -n "$pkg" && "$pkg" != */* ]] || return 1
   _ppm_repos_loaded
   for i in "${!ANFS_SRC_NAMES[@]}"; do
-    [[ "${ANFS_SRC_NAMES[$i]}" == "$org" && -d "${ANFS_SRC_KDIRS[$i]}/$pkg" ]] || continue
+    [[ "${ANFS_SRC_NAMES[$i]}" == "$org" && -f "${ANFS_SRC_KDIRS[$i]}/$pkg/package.yml" ]] || continue
     if [[ -n "$hit" ]]; then
       _anfs_dup "$1" "$hit" "$i"
       REPLY=""

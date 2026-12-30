@@ -120,7 +120,7 @@ _stack_kinds_pending() {
     # each package's directory, the packages' sources read in a subshell (the stacks' are kept),
     # and its meta.kinds as ppm gives it (ppm list --all --meta kinds: every package's that
     # declares one, with its directory), matched by directory
-    found=$(anfs_sources packages >/dev/null 2>&1
+    found=$(_ANFS_RESOLVE_MARKER=package.yml _ANFS_NAME_NEST=false; anfs_sources packages >/dev/null 2>&1
       while IFS= read -r r; do
         [[ -n "$r" ]] || continue
         dir=$(anfs_find packages "$r" 0 2>/dev/null) || continue

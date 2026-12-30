@@ -42,12 +42,13 @@ setup() {
 
 messages() { cat "$_PPM_MSG_FILE" 2>/dev/null; }
 
-# An installed package whose install.sh defines <fn>, which logs its arguments to $CALLS
+# An installed package (its package.yml) whose install.sh defines <fn>, which logs its arguments to $CALLS
 # Usage: subscriber <repo> <pkg> <fn>
 subscriber() {
   local dir="$_ANFS_SOURCES_DIR/$1/anfs/packages/$2"
   grep -q "^  $1:" "$GITSRC_LIST" || printf '  %s: {resolve: auto, sources: {anfs: {origin: "file:///x/%s.git"}}}\n' "$1" "$1" >> "$GITSRC_LIST"
   mkdir -p "$dir" "$_PPM_INSTALLED_DIR/$1"
+  echo "version: 0.1.0" > "$dir/package.yml"
   echo "version: 0.1.0" > "$_PPM_INSTALLED_DIR/$1/$2.yml"
   cat > "$dir/install.sh" <<EOF
 $3() { echo "\$_PPM_CURRENT_PACKAGE \$*" >> "$CALLS"; }

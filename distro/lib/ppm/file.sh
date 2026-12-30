@@ -191,7 +191,7 @@ _file_claim() {
   _PPM_CURRENT_PACKAGE="$target_repo/$target_pkg"
 
   if [[ "$_FILE_DRY" == true ]]; then
-    if [[ ! -d "$pkg_dir" ]]; then
+    if [[ ! -f "$pkg_dir/package.yml" ]]; then
       echo "create package $target_repo/$target_pkg: $(_file_tilde "$pkg_dir")/package.yml${owner:+$([[ "$owner_pkg" == "$target_pkg" ]] || echo " (depends: $owner)")}"
     fi
     echo "copy   ~/$rel -> $(_file_tilde "$dest")"
@@ -209,7 +209,7 @@ _file_claim() {
     user_message "Warning: $target_repo has lower priority than $owner_repo in the source lists"
   fi
 
-  if [[ ! -d "$pkg_dir" ]]; then
+  if [[ ! -f "$pkg_dir/package.yml" ]]; then
     mkdir -p "$pkg_dir" || { ppm_fail "Cannot create $pkg_dir"; return 1; }
     {
       echo "version: 0.1.0"
@@ -251,7 +251,7 @@ _file_claim() {
 }
 
 # Where package <org>/<pkg> is, or goes when it is new, for a claim, into REPLY: the one of the
-# organisation's sources that has it; a new one in your own repo when it is of that organisation
+# organisation's sources that has its package.yml; a new one in your own repo when it is of that organisation
 # (ANFS_PPM_DEFAULT_REPO, a source id), else in the first of its sources holding packages/. False, said,
 # when two of its sources have it (refused, as every lookup refuses it).
 # Usage: _file_pkg_dir <org> <pkg>
@@ -259,7 +259,7 @@ _file_pkg_dir() {
   local i hit=""
   REPLY=""
   for i in "${!ANFS_SRC_NAMES[@]}"; do
-    [[ "${ANFS_SRC_NAMES[$i]}" == "$1" && -d "${ANFS_SRC_KDIRS[$i]}/$2" ]] || continue
+    [[ "${ANFS_SRC_NAMES[$i]}" == "$1" && -f "${ANFS_SRC_KDIRS[$i]}/$2/package.yml" ]] || continue
     if [[ -n "$hit" ]]; then
       ppm_fail "$1/$2 is defined by two of $1's sources, ${ANFS_SRC_SOURCES[$hit]} and ${ANFS_SRC_SOURCES[$i]}: refused until one of them drops it"
       return 1

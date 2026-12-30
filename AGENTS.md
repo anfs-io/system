@@ -2916,7 +2916,10 @@ set ...`, through the seam) writes `~/.config/anfs/tools/pcm/pcm.local.env`.
 ## Package Structure
 
 Each package is a directory under `<repo>/packages/<n>/`, and every one has a `package.yml`
-(the pre-commit hook refuses a commit that would leave one without):
+(the pre-commit hook refuses a commit that would leave one without). A directory without one (a
+removed package's untracked `__pycache__` left behind) is no package: every lookup of ppm's, and
+anfs's of packages (resolution, list, show, completion, the catalog, stm, onboarding), passes it
+over (`_ANFS_RESOLVE_MARKER=package.yml`; report 05a9b927):
 
 ```
 packages/<n>/

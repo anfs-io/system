@@ -496,7 +496,7 @@ _ob_resolve() {
   (
     local i q file
     # packages layer, as ppm resolves them (resolve.sh)
-    _ANFS_RESOLVE_LAYERS=true _ANFS_RESOLVE_MARKER="" _ANFS_NAME_NEST=false
+    _ANFS_RESOLVE_LAYERS=true _ANFS_RESOLVE_MARKER=package.yml _ANFS_NAME_NEST=false
     anfs_sources packages
     anfs_resolve packages _ob_deps "$@" >/dev/null 2>&1
     for i in "${!ANFS_ORDER[@]}"; do

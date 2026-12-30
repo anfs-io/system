@@ -17,9 +17,12 @@ _ppm_gitsrc_env() {
 
 # Read the sources holding packages/ into REPO_URLS and REPO_NAMES (array order is priority
 # order; REPO_NAMES are organisations, one entry per source of one, so a name may repeat).
-# REPO_URLS is kept only as the index set the package lookups iterate.
+# REPO_URLS is kept only as the index set the package lookups iterate. A package is a directory
+# holding a package.yml: a leftover packages/<name>/ without one (a removed package's untracked
+# __pycache__) is none, in every lookup, list and completion.
 collect_repos() {
   _ppm_gitsrc_env
+  _ANFS_RESOLVE_MARKER=package.yml _ANFS_NAME_NEST=false
   anfs_sources packages
   REPO_NAMES=("${ANFS_SRC_NAMES[@]}")
   REPO_URLS=("${ANFS_SRC_DIRS[@]}")

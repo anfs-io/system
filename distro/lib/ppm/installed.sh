@@ -203,7 +203,7 @@ ppm_installed_meta_files() {
   while IFS=$'\t' read -r q f; do
     [[ ! -f "$f" ]] || { PPM_META_FILES+=("$f"); PPM_META_PKG["$f"]="$q"; }
   done < <(
-    _ANFS_RESOLVE_MARKER="" _ANFS_NAME_NEST=false
+    _ANFS_RESOLVE_MARKER=package.yml _ANFS_NAME_NEST=false
     declare -F anfs_sources >/dev/null && anfs_sources packages 2>/dev/null || exit 0
     for q in "${qs[@]}"; do
       printf '#%s\n' "$q"
