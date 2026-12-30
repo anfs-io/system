@@ -19,7 +19,7 @@
 #   cli_cmd <name> "<summary>" [--alias <name>]... [--opt "<spec>"]... [--arg "<spec>"]... [--passthrough] [--asks]
 #           [--grant read [--grant-write-if <option>] | --grant terminal] [--stable] [--writes-source]
 #           [--changes] [--host | --bus] [--space ["<KIND>: <help>"]] [--organization ["<KIND>: <help>"]]
-#           [--result text|messages|records]
+#           [--result text|messages|records] [--timeout <seconds>] [--sensitive <option>]...
 #           [--table "<HEADER:key>..."] [--detail "<key[shape][:Label]>..." [--detail-json array|records]]
 #   cli_group <name> "<summary>"       a command that only holds sub-commands
 #     [--default <sub>]                options with no sub-command go to <name> <sub>
@@ -113,6 +113,10 @@
 #                                      the API's default (ANFS_RPC_TIMEOUT). For a command that may
 #                                      outlast the default (a start that pulls an image, waits for
 #                                      health); a streaming call has no limit
+#   --sensitive auth                   the option (its long name, one of its --opt) carries a
+#                                      secret: its param says "x-anfs-sensitive": true in the
+#                                      schema (methods.sh), so a UI or an SDK masks it and keeps it
+#                                      out of what it logs; once for each
 #   --result text                      what its --json is, for a command that declares no --table
 #                                      or --detail (the toolkit API's result schema, methods.sh):
 #                                      text (a path, a log: text under --json too), messages (an
@@ -339,6 +343,9 @@ declare -gA CLI_CACHE=()
 # name -> the most seconds a toolkit API call of it may ask for (cli_cmd --timeout N); its method
 # says "x-anfs-timeout": N (methods.sh), and __argv prints it after the grant
 declare -gA CLI_TIMEOUT=()
+# name -> the long names (no --) of its options that carry a secret, space-separated (cli_cmd
+# --sensitive auth): each one's param says "x-anfs-sensitive": true (methods.sh)
+declare -gA CLI_SENSITIVE=()
 # name -> 1 when the command writes into a source (cli_cmd --writes-source): it takes --commit and
 # --no-commit, and what it recorded with anfs_wrote is committed at its end when asked (commit.sh)
 declare -gA CLI_WRITES_SOURCE=()
@@ -538,6 +545,13 @@ cli_cmd() {
         CLI_TIMEOUT[$name]="$2"
         shift 2
         ;;
+      --sensitive)
+        a="${2:-}" a="${a#--}"
+        [[ "$a" =~ ^[a-z][a-z0-9-]*$ ]] ||
+          _cli_decl_err "$name" "--sensitive is an option's long name (auth or --auth), not '${2:-}'"
+        CLI_SENSITIVE[$name]+="${CLI_SENSITIVE[$name]:+ }$a"
+        shift 2
+        ;;
       --writes-source) CLI_WRITES_SOURCE[$name]=1; shift ;;
       --changes) CLI_CHANGES[$name]=1; shift ;;
       --file) CLI_FILE[$name]=1; shift ;;
@@ -569,6 +583,10 @@ cli_cmd() {
     esac
   done
   _cli_verb_grant "$name" "$grant"
+  for a in ${CLI_SENSITIVE[$name]:-}; do
+    [[ "${CLI_OPTSPEC[$name]:-}" == *"$_CLI_US--$a$_CLI_US"* ]] ||
+      _cli_decl_err "$name" "--sensitive $a: it has no option --$a"
+  done
   # the shared --space and --organization: an option each, but a list's space key is its filter flag
   for a in "${spaceopts[@]}"; do
     [[ "$a" == "--space "* && " ${table//:/ } " == *" space "* ]] && continue
@@ -591,6 +609,22 @@ cli_cmd() {
   CLI_NAMES+=("$name") CLI_SUMMARIES+=("$summary")
   _cli_section_bind "$name" "$parent"
   ! $_CLI_STANDARD_DONE || _cli_verbs_short "$name"
+}
+
+# The command line as the log records it, into REPLY_ARGV: the value of every option some command
+# declares --sensitive (--auth X, --auth=X) is <sensitive>, whichever command it is
+_cli_log_argv() {
+  local -A secret=()
+  local a mask=false
+  REPLY_ARGV=()
+  for a in ${CLI_SENSITIVE[*]:-}; do secret[--$a]=1; done
+  if (( ${#secret[@]} == 0 )); then REPLY_ARGV=("$@"); return 0; fi
+  for a in "$@"; do
+    if $mask; then REPLY_ARGV+=("<sensitive>"); mask=false; continue; fi
+    if [[ "$a" == --*=* && -n "${secret[${a%%=*}]:-}" ]]; then REPLY_ARGV+=("${a%%=*}=<sensitive>"); continue; fi
+    [[ -z "${secret[$a]:-}" ]] || mask=true
+    REPLY_ARGV+=("$a")
+  done
 }
 
 # The command's grant is its verb's (the verbs file: a read, a write, a terminal's). --grant
@@ -1684,7 +1718,10 @@ cli_dispatch() {
     printf '%s %s\n' "$CLI_TOOL" "${CLI_VERSION:-unknown}"
     return 0
   fi
-  ! declare -F anfs_log_start >/dev/null || anfs_log_start "$@"
+  if declare -F anfs_log_start >/dev/null; then
+    _cli_log_argv "$@"
+    anfs_log_start "${REPLY_ARGV[@]}"
+  fi
   case "${1:-}" in
     "")     _CLI_HELP_LEVEL=bare; cli_help; return 0 ;;
     -h)     _CLI_HELP_LEVEL=short; cli_help; return 0 ;;

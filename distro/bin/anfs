@@ -2327,8 +2327,10 @@ _tilde() { anfs_display "$1"; }
 # {"jsonrpc":"2.0","id":1,"error":{"code":..,"message":..,"data":..}}. A JSON-RPC notification (no id) is
 # neither run nor responded to; a batch (an array) is refused, one request per line: both departures
 # from JSON-RPC 2.0, deliberate (core AGENTS.md, The toolkit API).
-#   rpc.discover                   the OpenRPC document: these methods and every tool's, each
-#                                  with its grant, tool, package, source and result schema
+#   rpc.discover {method}          the OpenRPC document: these methods and every tool's, each
+#                                  with its grant, tool, package, source and result schema (a
+#                                  secret's param "x-anfs-sensitive": true); method, a name or a
+#                                  glob (pcm.*) or a list of them, only those and their tools
 #   <tool>.<command words>         a command (pmm.image.list, agm.job.run), its params mapped to
 #                                  its argv from its cli_cmd declaration (<tool> __argv,
 #                                  methods.sh); streaming: true is the API's, every method takes it
@@ -2374,7 +2376,7 @@ _tilde() { anfs_display "$1"; }
 # changed since.
 
 # The error codes: JSON-RPC's, then anfs's (-32001..-32004); a call's own are its tool's exit status
-RPC_E_PARSE=-32700 RPC_E_REQUEST=-32600 RPC_E_METHOD=-32601 RPC_E_PARAMS=-32602
+RPC_E_PARSE=-32700 RPC_E_REQUEST=-32600 RPC_E_METHOD=-32601 RPC_E_PARAMS=-32602 RPC_E_INTERNAL=-32603
 RPC_E_UNAUTHORIZED=-32001 RPC_E_REFUSED=-32002 RPC_E_BUSY=-32003 RPC_E_NO_CALL=-32004
 # The request being responded to: its id as JSON (null when it has none, or it could not be read)
 RPC_ID=null
@@ -3034,7 +3036,7 @@ RPC_TIMEOUT_PARAM='{"name":"rpc_timeout","description":"The API'"'"'s, not the c
 _rpc_builtins() {
   local call='{"type":"object","properties":{"method":{"type":"string"},"params":{"type":"object"}},"required":["method"]}'
   local yes='{"name":"yes","description":"Do not ask: -y on every run","required":false,"schema":{"type":"boolean"}}'
-  REPLY='{"name":"rpc.discover","summary":"This document: the API'"'"'s methods and every tool'"'"'s","paramStructure":"by-name","params":[],"result":{"name":"openrpc","schema":{"type":"object"}},"x-anfs-grant":"read"}'
+  REPLY='{"name":"rpc.discover","summary":"This document: the API'"'"'s methods and every tool'"'"'s","description":"With method, only the methods it names (a name, or a glob: pcm.*, *.list), and the tools they are of","paramStructure":"by-name","params":[{"name":"method","description":"A method'"'"'s name or a glob (* any characters), or a list of them: only those methods","required":false,"schema":{"anyOf":[{"type":"string"},{"type":"array","items":{"type":"string"},"minItems":1}]}}],"result":{"name":"openrpc","schema":{"type":"object"}},"x-anfs-grant":"read"}'
   REPLY+=',{"name":"anfs.version.show","summary":"The API'"'"'s version (an SDK'"'"'s check), anfs'"'"'s, the release'"'"'s and each installed tool'"'"'s","paramStructure":"by-name","params":[],"result":{"name":"versions","schema":{"type":"object","properties":{"version":{"type":"string","description":"The API'"'"'s: anfs'"'"'s release, as info.version"},"anfs":{"type":"string"},"release":{"type":["string","null"]},"tools":{"type":"object","additionalProperties":{"type":"string"}}}}},"x-anfs-grant":"read"}'
   REPLY+=",{\"name\":\"anfs.call.create\",\"summary\":\"Start calls that outlive the request, in order, each only when the one before exited 0\",\"paramStructure\":\"by-name\",\"params\":[{\"name\":\"calls\",\"description\":\"Each a {method, params}\",\"required\":true,\"schema\":{\"type\":\"array\",\"items\":$call,\"minItems\":1}},{\"name\":\"name\",\"description\":\"Lowercase letters, digits and -: anfs.call.show asks by it\",\"required\":false,\"schema\":{\"type\":\"string\",\"pattern\":\"^[a-z0-9][a-z0-9-]{0,62}$\"}},$yes],\"result\":{\"name\":\"call\",\"schema\":{\"type\":\"object\",\"properties\":{\"name\":{\"type\":\"string\"}}}},\"x-anfs-grant\":\"write\"}"
   REPLY+=',{"name":"anfs.call.show","summary":"How a detached call went: running, ok or failed","paramStructure":"by-name","params":[{"name":"name","required":true,"schema":{"type":"string"}}],"result":{"name":"call","schema":{"type":"object","properties":{"name":{"type":"string"},"status":{"enum":["running","ok","failed"]},"exit":{"type":"integer"},"ended":{"type":"integer"},"command":{"type":"array","items":{"type":"string"}},"error":{"type":"string"}}}},"x-anfs-grant":"read"}'
@@ -3104,43 +3106,88 @@ _rpc_discover_tool() {
     <<< "$json" 2>/dev/null | paste -sd, -) || REPLY=""
 }
 
+# rpc.discover's params: method, a name or a glob (pcm.*, *.list; * is any characters), or a list
+# of them: only the methods they match, and the tools those are of (x-anfs-tools); only the tools
+# a name's first word can be are asked for their schema (a glob's first word with * asks them all).
+# None: every method (_rpc_discover).
+_rpc_discover_by() {
+  local params="$1" keys tag p seg segs="" res="" doc
+  local -a pats=()
+  if [[ -z "$params" || "$params" == null ]] || ! keys=$(yq -p json 'keys | join(" ")' <<< "$params" 2>/dev/null) || [[ -z "$keys" ]]; then
+    _rpc_discover
+    return 0
+  fi
+  [[ "$keys" == method ]] || { _rpc_error $RPC_E_PARAMS "rpc.discover takes one param, method: not $keys"; return 0; }
+  tag=$(yq -p json '.method | tag' <<< "$params" 2>/dev/null)
+  case "$tag" in
+    '!!str') mapfile -t pats < <(yq -p json '.method' <<< "$params") ;;
+    '!!seq') [[ "$(yq -p json '[.method[] | select(tag != "!!str")] | length' <<< "$params")" == 0 ]] &&
+      mapfile -t pats < <(yq -p json '.method[]' <<< "$params") ;;
+  esac
+  (( ${#pats[@]} )) || { _rpc_error $RPC_E_PARAMS "method is a method's name or a glob, or a list of them"; return 0; }
+  for p in "${pats[@]}"; do
+    [[ "$p" =~ ^[a-z0-9_*][a-z0-9_.*]*$ ]] ||
+      { _rpc_error $RPC_E_PARAMS "method '$p' is no method's name or glob (a-z, 0-9, _, ., *)"; return 0; }
+    seg=${p%%.*}
+    [[ "$seg" != rpc ]] || seg=anfs
+    if [[ "$seg" == *'*'* ]]; then segs="*"; elif [[ "$segs" != '*' ]]; then segs+=" $seg"; fi
+    p=${p//./\\.} p=${p//\*/.*}
+    _rpc_str "^$p\$"; res+="${res:+,}$REPLY"
+  done
+  [[ "$segs" != '*' ]] || segs=""
+  doc=$(_rpc_discover "${segs# }")
+  doc=${doc#*'"result":'} doc=${doc%\}}
+  doc=$(RES="[$res]" yq -p json -o json -I0 '(strenv(RES) | from_json) as $res
+    | .methods |= map(select(.name as $n | $res | any_c(. as $r | $n | test($r))))
+    | ([.methods[]["x-anfs-tool"]] | unique) as $t
+    | .["x-anfs-tools"] |= with_entries(select(.key as $k | $t | any_c(. == $k)))' <<< "$doc") ||
+    { _rpc_error $RPC_E_INTERNAL "rpc.discover: the document did not filter"; return 0; }
+  _rpc_result "$doc"
+}
+
+# Usage: _rpc_discover [<tool>...]: only those tools' methods (a method's first word: anfs for the
+# API's own and anfs's, rpc.discover's too); none, every tool's
 _rpc_discover() {
-  local methods t json f name version tools="" builtins pkg src
+  local methods="" t json f name version tools="" builtins pkg src only=" ${1:-} "
   declare -F cli_methods >/dev/null || source "$_CLI_LIB/methods.sh"
   _rpc_declared
   # anfs's validate family is declared on first use (cli.sh): its methods are anfs's too
   [[ -z "${_CLI_VALIDATE_SUBS:-}" ]] || _cli_validate_subs
-  _rpc_discover_tool anfs anfs < <(cli_methods)
-  methods=$REPLY tools=$RPC_TOOL_ENTRY
-  # the API's own methods are anfs's
-  _rpc_builtins; builtins=$REPLY
-  pkg=${RPC_OWNER[anfs]:-}
-  _rpc_pkg_source "$pkg"; src="$REPLY"
-  if [[ -n "$pkg" ]]; then _rpc_str "$pkg"; pkg=$REPLY; else pkg=null; fi
-  if [[ -n "$src" ]]; then _rpc_str "$src"; src=$REPLY; else src=null; fi
-  builtins=${builtins//',"x-anfs-grant":'/',"x-anfs-tool":"anfs","x-anfs-package":'"$pkg"',"x-anfs-source":'"$src"',"x-anfs-stability":"experimental","x-anfs-grant":'}
-  methods="$builtins${methods:+,$methods}"
-  for name in $(printf '%s\n' "${!ANFS_FROM_PACKAGE[@]}" | sort); do
-    f=${ANFS_FROM_PACKAGE[$name]}
-    json=$(ANFS_LOG=off "$f" __schema </dev/null 2>/dev/null) && [[ "$json" == '{'* ]] || continue
-    _rpc_discover_tool anfs "${f##*/}" <<< "$json"
-    [[ -z "$REPLY" ]] || methods+=",$REPLY"
-    [[ -z "$RPC_TOOL_ENTRY" ]] || tools+="${tools:+,}$RPC_TOOL_ENTRY"
-  done
+  if [[ "$only" == "  " || "$only" == *" anfs "* ]]; then
+    _rpc_discover_tool anfs anfs < <(cli_methods)
+    methods=$REPLY tools=$RPC_TOOL_ENTRY
+    # the API's own methods are anfs's
+    _rpc_builtins; builtins=$REPLY
+    pkg=${RPC_OWNER[anfs]:-}
+    _rpc_pkg_source "$pkg"; src="$REPLY"
+    if [[ -n "$pkg" ]]; then _rpc_str "$pkg"; pkg=$REPLY; else pkg=null; fi
+    if [[ -n "$src" ]]; then _rpc_str "$src"; src=$REPLY; else src=null; fi
+    builtins=${builtins//',"x-anfs-grant":'/',"x-anfs-tool":"anfs","x-anfs-package":'"$pkg"',"x-anfs-source":'"$src"',"x-anfs-stability":"experimental","x-anfs-grant":'}
+    methods="$builtins${methods:+,$methods}"
+    for name in $(printf '%s\n' "${!ANFS_FROM_PACKAGE[@]}" | sort); do
+      f=${ANFS_FROM_PACKAGE[$name]}
+      json=$(ANFS_LOG=off "$f" __schema </dev/null 2>/dev/null) && [[ "$json" == '{'* ]] || continue
+      _rpc_discover_tool anfs "${f##*/}" <<< "$json"
+      [[ -z "$REPLY" ]] || methods+="${methods:+,}$REPLY"
+      [[ -z "$RPC_TOOL_ENTRY" ]] || tools+="${tools:+,}$RPC_TOOL_ENTRY"
+    done
+  fi
   for t in $ANFS_TOOLS; do
+    [[ "$only" == "  " || "$only" == *" $t "* ]] || continue
     anfs_tool_bin "$t"
     [[ -x "$REPLY" ]] || continue
     json=$(ANFS_LOG=off "$REPLY" __schema </dev/null 2>/dev/null) && [[ "$json" == '{'* ]] || continue
     _rpc_discover_tool "$t" "$t" <<< "$json"
-    [[ -z "$REPLY" ]] || methods+=",$REPLY"
+    [[ -z "$REPLY" ]] || methods+="${methods:+,}$REPLY"
     [[ -z "$RPC_TOOL_ENTRY" ]] || tools+="${tools:+,}$RPC_TOOL_ENTRY"
   done
   for t in $(printf '%s\n' "${!RPC_DECL[@]}" | sort); do
+    [[ "$only" == "  " || "$only" == *" $t "* ]] || continue
     anfs_tool_bin "$t"
     [[ -x "$REPLY" ]] || continue
     json=$(ANFS_LOG=off "$REPLY" __schema </dev/null 2>/dev/null) && [[ "$json" == '{'* ]] || continue
     _rpc_discover_tool "$t" "$t" <<< "$json"
-    [[ -z "$REPLY" ]] || methods+=",$REPLY"
+    [[ -z "$REPLY" ]] || methods+="${methods:+,}$REPLY"
     [[ -z "$RPC_TOOL_ENTRY" ]] || tools+="${tools:+,}$RPC_TOOL_ENTRY"
   done
   _rpc_versions
@@ -3249,7 +3296,7 @@ _rpc_request() {
   [[ "${h[3]}" == true ]] || return 0
   local method="${h[7]}" params="${h[9]}"
   case "$method" in
-    rpc.discover) _rpc_discover ;;
+    rpc.discover) _rpc_discover_by "$params" ;;
     anfs.version.show) _rpc_versions; _rpc_result "$REPLY" ;;
     anfs.call.create) _rpc_detach "$params" ;;
     anfs.call.show) _rpc_detached_status "$params" ;;

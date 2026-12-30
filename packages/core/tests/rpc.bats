@@ -918,4 +918,31 @@ SH
   [ "$(q '[.result.methods[] | select(.name == "anfs.rpc" or .name == "anfs.implode" or .name == "anfs.package" or .name == "anfs.space")] | length')" = 0 ]
   [ "$(q '.result.components.errors.NeedsTerminal.code')" = 77 ]
   [ "$(q '[.result.methods[] | select(.name == "anfs.source.list")] | length')" = 1 ]
+  # a secret's param says so (cli_cmd --sensitive): the push subscription's auth, not its label
+  [ "$(q '[.result.methods[] | select(.name == "anfs.subscription.create") | .params[] | select(.["x-anfs-sensitive"]) | .name]')" = '["auth"]' ]
+}
+
+@test "rpc.discover's method: only the methods a name or a glob matches, and their tools; a bad one is invalid params" {
+  mapped_tool
+  q() { printf '%s' "$json" | yq -p json -o json -I0 "$1"; }
+  run rpc <<<"$(req rpc.discover '{"method":"pcm.*"}')"
+  [ "$status" -eq 0 ]
+  json=$output
+  [ "$(q '[.result.methods[].name] | map(select(test("^pcm\\.") | not)) | length')" = 0 ]
+  [ "$(q '[.result.methods[] | select(.name == "pcm.up")] | length')" = 1 ]
+  [ "$(q '.result["x-anfs-tools"] | keys')" = '["pcm"]' ]
+  [ "$(q '.result.info["x-anfs-timeout"]')" = 60 ]
+  run rpc <<<"$(req rpc.discover '{"method":["ppm.list","rpc.discover","*.nope"]}')"
+  json=$output
+  [ "$(q '[.result.methods[].name]')" = '["rpc.discover","ppm.list"]' ]
+  [ "$(q '.result["x-anfs-tools"] | keys')" = '["anfs","ppm"]' ]
+  # rpc.discover's own param
+  [ "$(q '.result.methods[0].params[0].name')" = '"method"' ]
+  for p in '{"method":3}' '{"method":[]}' '{"method":["ok",1]}' '{"method":"a b"}' '{"nope":1}'; do
+    run rpc <<<"$(req rpc.discover "$p")"
+    [ "$(printf '%s' "$output" | yq -p json '.error.code')" = -32602 ] || { echo "$p: $output"; false; }
+  done
+  run rpc <<<"$(req rpc.discover '{}')"
+  json=$output
+  [ "$(q '[.result.methods[] | select(.name == "ppm.list" or .name == "pcm.up")] | length')" = 2 ]
 }

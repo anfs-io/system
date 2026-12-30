@@ -30,6 +30,10 @@
 # a call may ask for (the request's rpc_timeout, anfs rpc's and anfsd's: the lower of the two; without
 # asking, the API's default, ANFS_RPC_TIMEOUT); none, no key: the default is its most.
 #
+# A SECRET is the declaration's: cli_cmd --sensitive auth gives the param of --auth
+# "x-anfs-sensitive": true, so a client (a UI's form, an SDK's log) masks it and keeps it out of
+# what it logs; the API itself never logs a param's value.
+#
 # THE CACHE is the declaration's: cli_cmd --cache store is "x-anfs-cache": "store", a read whose
 # result depends only on the stores it names, which a resident server (anfsd) may keep while each
 # is at the version it was read at (anfs-klmu0); none, no key. A client ignores it.
@@ -340,6 +344,8 @@ _am_method() {
       flag|value) how+=",\"x-anfs-option\":\"$d1\"" ;;
       filter|list) how+=",\"x-anfs-option\":\"--$d1\"" ;;
     esac
+    # a secret (cli_cmd --sensitive): a client masks it and never logs it
+    [[ "$kind" != value || " ${CLI_SENSITIVE[$name]:-} " != *" ${d1#--} "* ]] || how+=",\"x-anfs-sensitive\":true"
     _am_str "${_AM_PH[$p]:-}"
     params+="${params:+,}{\"name\":\"$p\",\"description\":$REPLY,\"required\":$req,\"schema\":$schema,$how}"
   done

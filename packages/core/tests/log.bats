@@ -116,6 +116,31 @@ SH
   grep -q 'demo\[[0-9]*\] start: [0-9]*-[0-9]* say info two words$' "$LOG"
 }
 
+@test "the start line masks the value of an option declared --sensitive, in either form" {
+  cat > "$BATS_TEST_TMPDIR/keep" <<SH
+#!/usr/bin/env bash
+set -euo pipefail
+source "$LIB/log.sh"
+source "$LIB/cli.sh"
+CLI_TOOL=keep
+cli_cmd keep "Keep a secret" --opt "--auth KEY: The secret" --opt "--label TEXT: Its name" --sensitive auth
+cmd_keep() { :; }
+cli_dispatch "\$@"
+SH
+  chmod +x "$BATS_TEST_TMPDIR/keep"
+  "$BATS_TEST_TMPDIR/keep" keep --auth s3cr3t-value --label mine
+  "$BATS_TEST_TMPDIR/keep" keep --auth=s3cr3t-value
+  run grep -c s3cr3t "$LOG"
+  [ "$output" = 0 ]
+  grep -q 'start: [0-9]*-[0-9]* keep --auth <sensitive> --label mine$' "$LOG"
+  grep -q 'start: [0-9]*-[0-9]* keep --auth=<sensitive>$' "$LOG"
+  # one that is no option of the command is the tool's bug, at load
+  sed -i.bak 's/--sensitive auth/--sensitive token/' "$BATS_TEST_TMPDIR/keep"
+  run "$BATS_TEST_TMPDIR/keep" keep
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"--sensitive token: it has no option --token"* ]]
+}
+
 @test "every invocation ends with an end line: the start line's id and the exit status" {
   "$TOOL" say info x
   run "$TOOL" say fail y

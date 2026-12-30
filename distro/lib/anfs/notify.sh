@@ -106,7 +106,7 @@ remove (and by send, once the push service says it is gone)" \
     --changes \
     --opt "--endpoint URL: The subscription's endpoint (https, at a push service)" \
     --opt "--p256dh KEY: Its public key (base64url, the P-256 point)" \
-    --opt "--auth KEY: Its auth secret (base64url, 16 bytes)" \
+    --opt "--auth KEY: Its auth secret (base64url, 16 bytes)" --sensitive auth \
     --opt "--label TEXT: What it is, for the list (Safari on the iPhone)" \
     --opt "-n --dry-run: Say what would be kept, and keep nothing" \
     --example "anfs subscription create --endpoint https://web.push.apple.com/Q... --p256dh BCVx... --auth BTBZ... --label iPhone"
