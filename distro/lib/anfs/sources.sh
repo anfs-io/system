@@ -53,7 +53,7 @@
 #       resolve: auto
 #       sources:
 #         kernel: {origin: system}
-#         extensions: {origin: stack}
+#         extensions: {origin: anfs-extensions}
 #
 # An organisation's own organization.yml has its sources only, complete:
 #

@@ -2558,7 +2558,7 @@ Every source is cloned once under `~/.local/share/anfs/sources/`:
 ~/.local/share/anfs/sources/   (<org>/<label>: each source's id)
   anfs/anfs/        ← anfs-io's .anfs, the organisation anfs's default source (its organization.yml)
   anfs/kernel/      ← this repo (the toolkit itself; anfs-io/system)
-  anfs/extensions/  ← the packages, containers and skills (anfs-io/stack)
+  anfs/extensions/  ← the packages, containers and skills (anfs-io/anfs-extensions)
   <you>/anfs/       ← your customization repo, your organisation's default source, priority 1
                       (install.sh's --as names it, or one `anfs setup` starts: --repo-name,
                       default your user name). Never `user` or `local`
@@ -5239,7 +5239,7 @@ name: anfs
 sources:
   anfs: {origin: .anfs}
   kernel: {origin: system}
-  extensions: {origin: stack}
+  extensions: {origin: anfs-extensions}
 ```
 
 Beside `organizations:`, the host's `machine.yml` holds its update settings, `updates:`

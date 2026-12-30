@@ -91,7 +91,7 @@ parts:                     # in order: each part is tagged after the one before 
   - {name: events, repo: anfs-io/events}
   - {name: runtime, repo: anfs-io/runtime,
      releases_to: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
-  - {name: extensions, repo: anfs-io/stack, versions: own}   # tagged, its packages' own versions
+  - {name: extensions, repo: anfs-io/anfs-extensions, versions: own}   # tagged, its packages' own versions
   - {name: core, repo: anfs-io/system, pins: [packages/anfsd/pins.yml],
      version_file: distro/lib/anfs/VERSION,
      formula: {repo: anfs-io/homebrew-tap, file: [Formula/anfs-core.rb, Formula/anfs-agents.rb, Formula/anfs-fleet.rb],

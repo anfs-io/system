@@ -32,7 +32,7 @@ setup() {
   # can clone (ANFS_GITHUB): a source DIR lacks fails here, never reaches the network
   export _ANFS_MACHINE_DEFAULT="$T/machine.yml" ANFS_SETUP_CORE_URL="file://$T/nowhere/system.git"
   export ANFS_GITHUB="file://$T/nowhere"
-  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n      extensions: {origin: stack}\n' > "$_ANFS_MACHINE_DEFAULT"
+  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n      extensions: {origin: anfs-extensions}\n' > "$_ANFS_MACHINE_DEFAULT"
   local t
   for t in brew mise launchctl systemctl loginctl sudo podman npm npx curl wget; do
     printf '#!/bin/sh\necho "%s $*" >> "%s/calls"\nexit 0\n' "$t" "$T" > "$TOOLS/$t"

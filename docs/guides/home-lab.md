@@ -29,9 +29,9 @@ editing a file, and can rebuild it from nothing.
 | Tool | Role here | Reference |
 | --- | --- | --- |
 | ppm, `stm install` | install the tools on the machine you drive the lab from | [ppm](../../packages/ppm/README.md) |
-| pmm | virtual metal: the lab's nodes as VMs, their networks, snapshots | `pmm help`, [the proxmox image](https://github.com/anfs-io/stack/blob/main/images/proxmox/README.md) |
+| pmm | virtual metal: the lab's nodes as VMs, their networks, snapshots | `pmm help`, [the proxmox image](https://github.com/anfs-io/anfs-extensions/blob/main/images/proxmox/README.md) |
 | pcm | the site's services on the site host: telemetry, DNS, OpenBao | [pcm](../../packages/pcm/README.md) |
-| cim | the site: hosts, cluster, network, services, converged in layers | [cim](https://github.com/anfs-io/stack/blob/main/packages/cloud-infrastructure-manager/README.md) |
+| cim | the site: hosts, cluster, network, services, converged in layers | [cim](https://github.com/anfs-io/anfs-extensions/blob/main/packages/cloud-infrastructure-manager/README.md) |
 
 ```mermaid
 flowchart TB
@@ -149,7 +149,7 @@ pmm reset --all clean                    # back to it
 - `disks:` gives a node more disks (for ZFS or Ceph), and they are part of its snapshots. stack's
   `truenas` image is the lab's NAS.
 
-The [proxmox image's README](https://github.com/anfs-io/stack/blob/main/images/proxmox/README.md)
+The [proxmox image's README](https://github.com/anfs-io/anfs-extensions/blob/main/images/proxmox/README.md)
 has the whole three-node lab.
 
 ## 4. The layers

@@ -97,7 +97,7 @@ name: anfs
 sources:
   anfs: {origin: .anfs}
   kernel: {origin: system}
-  extensions: {origin: stack}
+  extensions: {origin: anfs-extensions}
 ```
 
 Keys of an organisation: `origin` (its GitHub owner; default its name), `resolve` (`auto`: a bare

@@ -36,7 +36,7 @@ setup() {
   ln -s "$REPO" "$DIR/anfs/kernel"
   # the tool's own list (setup_suite exports it empty): the organisation anfs, kernel and
   # extensions; its default source anfs/anfs at a URL nothing can clone (ANFS_GITHUB)
-  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n      extensions: {origin: stack}\n' > "$T/default.yml"
+  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n      extensions: {origin: anfs-extensions}\n' > "$T/default.yml"
   export _ANFS_MACHINE_DEFAULT="$T/default.yml" ANFS_GITHUB="file://$T/nowhere"
   local t
   for t in brew mise launchctl systemctl loginctl sudo podman npm npx curl wget; do

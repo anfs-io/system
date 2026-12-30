@@ -148,7 +148,7 @@ the sources and what each one provides.
 | Source | Repo | Holds |
 | --- | --- | --- |
 | your organisation's | your own | your packages, settings and overrides; highest priority |
-| `anfs/extensions` | [anfs-io/stack](https://github.com/anfs-io/stack) | shared packages (shells, editors, languages, harnesses), containers (postgres, telemetry, ...), images, skills, stacks |
+| `anfs/extensions` | [anfs-io/anfs-extensions](https://github.com/anfs-io/anfs-extensions) | shared packages (shells, editors, languages, harnesses), containers (postgres, telemetry, ...), images, skills, stacks |
 | `anfs/kernel` | [anfs-io/system](https://github.com/anfs-io/system) (this repo) | the toolkit itself, the base images, the dashboard |
 | `anfs/anfs` | [anfs-io/.anfs](https://github.com/anfs-io/.anfs) | anfs-io's `organization.yml` |
 

@@ -43,11 +43,11 @@ organizations:
     resolve: auto
     sources:
       kernel: {origin: system}
-      extensions: {origin: stack}
+      extensions: {origin: anfs-extensions}
 YML
   export ORGS_REMOTES="$T/remotes"
   orgs_github
-  printf 'organization.yml\tname: anfs\\nsources:\\n  anfs: {origin: .anfs}\\n  kernel: {origin: system}\\n  extensions: {origin: stack}\n' |
+  printf 'organization.yml\tname: anfs\\nsources:\\n  anfs: {origin: .anfs}\\n  kernel: {origin: system}\\n  extensions: {origin: anfs-extensions}\n' |
     remote anfs-io .anfs >/dev/null
   printf 'packages/core/package.yml\tversion: 0.1.0\n' | remote anfs-io system >/dev/null
   printf 'packages/git/package.yml\tversion: 0.1.0\n' | remote anfs-io stack >/dev/null

@@ -90,64 +90,64 @@ the `bus` stack links `agm`, `dsm` and `orient` (a space that builds ui pages or
 outside projects declares `anfs-ui-page` or `project-eval` in its `space.yml`).
 ## The extensions source (`anfs/extensions`)
 
-[anfs-io/stack](https://github.com/anfs-io/stack) groups its packages by category:
-[ai](https://github.com/anfs-io/stack/blob/main/docs/ai.md),
-[pde](https://github.com/anfs-io/stack/blob/main/docs/pde.md),
-[pdt](https://github.com/anfs-io/stack/blob/main/docs/pdt.md),
-[utils](https://github.com/anfs-io/stack/blob/main/docs/utils.md). `ppm show <package>` explains
+[anfs-io/anfs-extensions](https://github.com/anfs-io/anfs-extensions) groups its packages by category:
+[ai](https://github.com/anfs-io/anfs-extensions/blob/main/docs/ai.md),
+[pde](https://github.com/anfs-io/anfs-extensions/blob/main/docs/pde.md),
+[pdt](https://github.com/anfs-io/anfs-extensions/blob/main/docs/pdt.md),
+[utils](https://github.com/anfs-io/anfs-extensions/blob/main/docs/utils.md). `ppm show <package>` explains
 any package, README or not. The packages with a README:
 
 | Package | What it is |
 | --- | --- |
-| [`1password`](https://github.com/anfs-io/stack/blob/main/packages/1password/README.md) | 1Password plumbing: the CLI, vsm's plugin, the ssh agent and token forwarding |
-| [`bitwarden`](https://github.com/anfs-io/stack/blob/main/packages/bitwarden/README.md) | Bitwarden plumbing: the bw CLI, vsm's plugin, unlock and its session agent |
-| [`claude`](https://github.com/anfs-io/stack/blob/main/packages/claude/README.md) | Claude Code (mise) and anfs's coordinator hooks |
-| [`cloud-infrastructure-manager`](https://github.com/anfs-io/stack/blob/main/packages/cloud-infrastructure-manager/README.md) | A site's cloud, from its metal to its services, converged in layers (cim) |
-| [`firstmate`](https://github.com/anfs-io/stack/blob/main/packages/firstmate/README.md) | Firstmate, a harness that runs and supervises crewmates, on herdr |
-| [`fnox`](https://github.com/anfs-io/stack/blob/main/packages/fnox/README.md) | fnox, for secrets resolved per directory (1Password and others) |
-| [`gam`](https://github.com/anfs-io/stack/blob/main/packages/gam/README.md) | GAM7, for Google Workspace administration |
-| [`git`](https://github.com/anfs-io/stack/blob/main/packages/git/README.md) | git and gh, your git identity and GitHub account (git-account) |
-| [`go`](https://github.com/anfs-io/stack/blob/main/packages/go/README.md) | Go and gopls, for building anfsd |
-| [`herdr-app`](https://github.com/anfs-io/stack/blob/main/packages/herdr-app/README.md) | The Herdr desktop app on herdr-core: installed from its vendor script; it notifies of updates |
-| [`herdr-tui`](https://github.com/anfs-io/stack/blob/main/packages/herdr-tui/README.md) | herdr's TUI, the terminal workspace with its own server (optional, untried) |
-| [`herdr`](https://github.com/anfs-io/stack/blob/main/packages/herdr/README.md) | herdr-core (hc), terminals for agents that stay alive |
-| [`nvim`](https://github.com/anfs-io/stack/blob/main/packages/nvim/README.md) | Neovim, with ripgrep, the tree-sitter CLI (builds parsers) and its plugin config |
-| [`obsidian`](https://github.com/anfs-io/stack/blob/main/packages/obsidian/README.md) | Obsidian vaults (ovm) and the nvim plugin |
-| [`oh-my-bash`](https://github.com/anfs-io/stack/blob/main/packages/oh-my-bash/README.md) | oh-my-bash, a theme, plugins and shell shortcuts, on anfs/bash |
-| [`oh-my-zsh`](https://github.com/anfs-io/stack/blob/main/packages/oh-my-zsh/README.md) | oh-my-zsh, its plugins and the powerlevel10k prompt, on anfs/zsh |
-| [`pmm-installers`](https://github.com/anfs-io/stack/blob/main/packages/pmm-installers/README.md) | pmm's installer kinds: truenas (TrueNAS installed through its installer's API) |
-| [`remotefs`](https://github.com/anfs-io/stack/blob/main/packages/remotefs/README.md) | Named mounts of remote directories over ssh (remotefs) |
-| [`ssh`](https://github.com/anfs-io/stack/blob/main/packages/ssh/README.md) | ssh keys (ssh-key), per-host config in ~/.ssh/config.d, and ssh events |
-| [`ventoy`](https://github.com/anfs-io/stack/blob/main/packages/ventoy/README.md) | Ventoy USB sticks of bootable ISOs, copied from the ISO store (ventoy) |
-| [`vsm`](https://github.com/anfs-io/stack/blob/main/packages/vsm/README.md) | Your vaults and secrets for fnox, on any backend, a plugin per backend (vsm) |
+| [`1password`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/1password/README.md) | 1Password plumbing: the CLI, vsm's plugin, the ssh agent and token forwarding |
+| [`bitwarden`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/bitwarden/README.md) | Bitwarden plumbing: the bw CLI, vsm's plugin, unlock and its session agent |
+| [`claude`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/claude/README.md) | Claude Code (mise) and anfs's coordinator hooks |
+| [`cloud-infrastructure-manager`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/cloud-infrastructure-manager/README.md) | A site's cloud, from its metal to its services, converged in layers (cim) |
+| [`firstmate`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/firstmate/README.md) | Firstmate, a harness that runs and supervises crewmates, on herdr |
+| [`fnox`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/fnox/README.md) | fnox, for secrets resolved per directory (1Password and others) |
+| [`gam`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/gam/README.md) | GAM7, for Google Workspace administration |
+| [`git`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/git/README.md) | git and gh, your git identity and GitHub account (git-account) |
+| [`go`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/go/README.md) | Go and gopls, for building anfsd |
+| [`herdr-app`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/herdr-app/README.md) | The Herdr desktop app on herdr-core: installed from its vendor script; it notifies of updates |
+| [`herdr-tui`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/herdr-tui/README.md) | herdr's TUI, the terminal workspace with its own server (optional, untried) |
+| [`herdr`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/herdr/README.md) | herdr-core (hc), terminals for agents that stay alive |
+| [`nvim`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/nvim/README.md) | Neovim, with ripgrep, the tree-sitter CLI (builds parsers) and its plugin config |
+| [`obsidian`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/obsidian/README.md) | Obsidian vaults (ovm) and the nvim plugin |
+| [`oh-my-bash`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/oh-my-bash/README.md) | oh-my-bash, a theme, plugins and shell shortcuts, on anfs/bash |
+| [`oh-my-zsh`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/oh-my-zsh/README.md) | oh-my-zsh, its plugins and the powerlevel10k prompt, on anfs/zsh |
+| [`pmm-installers`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/pmm-installers/README.md) | pmm's installer kinds: truenas (TrueNAS installed through its installer's API) |
+| [`remotefs`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/remotefs/README.md) | Named mounts of remote directories over ssh (remotefs) |
+| [`ssh`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/ssh/README.md) | ssh keys (ssh-key), per-host config in ~/.ssh/config.d, and ssh events |
+| [`ventoy`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/ventoy/README.md) | Ventoy USB sticks of bootable ISOs, copied from the ISO store (ventoy) |
+| [`vsm`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/vsm/README.md) | Your vaults and secrets for fnox, on any backend, a plugin per backend (vsm) |
 
 | Container | What it is |
 | --- | --- |
-| [`authentik`](https://github.com/anfs-io/stack/blob/main/containers/authentik/README.md) | Self-hosted identity provider (SSO, OAuth2, OIDC, SAML) |
-| [`cloudflared`](https://github.com/anfs-io/stack/blob/main/containers/cloudflared/README.md) | Cloudflare Tunnel connector, run by the cloudflare-tunnel edge |
-| [`dockge`](https://github.com/anfs-io/stack/blob/main/containers/dockge/README.md) | Web UI for managing compose stacks |
-| [`gitlab`](https://github.com/anfs-io/stack/blob/main/containers/gitlab/README.md) | GitLab CE, self-hosted git, merge requests and CI (on the shared postgres and valkey) |
-| [`glitchtip`](https://github.com/anfs-io/stack/blob/main/containers/glitchtip/README.md) | Self-hosted error tracking (Sentry-compatible) |
-| [`n8n`](https://github.com/anfs-io/stack/blob/main/containers/n8n/README.md) | Workflow automation |
-| [`openbao`](https://github.com/anfs-io/stack/blob/main/containers/openbao/README.md) | The machine-secrets store (KV, transit, AppRole, audit); Raft, static seal, self-init, TLS, daily snapshots |
-| [`penpot`](https://github.com/anfs-io/stack/blob/main/containers/penpot/README.md) | Penpot, the open-source design canvas (self-hosted, with its MCP server) |
-| [`postgres`](https://github.com/anfs-io/stack/blob/main/containers/postgres/README.md) | The shared pcm postgres; dependents get their own database and login role |
-| [`telemetry`](https://github.com/anfs-io/stack/blob/main/containers/telemetry/README.md) | Traces, metrics and logs (otel-collector, tempo, victoriametrics, victorialogs, grafana) |
-| [`traefik`](https://github.com/anfs-io/stack/blob/main/containers/traefik/README.md) | Reverse proxy for pcm ingress |
-| [`valkey`](https://github.com/anfs-io/stack/blob/main/containers/valkey/README.md) | The shared pcm key-value store (Redis-compatible) |
+| [`authentik`](https://github.com/anfs-io/anfs-extensions/blob/main/containers/authentik/README.md) | Self-hosted identity provider (SSO, OAuth2, OIDC, SAML) |
+| [`cloudflared`](https://github.com/anfs-io/anfs-extensions/blob/main/containers/cloudflared/README.md) | Cloudflare Tunnel connector, run by the cloudflare-tunnel edge |
+| [`dockge`](https://github.com/anfs-io/anfs-extensions/blob/main/containers/dockge/README.md) | Web UI for managing compose stacks |
+| [`gitlab`](https://github.com/anfs-io/anfs-extensions/blob/main/containers/gitlab/README.md) | GitLab CE, self-hosted git, merge requests and CI (on the shared postgres and valkey) |
+| [`glitchtip`](https://github.com/anfs-io/anfs-extensions/blob/main/containers/glitchtip/README.md) | Self-hosted error tracking (Sentry-compatible) |
+| [`n8n`](https://github.com/anfs-io/anfs-extensions/blob/main/containers/n8n/README.md) | Workflow automation |
+| [`openbao`](https://github.com/anfs-io/anfs-extensions/blob/main/containers/openbao/README.md) | The machine-secrets store (KV, transit, AppRole, audit); Raft, static seal, self-init, TLS, daily snapshots |
+| [`penpot`](https://github.com/anfs-io/anfs-extensions/blob/main/containers/penpot/README.md) | Penpot, the open-source design canvas (self-hosted, with its MCP server) |
+| [`postgres`](https://github.com/anfs-io/anfs-extensions/blob/main/containers/postgres/README.md) | The shared pcm postgres; dependents get their own database and login role |
+| [`telemetry`](https://github.com/anfs-io/anfs-extensions/blob/main/containers/telemetry/README.md) | Traces, metrics and logs (otel-collector, tempo, victoriametrics, victorialogs, grafana) |
+| [`traefik`](https://github.com/anfs-io/anfs-extensions/blob/main/containers/traefik/README.md) | Reverse proxy for pcm ingress |
+| [`valkey`](https://github.com/anfs-io/anfs-extensions/blob/main/containers/valkey/README.md) | The shared pcm key-value store (Redis-compatible) |
 
 | Image | What it is |
 | --- | --- |
-| [`app-host`](https://github.com/anfs-io/stack/blob/main/images/app-host/README.md) | debian-13 with Docker Engine (Docker's apt repo), the user in docker; a Kamal target |
-| [`proxmox`](https://github.com/anfs-io/stack/blob/main/images/proxmox/README.md) | Proxmox VE 9 from Proxmox's ISO (automated installation); a lab node, amd64 |
-| [`rails-dev`](https://github.com/anfs-io/stack/blob/main/images/rails-dev/README.md) | debian-13 with anfs/ruby, anfs/rails (libpq and psql), anfs/node |
-| [`router`](https://github.com/anfs-io/stack/blob/main/images/router/README.md) | debian-13 as a router (nftables, keepalived, FRR, dnsmasq, WireGuard), unconfigured |
-| [`solana-dev`](https://github.com/anfs-io/stack/blob/main/images/solana-dev/README.md) | debian-13 with anfs/solana (Agave, cargo-build-sbf, Anchor), pinned by the package |
-| [`truenas`](https://github.com/anfs-io/stack/blob/main/images/truenas/README.md) | TrueNAS 27 installed through its installer's API; the lab's NAS, amd64 |
+| [`app-host`](https://github.com/anfs-io/anfs-extensions/blob/main/images/app-host/README.md) | debian-13 with Docker Engine (Docker's apt repo), the user in docker; a Kamal target |
+| [`proxmox`](https://github.com/anfs-io/anfs-extensions/blob/main/images/proxmox/README.md) | Proxmox VE 9 from Proxmox's ISO (automated installation); a lab node, amd64 |
+| [`rails-dev`](https://github.com/anfs-io/anfs-extensions/blob/main/images/rails-dev/README.md) | debian-13 with anfs/ruby, anfs/rails (libpq and psql), anfs/node |
+| [`router`](https://github.com/anfs-io/anfs-extensions/blob/main/images/router/README.md) | debian-13 as a router (nftables, keepalived, FRR, dnsmasq, WireGuard), unconfigured |
+| [`solana-dev`](https://github.com/anfs-io/anfs-extensions/blob/main/images/solana-dev/README.md) | debian-13 with anfs/solana (Agave, cargo-build-sbf, Anchor), pinned by the package |
+| [`truenas`](https://github.com/anfs-io/anfs-extensions/blob/main/images/truenas/README.md) | TrueNAS 27 installed through its installer's API; the lab's NAS, amd64 |
 
 Stack's stacks: `cim-lab` (a lab host); the agents and the dashboard are core's `agents` and
 `ui` stacks. `stm show <stack>` lists what one installs. Stack's skills
-are in [skills/](https://github.com/anfs-io/stack/tree/main/skills): `bug-fix` (a space's
+are in [skills/](https://github.com/anfs-io/anfs-extensions/tree/main/skills): `bug-fix` (a space's
 coordinator fixing a bug report through a subagent in a job), `domain-modeling`, `pim-blueprints`,
 `project-eval`, `ruby-ui`, `ux-design`.
 

@@ -86,14 +86,14 @@ Software or dotfiles that ppm installs: files linked into place, and the steps t
 A package that installs a program and its plugin manager with the program's stock behaviour, and
 makes it load a drop-in folder that your own packages write into.
 
-- See: [Frameworks](https://github.com/anfs-io/stack/blob/main/docs/pde.md)
+- See: [Frameworks](https://github.com/anfs-io/anfs-extensions/blob/main/docs/pde.md)
 
 ### reference config
 
 anfs's `reference-*` packages: a working setup over the framework packages, to start from and
 change.
 
-- See: [The reference config](https://github.com/anfs-io/stack/blob/main/docs/reference.md)
+- See: [The reference config](https://github.com/anfs-io/anfs-extensions/blob/main/docs/reference.md)
 
 ### container
 

@@ -306,7 +306,7 @@ reads this machine's `~/.config/anfs/machine.yml` first. anfs's sources:
 | --- | --- | --- |
 | [.anfs](https://github.com/anfs-io/.anfs) | `anfs/anfs` | anfs-io's `organization.yml` |
 | [system](https://github.com/anfs-io/system) | `anfs/kernel` | this repository |
-| [stack](https://github.com/anfs-io/stack) | `anfs/extensions` | the packages (grouped by category: `ppm category list` to see them, `ppm install @ai` for one), `containers/` and `skills/` |
+| [anfs-extensions](https://github.com/anfs-io/anfs-extensions) | `anfs/extensions` | the packages (grouped by category: `ppm category list` to see them, `ppm install @ai` for one), `containers/` and `skills/` |
 
 `anfs source list` shows what each source provides. See each repo's README for what it holds, and
 [the `ppm` package](packages/ppm/README.md#sources-and-precedence) for how the lists are

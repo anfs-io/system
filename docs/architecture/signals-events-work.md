@@ -45,7 +45,7 @@ Dashed lines are not built yet.
 
 ## Signals
 
-The `telemetry` container in stack ([its README](https://github.com/anfs-io/stack/blob/main/containers/telemetry/README.md))
+The `telemetry` container in stack ([its README](https://github.com/anfs-io/anfs-extensions/blob/main/containers/telemetry/README.md))
 runs the receiver and the stores:
 
 | Port | Service | Takes |

@@ -2,12 +2,12 @@
 # the shape of the machine's own file.
 # Read-only, read from the installed tool itself: a new release changes it without touching
 # anyone's file. A machine overrides it in ~/.config/anfs/machine.yml (anfs organization
-# set, anfs source update), never here. anfs-io's repositories keep their GitHub names for now:
-# kernel is anfs-io/system, extensions anfs-io/stack.
+# set, anfs source update), never here. kernel is anfs-io/system (its GitHub name for now),
+# extensions anfs-io/anfs-extensions (an organisation's public source's standard name: talc).
 organizations:
   anfs:
     origin: anfs-io
     resolve: auto
     sources:
       kernel: {origin: system}
-      extensions: {origin: stack}
+      extensions: {origin: anfs-extensions}

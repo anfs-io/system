@@ -42,7 +42,7 @@ setup() {
 
 # The tool's own list, as lib/anfs/machine.yml ships it
 tool_list() {
-  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n      extensions: {origin: stack}\n' > "$GITSRC_DEFAULT_LIST"
+  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n      extensions: {origin: anfs-extensions}\n' > "$GITSRC_DEFAULT_LIST"
 }
 # Organisation <org>'s declaration (its organization.yml, as gitsrc_org_link links it): stdin
 decl() { mkdir -p "$GITSRC_ORGS_DIR"; cat > "$GITSRC_ORGS_DIR/$1.yml"; }
@@ -79,9 +79,9 @@ view() {
     "acme/tools file://$T/remotes/acme-io/acme-tools org ovr true" \
     "anfs/anfs file://$T/remotes/anfs-io/.anfs default - true" \
     "anfs/kernel file://$T/remotes/anfs-io/system default ovr true" \
-    "anfs/extensions file://$T/remotes/anfs-io/stack default - true")" ]
+    "anfs/extensions file://$T/remotes/anfs-io/anfs-extensions default - true")" ]
   [ "${GITSRC_ORGS[*]}" = "acme acme acme anfs anfs anfs" ]
-  [ "${GITSRC_ORIGINS[*]}" = ".anfs web acme-tools .anfs system stack" ]
+  [ "${GITSRC_ORIGINS[*]}" = ".anfs web acme-tools .anfs system anfs-extensions" ]
   [ "${GITSRC_REFS[2]} ${GITSRC_REFS[4]}" = "v1 v2" ]
   # each value's layer
   [ "${GITSRC_KLAY[o:acme.origin]}" = machine ]
