@@ -31,7 +31,7 @@ has it; `<org>/<name>` picks one (`pmm image list` shows the shadowed ones):
 1. `local`: `~/.config/anfs/tools/pmm/images/<name>/` (`$_PMM_IMAGES_DIR`), not in git
 2. every anfs source with an `images/` directory (a kind of its own; `machines/images/` before
    pmm 0.15 is still read for one release, with a warning: `git mv machines/images images`), in anfs's priority order (`anfs source list`: this machine's `~/.config/anfs/machine.yml`, the
-   organisations' declarations, then the tool's own list; `anfs/kernel` ships `debian-13` and `fedora-44`, and their ISO installs `-netinst`; `anfs/extensions` ships images by capability, `solana-dev` and `rails-dev`, for the machines an organization's source defines; the anfs/anfs source adds `anfs-dev` and
+   organisations' declarations, then the tool's own list; `anfs/kernel` ships `debian-13` and `fedora-44`, and their ISO installs `-netinst`; `anfs/extensions` ships images by capability, `rails-dev` for one, for the machines an organization's source defines (lgat's `lgat/solana-dev` is in its own source); the anfs/anfs source adds `anfs-dev` and
    `anfs-test-macos`). A source with `resolve: explicit` is passed over by a plain
    name: only `<org>/<name>` reaches its images (`lgat/solana-dev`)
 

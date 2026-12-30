@@ -2739,7 +2739,7 @@ validate` fails a resource left there.
     anfs/anfsd's `io.anfs.anfsd` / `anfsd.service`: lib/anfs/service.sh), podman's machine (`pcm
     up` on macOS);
   - anfs/ssh's one `Include config.d/*.conf` line appended to `~/.ssh/config` (it is what makes
-    `config.d/` work; idempotent), and anfs/gam's `gam.cfg` (GAM fixes the place): future
+    `config.d/` work; idempotent), and roteoh/gam's `gam.cfg` (GAM fixes the place): future
     `setup:` steps;
   - anfs/firstmate's trust entry in Claude Code's `~/.claude.json` (that tool's file, mostly its
     state; its README says so);
@@ -5119,7 +5119,7 @@ Rules:
   `$BIN_DIR`, unconditionally. Each call prepends, so that order leaves `~/.local/bin` first.
 - **`ensure_path` is rc-provided base API in both shells.** `.zshrc` and `.bashrc` each define it
   before their snippet loop, so a portable `sh/` snippet may call it, not only a `zsh/` or
-  `bash/` one (`anfs/ruby`, `anfs/go` and `anfs/solana` do).
+  `bash/` one (`anfs/ruby` and `anfs/go` do).
 - **A shell whose rc path is fixed has to move the distro's file aside.** `~/.bashrc` exists on
   stock Debian and Fedora, so `anfs/bash`'s `pre_install` renames it to `.bashrc.pre-ppm` (and
   `post_remove` restores it); otherwise the install stops on it and `-f` would move it aside. Note

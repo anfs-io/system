@@ -95,7 +95,11 @@ outside projects declares `anfs-ui-page` or `project-eval` in its `space.yml`).
 [pde](https://github.com/anfs-io/anfs-extensions/blob/main/docs/pde.md),
 [pdt](https://github.com/anfs-io/anfs-extensions/blob/main/docs/pdt.md),
 [utils](https://github.com/anfs-io/anfs-extensions/blob/main/docs/utils.md). `ppm show <package>` explains
-any package, README or not. The packages with a README:
+any package, README or not. Other organisations publish theirs from their own `<GitHub owner>/anfs-extensions`
+(`anfs source create <org>/extensions anfs-extensions`): Roteoh's gam
+([roteoh/anfs-extensions](https://github.com/roteoh/anfs-extensions)), LGAT's solana, txtx, surfpool
+and the solana-dev image ([lgat-io/anfs-extensions](https://github.com/lgat-io/anfs-extensions)). The packages
+with a README:
 
 | Package | What it is |
 | --- | --- |
@@ -105,7 +109,6 @@ any package, README or not. The packages with a README:
 | [`cloud-infrastructure-manager`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/cloud-infrastructure-manager/README.md) | A site's cloud, from its metal to its services, converged in layers (cim) |
 | [`firstmate`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/firstmate/README.md) | Firstmate, a harness that runs and supervises crewmates, on herdr |
 | [`fnox`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/fnox/README.md) | fnox, for secrets resolved per directory (1Password and others) |
-| [`gam`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/gam/README.md) | GAM7, for Google Workspace administration |
 | [`git`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/git/README.md) | git and gh, your git identity and GitHub account (git-account) |
 | [`go`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/go/README.md) | Go and gopls, for building anfsd |
 | [`herdr-app`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/herdr-app/README.md) | The Herdr desktop app on herdr-core: installed from its vendor script; it notifies of updates |
@@ -142,7 +145,6 @@ any package, README or not. The packages with a README:
 | [`proxmox`](https://github.com/anfs-io/anfs-extensions/blob/main/images/proxmox/README.md) | Proxmox VE 9 from Proxmox's ISO (automated installation); a lab node, amd64 |
 | [`rails-dev`](https://github.com/anfs-io/anfs-extensions/blob/main/images/rails-dev/README.md) | debian-13 with anfs/ruby, anfs/rails (libpq and psql), anfs/node |
 | [`router`](https://github.com/anfs-io/anfs-extensions/blob/main/images/router/README.md) | debian-13 as a router (nftables, keepalived, FRR, dnsmasq, WireGuard), unconfigured |
-| [`solana-dev`](https://github.com/anfs-io/anfs-extensions/blob/main/images/solana-dev/README.md) | debian-13 with anfs/solana (Agave, cargo-build-sbf, Anchor), pinned by the package |
 | [`truenas`](https://github.com/anfs-io/anfs-extensions/blob/main/images/truenas/README.md) | TrueNAS 27 installed through its installer's API; the lab's NAS, amd64 |
 
 Stack's stacks: `cim-lab` (a lab host); the agents and the dashboard are core's `agents` and
