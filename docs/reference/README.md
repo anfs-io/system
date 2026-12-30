@@ -97,7 +97,8 @@ outside projects declares `anfs-ui-page` or `project-eval` in its `space.yml`).
 [utils](https://github.com/anfs-io/anfs-extensions/blob/main/docs/utils.md). `ppm show <package>` explains
 any package, README or not. Other organisations publish theirs from their own `<GitHub owner>/anfs-extensions`
 (`anfs source create <org>/extensions anfs-extensions`): rws's cim and pikvm, with the cim-lab stack
-and the home-lab guide ([rws-io/anfs-extensions](https://github.com/rws-io/anfs-extensions)), Roteoh's gam
+and the home-lab guide ([rws-io/anfs-extensions](https://github.com/rws-io/anfs-extensions)), rjayroach's
+reference config, remotefs and ethereum ([rjayroach/anfs-extensions](https://github.com/rjayroach/anfs-extensions)), Roteoh's gam
 ([roteoh/anfs-extensions](https://github.com/roteoh/anfs-extensions)), LGAT's solana, txtx, surfpool
 and the solana-dev image ([lgat-io/anfs-extensions](https://github.com/lgat-io/anfs-extensions)). The packages
 with a README:
@@ -119,7 +120,6 @@ with a README:
 | [`oh-my-bash`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/oh-my-bash/README.md) | oh-my-bash, a theme, plugins and shell shortcuts, on anfs/bash |
 | [`oh-my-zsh`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/oh-my-zsh/README.md) | oh-my-zsh, its plugins and the powerlevel10k prompt, on anfs/zsh |
 | [`pmm-installers`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/pmm-installers/README.md) | pmm's installer kinds: truenas (TrueNAS installed through its installer's API) |
-| [`remotefs`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/remotefs/README.md) | Named mounts of remote directories over ssh (remotefs) |
 | [`ssh`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/ssh/README.md) | ssh keys (ssh-key), per-host config in ~/.ssh/config.d, and ssh events |
 | [`ventoy`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/ventoy/README.md) | Ventoy USB sticks of bootable ISOs, copied from the ISO store (ventoy) |
 | [`vsm`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/vsm/README.md) | Your vaults and secrets for fnox, on any backend, a plugin per backend (vsm) |

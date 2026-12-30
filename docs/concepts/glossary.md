@@ -90,10 +90,10 @@ makes it load a drop-in folder that your own packages write into.
 
 ### reference config
 
-anfs's `reference-*` packages: a working setup over the framework packages, to start from and
-change.
+rjayroach's packages of the framework packages' names, each a layer over its framework
+(`rjayroach/zsh` over `anfs/zsh`): a working setup to start from and change.
 
-- See: [The reference config](https://github.com/anfs-io/anfs-extensions/blob/main/docs/reference.md)
+- See: [The reference config](https://github.com/rjayroach/anfs-extensions/blob/main/docs/reference.md)
 
 ### container
 
