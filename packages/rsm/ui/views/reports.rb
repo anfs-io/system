@@ -107,13 +107,17 @@ module Views
           end
           td(class: "#{CELL} #{TERM} sm:@max-4xl:hidden max-sm:text-xs") { report.definition || "by hand" }
           td(class: "#{CELL} sm:@max-3xl:hidden max-sm:hidden") { window(report) }
-          td(class: "#{CELL} #{NUM} text-xs max-sm:text-muted-foreground") { report.generated_day || "-" }
+          td(class: "#{CELL} #{NUM} text-xs max-sm:text-muted-foreground") do
+            span(class: "sm:hidden #{TERM}") { "written " } if report.generated_day
+            plain report.generated_day || "-"
+          end
           count_cell(report.done, "done")
           count_cell(report.dropped, "dropped", "sm:@max-2xl:hidden")
           count_cell(report.added, "added", "sm:@max-2xl:hidden")
           td(class: "#{CELL} #{NUM} text-right sm:@max-xl:hidden max-sm:text-xs") do
             next plain("-") if report.findings_count.nil?
 
+            span(class: "sm:hidden #{TERM}") { "findings " }
             span(class: report.blocking_count.to_i.positive? ? "text-destructive" : nil,
                  title: "#{report.blocking_count.to_i} blocking, #{report.minor_count.to_i} minor") do
               report.findings_count.to_s
