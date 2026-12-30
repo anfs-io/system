@@ -168,7 +168,7 @@ machines/<name>/machine.yml in a source, or in $_PMM_MACHINES_DIR:
                        or M2 has none). Never an emulated (tcg) guest
   provision:           steps run in the machine after its first up
     - sh: setup.sh     (state.yml's provisioned:), and again by `pmm
-                       provision` or `up --provision`: <provisioner>: <path>,
+                       apply` or `up --provision`: <provisioner>: <path>,
                        the path from the resource's directory (a
                        project's: its file's). A provisioner as an image's
                        step has it (pmm help provisioners), told

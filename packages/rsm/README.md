@@ -23,7 +23,7 @@ The stores, their repos and the spaces below are dsm's, and so are a store's doc
 records, which records a commit's trailers name, and a report's file; its items and units are
 wim's; what a report is, Quire's: rsm asks their commands (`dsm store show`, `record list`,
 `record create`, `record update`, `show --text`, `question`, `git history ls`; `wim list --at`,
-`wim unit list --at`; `quire type show report`; `depends: [dsm, wim, quire]`), never their files
+`wim unit list --at`; `quire show report`; `depends: [dsm, wim, quire]`), never their files
 or wsm's layout (anfs-860hm: one tool keeps each kind).
 
 ## Install
@@ -38,7 +38,7 @@ ppm install anfs/rsm
 | --- | --- |
 | `rsm list [entry]` | The reports written in the store: `REPORT NAME ENTRY FINDINGS COVERAGE`, oldest first by their window's end (`--json`: the rows of its view, `views.sql`, as `dsm record list --view rsm` and dsmd give them) |
 | `rsm show <report>` | One report, by its id or path: its fields as written and its name, derived |
-| `rsm report-type show` | The store's report type: Quire's as the store applies it (`--json`: `quire type show report`'s object; the SDK's models read it) |
+| `rsm report-type show` | The store's report type: Quire's as the store applies it (`--json`: `quire show report`'s object; the SDK's models read it) |
 | `rsm definition list` | The report definitions in the sources: `DEFINITION AUDIENCE DESCRIPTION`, the definition its `<org>/<name>` (`--json`: `definition`, `audience`, `description`, `path`, `shadowed`) |
 | `rsm definition show <definition>` | One definition's settings, its source and the sources it shadows |
 | `rsm entry list` | The space's entries (`space.yml`'s `rsm.reports`): `ENTRY DEFINITION AUDIENCE READS LAST` |

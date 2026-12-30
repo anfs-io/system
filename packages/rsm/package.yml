@@ -5,7 +5,7 @@ categories: [ai]
 # anfs: its libraries (the sources, where report definitions are found); dsm: the stores, their
 # spaces' repos, the spaces below and their records, a report's file kept by its store layer, read
 # and written through its commands; wim: the stores' items and units, read through its commands;
-# quire: what a report means, its fields and their order (rsm calls quire type show report --json,
+# quire: what a report means, its fields and their order (rsm calls quire show report --json,
 # never its files: every tool that keeps a kind reads Quire for it)
 depends:
   - core

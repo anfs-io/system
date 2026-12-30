@@ -1,5 +1,5 @@
 # Quire 1: the standard document type item (QUIRE.md), the values its fields take. Its fields are
-# item.schema.yml's; `quire type show item` gives both. A document store's own values (its
+# item.schema.yml's; `quire show item` gives both. A document store's own values (its
 # quire.yml: egret, anfs-ucbxp) replace these lists, never the schema.
 name: item
 title: Item

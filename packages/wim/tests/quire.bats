@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # wim reads Quire (hearth, anfs-vpwr0): an item's kinds, workflow states and fields come from quire's
-# command (quire type show item --json), never a copy in wim's code. A stub quire with a kind and a
+# command (quire show item --json), never a copy in wim's code. A stub quire with a kind and a
 # state of its own is obeyed by create, update, validate and item validate; with no quire those
 # say so (69) while list and show still run; item show's fields in wim __schema are Quire's schema.
 # Run: _ANFS_TEST_UNSET=<a harness's variable prefix> timeout 300 /opt/homebrew/bin/bats packages/wim/tests/quire.bats </dev/null
@@ -28,10 +28,10 @@ setup() {
 # A quire first on PATH whose item type adds the kind chore and the state doing (category active)
 stub_quire() {
   local real
-  real=$(quire type show item --json)
+  real=$(quire show item --json)
   mkdir -p "$STUB"
   jq -c '.kinds += ["chore"] | .states += [{"name": "doing", "category": "active"}]' <<< "$real" > "$STUB/item.json"
-  printf '#!/usr/bin/env bash\n[ "$*" = "type show item --json" ] || exit 64\ncat "%s"\n' "$STUB/item.json" > "$STUB/quire"
+  printf '#!/usr/bin/env bash\n[ "$*" = "show item --json" ] || exit 64\ncat "%s"\n' "$STUB/item.json" > "$STUB/quire"
   chmod +x "$STUB/quire"
   export PATH="$STUB:$PATH"
   [ "$(command -v quire)" = "$STUB/quire" ]

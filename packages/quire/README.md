@@ -16,8 +16,8 @@ gives both:
 
 ```sh
 quire show item                  # the item type, as text
-quire type show item --json      # the same, with schema: the JSON Schema whole
-quire type show report --json    # the report type
+quire show item --json      # the same, with schema: the JSON Schema whole
+quire show report --json    # the report type
 ```
 
 `quire.type.show` is its method (a read) through `anfs rpc`.

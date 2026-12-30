@@ -1,5 +1,5 @@
 # Quire 2: a report's stored front matter (QUIRE.md, Reports). JSON Schema 2020-12, written in YAML;
-# quire type show report --json gives it whole under schema. The one source of what a report's
+# quire show report --json gives it whole under schema. The one source of what a report's
 # fields are: rsm reads it through that command, never this file. A report is written once by rsm, a
 # snapshot: no kinds, no workflow. Its id is the store engine's, given when it is written, with no
 # meaning in it; its name (the definition's title and the date of generated.at) is derived for

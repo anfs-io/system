@@ -25,7 +25,7 @@ wim_setup() {
   ln -s "$PKG/home/.local/lib/anfs/tools/wim" "$HOME/.local/lib/anfs/tools/wim"
   ln -s "$PKG/home/.local/bin/wim" "$HOME/.local/bin/wim"
   WIM="$HOME/.local/bin/wim"
-  # quire, the item type wim reads (quire type show item), linked as ppm links it
+  # quire, the item type wim reads (quire show item), linked as ppm links it
   quire_link "$_WIM_QUIRE"
   # wim calls dsm by name, as it is installed
   export PATH="$HOME/.local/bin:$PATH"

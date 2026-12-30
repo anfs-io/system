@@ -5,7 +5,7 @@ categories: [ai]
 # anfs: its libraries; dsm: the docs stores wim's records are kept in (wim calls dsm's commands:
 # dsm record list, show, create, update, commit, resolve; dsm git branch list; dsm store show),
 # never its library; quire: what an item means, its kinds, workflow states and fields (wim calls
-# quire type show item --json, never its files: every tool that keeps a kind reads Quire for it;
+# quire show item --json, never its files: every tool that keeps a kind reads Quire for it;
 # dsm, the store engine, never does)
 depends:
   - core

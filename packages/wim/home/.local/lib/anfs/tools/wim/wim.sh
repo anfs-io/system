@@ -41,7 +41,7 @@ DSM_TRAILER=Dsm-Item
 
 _wim_in() { [[ " $2 " == *" $1 "* ]]; }
 
-# Quire's item type (the quire package: QUIRE.md), from its command, `quire type show item --json`,
+# Quire's item type (the quire package: QUIRE.md), from its command, `quire show item --json`,
 # with the store's own values over it (its `quire.yml`, at the store's root: egret, anfs-ucbxp
 # Q1), once a process: WM_KINDS, WM_STATES (their names, in order), WM_ITEM_FIELDS (the schema's
 # fields), WM_KIND_DEFAULT, WM_STATE_DEFAULT, WM_CATEGORY[<state>] (its category: the tools bind to
@@ -101,7 +101,7 @@ _WIM_JQ_QUIRE='
 _wim_quire() {
   [[ -z "${WM_KINDS:-}" ]] || return 0
   local json t v q=null tags=""
-  json=$(quire type show item --json </dev/null 2>/dev/null) && [[ -n "$json" ]] ||
+  json=$(quire show item --json </dev/null 2>/dev/null) && [[ -n "$json" ]] ||
     anfs_fail 69 "quire is not installed: ppm install anfs/quire"
   # the store's quire.yml (its root's: the store known, else resolved now)
   [[ -n "${WM_SRC:-}" ]] || _wim_store

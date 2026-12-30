@@ -1,5 +1,5 @@
 # Quire 2: the standard document type report (QUIRE.md, Reports), the values its fields take; its
-# fields are report.schema.yml's, and quire type show report gives both. A report is written once by
+# fields are report.schema.yml's, and quire show report gives both. A report is written once by
 # rsm, a snapshot (FORMAT.md 2.9.1's class): no kinds, no workflow states, so its lists are empty; a
 # store has none of its own to set. Its findings' checks and severities are the schema's enums
 # ($defs.finding), the reconcile's own (rsm's code checks them).

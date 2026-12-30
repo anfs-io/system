@@ -16,7 +16,7 @@ releases next).
 - `<type>.yml`: the standard document type, the values those fields take: its kinds, its
   workflow states each in a category, the defaults, the tag namespaces with a meaning.
 
-Both are read through one command, `quire type show <type>` (`--json` has the schema whole), never
+Both are read through one command, `quire show <type>` (`--json` has the schema whole), never
 their files: the tool that keeps a type reads Quire through it (wim for items, rsm for reports),
 and its clients (the ui, the SDK's models) read the type through that tool (core AGENTS.md, "The
 document layers").

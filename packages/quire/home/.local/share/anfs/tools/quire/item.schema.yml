@@ -1,5 +1,5 @@
 # Quire 1: an item's stored front matter (QUIRE.md; FORMAT.md 2.3 its encoding). JSON Schema 2020-12,
-# written in YAML; `quire type show item --json` gives it as JSON under `schema`. The one source of
+# written in YAML; `quire show item --json` gives it as JSON under `schema`. The one source of
 # what an item's fields are: wim reads it through that command, never this file.
 #
 # What a document store may set for itself (its kinds, its workflow states, its tags: egret,

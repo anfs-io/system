@@ -206,7 +206,7 @@ What other tools take of a `space.yml` is in `wsm ls --json` too, so none reads 
 | Key | What |
 | --- | --- |
 | `parent` | the nearest space above it (`lgat` for `lgat/tech/web` when there is no `lgat/tech`), null at a root |
-| `sections` | every block but wsm's, by package, as written (a `space.yml` of two documents merged): `psm`, `dsm` (`stores`, `notices`), `pcm` (`containers`), `pmm` (`machines`), `agm` (`coordinator`, `hooks`, `mcp`), `anfsd` (`approvals`, `access`, `rules`, `post_merge`, `dispatcher`), `rsm`, `cxm`, `hrm` and any other block; a block absent when the file has none, `{}` for none at all. A tool reads `.sections.<its package>`: `wsm ls --json \| jq '.[] \| {space, docs: .sections.dsm.stores.docs}'` |
+| `sections` | every block but wsm's, by package, as written (a `space.yml` of two documents merged): `psm`, `dsm` (`stores`, `notices`), `pcm` (`containers`), `pmm` (`machines`), `agm` (`coordinator`, `routes`, `hooks`, `mcp`), `anfsd` (`approvals`, `access`, `routes`, `post_merge`, `dispatcher`), `rsm`, `cxm`, `hrm` and any other block; a block absent when the file has none, `{}` for none at all. A tool reads `.sections.<its package>`: `wsm ls --json \| jq '.[] \| {space, docs: .sections.dsm.stores.docs}'` |
 | `stamp` | the `space.yml`'s git blob hash: it changes when the file's content does, so a reader caches what it took on it |
 | `sources` | the sources the space works on, its `source:` entries (linked into it), by the entry's path: `source` (as written), `name`, `dir` (the source's clone, where anfs keeps it) and `status` (the link's: `ok`, `missing`, `missing src`, `wrong`, `in the way`, `invalid`); `{}` for none. How the other tools find them (agm's guard), with their spaces (`wsm ls --json \| jq '.[] \| {space, sources: (.sources \| keys)}'`) |
 
@@ -363,9 +363,9 @@ its package reads it alone: `wsm.{on_enter,anfs}` wsm's; `psm.{skills,inherit}` 
 installs them); `dsm.{stores,notices}` dsm's (`stores`: which repository is the document store and
 the register, by name, `{docs: docs, register: docs}`; `dsm store list --json` says which spaces
 read each store); `pcm.containers`, `pmm.machines`; `agm.coordinator` (`{harness:
-claude|none, wake, window, arm}`, and what its runs get), `agm.hooks` (the lifecycle hooks, the guard
+claude|none, wake, window, arm}`, and what its runs get), `agm.routes` (what wakes the coordinator), `agm.hooks` (the lifecycle hooks, the guard
 `before-edit`'s: `{guard: {level: block, except: [<name>]}}`) and `agm.mcp` agm's;
-`anfsd.{approvals,access,rules,post_merge,dispatcher}` anfsd's; `rsm.reports` (`[{name: weekly,
+`anfsd.{approvals,access,routes,post_merge,dispatcher}` anfsd's; `rsm.reports` (`[{name: weekly,
 report: weekly-summary}]`); `cxm.context`; `hrm.people` (`[{role: CEO, person: jdoe, owner:
 true}]`). Every other tool takes a block from `wsm ls --json`'s `sections`, never the file. A
 tool names a repository by its name, learnt through `wsm repo ls --json` (`name`;
@@ -384,7 +384,7 @@ key too) and nothing is reflowed: `skills` into `psm.skills` (`wsm.inherit_skill
 `pmm`, `coordinator` into `agm.coordinator` (`claude` as `{harness: claude}`), `agents`'
 `coordinator` into `agm.coordinator` and its `hooks` into `agm.hooks` (its other entries, roles,
 dropped and said: anfs-5biq8; so are `agm.agents`', its `coordinator` becoming `agm.coordinator`), `mcp` into `agm.mcp`, `anfs` into `wsm.anfs`,
-`approvals`, `access`, `rules`, `post_merge` and `dispatcher` into `anfsd`, `reports`, `context`
+`approvals`, `access`, `rules` (as `routes`), `post_merge` and `dispatcher` into `anfsd`, `reports`, `context`
 and `people` into `rsm`, `cxm` and `hrm`. The result is checked against the same move done on the
 data: when they differ the file is left as it was, and said. Before that, the older shape: `role:
 docs`/`register` into `dsm.stores`, `policy:` into `notices` and `approvals`, the sources

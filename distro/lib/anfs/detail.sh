@@ -55,7 +55,7 @@
 #       JSON: a string; with --yaml or --json, the value parsed. T is shown in place of the text
 #       (a merged view's YAML, its --json lib/anfs/layers.sh's object). With --yaml or --json
 #       the key may be a map declared with no members ({}): the document parsed is its whole value
-#       (quire type show's schema)
+#       (quire show's schema)
 #   anfs_detail        print the thing: text (several: a blank line between), or the JSON
 #   anfs_detail_end    after the last (a --detail-json array command): the array's `]`
 #

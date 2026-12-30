@@ -2,7 +2,7 @@
 # rsm's reports: the definitions (a source's report-definitions/<name>/report.md), a space's
 # entries (space.yml's rsm.reports), the reconcile of the facts (facts.sh) into findings and
 # counted scores, the narrative, the checks (report validate's) and the record written to the
-# space's docs store (Quire's report type, its fields in the order quire type show report gives
+# space's docs store (Quire's report type, its fields in the order quire show report gives
 # them: scholar, anfs-9w5zq). Sourced by rsm after facts.sh. The bash floor.
 #
 #   definition  report-definitions/<name>/report.md: front matter (its settings, below) and a
@@ -236,13 +236,13 @@ _rs_use() {
   RS_DIR=$(cd -P -- "$d" && pwd -P)
 }
 
-# Quire's report type, once a process (quire type show report --json: what a report means, its
+# Quire's report type, once a process (quire show report --json: what a report means, its
 # fields in their order; every tool that keeps a kind reads Quire for it, never its files):
 # RS_QUIRE_JSON, RS_FIELDS (its fields, in order)
 _rs_quire() {
   [[ -z "${RS_FIELDS:-}" ]] || return 0
   local json
-  json=$(quire type show report --json </dev/null 2>/dev/null) && [[ -n "$json" ]] ||
+  json=$(quire show report --json </dev/null 2>/dev/null) && [[ -n "$json" ]] ||
     anfs_fail 69 "quire is not installed, or has no report type: ppm install anfs/quire"
   RS_QUIRE_JSON="$json"
   RS_FIELDS=$(jq -r '.fields | join(" ")' <<< "$json" 2>/dev/null)
@@ -763,7 +763,7 @@ _rs_notify() {
 
 # The report's front matter (YAML, between its --- lines) on stdout, from <facts file>: Quire's
 # report type's fields (cowboy, anfs-stvz8: flat, named by the naming standard), in the order
-# quire type show report gives them (_rs_quire's RS_FIELDS), those it does not name after them.
+# quire show report gives them (_rs_quire's RS_FIELDS), those it does not name after them.
 # Its id: RS_SAME_ID's, a report written again (-f, dsm record update), else none: the store gives
 # it (dsm record create). generated: rsm, unless dsm writes the agent's
 _rs_fm() {

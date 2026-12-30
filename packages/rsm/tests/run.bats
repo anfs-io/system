@@ -32,7 +32,7 @@ report() {
   [ "$(fm "$F" | jq -r '"\(.item_ids | join(",")) \(.done_item_ids | join(",")) \(.blocking_count) \(.minor_count) \(.claim_accuracy) \(.coverage) \(.claims_count) \(.commits_count)"')" = "acme-d0n1,acme-n0ev acme-d0n1,acme-n0ev 1 1 0.5 0.67 2 3" ]
   # flat (no map of rsm's own: OKF's generated only), in Quire's order; every key Quire's report's
   [ "$(fm "$F" | jq -r 'to_entries | map(select(.value | type == "object") | .key) | join(",")')" = "generated,window_from_commits,window_to_commits" ]
-  order=$(quire type show report --json | jq -c '.fields')
+  order=$(quire show report --json | jq -c '.fields')
   [ "$(fm "$F" | jq -c --argjson o "$order" 'keys_unsorted | map(. as $k | $o | index($k))')" = "$(fm "$F" | jq -c --argjson o "$order" 'keys_unsorted | map(. as $k | $o | index($k)) | sort')" ]
   [ "$(fm "$F" | jq -c --argjson o "$order" 'keys_unsorted - $o')" = "[]" ]
   grep -qx '# Weekly summary' "$F"
@@ -82,7 +82,7 @@ report() {
 @test "report-type show: Quire's report type as it is, the models' read" {
   run rsm report-type show --json
   [ "$status" -eq 0 ]
-  [ "$(jq -c . <<< "$output")" = "$(quire type show report --json | jq -c .)" ]
+  [ "$(jq -c . <<< "$output")" = "$(quire show report --json | jq -c .)" ]
   [ "$(jf "$output" '"\(.name) \(.kinds | length) \(.schema.properties.item_ids["x-quire-association"].class_name)"')" = "report 0 item" ]
   run rsm report-type show
   [[ "$output" == "Name: report"* ]]

@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# quire type show <type>: a document type from its two files, as text and as JSON (the schema whole
+# quire show <type>: a document type from its two files, as text and as JSON (the schema whole
 # in --json only), an unknown type, files missing, and its method (quire.type.show, a read).
 # Run: _ANFS_TEST_UNSET=<a harness's variable prefix> timeout 120 /opt/homebrew/bin/bats packages/quire/tests/type.bats </dev/null
 
@@ -10,7 +10,7 @@ bats_require_minimum_version 1.5.0
 setup() { quire_setup; }
 
 @test "--json: the declared keys in order, the type's values from item.yml, its fields from the schema" {
-  run --separate-stderr quire type show item --json
+  run --separate-stderr quire show item --json
   [ "$status" -eq 0 ]
   [ -z "$stderr" ]
   local j="$output"
@@ -31,7 +31,7 @@ setup() { quire_setup; }
 }
 
 @test "--json's schema is the file whole: its associations and \$defs kept" {
-  run --separate-stderr quire type show item --json
+  run --separate-stderr quire show item --json
   [ "$status" -eq 0 ]
   [ "$(jq -cS '.schema' <<< "$output")" = "$(schema_json item | jq -cS .)" ]
   [ "$(jq -c '.schema.properties.blocked_by_ids["x-quire-association"]' <<< "$output")" = \
@@ -51,26 +51,26 @@ setup() { quire_setup; }
 }
 
 @test "an unknown type: exit 1, the types there are, and next; none given: usage" {
-  run --separate-stderr quire type show unit
+  run --separate-stderr quire show unit
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"quire: no document type unit: one of item"* ]]
-  [[ "$stderr" == *"next: quire type show item"* ]]
-  run --separate-stderr quire type show
+  [[ "$stderr" == *"next: quire show item"* ]]
+  run --separate-stderr quire show
   [ "$status" -eq 64 ]
 }
 
 @test "its files missing or unreadable: exit 69, saying to install it again" {
   rm "$HOME/.local/share/anfs/tools/quire"
   mkdir -p "$HOME/.local/share/anfs/tools/quire"
-  run --separate-stderr quire type show item
+  run --separate-stderr quire show item
   [ "$status" -eq 69 ]
   [[ "$stderr" == *"ppm install anfs/quire"* ]]
   cp "$DATA/item.schema.yml" "$HOME/.local/share/anfs/tools/quire/"
-  run --separate-stderr quire type show item
+  run --separate-stderr quire show item
   [ "$status" -eq 69 ]
   [[ "$stderr" == *"item.yml is missing"* ]]
   printf 'kinds: [a\n' > "$HOME/.local/share/anfs/tools/quire/item.yml"
-  run --separate-stderr quire type show item --json
+  run --separate-stderr quire show item --json
   [ "$status" -eq 69 ]
   [[ "$stderr" == *"do not read"* ]]
 }
@@ -100,17 +100,17 @@ setup() { quire_setup; }
   local t0 t1 ms best=999999 k
   for k in 1 2 3; do
     t0=$EPOCHREALTIME
-    quire type show item --json >/dev/null
+    quire show item --json >/dev/null
     t1=$EPOCHREALTIME
     ms=$(( (${t1/./} - ${t0/./}) / 1000 ))
     (( ms >= best )) || best=$ms
   done
-  echo "# quire type show item --json: ${best} ms (best of 3)" >&3
+  echo "# quire show item --json: ${best} ms (best of 3)" >&3
   (( best < 2000 ))
 }
 
-@test "quire type show report: the report type from its two files, no kinds and no workflow; its schema whole" {
-  run --separate-stderr quire type show report --json
+@test "quire show report: the report type from its two files, no kinds and no workflow; its schema whole" {
+  run --separate-stderr quire show report --json
   [ "$status" -eq 0 ]
   [ -z "$stderr" ]
   local j="$output"
@@ -125,6 +125,6 @@ setup() { quire_setup; }
   [[ "$output" == $'Name: report\nTitle: Report\nVersion: 1\nDescription: '* ]]
   [[ "$output" != *Kinds:* && "$output" != *States:* ]]
   [[ "$output" == *$'\nFields:\n  - type\n  - id\n  - title\n'* ]]
-  run --separate-stderr quire type show unit
+  run --separate-stderr quire show unit
   [[ "$stderr" == *"one of item, report"* ]]
 }

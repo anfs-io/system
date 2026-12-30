@@ -2,7 +2,7 @@
 # rsm — the report suite manager: a space's reports, accounted from its records and its repos
 #
 # A report is a record of a space's document store, reports/<id>-<slug>.md (Quire's report type:
-# its fields and their order from quire type show report, scholar anfs-9w5zq; its id given by the
+# its fields and their order from quire show report, scholar anfs-9w5zq; its id given by the
 # store, no meaning in it; its name derived, "Release notes, 2026-12-29"), written by rsm from a
 # report definition: a source resource, report-definitions/<name>/report.md (Markdown: its
 # settings in the front matter, what the narrative is told in the body), found in the sources by
@@ -22,7 +22,7 @@
 # documents and records, which items a commit's trailers name, and the report's file are dsm's,
 # asked through its commands (dsm store show, record list, record create, list --at, unit list
 # --at, commits); rsm never reads wsm's layout or a store's files. What a report is, Quire's:
-# quire type show report, never its files. The libraries: ~/.local/lib/anfs/tools/rsm (facts.sh,
+# quire show report, never its files. The libraries: ~/.local/lib/anfs/tools/rsm (facts.sh,
 # report.sh, prompt.md, views.sql).
 #
 # Exit codes: 0 done; 1 not found (no such report, definition, entry or store), or a report
@@ -99,7 +99,7 @@ cli_cmd "report-type show" "The report type of a store: its fields and schema
 
 The document type a store's reports are (Quire's report: QUIRE.md in
 anfs/quire), as the store applies it: a snapshot, no kinds and no workflow,
-and its fields in the order rsm writes them. --json is quire type show
+and its fields in the order rsm writes them. --json is quire show
 report's object as it is, the schema whole (x-quire-association, \$defs).
 The SDK's models read it once per store." \
   --opt "--store store: The store: its id, wsm repository id or label" \

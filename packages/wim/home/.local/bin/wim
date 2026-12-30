@@ -102,7 +102,7 @@ sha, repo, subject, merged), files, documents (its typed attachments and the
 documents naming it: path, type, created_at, status, title, description,
 relation), body and sections (the body's ## sections as text, by heading:
 spec, plan, tasks, log, ...), fields (the front matter: its schema Quire's
-item, quire type show item); a unit's catalog, features (its rows: wim
+item, quire show item); a unit's catalog, features (its rows: wim
 feature list has every column), items, documents and body. url: its page in
 the anfs ui (ANFS_DSM_UI_URL; a catalog's row: its unit's page); --url prints
 only that. An id of another store on the machine
@@ -214,7 +214,7 @@ cli_cmd "item-type show" "The item type of a store: its kinds, states, fields an
 The document type a store's items are (Quire's item: QUIRE.md in anfs/quire),
 as the store applies it: its kinds, its workflow states each in a category
 (open, active, done, dropped), the defaults, the tags with a meaning and its
-fields. --json is quire type show item's object as it is, the schema whole
+fields. --json is quire show item's object as it is, the schema whole
 (x-quire-association, \$defs); a store's own values (its quire.yml) are
 applied here once egret lands. The SDK's models read it once per store." \
   --example "wim item-type show --json  # the store's item type, its schema" \

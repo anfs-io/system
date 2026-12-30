@@ -38,7 +38,7 @@ rsm_setup() {
   mkdir -p "$HOME/.local/lib/anfs/tools"
   ln -sfn "$wim/home/.local/lib/anfs/tools/wim" "$HOME/.local/lib/anfs/tools/wim"
   ln -sfn "$wim/home/.local/bin/wim" "$HOME/.local/bin/wim"
-  # quire, the item type wim reads and the report type rsm reads (quire type show item|report)
+  # quire, the item type wim reads and the report type rsm reads (quire show item|report)
   local quire
   quire=$(cd -P "$_RSM_QUIRE" && pwd -P)
   mkdir -p "$HOME/.local/share/anfs/tools"
