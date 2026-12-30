@@ -46,3 +46,13 @@
 .items-legend { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 14px 0; font-size: 13px; }
 .items-legend dt { color: var(--muted); }
 .items-legend dd { margin: 0; }
+
+/* The board (elk Q14): a column's count and a card's tags as chips; a lane per unit */
+.count-chip { display: inline-flex; min-width: 1.5rem; justify-content: center; padding: 0 6px; font: 500 11px/18px var(--type-mono);
+  color: var(--ink-2); background: var(--background); border: 1px solid var(--border); border-radius: 999px; }
+.items-card .chip { display: inline-flex; padding: 0 6px; font-size: 11px; line-height: 18px; color: var(--ink-2);
+  background: var(--muted); border: 1px solid var(--line-soft); border-radius: var(--radius-control); }
+.items-lane > summary { list-style: none; }
+.items-lane > summary::-webkit-details-marker { display: none; }
+.items-lane > summary::before { content: "▾"; color: var(--ink-3); }
+.items-lane:not([open]) > summary::before { content: "▸"; }

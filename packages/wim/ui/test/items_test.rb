@@ -154,6 +154,48 @@ class WimItemsTest < WimItemsBase
     get "/admin/items/board?column=draft"
     assert_match(/items-column-ready [^"]*max-sm:hidden/, body)
   end
+
+  test "draws Backlog.md's card (the title in two lines, a foot); each column's count a chip (elk Q14)" do
+    get "/admin/items/board"
+
+    card = body[%r{<article class="items-card.*?</article>}m]
+    assert_has(card, "items-card-title line-clamp-2", "card-foot")
+    assert_match(%r{<span class="count-chip">3</span>}, body[%r{items-column-ready.*?</h2>}m])
+    assert_has(body, 'href="/admin/items/board?lanes=unit"', 'aria-pressed="false"', "Lanes by unit")
+  end
+
+  test "puts the board in a lane per unit as a view (?lanes=unit), the switch pressed" do
+    get "/admin/items/board?lanes=unit"
+
+    assert_has(body, 'aria-pressed="true"', 'href="/admin/items/board"', '<details class="items-lane')
+    lanes = body.scan(%r{<details class="items-lane[^>]*><summary[^>]*>([^<]*)<span class="count-chip">(\d+)</span>}m)
+    refute_empty(lanes)
+    assert_equal(12, lanes.sum { it[1].to_i })
+  end
+
+  test "counts each card's open questions as ?n" do
+    board = Views::Items::Board.new(result: Anfs::Result.new(rows: [], error: nil, exit_code: 0),
+                                    filters: WimUi::Filters.parse("", []), questions: { "anfs-skck" => 2 })
+    assert_equal({ "anfs-skck" => 2 }, board.instance_variable_get(:@questions))
+  end
+end
+
+class WimOpenQuestionsTest < UiTest
+  Plugin = Struct.new(:answer, :asked) do
+    def read(method, **params)
+      self.asked = [method, params]
+      answer
+    end
+  end
+
+  test "tallies a store's open questions by item, none when it cannot be read" do
+    rows = [{ "record_id" => "anfs-a" }, { "record_id" => "anfs-b" }, { "record_id" => "anfs-a" }]
+    plugin = Plugin.new(Anfs::Result.new(rows:, error: nil, exit_code: 0))
+    assert_equal({ "anfs-a" => 2, "anfs-b" => 1 }, WimUi::Questions.open_counts(plugin, "repo1"))
+    assert_equal(["dsm.question.list", { store: "repo1", state: "open" }], plugin.asked)
+    failed = Plugin.new(Anfs::Result.new(rows: nil, error: "no", exit_code: 1))
+    assert_empty(WimUi::Questions.open_counts(failed, "repo1"))
+  end
 end
 
 # the Items plugin: an item's name (anfs-w6ker) beside its id, and found by the search (anfs-kgn7e)
@@ -810,6 +852,15 @@ class WimItemTest < WimItemsBase
     assert_match(/\A<turbo-frame id="peek">/, body)
     assert_has(body, "items-peek", "A Linear-style ui over dsm items", 'aria-label="Properties"', "stack@03da2d3")
     refute_has(body, "<html", 'aria-label="breadcrumb"', "pane-layout", "data-keys-row", "data-item-page")
+  end
+
+  test "offers the peek's state buttons: each other state a PATCH of state= (elk Q14)" do
+    header "Turbo-Frame", "peek"
+    get "/admin/items/anfs-skck"
+
+    states = body[%r{<form method="patch" action="[^"]*anfs-skck[^"]*" class="peek-states.*?</form>}m]
+    refute_nil(states)
+    assert_has(states, 'name="state"', "Move to")
   end
 
   test "says so when the store has no item of that id: a 404" do

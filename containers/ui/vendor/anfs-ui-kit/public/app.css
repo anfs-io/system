@@ -44,10 +44,14 @@ body {
   margin: 0;
   background: var(--background);
   color: var(--text);
-  font: 14px/1.5 system-ui, sans-serif;
+  font: 14px/1.5 var(--type-sans);
 }
 
 a { color: inherit; text-decoration: none; }
+/* Ids, counts and dates in the mono face (elk Q10): a date (<time>), a count (tabular-nums); an id is
+   font-mono where it is drawn. Here, under the utilities: a utility's own face still wins */
+time, .tabular-nums { font-family: var(--type-mono); }
+time { font-size: 0.93em; }
 a:hover { text-decoration: underline; }
 code, pre { font: 12px/1.5 ui-monospace, monospace; }
 .muted { color: var(--muted); }
@@ -483,7 +487,7 @@ button.about-logo:focus-visible { outline: 2px solid var(--accent); outline-offs
 .about-pop .about-versions { display: grid; grid-template-columns: max-content 1fr; gap: 8px 14px; margin: 0 0 10px; }
 .about-pop .about-versions dt { font-weight: 600; white-space: nowrap; }
 .about-pop .about-versions dd { display: flex; flex-direction: column; margin: 0; }
-.about-version { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.about-version { font-variant-numeric: tabular-nums; font-family: var(--type-mono); font-size: 12px; }
 .about-note { color: var(--muted); font-size: 12px; }
 .about-differ { color: var(--warn); }
 .about-reading { margin: 0; color: var(--muted); }

@@ -34,6 +34,9 @@
    (its --accent, a hover background), app.css's --muted and --accent being its text and accent
    colours. */
 @theme inline {
+  /* the faces (the tokens': Geist, Geist Mono): font-sans, font-mono */
+  --font-sans: var(--type-sans);
+  --font-mono: var(--type-mono);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -80,6 +83,9 @@
   --color-state-blocked: var(--state-blocked);
   --color-state-waiting: var(--state-waiting);
   --color-state-done: var(--state-done);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -277,4 +283,48 @@
   :is(main:has(.pane-layout), main :has(.pane-layout)) > :not(.pane-layout, :has(.pane-layout)) { flex: none; }
   main .pane-layout { flex: 1 1 0; min-height: 0; grid-template-rows: minmax(0, 1fr); }
   .pane-layout > * { min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 1.5rem; }
+}
+
+/* The charts (Views::ChartFrame, Views::Charts; elk Q11): the frame's caption, legend and Show data;
+   a mark's colour by its swatch (the series and state tokens), the grid and axes recessive, the
+   text in the inks and the mono face */
+@layer components {
+  .chart-frame { margin: 0; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .chart-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .chart-note { font: 12px/1.4 var(--type-mono); color: var(--ink-2); }
+  .chart-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none;
+    font-size: 12px; color: var(--ink-2); }
+  .chart-legend li { display: inline-flex; align-items: center; gap: 6px; }
+  .chart-swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: var(--ink-3); }
+  .chart-swatch[data-swatch="line"] { width: 12px; height: 2px; border-radius: 1px; background: var(--ink-2); }
+  .chart-body { min-width: 0; }
+  .chart-body > svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .chart-data > summary { display: inline-flex; cursor: pointer; font: 11px/1.6 var(--type-mono); color: var(--ink-2);
+    border: 1px solid var(--line); border-radius: var(--radius-chip); padding: 0 8px; list-style: none; }
+  .chart-data > summary::-webkit-details-marker { display: none; }
+  .chart-data[open] > summary { margin-bottom: 6px; }
+  .chart-data table { font-size: 12px; border-collapse: collapse; }
+  .chart-data th, .chart-data td { padding: 2px 10px 2px 0; text-align: left; }
+  .chart-data .num { text-align: right; font-family: var(--type-mono); font-variant-numeric: tabular-nums; }
+
+  /* a mark's colour: its swatch's */
+  :is(.chart-mark, .chart-swatch)[data-swatch="series-1"] { fill: var(--series-1); background: var(--series-1); }
+  :is(.chart-mark, .chart-swatch)[data-swatch="series-2"] { fill: var(--series-2); background: var(--series-2); }
+  :is(.chart-mark, .chart-swatch)[data-swatch="series-3"] { fill: var(--series-3); background: var(--series-3); }
+  :is(.chart-mark, .chart-swatch)[data-swatch="state-ready"] { fill: var(--state-ready); background: var(--state-ready); }
+  :is(.chart-mark, .chart-swatch)[data-swatch="state-active"] { fill: var(--state-active); background: var(--state-active); }
+  :is(.chart-mark, .chart-swatch)[data-swatch="state-blocked"] { fill: var(--state-blocked); background: var(--state-blocked); }
+  :is(.chart-mark, .chart-swatch)[data-swatch="state-waiting"] { fill: var(--state-waiting); background: var(--state-waiting); }
+  :is(.chart-mark, .chart-swatch)[data-swatch="state-done"] { fill: var(--state-done); background: var(--state-done); }
+  .chart-mark[data-swatch="none"] { fill: var(--line); }
+  .chart-stack { display: block; width: 100%; height: 8px; border-radius: 4px; }
+  .chart-line { stroke: var(--ink-2); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .chart-spark .chart-line { stroke: var(--accent-strong); stroke-width: 1.5; }
+  .chart-area { fill: color-mix(in oklab, var(--ink-2) 10%, transparent); stroke: none; }
+  .chart-dot { fill: var(--card); stroke: var(--ink-2); stroke-width: 1.5; }
+  .chart-spark .chart-dot { fill: var(--accent-strong); stroke: none; }
+  .chart-grid { stroke: var(--line-soft); stroke-width: 1; }
+  .chart-tick, .chart-value { font: 10px var(--type-mono); fill: var(--ink-3); text-anchor: middle; }
+  .chart-tick-y { text-anchor: end; }
+  .chart-value { fill: var(--ink-2); }
 }

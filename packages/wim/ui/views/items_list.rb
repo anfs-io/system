@@ -280,14 +280,23 @@ module Views
       include Parts
 
       DONE_SHOWN = 30
+      TAGS_SHOWN = 3
+      NO_UNIT = "No unit"
+      SWITCH = "board-lanes-switch inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-sm " \
+               "text-muted-foreground hover:bg-accent hover:no-underline aria-pressed:bg-accent " \
+               "aria-pressed:text-foreground"
 
-      # params: not used: the board is not paged (its columns, Done the latest DONE_SHOWN); fold: List's
-      def initialize(result:, filters:, path: "/items/board", column: nil, params: {}, fold: false) # rubocop:disable Lint/UnusedMethodArgument
+      # params: ?lanes=unit, the board in a lane per unit (elk Q14: a view); it is not paged (its
+      # columns, Done the latest DONE_SHOWN); fold: List's; questions: {item id => its open
+      # questions} (dsm question list --state open), each card's ? count
+      def initialize(result:, filters:, path: "/items/board", column: nil, params: {}, fold: false, questions: {})
         @fold = fold
         @result = result
         @filters = filters
         @path = path
         @column = WimUi::COLUMNS.key?(column.to_s) ? column.to_s : "ready"
+        @lanes = params["lanes"] == "unit"
+        @questions = questions || {}
       end
 
       def view_template
@@ -298,15 +307,55 @@ module Views
         board.delete("blocked") if board["blocked"].empty? && @column != "blocked"
         @back = column_href(@column) # an item's way back: this board as it is
         phone_columns(board)
+        view_switch
         folding do
-          wide = board.size > 4 ? "lg:grid-cols-3 xl:grid-cols-5" : "xl:grid-cols-4"
-          div(class: "items-board grid items-start gap-3 sm:grid-cols-2 #{wide}") do
-            board.each { |column, items| column(column, items) }
-          end
+          next columns(board) unless @lanes
+
+          lanes(board).each { |unit, lane| lane(unit, lane) }
         end
       end
 
       private
+
+      def columns(board, lane: nil)
+        wide = board.size > 4 ? "lg:grid-cols-3 xl:grid-cols-5" : "xl:grid-cols-4"
+        div(class: "items-board grid items-start gap-3 sm:grid-cols-2 #{wide}") do
+          board.each { |column, items| column(column, items, lane:) }
+        end
+      end
+
+      # Columns or a lane per unit (?lanes=unit): a link that says which is on
+      def view_switch
+        div(class: "items-board-views mb-2 flex justify-end") do
+          a(href: lanes_href, aria_pressed: @lanes.to_s, class: SWITCH) { "Lanes by unit" }
+        end
+      end
+
+      def lanes_href
+        href = @filters.href(@path)
+        return href if @lanes
+
+        "#{href}#{href.include?("?") ? "&" : "?"}lanes=unit"
+      end
+
+      # The board's columns split by unit, the units in name order, those with none last
+      def lanes(board)
+        units = board.values.flatten.map { it.unit_id.to_s }.uniq.sort_by { [it.empty? ? 1 : 0, it] }
+        units.to_h do |unit|
+          [unit, board.transform_values { |items| items.select { it.unit_id.to_s == unit } }]
+        end
+      end
+
+      def lane(unit, board)
+        count = board.values.sum(&:size)
+        details(class: "items-lane mb-3 rounded-lg border border-border", open: true) do
+          summary(class: "flex cursor-pointer items-center gap-2 px-3 py-2 text-sm font-semibold") do
+            plain unit.empty? ? NO_UNIT : unit
+            span(class: "count-chip") { count.to_s }
+          end
+          div(class: "px-2 pb-2") { columns(board, lane: unit) }
+        end
+      end
 
       # The phone's choice of column, with each one's count
       def phone_columns(board)
@@ -325,14 +374,17 @@ module Views
 
       def column_href(column) = @filters.href(@path).then { "#{it}#{it.include?("?") ? "&" : "?"}column=#{column}" }
 
-      def column(column, items)
+      def column(column, items, lane: nil)
         section(class: "items-column items-column-#{column} rounded-lg bg-muted p-2 " \
-                       "#{"max-sm:hidden" unless column == @column}") do
+                       "#{"max-sm:hidden" unless column == @column}",
+                aria_label: [lane, WimUi::COLUMNS.fetch(column)].compact.join(": ")) do
           h2(class: "m-0 mb-2 flex items-center gap-2 px-1 text-sm font-semibold") do
             state_icon({}, column)
             plain WimUi::COLUMNS.fetch(column)
-            span(class: "font-normal text-muted-foreground tabular-nums") { items.size.to_s }
+            span(class: "count-chip") { items.size.to_s }
           end
+          next if lane && items.empty?
+
           if column == "active"
             p(class: "m-0 mb-2 px-1 text-xs text-muted-foreground") { "Derived from git: read only." }
           elsif column == "blocked"
@@ -361,26 +413,50 @@ module Views
       # Done, the latest first (closed_at, else created_at), DONE_SHOWN of them
       def latest(items) = items.sort_by { "#{it.closed_at}#{it.created_at}" }.reverse.first(DONE_SHOWN)
 
+      # Backlog.md's card (elk Q14): the id, its name and priority, its tasks at the right; the title
+      # in two lines; the marks and tags as chips; the foot: its unit or date, its open questions
+      # and progress
       def card(item, column)
-        article(class: "items-card relative mb-2 flex flex-col gap-1 rounded-md border border-border bg-background " \
-                       "px-3 py-2 shadow-xs hover:border-ring", data: row_data(item)) do
-          div(class: "flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground") do
+        article(class: "items-card relative mb-2 flex flex-col gap-1.5 rounded-md border border-border bg-background " \
+                       "px-3 py-2.5 shadow-xs hover:border-ring", data: row_data(item)) do
+          div(class: "flex items-center gap-x-2 text-xs text-muted-foreground") do
             span(class: "whitespace-nowrap font-mono") { item.id }
-            span(class: "items-alias font-medium text-foreground") { item.name } if item.name
+            span(class: "items-alias truncate font-medium text-foreground") { item.name } if item.name
             priority_mark(item)
-            needs_mark(item)
-            blocked_mark(item)
+            span(class: "card-tasks ml-auto font-mono tabular-nums") { WimUi.tasks(item) } if WimUi.tasks(item)
           end
           a(href: item_href(item.id, item.repo), data: peek(item),
-            class: "items-card-title text-sm font-medium hover:no-underline after:absolute after:inset-0") do
+            class: "items-card-title line-clamp-2 text-sm font-medium leading-snug hover:no-underline " \
+                   "after:absolute after:inset-0") do
             item.title
           end
-          div(class: "flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground") do
-            plain item.unit_id.to_s
-            span(class: "tabular-nums") { WimUi.tasks(item) } if WimUi.tasks(item)
+          chips(item)
+          waits_on(item) if WimUi.blocked?(item)
+          card_foot(item, column)
+        end
+      end
+
+      def chips(item)
+        tags = Array(item.tags).first(TAGS_SHOWN)
+        return unless tags.any? || item.needs == "person" || (WimUi.blocked?(item) && WimUi.column(item) != "blocked")
+
+        div(class: "card-chips flex flex-wrap items-center gap-1") do
+          needs_mark(item)
+          blocked_mark(item)
+          tags.each { span(class: "chip") { it } }
+        end
+      end
+
+      def card_foot(item, column)
+        div(class: "card-foot flex items-center gap-x-2 border-t border-border pt-1.5 text-xs text-muted-foreground") do
+          span(class: "truncate") { @lanes ? WimUi.day(item.closed_at || item.created_at).to_s : item.unit_id.to_s }
+          span(class: "ml-auto flex items-center gap-x-2") do
+            if (asked = @questions[item.id].to_i).positive?
+              span(class: "card-questions font-mono tabular-nums text-warning",
+                   title: "#{asked} open question#{"s" unless asked == 1}") { "?#{asked}" }
+            end
             progress_badge(item) unless column == "done"
           end
-          waits_on(item) if WimUi.blocked?(item)
         end
       end
 

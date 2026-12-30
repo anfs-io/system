@@ -84,11 +84,30 @@ module Views
         article(class: "items-item items-peek flex min-w-0 flex-col gap-4", data: { id: @item.id }) do
           div do
             heading
+            state_buttons if @may_act
             needs
           end
           render Answers.new(result: @questions, id: @item.id, may_act: @may_act) if @questions
           aside(class: "items-properties", aria_label: "Properties") { properties }
           div(class: "min-w-0") { document }
+        end
+      end
+
+      # The peek's way to change its state (elk Q14: the board is for viewing): each other state of
+      # its store's workflow a button, a PATCH of state= (wim update over RPC, as the S menu's), its
+      # answer the page's flash; Active is git's, never set here
+      def state_buttons
+        repo = @item.repo if @item.respond_to?(:repo)
+        states = (WimUi::Workflow.for(repo)&.states || WimUi::Workflow.states) - [@item.state.to_s]
+        return if states.empty?
+
+        form(method: "patch", action: paths.item_path(@item.id, repo:),
+             class: "peek-states mt-3 flex flex-wrap items-center gap-1.5", aria_label: "Set state") do
+          span(class: "mr-1 text-xs text-muted-foreground") { "Move to" }
+          states.each do |state|
+            render RubyUI::Button.new(type: :submit, variant: :outline, size: :sm, name: "state", value: state,
+                                      class: "h-7 px-2.5", title: "wim update #{@item.id} state=#{state}") { state }
+          end
         end
       end
 

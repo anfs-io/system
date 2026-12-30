@@ -8,6 +8,13 @@
 @import url("/tokens.css") layer(app);
 @import url("/app.css") layer(app);
 
+/* The faces (elk Q10): Geist and Geist Mono, variable, self-hosted with their licence
+   (/fonts/OFL.txt); the tokens' --type-sans and --type-mono name them, the system's after */
+@font-face { font-family: "Geist"; src: url("/fonts/Geist-Variable.woff2") format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/fonts/GeistMono-Variable.woff2") format("woff2");
+  font-weight: 100 900; font-style: normal; font-display: swap; }
+
 /* A border has the page's line colour unless a rule says otherwise (ruby_ui's components draw
    `border` and leave the colour to this, as Tailwind's preflight would); in the app layer at no
    specificity, so app.css's own borders and every utility win over it. */

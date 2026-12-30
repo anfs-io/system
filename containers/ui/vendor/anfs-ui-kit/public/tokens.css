@@ -18,7 +18,8 @@
   --motion-collapsible-in: 180ms;
   --motion-collapsible-out: 140ms;
   --motion-page: 140ms;
-  --type-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --type-sans: Geist, system-ui, sans-serif;
+  --type-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --type-caption-size: 11px;
   --accent-light: oklch(0.457 0.24 277);
   --accent-dark: oklch(0.673 0.182 277);
@@ -65,4 +66,7 @@
   --state-blocked: light-dark(oklch(0.46 0.19 20), oklch(0.69 0.19 22));
   --state-waiting: light-dark(oklch(0.5 0.035 257), oklch(0.72 0.035 257));
   --state-done: light-dark(oklch(0.54 0 0), oklch(0.66 0 0));
+  --series-1: light-dark(oklch(0.592 0.171 254.8), oklch(0.636 0.168 253.6));
+  --series-2: light-dark(oklch(0.698 0.177 44.3), oklch(0.661 0.177 43.7));
+  --series-3: light-dark(oklch(0.697 0.135 172.1), oklch(0.652 0.126 172.7));
 }

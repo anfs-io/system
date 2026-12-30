@@ -109,7 +109,7 @@ Anfs::Plugin.define("items", label: "Items") do
     # The filter sidebar's view of the list (lib/filters.rb): the query string, over the items read;
     # the List's choices are not counted (anfs-c662z: the person, the counts off the Items list), the
     # Board's are
-    filtered = lambda do |path, title, view|
+    filtered = lambda do |path, title, view, **extra|
       result = (view == Views::Items::List ? items : board).call
       rows = if !result&.ok? then []
              elsif view == Views::Items::List then Array(result.rows)
@@ -117,12 +117,17 @@ Anfs::Plugin.define("items", label: "Items") do
              end
       filters = WimUi::Filters.parse(r.query_string, rows)
       path = WimUi.at(self, path)
-      page.call(title, view.new(result:, filters:, path:, column: r.params["column"], params: r.GET, fold: true),
+      page.call(title, view.new(result:, filters:, path:, column: r.params["column"], params: r.GET, fold: true,
+                                **extra),
                 Views::Items::Sidebar.new(filters:, path:, counts: view != Views::Items::List))
     end
 
     r.is { filtered.call("/items", "Items", Views::Items::List) }
-    r.get("board") { filtered.call("/items/board", "Board", Views::Items::Board) }
+    # The board, each card's open questions beside it (dsm question list --state open, the store's)
+    r.get "board" do
+      asked = WimUi::Questions.open_counts(plugin, project.repo) if project && !admin
+      filtered.call("/items/board", "Board", Views::Items::Board, questions: asked || {})
+    end
     r.get "waiting" do
       # the messages for the person, every space's (agm message ls --to person: agm's, by name)
       messages = plugin.read("agm.message.list", to: "person")

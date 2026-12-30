@@ -25,6 +25,15 @@ module WimUi
     # schema made again (anfs-ts6zw)
     def call(id, repo) = ->(anfs) { anfs.call("dsm.question.list", { id:, store: repo }) }
 
+    # Each item's open questions in a store (dsm question list --state open), {item id => count};
+    # none when it cannot be read (the board shows no counts)
+    def open_counts(plugin, repo)
+      result = plugin.read("dsm.question.list", store: repo, state: OPEN.join(","))
+      return {} unless result&.ok? && result.rows.is_a?(Array)
+
+      result.rows.map { (it.respond_to?(:to_h) ? it.to_h : it).transform_keys(&:to_s)["record_id"] }.compact.tally
+    end
+
     def hashes(result)
       return result unless result&.ok? && result.rows.is_a?(Array)
 
