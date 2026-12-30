@@ -9,7 +9,7 @@ packages/dsm/home/.local/lib/anfs/tools/dsm/format/docs.sh:units:place anfs-l2a6
 #
 # What optic leaves (sagebrush, anfs-89xei): the store found by items/, the docs walk pruning
 # another kind's place by name, the format-3 migration's history read, the other tools' copies of
-# the id grammar, the loader's units (and the feature catalog, bangle anfs-1vgw0, before it); and
+# the id grammar, the loader's units (the feature catalog's parse gone: bangle, anfs-1vgw0); and
 # (optic, anfs-akuyt, 2026-12-30) the loader's second parse of items' fields, the index's units/
 # and its attachment walk, search's and the Q&A list's item fields, completion's open items, refs'
 # token check, the documents' unit_id (a field of the items' since unit_id became a link)
@@ -32,7 +32,7 @@ packages/dsm/home/.local/lib/anfs/tools/dsm/format/format.sh:items:unit_id anfs-
 packages/dsm/home/.local/lib/anfs/tools/dsm/format/docs.sh:items:unit_id anfs-89xei # a document's unit_id beside its item's
 packages/dsm/home/.local/lib/anfs/tools/dsm/format/qa.sh:items:unit_id anfs-89xei # question list's item unit
 packages/dsm/home/.local/lib/anfs/tools/dsm/index/search.sh:items:unit_id anfs-89xei # search's rows carry an item's unit
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/format.sh:units:place anfs-89xei # _fmt_load's units, the feature catalog (bangle's), the lint's units/ paths
+packages/dsm/home/.local/lib/anfs/tools/dsm/format/format.sh:units:place anfs-89xei # _fmt_load's units, the lint's units/ paths
 packages/dsm/home/.local/lib/anfs/tools/dsm/format/format.sh:reports:place anfs-89xei # the documents' walk prunes reports/ by name, not the declared place
 packages/dsm/home/.local/lib/anfs/tools/dsm/format/refs.sh:reports:place anfs-89xei # refs' walk prunes reports/ by name
 packages/dsm/home/.local/lib/anfs/tools/dsm/dsm.sh:items:place anfs-89xei # a store found by its items/ directory (store.yml is the marker)

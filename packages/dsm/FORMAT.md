@@ -357,7 +357,7 @@ file, 2.3) that the row names. Any project may keep one; none has to.
   headings the areas). Both: the section is read, and **[lint: features]** warns.
 - **Its rows** are those of each Markdown table there whose header has a `P` (or `Priority`) column
   and a `Feature` column; other tables (a survey's, a gem table) and other columns (`Where`, a
-  survey's notes) are the document's own and are not read. The columns dsm reads, by header:
+  survey's notes) are the document's own and are not read. The columns read, by header:
 
   | Column | What |
   |---|---|
@@ -390,6 +390,10 @@ file, 2.3) that the row names. Any project may keep one; none has to.
 - `wim feature list [<unit>]` is the catalog as one table (`ITEM UNIT RANK PRIORITY STATE PROGRESS
   FEATURE AREA`, `--json` every column); `wim show <unit>` lists it; the ui's Items pages show a unit's
   catalog.
+- **Read once, by wim**: the catalog is wim's to parse. The store engine reads none: what dsm needs
+  of a row (the item a trailer's `<unit>#<slug>` counts for, in `dsm git history` and `dsm list`)
+  it asks of the units' tool by their declaration (`rows: [feature, list, --json]`, the kinds
+  register's), once per store version; with no tool to ask, a row's slug counts as itself.
 
 ```markdown
 ## Features

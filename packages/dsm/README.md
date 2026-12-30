@@ -202,7 +202,9 @@ no item's meaning itself (anfs-akuyt): what a state means (its category: open, a
 dropped) it asks the kind's tool, by the command the kind's declaration names (`type:`, wim's
 `item-type show --json`), once per store version; with no tool to ask, the rules that need it
 (validate's "an active item has a name", the glossary's open items, a notice's acting and done) are
-not run.
+not run. Nor does it parse a unit's feature catalog (anfs-1vgw0): the item a row's `<unit>#<slug>`
+names it asks the units' tool by their declaration (`rows:`, wim's `feature list --json`), the
+same way and as often.
 `~/.local/lib/anfs/tools/dsm` is dsm's own; core's library is the only one tools share (anfs-860hm, Q5:
 commands only). Core's `tests/calls.sh` fails on a package that loads another's library.
 

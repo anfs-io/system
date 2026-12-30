@@ -204,28 +204,11 @@ _fmt_meaning() {
   _FMT_MEANING_DONE=1
   declare -gA FMT_CAT=()
   FMT_TYPED=false FMT_CAT_JSON='{}'
-  local t tool="" cmd="" json="" cache="" key="" st cat
-  _rec_types
+  local json="" st cat
   if [[ -n "${_DSM_ITEM_TYPE+x}" ]]; then
     [[ -z "$_DSM_ITEM_TYPE" || ! -f "$_DSM_ITEM_TYPE" ]] || json=$(< "$_DSM_ITEM_TYPE")
   else
-    for t in "${REC_TYPES[@]}"; do
-      [[ "${REC_IDRULE[$t]}" == prefix && -n "${ANFS_KIND_TYPE[$t]:-}" ]] || continue
-      tool="${ANFS_KIND_TOOL[$t]:-}" cmd="${ANFS_KIND_TYPE[$t]}"
-      break
-    done
-    [[ -n "$tool" && "$tool" != - ]] && command -v "$tool" >/dev/null 2>&1 || return 0
-    # cached under the store's version (it moves with the store, its quire.yml too) and the command
-    declare -F _idx_usable >/dev/null || _index_lib
-    if _idx_usable 2>/dev/null && _idx_refresh 2>/dev/null && _idx_version 2>/dev/null; then
-      cache="${IDX_DB%.sqlite3}.type.json" key="$REPLY $tool $cmd"
-      if [[ -f "$cache" ]] && { IFS= read -r st; [[ "$st" == "$key" ]]; } < "$cache"; then json=$(tail -n +2 "$cache"); fi
-    fi
-    if [[ -z "$json" ]]; then
-      # shellcheck disable=SC2086 # the declared command's words
-      json=$(cd "$FMT_SRC" && ANFS_JSON= "$tool" $cmd </dev/null 2>/dev/null) || json=""
-      [[ -z "$json" || -z "$cache" ]] || printf '%s\n%s\n' "$key" "$json" > "$cache.$$" 2>/dev/null && mv -f "$cache.$$" "$cache" 2>/dev/null || true
-    fi
+    _fmt_ask ANFS_KIND_TYPE type; json="$REPLY"
   fi
   [[ -n "$json" ]] || return 0
   while IFS=$'\t' read -r st cat; do
@@ -234,6 +217,38 @@ _fmt_meaning() {
   done < <(jq -r '(.result // .) | .states[]? | [.name, .category] | @tsv' <<< "$json" 2>/dev/null)
   $FMT_TYPED || return 0
   FMT_CAT_JSON=$(jq -c '(.result // .) | [.states[] | {(.name): .category}] | add // {}' <<< "$json")
+}
+
+# What a kind's tool answers to the command its declaration names, into REPLY ("" none: no type
+# of the store declares one, its tool is not here, or it failed): <decl> the register's array of
+# them (ANFS_KIND_TYPE, ANFS_KIND_ROWS), the first of the store's types (_rec_types) with one; run
+# in the source, once per store version, cached beside the index as <name>.json under the store's
+# version and the command (it moves with the store: its quire.yml, its catalogs)
+_fmt_ask() {
+  local -n _fa_decl="$1"
+  local name="$2" t tool="" cmd="" cache="" key="" st json=""
+  REPLY=""
+  _rec_types
+  for t in "${REC_TYPES[@]}"; do
+    [[ -n "${_fa_decl[$t]:-}" ]] || continue
+    tool="${ANFS_KIND_TOOL[$t]:-}" cmd="${_fa_decl[$t]}"
+    break
+  done
+  [[ -n "$tool" && "$tool" != - ]] && command -v "$tool" >/dev/null 2>&1 || return 0
+  declare -F _idx_usable >/dev/null || _index_lib
+  if _idx_usable 2>/dev/null && _idx_refresh 2>/dev/null && _idx_version 2>/dev/null; then
+    cache="${IDX_DB%.sqlite3}.$name.json" key="$REPLY $tool $cmd"
+    if [[ -f "$cache" ]] && { IFS= read -r st; [[ "$st" == "$key" ]]; } < "$cache"; then
+      REPLY=$(tail -n +2 "$cache")
+      return 0
+    fi
+  fi
+  # shellcheck disable=SC2086 # the declared command's words
+  json=$(cd "$FMT_SRC" && ANFS_JSON= "$tool" $cmd </dev/null 2>/dev/null) || json=""
+  if [[ -n "$json" && -n "$cache" ]]; then
+    { printf '%s\n%s\n' "$key" "$json" > "$cache.$$" && mv -f "$cache.$$" "$cache"; } 2>/dev/null || rm -f "$cache.$$"
+  fi
+  REPLY="$json"
 }
 
 # The states of the done and dropped categories (the closed ones), space-separated, into REPLY
@@ -253,7 +268,7 @@ _fmt_active() {
 
 # The item or unit <ref> names, into REPLY (the id) and FOUND (item or unit); 1 when none. A ref
 # is an id, an alias (falcon: the one item that has it), a unit's id, a catalog's row
-# (<unit>#<slug>: its item, or FOUND row and REPLY the row's index), or a path to an item's file
+# (<unit>#<slug>: its item, or FOUND row and REPLY the row's slug), or a path to an item's file
 # (or to an attachment of it)
 _fmt_find() {
   local ref="$1" base id
@@ -261,14 +276,14 @@ _fmt_find() {
   if [[ -n "${I_FILE[$ref]:-}" ]]; then REPLY="$ref" FOUND=item; return 0; fi
   if [[ -n "${ALIAS[$ref]:-}" ]]; then REPLY="${ALIAS[$ref]}" FOUND=item; return 0; fi
   if [[ -n "${U_FILE[$ref]:-}" ]]; then REPLY="$ref" FOUND=unit; return 0; fi
-  # a catalog's row, <unit>#<slug>: its item when it names one, else the row (FOUND row, REPLY
-  # its index)
+  # a catalog's row, <unit>#<slug> (as its tool gives the rows: _fmt_rows): its item when it
+  # names one, else the row (FOUND row, REPLY its slug)
   if [[ "$ref" == *#* && "$ref" != */* ]]; then
-    _fmt_rows_load
-    local r="${ROW_OF[$ref]:-}"
-    [[ -n "$r" ]] || return 1
-    if [[ -n "${R_ITEM[$r]}" && -n "${I_FILE[${R_ITEM[$r]}]:-}" ]]; then REPLY="${R_ITEM[$r]}" FOUND=item; return 0; fi
-    REPLY="$r" FOUND=row
+    _fmt_rows
+    [[ -n "${ROW_ITEM[$ref]+x}" ]] || return 1
+    local it="${ROW_ITEM[$ref]}"
+    if [[ -n "$it" && -n "${I_FILE[$it]:-}" ]]; then REPLY="$it" FOUND=item; return 0; fi
+    REPLY="$ref" FOUND=row
     return 0
   fi
   base="${ref##*/}"
@@ -308,7 +323,6 @@ _fmt_git_history() {
   [[ -z "$since" ]] || { _fmt_git_time "$since" since; lo="$REPLY"; }
   [[ -z "$until" ]] || { _fmt_git_time "$until" until; hi="$REPLY"; }
   _fmt_load
-  _fmt_rows_load
   if [[ -n "$want" ]]; then
     local ws=""
     for w in ${want//,/ }; do
@@ -430,7 +444,6 @@ _fmt_git_show_records() {
   [[ -n "$vals" ]] || return 0
   vals="${vals#x"$US"x"$US"x"$US"}"
   _fmt_load
-  _fmt_rows_load
   local seen=""
   while IFS= read -r -d "$RS" v; do
     [[ -n "$v" ]] || continue
@@ -604,157 +617,47 @@ _fmt_slug() {
 
 # --- A unit's generated list ------------------------------------------------------------------
 
-# --- Feature catalogs (FORMAT.md 2.7) -------------------------------------------------------------
+# --- Feature catalogs' rows (FORMAT.md 2.7) ------------------------------------------------------
 
-# Every unit's feature catalog, read once: the ## Features section of units/<unit>.md, else the
-# whole of units/<unit>.features.md. Its rows are the rows of each Markdown table there whose
-# header has a P (or Priority) column and a Feature column; other tables, and other columns (Where,
-# a survey's), are the document's own. Row order is the build order. Into:
-#   ROWS (indexes, in order: unit by unit, row by row), ROW_OF[<unit>#<slug>]=index
-#   R_UNIT R_N (its place in the unit's order, from 1) R_FILE (relative) R_LINE R_P (the P cell as
-#   written) R_PRIO (0-4; "" none) R_DONE R_DEFER (1 or "") R_FEATURE R_WHAT R_ITEM (the item id
-#   its Item cell names; "" none) R_ITEMCOL (the Item column's place, from 1; 0 none) R_AREA (its Area
-#   cell, else the heading above its table) R_AREACOL (1: from an Area cell) R_AREATAG (the area
-#   as a tag: area/<its words, lowercase, joined by ->; "" none) R_REF R_SLUG
-#   (<unit>#<slug>: its Slug cell, else the feature's name as a slug)
-#   U_CATALOG[unit] (the file read; "" none), FMT_CAT_BOTH (units with both: the section is read)
-_fmt_rows_load() {
-  local u f file ln head p feat what icell area acol slug ref hasi idx n
-  [[ -z "${FMT_ROWS_DONE:-}" ]] || return 0
-  FMT_ROWS_DONE=1
-  ROWS=() FMT_CAT_BOTH=()
-  declare -gA ROW_OF=() U_CATALOG=() R_UNIT=() R_N=() R_FILE=() R_LINE=() R_P=() R_PRIO=() R_DONE=() R_DEFER=()
-  declare -gA R_FEATURE=() R_WHAT=() R_ITEM=() R_ITEMCOL=() R_AREA=() R_AREACOL=() R_AREATAG=() R_REF=() R_SLUG=()
-  local -a files=()
-  local -A unit_of=() has_section=() sect=()
-  # the units' files with a ## Features section, from one grep
-  for u in "${UNITS[@]}"; do files+=("$FMT_SRC/${U_FILE[$u]}"); done
-  if [[ ${#files[@]} -gt 0 ]]; then
-    while IFS= read -r f; do [[ -z "$f" ]] || sect[$f]=1; done < <(grep -l '^## Features[[:space:]]*$' "${files[@]}" 2>/dev/null)
+# The store's catalog rows, asked of the kind that declares rows: (wim's units: wim feature list
+# --json; anfs-1vgw0): the store engine parses no catalog. Once, and only when a ref is a row's:
+# ROW_ITEM[<unit>#<slug>] the item its Item cell names ("" none). FMT_ROWS true when a tool
+# answered (none: a row's ref counts under itself, no row known). _DSM_ROWS (tests): a file of the
+# answer instead (empty: none)
+_fmt_rows() {
+  [[ -z "${_FMT_ROWS_DONE:-}" ]] || return 0
+  _FMT_ROWS_DONE=1
+  declare -gA ROW_ITEM=()
+  FMT_ROWS=false
+  local json="" s i
+  if [[ -n "${_DSM_ROWS+x}" ]]; then
+    [[ -z "$_DSM_ROWS" || ! -f "$_DSM_ROWS" ]] || json=$(< "$_DSM_ROWS")
+  else
+    _fmt_ask ANFS_KIND_ROWS rows; json="$REPLY"
   fi
-  files=()
-  for u in "${UNITS[@]}"; do
-    f="$FMT_SRC/${U_FILE[$u]}"
-    if [[ -n "${sect[$f]:-}" ]]; then
-      has_section[$u]=1 U_CATALOG[$u]="${U_FILE[$u]}"
-      [[ ! -f "$FMT_SRC/units/$u.features.md" ]] || FMT_CAT_BOTH+=("$u")
-    elif [[ -f "$FMT_SRC/units/$u.features.md" ]]; then
-      U_CATALOG[$u]="units/$u.features.md"
-    else
-      continue
-    fi
-    files+=("$FMT_SRC/${U_CATALOG[$u]}") unit_of["$FMT_SRC/${U_CATALOG[$u]}"]="$u"
-  done
-  [[ ${#files[@]} -gt 0 ]] || return 0
-  idx=0
-  local -A count=()
-  while IFS="$US" read -r file ln head p feat what icell area acol slug ref hasi; do
-    u="${unit_of[$file]:-}"
-    [[ -n "$u" ]] || continue
-    n=$(( ${count[$u]:-0} + 1 )); count[$u]=$n
-    idx=$(( idx + 1 ))
-    ROWS+=("$idx")
-    R_UNIT[$idx]="$u" R_N[$idx]="$n" R_FILE[$idx]="${file#"$FMT_SRC"/}" R_LINE[$idx]="$ln" R_P[$idx]="$p"
-    R_FEATURE[$idx]="$feat" R_WHAT[$idx]="$what" R_ITEMCOL[$idx]="$hasi" R_REF[$idx]="$ref"
-    area="${area#area/}"
-    if [[ -n "$area" ]]; then R_AREA[$idx]="$area" R_AREACOL[$idx]="$acol"; else R_AREA[$idx]="$head" R_AREACOL[$idx]=""; fi
-    _fmt_area_tag "${R_AREA[$idx]}"; R_AREATAG[$idx]="$REPLY"
-    R_PRIO[$idx]="" R_DONE[$idx]="" R_DEFER[$idx]="" R_ITEM[$idx]=""
-    [[ ! "$p" =~ (^|[^A-Za-z0-9])[Pp]?([0-4])([^0-9]|$) ]] || R_PRIO[$idx]="${BASH_REMATCH[2]}"
-    [[ "$p" != *✓* && "$p" != *✔* ]] || R_DONE[$idx]=1
-    [[ "${p,,}" != *deferred* ]] || R_DEFER[$idx]=1
-    [[ ! "$icell" =~ ($FMT_ID_PAT) ]] || R_ITEM[$idx]="${BASH_REMATCH[1]}"
-    R_SLUG[$idx]="$u#$slug"
-    [[ -n "${ROW_OF[$u#$slug]:-}" ]] || ROW_OF[$u#$slug]="$idx"
-  done < <(awk -v US="$US" "$_FMT_AWK_CATALOG" "${files[@]}")
+  json=$(jq -c 'if type == "object" then .result else . end | select(type == "array")' <<< "$json" 2>/dev/null) || json=""
+  [[ -n "$json" ]] || return 0
+  FMT_ROWS=true
+  while IFS=$'\t' read -r s i; do
+    [[ -n "$s" ]] || continue
+    [[ "$i" != - ]] || i=""
+    ROW_ITEM[$s]="$i"
+  done < <(jq -r '.[] | [.slug // "", .item // ""] | @tsv' <<< "$json" 2>/dev/null)
 }
-
-# <area> as its tag into REPLY: area/ and its words, lowercase a-z and 0-9 joined by - ("" none)
-_fmt_area_tag() {
-  local a="${1,,}"
-  a="${a//[^a-z0-9]/-}"
-  while [[ "$a" == *--* ]]; do a="${a//--/-}"; done
-  a="${a#-}" a="${a%-}"
-  REPLY="${a:+area/$a}"
-}
-
-# The catalogs' rows (see _fmt_rows_load), one record per row: file US line US heading US P US
-# feature US what US item cell US area cell US 1 (from an Area cell) US slug US ref US the Item
-# column's place (1 the first cell; 0 none). In units/<unit>.md only the ## Features section is read (its ### headings name the
-# areas); a .features.md file is read whole (its ## and ### headings). Front matter and fenced code
-# are not read; \| in a cell is a |. The slug: the Slug cell, else the feature's name, lowercase
-# words of a-z and 0-9 joined by -, at most 40 characters (an item's file name's rule)
-# shellcheck disable=SC2016
-_FMT_AWK_CATALOG='
-function trim(s) { sub(/^[ \t]+/, "", s); sub(/[ \t]+$/, "", s); return s }
-function cells(line, arr,   n, i, t) {
-  gsub(/\\\|/, "\001", line)
-  sub(/^[ \t]*\|/, "", line); sub(/\|[ \t]*$/, "", line)
-  n = split(line, arr, "|")
-  for (i = 1; i <= n; i++) { t = trim(arr[i]); gsub(/\001/, "|", t); gsub(US, " ", t); arr[i] = t }
-  return n
-}
-function slugify(s,   t) {
-  t = tolower(s); gsub(/`[^`]*`/, "", t); gsub(/\[[^]]*\]\([^)]*\)/, "", t)
-  gsub(/[^a-z0-9]+/, "-", t); sub(/^-+/, "", t); sub(/-+$/, "", t)
-  if (length(t) > 40) { t = substr(t, 1, 41); sub(/-[^-]*$/, "", t) }
-  sub(/-+$/, "", t)
-  return t == "" ? "row" : t
-}
-function reset() { cp = cf = cw = ci = ca = cs = cr = 0; intable = 0; pend = 0 }
-FNR == 1 { whole = (FILENAME ~ /\.features\.md$/); on = whole; head = ""; fence = 0; reset()
-           fm = ($0 ~ /^---[ \t]*$/); if (fm) next }
-fm { if ($0 ~ /^(---|\.\.\.)[ \t]*$/) fm = 0; next }
-{ sub(/\r$/, "") }
-/^[ \t]*(```|~~~)/ { fence = !fence; reset(); next }
-fence { next }
-/^#+[ \t]/ {
-  reset()
-  if (!whole && $0 ~ /^## /) { on = ($0 ~ /^## Features[ \t]*$/); head = ""; next }
-  if (on && $0 ~ /^##+[ \t]/) { head = $0; sub(/^#+[ \t]+/, "", head); sub(/[ \t]+#*$/, "", head); if (head == "Features") head = "" }
-  next
-}
-!on { next }
-/^[ \t]*\|/ {
-  if (intable) {
-    n = cells($0, c)
-    if (cp && cf && c[cf] != "") {
-      slug = (cs && c[cs] != "") ? c[cs] : slugify(c[cf])
-      print FILENAME US FNR US head US c[cp] US c[cf] US (cw ? c[cw] : "") US (ci ? c[ci] : "") US (ca ? c[ca] : "") US \
-        (ca && c[ca] != "" ? 1 : "") US slug US (cr ? c[cr] : "") US ci
-    }
-    next
-  }
-  if (pend && $0 ~ /^[ \t]*\|[ \t:|-]+$/) { intable = 1; pend = 0; next }
-  n = cells($0, c)
-  cp = cf = cw = ci = ca = cs = cr = 0
-  for (i = 1; i <= n; i++) {
-    h = tolower(c[i])
-    if (h == "p" || h == "priority") cp = i
-    else if (h == "feature") cf = i
-    else if (h == "what") cw = i
-    else if (h == "item") ci = i
-    else if (h == "area") ca = i
-    else if (h == "slug") cs = i
-    else if (h == "ref" || h == "refs" || h == "provenance") cr = i
-  }
-  pend = 1
-  next
-}
-{ if (intable || pend) reset() }
-'
 
 # A trailer's value as the key progress is counted under, into REPLY; 1 when it is none: an item's
-# id; a row's slug (<unit>#<slug>: its item when its row or an item's alias names one, else the slug)
+# id; a row's slug (<unit>#<slug>: its item when its row or an item's alias names one, else the
+# slug; a slug no row has is none, when the rows are known: _fmt_rows)
 _fmt_trailer_key() {
-  local v="$1" r
+  local v="$1"
   REPLY=""
   if [[ "$v" =~ $FMT_ID_RE ]]; then REPLY="$v"; return 0; fi
   [[ "$v" == *#* ]] || return 1
   if [[ -n "${ALIAS[$v]:-}" ]]; then REPLY="${ALIAS[$v]}"; return 0; fi
-  r="${ROW_OF[$v]:-}"
-  [[ -n "$r" ]] || return 1
-  REPLY="${R_ITEM[$r]:-$v}"
+  _fmt_rows
+  if ! $FMT_ROWS; then REPLY="$v"; return 0; fi
+  [[ -n "${ROW_ITEM[$v]+x}" ]] || return 1
+  REPLY="${ROW_ITEM[$v]:-$v}"
 }
 
 # The store's settings beyond its prefix (FORMAT.md 2.6), from its settings file (_fmt_store_file):

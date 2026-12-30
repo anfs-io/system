@@ -69,7 +69,7 @@ setup() {
   [ "$status" -eq 1 ]
 }
 
-@test "progress: Dsm-Item: <unit>#<slug> counts for the row, or for the item it names" {
+@test "progress: Dsm-Item: <unit>#<slug> counts for the row, or for the item it names; dsm's history the same, asking wim" {
   git -C "$HOME/code" commit -q --allow-empty -m "merge dupes" -m "Dsm-Item: crm#merge"
   git -C "$HOME/code" commit -q --allow-empty -m "contacts" -m "Dsm-Item: crm#contacts"
   git -C "$HOME/code" checkout -q -b topic
@@ -82,6 +82,9 @@ setup() {
   [ "$(jf "$output" '.merged')" = 1 ]
   run wim --json show 'crm#merge'
   [ "$(jf "$output" '.commit_log[0].subject')" = "merge dupes" ]
+  # dsm parses no catalog: it asks wim its rows (the units' rows:, anfs-1vgw0), and counts the same
+  run dsm git history ls --json
+  [ "$(jf "$output" '[.[] | select(.repository == "code") | "\(.subject):\(.items | join("+"))"] | sort | join(",")')" = "contacts:acme-k3q7,init:,merge dupes:crm#merge" ]
 }
 
 @test "promote <unit>#<slug>: a plan item from the row, the row's Item cell names it; one commit" {
