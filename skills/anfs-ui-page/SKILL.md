@@ -49,6 +49,27 @@ the view. A list inside a place drops the facets and columns the place fixes (`F
 on an organisation's Spaces), and a value that is a place links to its path (`/<org>/spaces`), not
 to `?source=`.
 
+## A store's rules: declarations, never copies
+
+A store's rules are declarations any client applies, never code a client copies (the person,
+2026-12-30; sagebrush, anfs-89xei, Q5 d): its ids' and names' grammars, each record kind's place
+(`items/{id}-{slug}.md`) and the pattern of its paths, its workflow states and their categories.
+dsm gives them (`dsm store list|show --json`'s `rules`, `dsm index --json`'s; `dsm help stores`);
+a page reads them through the SDK's Store object (anfs-model's `Anfs::Model::Store`), one per
+store, kept until their version moves. No regexp of an id, no `items/` and no state's name in a
+view or a plugin's lib: a route takes a path segment's shape and asks the store what it is.
+
+```ruby
+store = Anfs::Model::Store.load(row, item_type:)   # dsm store list's row, wim item-type show's (reads)
+r.get(:record_seg) do |seg|
+  next not_found unless store.ref?(seg)            # an id by the store's grammar, not a copy
+  ...
+end
+record = store.record_for(path)                    # items/anfs-x1y2-a-title.md => kind items, id anfs-x1y2
+link = item_path(record.id) if record&.kind == store.id_kind.name
+store.state("ready").category                      # "open": bind to a category, never a name
+```
+
 ## A list page
 
 Four pieces, never a hand-rolled sidebar, toolbar or table. The worked example is
