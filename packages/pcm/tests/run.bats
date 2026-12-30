@@ -103,6 +103,54 @@ run_override() { yq "$1" "$ANFS_PCM_CACHE_HOME/$2.run.override.yml"; }
   [[ "$(run_line)" == *" --no-deps --rm -u bob -T app" ]]
 }
 
+# settings_app: app with a schema (APP_MODE, APP_SRC, a secret APP_KEY), varlock a script that
+# runs the command, and compose one that logs the run's APP_MODE and APP_SRC
+settings_app() {
+  define "$T/src/a/containers" app
+  printf '# @type=string\nAPP_MODE=dev\n# @type=string\nAPP_SRC=/tmp\n# @sensitive @type=string\nAPP_KEY=insecure\n# @required @type=string\nANFS_PCM_VOLUMES_DIR=\n' \
+    > "$T/src/a/containers/app/.env.schema"
+  printf '#!/usr/bin/env bash\ncase "$1" in\n  load) exit 0 ;;\n  run) while [[ $# -gt 0 && "$1" != -- ]]; do shift; done; shift; exec "$@" ;;\nesac\nexit 1\n' > "$T/bin/varlock"
+  printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "$COMPOSE_LOG"\nprintf "mode=%%s src=%%s\\n" "${APP_MODE-unset}" "${APP_SRC-unset}" >> "$COMPOSE_LOG.env"\n' > "$T/bin/compose"
+  chmod +x "$T/bin/varlock" "$T/bin/compose"
+  PATH="$T/bin:$PATH"
+  load_sources
+}
+
+@test "--setting: a variable the schema declares reaches the run, over local.env and the environment" {
+  settings_app
+  mkdir -p "$_PCM_CONTAINERS_DIR/app"
+  printf 'APP_MODE=from-local\n' > "$_PCM_CONTAINERS_DIR/app/local.env"
+  APP_SRC=from-env run cli_run run app --setting APP_MODE=ci --setting "APP_SRC=/src/a b" -- true </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(tail -n1 "$COMPOSE_LOG.env")" = "mode=ci src=/src/a b" ]
+  # the option is pcm's, never compose's
+  [[ "$(run_line)" != *setting* ]]
+  # without it: local.env's, and the environment's
+  APP_SRC=from-env run cli_run run app -- true </dev/null
+  [ "$(tail -n1 "$COMPOSE_LOG.env")" = "mode=from-local src=from-env" ]
+}
+
+@test "--setting: refused before anything runs: undeclared, a secret, pcm's own, not NAME=VALUE (field errors)" {
+  settings_app
+  run cli_run run app --setting NOPE=1 -- true </dev/null
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"app's .env.schema declares no NOPE"* ]]
+  run cli_run run app --setting APP_KEY=x -- true </dev/null
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"APP_KEY is a secret"* ]]
+  run cli_run run app --setting ANFS_PCM_VOLUMES_DIR=/x -- true </dev/null
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"ANFS_PCM_VOLUMES_DIR is pcm's to set"* ]]
+  run cli_run run app --setting APP_MODE -- true </dev/null
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"a setting is NAME=VALUE, not 'APP_MODE'"* ]]
+  [ ! -s "$COMPOSE_LOG" ]
+  # under --json the last line is the field's error (the toolkit API's message)
+  ANFS_JSON=1 run cli_run run app --setting NOPE=1 -- true </dev/null
+  [ "$status" -eq 64 ]
+  [[ "${lines[-1]}" == '{"error":"app'"'"'s .env.schema declares no NOPE","field":"setting","code":"unknown"}' ]]
+}
+
 @test "the exit status is the command's" {
   define "$T/src/a/containers" app
   load_sources

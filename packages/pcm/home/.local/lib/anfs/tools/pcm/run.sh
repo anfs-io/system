@@ -2,10 +2,11 @@
 # pcm library: the run command, a one-off container from a service's resource
 # Sourced by ~/.local/bin/pcm; defines functions only.
 #
-# `pcm run <service> [-s NAME] [-u USER] [--keep] [--] [cmd...]` is `podman compose run` with what
-# `pcm up` gives the service: its compose.yml and pcm's override (the one-off's own file, see
-# compose_flags: labelled io.pcm.oneoff, no ingress labels, no network alias), its env (the schema,
-# local.env, state.env, fnox, what its dependencies' bind hooks print). It is named
+# `pcm run <service> [-s NAME] [-u USER] [--keep] [--setting NAME=VALUE...] [--] [cmd...]` is
+# `podman compose run` with what `pcm up` gives the service: its compose.yml and pcm's override
+# (the one-off's own file, see compose_flags: labelled io.pcm.oneoff, no ingress labels, no network
+# alias), its env (the schema, local.env, state.env, fnox, what its dependencies' bind hooks
+# print), and the run's own settings over them (_run_settings). It is named
 # <name>-run-<hex> and removed on exit unless --keep. The commands that mean the service's own
 # containers leave one-offs out (label!=io.pcm.oneoff); ps shows them, show names the kept ones,
 # remove and implode delete them. A stock image has no `pcm run`: `podman run --rm <image>`.
@@ -62,9 +63,39 @@ _run_drop_exit_line() {
   grep --line-buffered -vE '^Error: executing .*compose.*: exit status [0-9]+$' || true
 }
 
+# The run's settings (--setting NAME=VALUE..., the toolkit API's setting param), exported for this
+# run alone, over local.env and the environment: each a variable service $1's .env.schema declares
+# (a project's are its Compose .env), never one pcm sets (ANFS_PCM_*, _PCM_*, a binding's PCM_*) nor
+# a secret (@sensitive: a request's params are logged; a secret is the organisation's to hold). Its
+# value is checked by varlock as any setting is (validate_host_services). A refusal is a field
+# error (setting), exit 64, before anything runs. A variable of that name in a dependency's schema
+# sees it too, as with one in the environment.
+_run_settings() {
+  local id="$1" s name names
+  [[ -n "${CLI_OPT[setting]:-}" ]] || return 0
+  ! is_project "$id" ||
+    cli_field_err setting invalid "$id is a project: its settings are its Compose .env, not --setting"
+  names=$(schema_names "$id")
+  while IFS= read -r s; do
+    [[ -n "$s" ]] || continue
+    name=${s%%=*}
+    [[ "$s" == *=* && "$name" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] ||
+      cli_field_err setting invalid "a setting is NAME=VALUE, not '$s'"
+    case "$name" in
+      ANFS_PCM_* | _PCM_* | PCM_*) cli_field_err setting reserved "$name is pcm's to set, not a run's" ;;
+    esac
+    ! grep -qxF "secret|$name" <<< "$names" ||
+      cli_field_err setting invalid "$name is a secret (@sensitive in $(svc_name "$id")'s .env.schema): not a run's setting"
+    grep -qxF "env|$name" <<< "$names" ||
+      cli_field_err setting unknown "$(svc_name "$id")'s .env.schema declares no $name"
+    export "$name=${s#*=}"
+  done <<< "${CLI_OPT[setting]}"
+}
+
 cmd_run() {
   local id csvc="${CLI_OPT[service]:-}" user="${CLI_OPT[user]:-}" keep=${CLI_OPT[keep]:-false}
   id=$(canon "${1:-}") || anfs_fail_next 64 "pcm list" "unknown service '${1:-}'"
+  _run_settings "$id"
   [[ -n "$csvc" ]] || csvc=$(project_svc "$1")
   shift
   [[ "${1:-}" != -- ]] || shift

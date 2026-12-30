@@ -128,8 +128,12 @@ cli_cmd "container run" "A one-off container of a service
 A one-off container of a service (compose run): its image, env,
 network, mounts and labels; removed on exit. No command runs what the service
 runs. Starts what it requires (x-pcm.depends_on, compose depends_on) as up
-does. For a stock image, plain podman run --rm <image> is the tool" --passthrough \
+does. --setting NAME=VALUE sets one of its .env.schema's variables for this
+run alone (a secret or one pcm sets is refused): through the toolkit API the
+caller's environment never reaches the run, its settings are this param.
+For a stock image, plain podman run --rm <image> is the tool" --passthrough \
   --opt "--keep: Keep the container when it exits" --opt "-u --user USER: As that user" \
+  --opt "--setting NAME=VALUE...: A variable its .env.schema declares, for this run (once each)" \
   --opt "-s --service NAME: Of that compose service (needed when there are several)" \
   --arg "container" --arg "[cmd...]"
 cli_cmd "container shell" "A login shell in a running service's container
