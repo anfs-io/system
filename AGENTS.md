@@ -1651,8 +1651,17 @@ CLI's `add`, Homebrew's `skills` formula run directly, never npx itself (anfs-et
   nobody recorded and dead links (no source has the skill, by address or name: not `moved`):
   their entries, every claim on them, and their links; it asks first, `-n` only says. `~/.config/anfs/tools/psm/*.yml` and `psm repo` are gone (`example.yml` is the migration
   note).
-- Package-attached skills (`package.yml` `skills:`) are not built (the plan's step 5, waiting
-  for the person); `psm install <source>/` (every skill of a source) stays until they are.
+- **A space's skills** (anfs-fk39q): wsm hands a space's string entries of `psm.skills` to
+  `psm __space`, which expands a selector as `psm list --all` selects (anfs-2fev4: `anfs/
+  --audience user`, a `skill.yml` field being the list's `meta`), adds what each linked source
+  skill requires (`skill.yml`, recursively) and the umbrella `anfs` (every space has it, at its
+  root space's place), each unless the user scope has it (`~/.agents/skills/<name>`); wsm links
+  what it returns. Asked once a run per chain's entries (wsm's `SK_ADDR_MEMO`). The user scope is
+  the person's (a stack of theirs, `psm install`), never anfs's tool skills by default.
+- **A tool names its skill, never installs it**: `package.yml` `meta.skill: <name>` (a source's
+  skill) or `meta.no_skill: "<why>"`; `anfs tool validate`'s `skill` row fails on neither, on a
+  skill no source has, and on an empty why. `psm pointer show` (agm's machine default start reads
+  it first) points a session at the umbrella when it has one, the user scope's or its space's.
 
 ## hrm: people
 

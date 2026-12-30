@@ -233,18 +233,19 @@ STUB
   [[ "$output" != *$'h1/acme\thooks\twarn\tunsupported: start'* ]]
 }
 
-@test "the shipped defaults: start reads the space's guard (agm guard show) and context (CONTEXT.md, cxm show) under every space" {
+@test "the shipped defaults: start reads the anfs skill's pointer (psm pointer show), the space's guard (agm guard show) and context (CONTEXT.md, cxm show) under every space" {
   acme
   ln -s "$PKG/home/.config/anfs/tools/agm/hooks.yml" "$HOME/.config/anfs/tools/agm/hooks.yml"
   printf '#!/usr/bin/env bash\ncase "$1" in __grant) printf "read\\0show\\0" ;; show) echo "{\\"facts\\":1}" ;; esac\n' > "$T/bin/cxm"
-  chmod +x "$T/bin/cxm"
+  printf '#!/usr/bin/env bash\ncase "$1" in __grant) printf "read\\0show\\0" ;; pointer) echo "Load the anfs skill." ;; esac\n' > "$T/bin/psm"
+  chmod +x "$T/bin/cxm" "$T/bin/psm"
   printf '# the context of acme\n' > "$S/acme/CONTEXT.md"
   space other ''
   fixtures
   cp "$S/acme/CONTEXT.md" "$S/other/CONTEXT.md"
   agm --json hook run start --space other
-  [[ "$(jr "$output" .text)" == "Space: other"*"Level: none"*$'\n\n# the context of acme\n\n{"facts":1}' ]] || { echo "$output"; false; }
-  [ "$(jr "$output" '[.actions[] | .status] | join(" ")')" = "ok ok ok" ]
+  [[ "$(jr "$output" .text)" == "Load the anfs skill."*"Space: other"*"Level: none"*$'\n\n# the context of acme\n\n{"facts":1}' ]] || { echo "$output"; false; }
+  [ "$(jr "$output" '[.actions[] | .status] | join(" ")')" = "ok ok ok ok" ]
   [ "$(jr "$output" '[.actions[] | .from] | unique | join(" ")')" = machine-default ]
   # a space's own start replaces the read list (a list overrides), keeps the limit
   agm --json hook show acme
@@ -255,7 +256,7 @@ STUB
   mv "$HOME/.config/anfs/tools/agm/hooks.yml" "$ANFS_PACKAGE_ROOT/.config/anfs/tools/agm/hooks.yml"
   agm --json hook run start --space other
   [ "$(jr "$output" '[.actions[] | .from] | unique | join(" ")')" = machine-default ] || { echo "$output"; false; }
-  [ "$(jr "$output" '[.actions[] | .status] | join(" ")')" = "ok ok ok" ]
+  [ "$(jr "$output" '[.actions[] | .status] | join(" ")')" = "ok ok ok ok" ]
 }
 
 @test "__section_check: each space's own guard level as a policy layer and what is wrong, from stdin; no wsm called" {

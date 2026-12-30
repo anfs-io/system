@@ -1,6 +1,6 @@
 ---
 name: psm-skills
-description: Write or change an agent skill in an anfs source (skills/<name>/ with its SKILL.md, its skill.yml and its references), and say how it reaches agents - a package's depends (skills/<name>), a stack's skills, a space's psm.skills, a skill's requires - with psm install, list, show and validate. Use when asked to write, adopt or derive a skill, to give a tool its skill, to make psm validate pass, when a skill does not load in a session, or when asked "should this be a skill or a tool?" (the anfs-tool skill answers that); not for installing a skill by hand once (psm install) nor for a space's skills block (wsm-spaces).
+description: Write or change an agent skill in an anfs source (skills/<name>/ with its SKILL.md, its skill.yml and its references), and say how it reaches agents - a space's psm.skills (addresses and selectors, anfs/ --audience user), the umbrella every space has, a skill's requires, the person's user scope; a tool's package names it (meta.skill) - with psm install, list, show and validate. Use when asked to write, adopt or derive a skill, to give a tool its skill, to make psm validate pass, when a skill does not load in a session, or when asked "should this be a skill or a tool?" (the anfs-tool skill answers that); not for installing a skill by hand once (psm install) nor for a space's skills block (wsm-spaces).
 ---
 
 # Skills: writing one, and how it reaches agents
@@ -57,18 +57,23 @@ A skill is installed because someone asks; it goes when nobody does (`psm ls`'s 
 
 | Who asks | Where | Scope |
 | --- | --- | --- |
-| A tool's package | its `package.yml` `depends: [skills/<name>]` | the user scope, while the package is installed |
-| The toolkit, every host | a stack's `skills:` (the system stack: anfs, orient, anfs-interactions, domain-modeling) | the user scope |
-| A skill | its `skill.yml` `requires:` | wherever the skill is |
-| A space | its `space.yml` `psm.skills` (wsm installs them in the space's directory) | that space and the spaces below it |
-| The person, once | `psm install <address>` | the user scope, this host |
+| Every space | nothing to state: the umbrella `anfs` (wsm links it, through psm) | the space and the spaces below it |
+| A space | its `space.yml` `psm.skills`: addresses and selectors (wsm installs them in the space's directory) | that space and the spaces below it (`psm.inherit`) |
+| A skill | its `skill.yml` `requires:` | wherever the skill is; in a space, unless the user scope has it |
+| The person | `psm install <address>`, or a stack in their own source (`stack.yml` `skills:`) | the user scope: every session on the host |
 
-- **A tool's skill comes with its package**: add `skills/<name>` to the package's `depends:` and
-  `ppm install` installs it (`--by package:<org>/<package>`), `ppm remove` lets go. A tool that
-  needs none states why in its package.yml: `meta: {no_skill: "--help is enough: one command"}`.
+- **The user scope is the person's**: what they choose (their own skills), never anfs's tool
+  skills by default. A space states the skills its agents need, and gets the umbrella anyway.
+- **A space selects as psm list does** (anfs-2fev4): an entry of `psm.skills` is an address
+  (`anfs/wim`, `owner/repo:<skill>`) or a selector, `<org>/`, a glob, a `!<glob>`, and any of
+  the list's filters, a `skill.yml` field among them: `anfs/ --audience user` (every anfs skill
+  for working in a space), `anfs/ --audience developer` (for building on anfs), `anfs/pim-*`.
+  `psm ls --all <selector>` shows what one selects. A skill the user scope has is left to it.
+- **A tool names its skill; it never installs it**: `meta.skill: <name>` in its package.yml (or
+  `meta.no_skill: "<why none>"`: its `--help` is enough), for `anfs tool validate`'s `skill` row.
   A resource kind names the skill that teaches writing it: `meta.kinds[].skill`.
-- **A space's skills are its own**: a discipline (ux-design, ruby-ui), a workflow of that space
-  (bug-fix), a third party's. Never a skill the user scope already has: a space never asks for one.
+- **A space's own**: a discipline (ux-design, ruby-ui), a workflow of that space (bug-fix), a
+  third party's.
 
 ## Checking
 
@@ -80,9 +85,9 @@ psm show <name>                 # its record, links, kind, requires, SKILL.md
 psm ls                          # SKILL STATUS HOW BY: ok, partial, missing, replaced, moved
 ```
 
-A skill that does not load in a session: `psm ls` (is it `ok`?), `psm apply` (links what is
-missing), then whether the harness reads that folder (`psm help harnesses`). A space's skills:
-`wsm skill ls` in the space.
+A skill that does not load in a session: in a space, `wsm skill ls` (is it there, `ok`?) and
+`wsm skill install` (links what is missing); at the user scope `psm ls` and `psm apply`; then
+whether the harness reads that folder (`psm help harnesses`).
 
 ## Adopting and deriving
 

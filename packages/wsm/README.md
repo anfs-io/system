@@ -163,6 +163,13 @@ source's `skills/` that no space of its chain declares is wsm's, and goes; a lin
 yours stays. An inherited entry that cannot be (no such skill) is its own space's to say: the
 child space leaves it out quietly.
 
+psm reads the entries that are addresses (anfs-fk39q; `psm __space`, when psm is installed): a
+selector picks source skills as `psm ls --all` does (`anfs/ --audience user`, `anfs/pim-*`,
+anfs-2fev4), what each linked skill requires (its `skill.yml`) comes with it, and every space has
+the umbrella `anfs` without stating it, at its root space's place; each unless the user scope
+has it already (`~/.agents/skills/<name>`: the person's, met there). An entry that selects
+nothing is said, as one no source has.
+
 ## The state: wsm ls
 
 Nothing is recorded: `wsm ls` reads each space's state off the disk, `SPACE STATE HARNESS LEASE

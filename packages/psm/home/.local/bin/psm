@@ -82,7 +82,7 @@ and changes nothing; without -y a selection's plan comes before the question." -
   --selects "skill list --all"
 cli_cmd "skill list" "Each recorded skill: ok, partial, missing, replaced, moved, waiting" \
   --opt "-a --all: Every source's skill too, recorded or not; every organisation's" \
-  --table "SKILL:skill STATUS:status HOW:how BY:by :name :path :asked[] :ref"
+  --table "SKILL:skill STATUS:status HOW:how BY:by :name :path :asked[] :ref :meta{}"
 cli_cmd "skill show" "One recorded skill: its record, where it is linked, its SKILL.md
 
 The skill as psm list lists it, each place it is linked (~/.agents/skills
@@ -138,7 +138,7 @@ cli_cmd "pointer show" "Two lines for a session's start: load the anfs skill fir
 Two lines a session's start reads (agm's start hook, its machine
 default): this host runs anfs, so load the anfs skill before building
 anything, and search the catalog first. Nothing when no anfs skill is
-installed at the user scope (psm ls): it points only at what is there." \
+there: the user scope's, or the space's (wsm links it into every space)." \
   --detail text --example "psm pointer show"
 cli_cmd "skill path" "Print a recorded skill's directory; none: psm's config directory
 
@@ -372,6 +372,13 @@ _req_one() {
   RQ_ADDR="" RQ_HOW="" RQ_NAME="" RQ_DIR="" RQ_IDX="" RQ_REPO="" RQ_WHY=""
   anfs_sources skills
   org="${r%%/*}"
+  # validating a checkout (a directory: a commit's staged skills, a job's worktree): a name its
+  # own skills/ has is that one, the checkout's as it is now (_REQ_SIBLINGS, psm validate's)
+  if [[ -n "${_REQ_SIBLINGS:-}" && "$r" != *:* && "${r#*/}" != */* && -f "$_REQ_SIBLINGS/${r##*/}/SKILL.md" ]]; then
+    RQ_DIR=$(cd -P -- "$_REQ_SIBLINGS/${r##*/}" && pwd -P) || { RQ_WHY="its directory cannot be read"; return 1; }
+    RQ_HOW=link RQ_NAME="${r##*/}" RQ_ADDR="$r" RQ_IDX="$min"
+    return 0
+  fi
   # a name, or <org>/<name> of an organisation with skills: the dependency rule; else an address
   if [[ "$r" != *:* ]] && { [[ "$r" != */* ]] || { [[ "${r#*/}" != */* ]] && anfs_is_source "$org"; }; }; then
     if _ANFS_RESOLVE_MARKER=SKILL.md _ANFS_NAME_NEST=false anfs_find_into skills "$r" "$min" "$min"; then
@@ -886,7 +893,9 @@ _skill_status() {
 # the skills of that organisation's sources (<org>/<name>, linked); --all lists every one's
 cmd_list() {
   local all=${CLI_OPT[all]:-false} addr name how where by asked ref agents="" st npx=false org=""
-  local -A seen=()
+  local src dir line
+  local -a recs=() srcs=()
+  local -A seen=() first=() metaj=()
   ! anfs_scope_org "$all" || org="$REPLY"
   # empty: what is installed, and where the rest is (units/cli/06's L4)
   local _ANFS_TABLE_EMPTY="" _ANFS_TABLE_EMPTY_NEXT=""
@@ -897,31 +906,54 @@ cmd_list() {
     agents=$(_installed_agents)
     _load_installed
   fi
+  mapfile -t recs < <(_rec_rows full)
+  ! $all || mapfile -t srcs < <(anfs_skill_source_skills)
+  # each skill's skill.yml as JSON, its meta (a filter: --audience user), one yq for them all
+  _list_meta recs srcs
   # each skill's state is read in a fork: the sources and the harnesses' folders read here once,
   # so every fork inherits them (anfs-jk1v0)
   _anfs_skill_folders user
   {
-    while IFS='|' read -r addr name how where by asked ref; do
+    for line in "${recs[@]}"; do
+      IFS='|' read -r addr name how where by asked ref <<< "$line"
       [[ -n "$addr" ]] || continue
       [[ -z "$org" || ( "$how" == link && "${addr%%/*}" == "$org" ) ]] || continue
       st=$(_skill_status "$addr" "$name" "$how" "$where" "$agents")
       [[ "$how" != link ]] || seen[$name]=1
-      anfs_row "$addr" "$st" "$how" "$by" "$name" "$where" "${asked//,/ }" "$ref"
-    done < <(_rec_rows full)
-    if $all; then
-      local src dir
-      local -A first=()
-      while IFS='|' read -r src name dir; do
-        [[ -n "$name" ]] || continue
-        if [[ -n "${first[$name]:-}" ]]; then
-          anfs_row "$src/$name" shadowed link "" "$name" "$dir" "" ""
-        else
-          first[$name]=1
-          [[ -n "${seen[$name]:-}" ]] || anfs_row "$src/$name" "" link "" "$name" "$dir" "" ""
-        fi
-      done < <(anfs_skill_source_skills)
-    fi
+      anfs_row "$addr" "$st" "$how" "$by" "$name" "$where" "${asked//,/ }" "$ref" "${metaj[$where]:-}"
+    done
+    for line in "${srcs[@]}"; do
+      IFS='|' read -r src name dir <<< "$line"
+      [[ -n "$name" ]] || continue
+      if [[ -n "${first[$name]:-}" ]]; then
+        anfs_row "$src/$name" shadowed link "" "$name" "$dir" "" "" "${metaj[$dir]:-}"
+      else
+        first[$name]=1
+        [[ -n "${seen[$name]:-}" ]] || anfs_row "$src/$name" "" link "" "$name" "$dir" "" "" "${metaj[$dir]:-}"
+      fi
+    done
   } | anfs_table
+}
+
+# The skill.yml of each listed skill as one line of JSON, into the caller's metaj[<dir>] (dynamic
+# scope): <recs> (_rec_rows full's lines, the dir the 4th field) and <srcs> (anfs_skill_source_skills',
+# the 3rd), arrays named; one yq for every file there is
+_list_meta() {
+  local -n _lm_r="$1" _lm_s="$2"
+  local line d i
+  local -a dirs=() files=()
+  for line in "${_lm_r[@]}"; do IFS='|' read -r _ _ _ d _ <<< "$line"; dirs+=("$d"); done
+  for line in "${_lm_s[@]}"; do IFS='|' read -r _ _ d <<< "$line"; dirs+=("$d"); done
+  local -a have=()
+  for d in "${dirs[@]}"; do
+    [[ -n "$d" && -f "$d/skill.yml" && -z "${metaj[$d]+x}" ]] || continue
+    metaj[$d]="" have+=("$d") files+=("$d/skill.yml")
+  done
+  (( ${#files[@]} )) || return 0
+  while IFS=$'\t' read -r i line; do
+    [[ "$i" =~ ^[0-9]+$ ]] || continue
+    metaj[${have[$i]}]="$line"
+  done < <(yq -r '(fileIndex | tostring) + "\t" + (. | @json)' "${files[@]}" 2>/dev/null)
 }
 
 cmd_show() {
@@ -971,6 +1003,98 @@ cmd_show() {
   fi
   [[ ! -f "$dir/SKILL.md" ]] || anfs_block skill_md "$(cat -- "$dir/SKILL.md")"
   anfs_detail
+}
+
+# `psm __space` (plumbing, wsm's: a space's skills, anfs-fk39q): what a space's psm.skills entries
+# link, read from stdin as "<i>\t<entry>" lines (<i> the stating space's place in its chain, 0
+# its own; the last the root's) and printed as "<i>\t<address>\t<why>":
+# - an address as it is (wsm parses it, as before);
+# - a selector (a glob, <org>/, !<glob>, or with flags: "anfs/ --audience user") as psm list --all
+#   selects it (anfs-2fev4), each source skill it selects that the user scope has not;
+# - what each source skill so linked requires (skill.yml, recursively), unless the user scope has
+#   it (Q13: met there), at the requiring entry's <i>;
+# - the umbrella anfs (anfs/anfs) at the last <i>: every space has it, unless the user scope does.
+# An entry that cannot be is "<i>\t!\t<why>": wsm says it for the space's own.
+cmd___space() {
+  local line i entry out a name dir last=0 why rc
+  local -a ins=() words=() rows=() f=()
+  local -A done=()
+  mapfile -t ins
+  # the list as cli_cmd declared it (skill list: its implicit noun's)
+  local lname
+  _cli_find skill list && lname="$_CLI_NAME" || lname=list
+  for line in "${ins[@]}"; do i="${line%%$'\t'*}"; [[ ! "$i" =~ ^[0-9]+$ ]] || (( i <= last )) || last=$i; done
+  ins+=("$last"$'\t'"anfs/anfs"$'\t'"every space")
+  for line in "${ins[@]}"; do
+    IFS=$'\t' read -r i entry why <<< "$line"
+    [[ -n "$entry" ]] || continue
+    if [[ "$entry" != *" "* && "$entry" != *[][*?]* && "$entry" != */ && "$entry" != '!'* ]]; then
+      # an address: once, by what it names (anfs and anfs/anfs are one)
+      a="$entry"
+      ! anfs_skill_parse "$entry" 2>/dev/null || a="$ANFS_SKILL_ADDR"
+      if [[ -n "$why" ]]; then
+        # the umbrella: not when the user scope has it, nor when the space states it; none without
+        # a source that has it
+        _space_user_has anfs && continue
+        anfs_skill_parse "$entry" 2>/dev/null || continue
+      fi
+      [[ -z "${done[$a]:-}" ]] || continue
+      done[$a]=1
+      printf '%s\t%s\t%s\n' "$i" "$entry" "$why"
+      _space_requires "$i" "$entry"
+      continue
+    fi
+    read -ra words <<< "$entry"
+    rc=0
+    out=$(ANFS_JSON="" _ANFS_TABLE=tsv _ANFS_TABLE_NOCACHE=1 cli_run "$lname" --all --columns skill,status,how,name "${words[@]}" 2>/dev/null) || rc=$?
+    if (( rc )); then
+      # the refusal's words (an unknown key...), run again for them alone
+      out=$(ANFS_JSON="" _ANFS_TABLE=tsv _ANFS_TABLE_NOCACHE=1 cli_run "$lname" --all --columns skill,status,how,name "${words[@]}" 2>&1 >/dev/null) || true
+      out="${out%%$'\n'*}"
+      printf '%s\t!\t%s\n' "$i" "$entry: ${out#psm: }"
+      continue
+    fi
+    rows=()
+    [[ -z "$out" ]] || mapfile -t rows <<< "$out"
+    local n=0
+    for a in "${rows[@]}"; do
+      # a tab is IFS white space (runs fold): the empty cells kept as 0x1f-separated fields
+      IFS=$'\x1f' read -ra f <<< "${a//$'\t'/$'\x1f'}"
+      # a source's skill (how link), the first of its name (not shadowed), not at the user scope
+      # (recorded there: a status; an empty cell is -)
+      [[ "${f[2]:-}" == link && "${f[1]:-}" != shadowed ]] || continue
+      n=$((n + 1))
+      [[ -z "${f[1]:-}" || "${f[1]}" == - ]] || continue
+      _space_user_has "${f[3]:-}" && continue
+      [[ -z "${done[${f[0]}]:-}" ]] || continue
+      done[${f[0]}]=1
+      printf '%s\t%s\t%s\n' "$i" "${f[0]}" "$entry"
+      _space_requires "$i" "${f[0]}"
+    done
+    (( n )) || printf '%s\t!\t%s\n' "$i" "$entry: selects no skill of a source (psm ls --all ${entry})"
+  done
+}
+
+# Whether the user scope has skill <name> (~/.agents/skills/<name>, psm's shared place)
+_space_user_has() { [[ -n "$1" && -e "$HOME/.agents/skills/$1/SKILL.md" ]]; }
+
+# What source skill <address> requires, recursively, printed as __space's lines at <i> (each once:
+# __space's done, dynamic scope); one the user scope has is met there
+_space_requires() {
+  local i="$1" r
+  anfs_skill_parse "$2" 2>/dev/null || return 0
+  [[ "$ANFS_SKILL_HOW" == link ]] || return 0
+  _req_reset
+  if ! _req_walk_parsed; then
+    printf '%s\t!\t%s\n' "$i" "$REQ_ERR"
+    return 0
+  fi
+  for r in "${REQ_ORDER[@]}"; do
+    [[ -z "${done[$r]:-}" ]] || continue
+    _space_user_has "${REQ_NAME[$r]:-}" && continue
+    done[$r]=1
+    printf '%s\t%s\t%s\n' "$i" "$r" "requires: ${REQ_BY[$r]// /, }"
+  done
 }
 
 # `psm __skill_md <dir>` (plumbing, wsm skill show's): the SKILL.md of the skill at <dir> as written
@@ -1240,12 +1364,23 @@ cmd_prune() {
 # The umbrella (the skill named anfs) recorded and in place at the user scope: the two lines that
 # point a starting agent at it; nothing otherwise (anfs-fk39q Q6: agm's start hook reads it first)
 cmd_pointer_show() {
-  local row
-  row=$(_rec_rows | awk -F'|' '$2 == "anfs" { print; exit }')
-  [[ -n "$row" && -e "$HOME/.agents/skills/anfs/SKILL.md" ]] || return 0
+  _pointer_has_anfs || return 0
   printf '%s\n' \
     "This host runs anfs: load the anfs skill before building anything (what anfs already has, and which tool and skill each need goes to)." \
     "Search the catalog first: anfs catalog list [kind], psm ls --all; then dsm search <words> for what was planned."
+}
+
+# Whether a session here has the anfs skill: the user scope's (~/.agents/skills/anfs), or a space's
+# at or above the working directory (wsm links it into every space's .agents/skills, the shared
+# place, beside each harness's folder)
+_pointer_has_anfs() {
+  local d="$PWD"
+  [[ ! -e "$HOME/.agents/skills/anfs/SKILL.md" ]] || return 0
+  while [[ -n "$d" && "$d" != / && "$d" != "$HOME" ]]; do
+    [[ ! -e "$d/.agents/skills/anfs/SKILL.md" ]] || return 0
+    d="${d%/*}"
+  done
+  return 1
 }
 
 # --- Validate: psm validate [skill|DIR...] ----------------------------------------------------------
@@ -1328,7 +1463,8 @@ cli_validate_skill() {
         anfs_finding "$spec" skill.yml fail "not a skill's directory (no SKILL.md)"
         continue
       fi
-      _validate_skill "$spec" "$(cd -P -- "$dir" && pwd -P)" 0
+      # what it requires is found beside it first: the checkout's skills as they are
+      _REQ_SIBLINGS="$(cd -P -- "$dir/.." && pwd -P)" _validate_skill "$spec" "$(cd -P -- "$dir" && pwd -P)" 0
       continue
     fi
     if ! anfs_skill_parse "$spec" || [[ "$ANFS_SKILL_HOW" != link ]]; then

@@ -11,12 +11,18 @@
 #     commit: 1a2b3c4
 #   harnesses: [<agent id>]         # the harnesses it is written for (meta.agent ids); none: every one
 #   requires: [anfs, grilling]      # the skills it needs, installed with it: psm addresses
+#   audience: user                  # who it is for: user (working with anfs in a space) or
+#                                   # developer (building anfs, or a tool on its libraries)
 #
 # requires: is resolved by psm install (and psm apply), recursively: each is installed first and
 # claimed for the skill that needs it (skill:<its address>), refused on a cycle, said when no
 # source has it. A bare name or <org>/<name> resolves as every dependency does (lib/anfs/resolve.sh,
 # rule 3: in the dependent's organisation or a lower-priority one); anything else is the skills
-# CLI's (owner/repo:<skill>), installed but not read further.
+# CLI's (owner/repo:<skill>), installed but not read further. In a space (psm.skills, wsm's) a
+# requirement the user scope already has is met there, never linked again (anfs-fk39q Q13).
+#
+# Every field is a filter of psm list (its meta: --audience user, --kind derived), so a space's
+# psm.skills selects by it: `anfs/ --audience user` (anfs-2fev4's selector).
 #
 # JSON Schema (draft 2020-12), written in YAML, the part lib/anfs/schema.sh reads; `psm validate`
 # checks every source's skill.yml against it and adds the rules a schema cannot say (upstream
@@ -78,3 +84,12 @@ properties:
     items:
       type: string
       minLength: 1
+  audience:
+    title: Audience
+    description: >-
+      Who it is for: user (an agent working with anfs in a space: its tools, documents and
+      resources) or developer (one building anfs itself, or a tool or a ui page on its libraries).
+      Open-ended: another word is a group of its own. A filter: psm list --audience user.
+    type: string
+    pattern: '^[a-z][a-z0-9-]*$'
+    examples: [user, developer]

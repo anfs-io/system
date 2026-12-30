@@ -1,6 +1,6 @@
 ---
 name: ppm-packages
-description: Write or change an anfs package (packages/<name>/ with its package.yml, a home/ linked into ~, install.sh hooks) or a stack (stacks/<name>/stack.yml), and check and install them with ppm and stm - depends (packages, and skills/<name> for a tool's skill), declared software (brew, cask, system, mise), links and files, meta (layer, kinds, section, no_skill), onboard questions, ppm validate, ppm install -n, ppm show, stm validate, stm install -n. Use when asked to put software or config on the host, make a new package or stack, give a tool its skill, add an onboarding question, fix a package.yml ppm refuses, or make ppm validate or stm validate pass; not for containers (pcm-containers) or VM images (pmm-images), nor for a tool's commands (anfs-tool) or writing a skill (psm-skills).
+description: Write or change an anfs package (packages/<name>/ with its package.yml, a home/ linked into ~, install.sh hooks) or a stack (stacks/<name>/stack.yml), and check and install them with ppm and stm - depends, declared software (brew, cask, system, mise), links and files, meta (layer, kinds, section, skill or no_skill), onboard questions, ppm validate, ppm install -n, ppm show, stm validate, stm install -n. Use when asked to put software or config on the host, make a new package or stack, give a tool its skill, add an onboarding question, fix a package.yml ppm refuses, or make ppm validate or stm validate pass; not for containers (pcm-containers) or VM images (pmm-images), nor for a tool's commands (anfs-tool) or writing a skill (psm-skills).
 ---
 
 # Packages and stacks (ppm, stm)
@@ -72,12 +72,9 @@ meta:
 - A bare name is every layer of it, found in the package's own source or a lower-priority one;
   `<org>/<name>` is that layer only. A package calls only the tools of what it declares, and
   loads no library but its own and core's. No cycle (`ppm validate`'s `depends` row).
-- **`skills/<name>`** (the first part no organisation): a skill, installed at the end of the
-  install through psm (`psm install -y --by package:<org>/<pkg> <name>`), recorded in the
-  tracker (`resources:`), let go on `ppm remove` (psm removes it once nobody else asks). An entry
-  dropped from `depends:` is let go at the next install. One whose tool is not installed yet is
-  `pending`, installed by the run that installs the tool. This is how a tool's skill reaches
-  agents, at the user scope; `ppm validate`'s `depends-kind` row checks the skill exists.
+- A tool's skill is no dependency: the package names it, `meta.skill: <name>` (or
+  `meta.no_skill: "<why none>"`), for `anfs tool validate`'s `skill` row; a space's
+  `psm.skills` installs it (the psm-skills skill).
 - Who asked is the tracker's `by:` (`manual`, `stack:<org>/<stack>`, `dep:<org>/<pkg>`);
   `ppm remove` lets go of one claim, and the package goes only when nobody else asks.
 

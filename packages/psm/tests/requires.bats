@@ -253,3 +253,76 @@ by_of() { yq -r ".skills[] | select(.address == \"$1\") | .by | join(\",\")" "$R
   [[ "${lines[0]}" == *"load the anfs skill before building anything"* ]]
   [[ "${lines[1]}" == "Search the catalog first: anfs catalog list"* ]]
 }
+
+@test "pointer show: a space's anfs skill counts too (wsm links it into every space), at or above the working directory" {
+  source_dir acme
+  skill acme anfs
+  mkdir -p "$T/space/.agents/skills" "$T/space/repo/sub"
+  ln -s "$T/srcs/acme/skills/anfs" "$T/space/.agents/skills/anfs"
+  cd "$T/space/repo/sub"
+  run psm pointer show
+  [ "$status" -eq 0 ] && [ "${#lines[@]}" -eq 2 ]
+  cd "$T"
+  run psm pointer show
+  [ -z "$output" ]
+}
+
+@test "list: a skill's skill.yml is its meta, a filter (--audience user); a key no skill.yml has is an unknown option" {
+  source_dir acme
+  skill acme notes; skill acme tooling; skill acme plain
+  printf 'kind: original\naudience: user\n' > "$T/srcs/acme/skills/notes/skill.yml"
+  printf 'kind: derived\naudience: developer\nupstream: {repo: o/r}\n' > "$T/srcs/acme/skills/tooling/skill.yml"
+  run psm ls --all --audience user
+  [ "$status" -eq 0 ]
+  [ "$(cut -f1 <<< "$output")" = acme/notes ]
+  # none of !user: a skill with no audience too
+  run psm ls --all 'acme/' --audience '!user'
+  [ "$(cut -f1 <<< "$output" | sort | paste -sd' ' -)" = "acme/plain acme/tooling" ]
+  run psm ls --all --kind derived --json
+  [ "$(jq -r '.[0].meta.audience' <<< "$output")" = developer ]
+  [ "$(jq -r '[.[] | select(.skill == "acme/plain")] | length' <<< "$output")" = 0 ]
+  run psm ls --all --colour x
+  [ "$status" -eq 64 ]
+}
+
+# __space's lines, read from stdin: "<i>\t<entry>"
+space_of() { printf '%b' "$1" | psm __space; }
+
+@test "__space (wsm's): a selector as psm list --all selects, what each requires, the umbrella anfs at the root; each unless the user scope has it" {
+  source_dir anfs
+  skill anfs anfs; skill anfs wim; skill anfs dsm; skill anfs tool; skill anfs ui
+  printf 'kind: original\nrequires: [dsm]\naudience: user\n' > "$T/srcs/anfs/skills/wim/skill.yml"
+  printf 'kind: original\naudience: user\n' > "$T/srcs/anfs/skills/dsm/skill.yml"
+  printf 'kind: original\naudience: developer\n' > "$T/srcs/anfs/skills/tool/skill.yml"
+  printf 'kind: original\naudience: developer\n' > "$T/srcs/anfs/skills/ui/skill.yml"
+  # the space states wim; the one above it the developers' skills; the root (2) nothing
+  run space_of '0\tanfs/wim\n1\tanfs/ --audience developer\n2\t\n'
+  [ "$status" -eq 0 ]
+  [ "$output" = "$(printf '0\tanfs/wim\t\n0\tanfs/dsm\trequires: anfs/wim\n1\tanfs/tool\tanfs/ --audience developer\n1\tanfs/ui\tanfs/ --audience developer\n2\tanfs/anfs\tevery space')" ] || { echo "$output"; false; }
+  # an address stated as it is, once; the umbrella stated is the umbrella
+  run space_of '0\tanfs\n0\tanfs/anfs\n'
+  [ "$output" = "$(printf '0\tanfs\t')" ]
+  # what the user scope has is met there: a requirement, a selected skill, the umbrella
+  psm install anfs/dsm anfs/tool anfs/anfs >/dev/null
+  run space_of '0\tanfs/wim\n1\tanfs/ --audience developer\n2\t\n'
+  [ "$output" = "$(printf '0\tanfs/wim\t\n1\tanfs/ui\tanfs/ --audience developer')" ] || { echo "$output"; false; }
+  # one that selects nothing, or is refused, is said
+  run space_of '0\tnone/\n0\tanfs/ --colour x\n'
+  [[ "${lines[0]}" == $'0\t!\tnone/: selects no skill of a source'* ]]
+  [[ "${lines[1]}" == $'0\t!\tanfs/ --colour x: unknown option'* ]] || { echo "$output"; false; }
+}
+
+@test "validate <dir>: a requirement its checkout has beside it is that one (a job's worktree, a commit's staged skills), before the sources" {
+  source_dir acme
+  mkdir -p "$T/work/skills/umbrella" "$T/work/skills/tool"
+  printf -- '---\nname: umbrella\ndescription: t\n---\n' > "$T/work/skills/umbrella/SKILL.md"
+  printf -- '---\nname: tool\ndescription: t\n---\n' > "$T/work/skills/tool/SKILL.md"
+  printf 'kind: original\nrequires: [umbrella]\n' > "$T/work/skills/tool/skill.yml"
+  run psm validate "$T/work/skills/tool" --json
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(jq -r '[.[] | select(.rule == "requires")][0].status' <<< "$output")" = ok ]
+  # one it has nowhere is still said
+  printf 'kind: original\nrequires: [nosuch]\n' > "$T/work/skills/tool/skill.yml"
+  run psm validate "$T/work/skills/tool" --json
+  [ "$(jq -r '[.[] | select(.rule == "requires")][0].status' <<< "$output")" = fail ]
+}

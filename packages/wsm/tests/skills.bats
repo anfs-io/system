@@ -607,3 +607,36 @@ EOF
   [ "$output" = "wsm: acme/team: linked 1 skill" ] || { echo "$output"; false; }
   [ -L "$ORGS/acme/spaces/team/.agents/skills/hello" ]
 }
+
+@test "skills: psm reads a space's addresses (anfs-fk39q): a selector as psm list --all selects, what each requires, the umbrella anfs in every space; none the user scope has" {
+  acme_harness
+  mkdir -p "$HOME/.local/bin"
+  ln -s "$BATS_TEST_DIRNAME/../../psm/home/.local/bin/psm" "$HOME/.local/bin/psm"
+  src_skill anfs anfs; src_skill anfs wim; src_skill anfs dsm; src_skill anfs tool; src_skill anfs ui
+  local S="$BATS_TEST_TMPDIR/srcs/anfs/skills"
+  printf 'kind: original\nrequires: [dsm]\naudience: user\n' > "$S/wim/skill.yml"
+  printf 'kind: original\naudience: developer\n' > "$S/tool/skill.yml"
+  printf 'kind: original\naudience: developer\n' > "$S/ui/skill.yml"
+  space_def acme tech <<'EOF2'
+psm:
+  skills:
+    - anfs/wim
+    - anfs/ --audience developer
+EOF2
+  space_def acme plain <<<'repositories: []'
+  run wsm install acme/tech acme/plain
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  local h="$ORGS/acme/spaces/tech" p="$ORGS/acme/spaces/plain" n
+  for n in wim dsm tool ui anfs; do [ -L "$h/.agents/skills/$n" ] && [ -L "$h/.acme/skills/$n" ] || { echo "no $n"; false; }; done
+  # a space with no skills of its own has the umbrella
+  [ -L "$p/.agents/skills/anfs" ] && [ "$(ls "$p/.agents/skills")" = anfs ]
+  # what the user scope has is met there: dsm (wim's requirement) is not linked again, and goes
+  mkdir -p "$HOME/.agents/skills/dsm"
+  echo x > "$HOME/.agents/skills/dsm/SKILL.md"
+  wsm install acme/tech >/dev/null
+  [ ! -e "$h/.agents/skills/dsm" ] && [ -L "$h/.agents/skills/wim" ]
+  # a selector that selects nothing is said
+  space_def acme tech <<<$'psm:\n  skills: [nobody/]'
+  run --separate-stderr wsm install acme/tech
+  [[ "$stderr" == *"acme/tech: skills: nobody/: selects no skill of a source"* ]] || { echo "$stderr"; false; }
+}

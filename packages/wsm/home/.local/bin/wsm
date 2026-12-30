@@ -2243,33 +2243,43 @@ _skill_rows() {
   _meta_load "$id"
   _skill_chain "$id"
   _meta_load "${SK_CHAIN[@]}"
+  # the addresses (string entries) of the chain, psm's to read (_skill_addrs: selectors, what they
+  # require, the umbrella anfs), each space's at its place in SK_CHAIN
+  _skill_addrs
+  local k=-1 line i a why
   for st in "${SK_CHAIN[@]}"; do
-    own=false
+    own=false k=$((k + 1))
     [[ "$st" != "$id" ]] || own=true
+    for line in "${SK_ADDRS[@]}"; do
+      IFS=$'\t' read -r i a why <<< "$line"
+      [[ "$i" == "$k" && -n "$a" ]] || continue
+      if [[ "$a" == '!' ]]; then
+        $own || continue
+        _skr_warn "$id: skills: $why"; SK_BAD=$((SK_BAD + 1)); continue
+      fi
+      if ! anfs_skill_parse "$a"; then
+        $own || continue
+        _skr_warn "$id: skills: $ANFS_SKILL_ERR"
+        SK_BAD=$((SK_BAD + 1))
+        continue
+      fi
+      if [[ "$ANFS_SKILL_HOW" == link ]]; then
+        [[ "$have" != *$'\n'"L|$ANFS_SKILL_NAME"$'\n'* ]] || continue
+        have+="L|$ANFS_SKILL_NAME"$'\n'
+        SK_LINKS+=("$ANFS_SKILL_NAME|$ANFS_SKILL_DIR|$ANFS_SKILL_ADDR") SK_LINKS_FROM+=("$st")
+      else
+        [[ "$have" != *$'\n'"R|$ANFS_SKILL_REPO|$ANFS_SKILL_NAME"$'\n'* ]] || continue
+        have+="R|$ANFS_SKILL_REPO|$ANFS_SKILL_NAME"$'\n'
+        SK_ROWS+=("$st|$ANFS_SKILL_REPO|$ANFS_SKILL_NAME|")
+      fi
+    done
     while IFS="$ANFS_US" read -r repo names tag; do
       [[ -n "$repo$names$tag" ]] || continue
       if [[ -z "$repo" ]]; then
         $own || continue
         _skr_warn "a skills: entry of $id has no repo"; SK_BAD=$((SK_BAD + 1)); continue
       fi
-      if [[ "$tag" == '!!addr' ]]; then
-        if ! anfs_skill_parse "$repo"; then
-          $own || continue
-          _skr_warn "$id: skills: $ANFS_SKILL_ERR"
-          SK_BAD=$((SK_BAD + 1))
-          continue
-        fi
-        if [[ "$ANFS_SKILL_HOW" == link ]]; then
-          [[ "$have" != *$'\n'"L|$ANFS_SKILL_NAME"$'\n'* ]] || continue
-          have+="L|$ANFS_SKILL_NAME"$'\n'
-          SK_LINKS+=("$ANFS_SKILL_NAME|$ANFS_SKILL_DIR|$ANFS_SKILL_ADDR") SK_LINKS_FROM+=("$st")
-        else
-          [[ "$have" != *$'\n'"R|$ANFS_SKILL_REPO|$ANFS_SKILL_NAME"$'\n'* ]] || continue
-          have+="R|$ANFS_SKILL_REPO|$ANFS_SKILL_NAME"$'\n'
-          SK_ROWS+=("$st|$ANFS_SKILL_REPO|$ANFS_SKILL_NAME|")
-        fi
-        continue
-      fi
+      [[ "$tag" != '!!addr' ]] || continue
       case "$repo" in
         .|./*|../*|/*|"~"|"~/"*)
           d=$(anfs_skill_expand "$repo")
@@ -2297,6 +2307,37 @@ _skill_rows() {
       SK_ROWS+=("$st|$repo|$names|")
     done <<< "${META_SKILLS[$st]:-}"
   done
+}
+
+# The chain's addresses as psm reads them (psm __space, anfs-fk39q), into SK_ADDRS: "<i>\t<address>
+# \t<why>" (<i> the stating space's place in SK_CHAIN), or "<i>\t!\t<why>" for one that cannot be.
+# psm expands a selector (anfs/ --audience user: as psm list --all selects, anfs-2fev4), adds what
+# each source skill requires and the umbrella anfs (every space has it), each unless the user scope
+# has it. Asked once a run for the same entries (SK_ADDR_MEMO: most spaces state none, so all of
+# theirs is one call); without psm, each address as it is.
+SK_ADDRS=()
+declare -A SK_ADDR_MEMO=()
+_skill_addrs() {
+  local k=0 st repo names tag in="" psm
+  for st in "${SK_CHAIN[@]}"; do
+    while IFS="$ANFS_US" read -r repo names tag; do
+      [[ "$tag" == '!!addr' && -n "$repo" ]] || continue
+      in+="$k"$'\t'"$repo"$'\n'
+    done <<< "${META_SKILLS[$st]:-}"
+    k=$((k + 1))
+  done
+  # the root's place, so the umbrella is the root's
+  in+="$((k - 1))"$'\t'$'\n'
+  if [[ -z "${SK_ADDR_MEMO[$in]+x}" ]]; then
+    anfs_tool_bin psm; psm="$REPLY"
+    if [[ -x "$psm" ]]; then
+      SK_ADDR_MEMO[$in]=$("$psm" __space <<< "$in" 2>/dev/null) || SK_ADDR_MEMO[$in]="$in"
+    else
+      SK_ADDR_MEMO[$in]="$in"
+    fi
+  fi
+  SK_ADDRS=()
+  [[ -z "${SK_ADDR_MEMO[$in]}" ]] || mapfile -t SK_ADDRS <<< "${SK_ADDR_MEMO[$in]}"
 }
 
 # A warning of _skill_rows: said, and kept for a call that takes kept rows

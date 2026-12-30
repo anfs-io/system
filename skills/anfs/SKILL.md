@@ -35,7 +35,7 @@ let people and agents run their work from one host or many. Two rules shape ever
 anfs is built on nothing but the host. cnfs, the Rails application framework on Partitia, is
 built on anfs; the products are built on cnfs: RWS, a virtual cloud provider, and LGAT, its
 first tenant. Roteoh helps organisations adopt anfs. Each has its own organisation, sources and
-spaces; a skill of anfs's reaches all of them at the user scope.
+spaces; every space has this skill (wsm links it), and its `psm.skills` the rest.
 
 ## The rule: search before building
 

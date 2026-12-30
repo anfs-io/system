@@ -80,10 +80,11 @@ come under them all and its overrides over them all.
   it. `wsm policy ls` says the value in force and whose it is; `agm hook show <space>` the hooks'
   layers.
 - **Skills**: a space's own `psm.skills` plus, while `psm.inherit` is true (the default), the
-  space above's as that one has them. `wsm skill ls --json`'s `from` names the space; a skill
-  every session on the host gets is at **the user scope** (`psm ls`, its BY column), and a space
-  never states one the user scope has. Writing a skill and how it reaches agents: the
-  `psm-skills` skill.
+  space above's as that one has them, and the umbrella `anfs` without stating it. An entry is an
+  address (`anfs/wim`) or a selector as `psm ls --all` takes one (`anfs/ --audience user`,
+  `anfs/pim-*`); what a linked skill requires comes with it. `wsm skill ls --json`'s `from`
+  names the space. What the person put at **the user scope** (`psm ls`) is met there, never
+  linked again. Writing a skill and how it reaches agents: the `psm-skills` skill.
 - **Repositories**: a space governs its own and delegates its child spaces' to them; the guard's
   `except` names only its own repositories, by name.
 

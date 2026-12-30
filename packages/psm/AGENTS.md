@@ -39,9 +39,10 @@ on every call (anfs-etut4).
 | --- | --- | --- |
 | The person, everywhere | a stack in their user source (`stack.yml` `skills:`) | `stm install` runs `psm install -y --by stack:<source>/<stack>`; `stm remove` runs `psm remove -y --by stack:<source>/<stack>` |
 | By hand, this machine | nothing: the record only | `psm install <addr>`, `psm rm <addr>` |
-| A space | `space.yml` `psm.skills` | wsm's, in the space's directory; not in psm's record |
-| A skill that needs it | the other skill's `skill.yml` `requires:` | `psm install` (and `apply`) installs it, claimed `skill:<the requiring skill's address>`; `remove` lets go of the claim when that skill goes |
-| A package | (plan step 5, not built) | |
+| A space | `space.yml` `psm.skills`: addresses and selectors (`anfs/ --audience user`) | wsm's, in the space's directory; not in psm's record. `psm __space` reads the entries for wsm: a selector as `psm list --all` selects, what each requires, the umbrella `anfs`, each unless the user scope has it |
+| Every space | nothing: the umbrella `anfs` | `psm __space` adds it at the root space's place |
+| A skill that needs it | the other skill's `skill.yml` `requires:` | `psm install` (and `apply`) installs it, claimed `skill:<the requiring skill's address>`; `remove` lets go of the claim when that skill goes; in a space (`__space`), linked unless the user scope has it |
+| A package | nothing: it names its skill (`meta.skill`) for `anfs tool validate`, never installs it | |
 
 ## skill.yml and requires
 
@@ -287,8 +288,8 @@ calls after every install/remove run with the event and the packages involved:
 
 ## Deliberately not built
 
-- Package-attached skills (`package.yml` `skills:`, plan step 5): waits for the person. Until
-  then `psm install <source>/` stays.
+- Package-installed skills: dropped (anfs-fk39q, the person 2026-12-30): a package names its
+  skill for the validator; a space's `psm.skills` installs it.
 - `psm adopt <addr> <source>` (an npx skill copied into a source): optional in the plan.
 - An npx `owner/repo` (every skill) cannot be checked ahead for names a source has: if it brings
   one, npx replaces the link and `psm ls` says `replaced`; `psm install <source>/<name>` puts it

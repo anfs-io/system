@@ -48,7 +48,7 @@ A skill stays as long as someone asks for it (`psm help records`):
 | --- | --- | --- |
 | You, on every machine | a stack in your own source lists it (`stack.yml`'s `skills:`) | `stm install <stack>` installs it, recorded as `stack:<source>/<stack>`; `stm remove` lets go |
 | You, on this machine | nothing but the record | `psm install <address>`, recorded as `manual`; `psm remove <address>` |
-| A space | its `space.yml`'s `psm:` block | wsm installs it in the space's directory, not in psm's record |
+| A space | its `space.yml`'s `psm:` block: addresses and selectors (`anfs/ --audience user`) | wsm installs it in the space's directory, not in psm's record; with what each requires and the umbrella `anfs`, unless you have them here |
 | A skill that needs it | the other skill's `skill.yml` `requires:` | installed with it, recorded as `skill:<its address>`; goes when that skill goes |
 
 ```yaml
@@ -169,8 +169,8 @@ See [wsm's README](../wsm/README.md#skills-down-the-spaces).
 
 ## Not built
 
-- A package that brings its own skills (`package.yml`'s `skills:`). Until then, `psm install
-  <source>/` installs a source's skills.
+- A package that brings its own skills: not wanted (anfs-fk39q). A package names its skill
+  (`meta.skill`) for `anfs tool validate`; a space's `psm.skills` installs it.
 - A skills CLI copy of a whole repository cannot be checked beforehand for names one of your
   sources has: if it brings one, the copy replaces the link and `psm list` says `replaced`;
   `psm install <source>/<name>` puts the link back.

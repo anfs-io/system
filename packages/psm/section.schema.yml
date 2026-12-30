@@ -22,18 +22,22 @@ properties:
     title: Skills
     description: >-
       Agent skills installed into the space's directory (wsm skill install), and into each child space's
-      that inherits them (psm.inherit).
+      that inherits them (psm.inherit). Every space has the umbrella anfs without stating it, and
+      what each of its source skills requires (skill.yml), unless the user scope has it already.
     type: array
     default: []
     items:
       oneOf:
-        - title: Skill address
+        - title: Skill address or selector
           description: >-
             A source's skill (psm's address, anfs/pmm-images): linked, live, git-excluded; anything
-            else (owner/repo:a-skill, owner/repo for all of a repository's) goes to npx skills.
+            else (owner/repo:a-skill, owner/repo for all of a repository's) goes to npx skills. A
+            selector picks source skills as psm list --all does (anfs-2fev4): <org>/, a glob, a
+            !<glob>, and its filters, a skill.yml field among them (anfs/ --audience user); one
+            the user scope has is left to it.
           type: string
           minLength: 1
-          examples: [anfs/pmm-images, "owner/repo:a-skill"]
+          examples: [anfs/pmm-images, "owner/repo:a-skill", "anfs/ --audience user", "anfs/pmm-*"]
         - title: Skills of a repository
           description: >-
             The older form, npx's: a repository (owner/repo, a URL, or a path relative to this
