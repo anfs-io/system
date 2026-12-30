@@ -29,6 +29,13 @@ export function peeks(event) {
     && !event.defaultPrevented
 }
 
+// A link the peek opens (data-peek, or inside one): never prefetched on hover (Turbo 8's), as the
+// peek frame's fetch would take the prefetched response, the whole page, whose peek frame is the
+// placeholder: "Loading…" for good
+export function peekLink(target) {
+  return Boolean(target?.closest?.("a[data-peek]"))
+}
+
 function words(text) {
   return (text ?? "").split(/\s+/).filter(Boolean)
 }

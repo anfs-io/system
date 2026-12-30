@@ -1,11 +1,12 @@
 import { Controller } from "../vendor/stimulus.js"
-import { peeks, withParam } from "../graph.js"
+import { peekLink, peeks, withParam } from "../graph.js"
 
 // The peek (Views::Peek; elk Q7): a click on a link marked data-peek="<id>" opens its record in the
 // dialog (the frame's src the link's href) instead of leaving the page, and the page's ?item=<id>
 // opens it when the page loads. Esc (the dialog's own cancel), x and a click on the veil close it:
 // the focus goes back to its opener and ?item= leaves the address. Before Turbo keeps the page for
-// Back, the peek closes, so a restored page never shows it open.
+// Back, the peek closes, so a restored page never shows it open. A peek's link is never prefetched
+// (graph.js's peekLink).
 export default class extends Controller {
   static targets = ["frame", "expand"]
   static values = { href: String, param: { type: String, default: "item" }, open: String }
@@ -13,13 +14,16 @@ export default class extends Controller {
   connect() {
     this.onClick = (event) => this.click(event)
     this.onCache = () => this.element.open && this.element.close()
+    this.onPrefetch = (event) => peekLink(event.target) && event.preventDefault()
     document.addEventListener("click", this.onClick)
+    document.addEventListener("turbo:before-prefetch", this.onPrefetch)
     document.addEventListener("turbo:before-cache", this.onCache)
     if (this.openValue) this.show(this.openValue, this.hrefFor(this.openValue), null)
   }
 
   disconnect() {
     document.removeEventListener("click", this.onClick)
+    document.removeEventListener("turbo:before-prefetch", this.onPrefetch)
     document.removeEventListener("turbo:before-cache", this.onCache)
   }
 
