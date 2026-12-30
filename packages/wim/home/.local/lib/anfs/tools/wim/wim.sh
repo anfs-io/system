@@ -18,7 +18,8 @@
 # THE ARRAYS (each keyed by id; lists space-separated): ITEMS (by path) I_FILE (relative to the
 # store) I_PATH (absolute) I_URL I_BLOB I_TITLE I_KIND I_STATE I_UNIT (unit_id) I_BLOCKED_BY (blocked_by_ids)
 # I_NEEDS I_ALIAS and I_WORD (its name, the word it is said by) I_CREATED I_CLOSED (created_at,
-# closed_at) I_PRIORITY I_TAGS I_REPOS (repo_names) I_KEYS (its front matter's keys, in order) B_DONE B_TOTAL (## Tasks) B_NEEDS
+# closed_at) I_PRIORITY I_TAGS I_REPOS (repo_names) I_KEYS (its front matter's keys, in order) I_LINKS (its
+# single ids but unit_id, field=id words: epic_id, parent_id) B_DONE B_TOTAL (## Tasks) B_NEEDS
 # B_NEEDS_AT (its **Needs the person:** paragraph and line); UNITS U_FILE U_PATH U_URL U_STATE
 # U_OBJ U_TAGS U_KEYS U_TITLE; ALIAS[name] the item a name finds (the one that has it: never reused)
 
@@ -52,8 +53,12 @@ _wim_in() { [[ " $2 " == *" $1 "* ]]; }
 # WM_QUIRE_JSON (the store's type: Quire's object, the store's lists in it, `moves` added),
 # WM_QFILE (the store's quire.yml, "" none) and WM_QPROB (its problems, validate's quire rows: a
 # key of it that is wrong is not applied). Read by what checks a value or binds to a category.
-# quire missing or failing: 69
-declare -A WM_CATEGORY=() WM_MOVES=()
+# The store's model (crag Q15): WM_VALIDATES (its item.validates, JSON; {} none: the merged type's
+# validates, the SDK's models read the same). The schema's references to items, by reflection
+# (x-quire-association, class_name item, one id): WM_REF[<field>] (what its target must be: a kind,
+# @same the item's own kind, "" any); WM_FIELD_KINDS[<field>] (x-quire-kinds: the kinds that have
+# it; none: every kind). quire missing or failing: 69
+declare -A WM_CATEGORY=() WM_MOVES=() WM_REF=() WM_FIELD_KINDS=()
 WM_QPROB=()
 # jq: the store's quire.yml ($q, null none) over Quire's type (.): P lines (its problems), then M
 # (the merged type, JSON)
@@ -66,9 +71,9 @@ _WIM_JQ_QUIRE='
   ($q // {}) as $q
 | (if ($q | type) != "object" then [p("quire.yml: not a mapping (item:, words:)")] else
     [($q | keys[] | select(. != "item" and . != "words") | p("quire.yml: \(.): not a key of it (item, words)")),
-     (($q.item // {}) | if type != "object" then p("quire.yml: item: not a mapping (states, default_state, moves, tags)")
-       else keys[] | select(IN("states", "default_state", "moves", "tags") | not)
-         | p("quire.yml: item.\(.): not one of states, default_state, moves, tags (a field and its association are Quire'"'"'s schema'"'"'s)") end)]
+     (($q.item // {}) | if type != "object" then p("quire.yml: item: not a mapping (states, default_state, moves, tags, validates)")
+       else keys[] | select(IN("states", "default_state", "moves", "tags", "validates") | not)
+         | p("quire.yml: item.\(.): not one of states, default_state, moves, tags, validates (a field and its association are Quire'"'"'s schema'"'"'s)") end)]
   end) as $p0
 | (if ($q | type) == "object" and ($q.item | type) == "object" then $q.item else {} end) as $i
 | ($i.states // null) as $s
@@ -91,13 +96,31 @@ _WIM_JQ_QUIRE='
 | (if $g == null then [] elif ($g | type) != "array" then [p("quire.yml: item.tags: a list of {tag, on, means}")]
    else [$g[] | select(type != "object" or ((.tag // null) | type) != "string") | p("quire.yml: item.tags: \(tojson): {tag, on, means}, tag a word or <namespace>/<x>")] end) as $pg
 | (if $g != null and ($pg | length) == 0 then $g | map({tag, on: (.on // ""), means: (.means // "")}) else $t.tags end) as $tags
+| ($t.schema.properties // {}) as $props
+| ($i.validates // null) as $v
+| def vp($f; $m): p("quire.yml: item.validates.\($f): \($m)");
+  (if $v == null then [] elif ($v | type) != "object" then [p("quire.yml: item.validates: a mapping, each field its rules")]
+   else [$v | to_entries[] | .key as $f | .value as $r
+     | if $props[$f] == null then vp($f; "no field of Quire'"'"'s item schema (a store validates the fields Quire has, never one of its own)")
+       elif ($r | type) != "object" then vp($f; "a mapping of rules (presence, inclusion, format, length; if, unless)")
+       else ($r | keys[] | select(IN("presence", "inclusion", "format", "length", "if", "unless") | not) | vp($f; "\(.): not a rule (presence, inclusion, format, length; if, unless)")),
+         (if ($r | has("presence") or has("inclusion") or has("format") or has("length")) | not then vp($f; "no rule (presence, inclusion, format, length)") else empty end),
+         (if $r.presence != null and ($r.presence | type) != "boolean" then vp($f; "presence: true or false") else empty end),
+         (if $r.inclusion != null and (($r.inclusion | type) != "array" or ($r.inclusion | length) == 0) then vp($f; "inclusion: a list of the values allowed") else empty end),
+         (if $r.format != null and (($r.format | type) != "string" or ((try ("" | test($r.format)) catch "bad") == "bad")) then vp($f; "format: a regular expression") else empty end),
+         (if $r.length != null and (($r.length | type) != "object" or ($r.length | length) == 0 or (($r.length | keys) - ["maximum", "minimum"] | length) > 0
+             or ([$r.length[] | type == "number" and . >= 0 and floor == .] | all | not)) then vp($f; "length: {maximum: <n>, minimum: <n>}") else empty end),
+         (("if", "unless") as $c | select($r[$c] != null) | select(($r[$c] | type) != "string" or ($cats | index([$r[$c]])) == null)
+           | vp($f; "\($c): a category, one of \($cats | join(", "))")),
+         (if $r.if != null and $r.unless != null then vp($f; "if or unless, not both") else empty end) end] end) as $pv
+| (if $v != null and ($pv | length) == 0 then $v else {} end) as $validates
 | (if ($q | type) == "object" then $q.words else null end) as $w
 | (if $w == null then [] elif ($w | type) != "string" or ($w | test("^/|(^|/)\\.\\.(/|$)")) then [p("quire.yml: words: a file of the store'"'"'s, its path from the store'"'"'s root")] else [] end) as $pw
-| (($p0 + $ps + $pd + $pm + $pg + $pw)[] | "P\t\(.p)"),
+| (($p0 + $ps + $pd + $pm + $pg + $pv + $pw)[] | "P\t\(.p)"),
   ("W\t" + (if $w != null and ($pw | length) == 0 then $w else "" end)),
   ("T\t" + (if $g != null and ($pg | length) == 0 then ($tags | map(.tag) | join("\u001f")) else "" end)),
   ("A\t" + (if $m != null and ($pm | length) == 0 then "false" else "true" end)),
-  ("M\t" + ($t + {states: $states, default_state: $dstate, tags: $tags, moves: $moves} | tojson))'
+  ("M\t" + ($t + {states: $states, default_state: $dstate, tags: $tags, moves: $moves, validates: $validates} | tojson))'
 _wim_quire() {
   [[ -z "${WM_KINDS:-}" ]] || return 0
   local json t v q=null tags=""
@@ -124,8 +147,8 @@ _wim_quire() {
   if [[ -n "$WM_WORDS" && ! -f "$WM_WORDS" ]]; then
     WM_QPROB+=("quire.yml: words: ${WM_WORDS#"$WM_SRC/"}: no such file in the store"); WM_WORDS=""
   fi
-  WM_ITEM_SCHEMA="" WM_QUIRE_JSON="$json" WM_CLOSED="" WM_QUEUE=""
-  WM_CATEGORY=() WM_MOVES=()
+  WM_ITEM_SCHEMA="" WM_QUIRE_JSON="$json" WM_CLOSED="" WM_QUEUE="" WM_VALIDATES="{}"
+  WM_CATEGORY=() WM_MOVES=() WM_REF=() WM_FIELD_KINDS=()
   while IFS=$'\t' read -r t v; do
     case "$t" in
       K) WM_KINDS="$v" ;;
@@ -136,11 +159,18 @@ _wim_quire() {
       C) WM_CATEGORY[${v%%=*}]="${v#*=}" ;;
       V) WM_MOVES[${v%%=*}]="${v#*=}" ;;
       J) WM_ITEM_SCHEMA="$v" ;;
+      VV) WM_VALIDATES="$v" ;;
+      R) WM_REF[${v%%=*}]="${v#*=}" ;;
+      O) WM_FIELD_KINDS[${v%%=*}]="${v#*=}" ;;
     esac
   done < <(jq -r '"K\t" + (.kinds | join(" ")), "S\t" + (.states | map(.name) | join(" ")),
       "F\t" + (.fields | join(" ")), "DK\t" + (.default_kind // ""), "DS\t" + (.default_state // ""),
       (.states[] | "C\t" + .name + "=" + .category), ((.moves // {}) | to_entries[] | "V\t" + .key + "=" + (.value | join(" "))),
-      "J\t" + (.schema | tojson)' <<< "$json" 2>/dev/null)
+      "J\t" + (.schema | tojson), "VV\t" + ((.validates // {}) | tojson),
+      (.schema.properties // {} | to_entries[] | .key as $k | .value as $f | ($f["x-quire-association"] // {}) as $a
+        | (select($a.class_name == "item" and ($f.type // "string") != "array" and ($a.external // false) == false)
+            | "R\t\($k)=" + (if $a.same_kind == true then "@same" else ($a.kind // "") end)),
+          (select(($f["x-quire-kinds"] // null) | type == "array") | "O\t\($k)=" + ($f["x-quire-kinds"] | join(" "))))' <<< "$json" 2>/dev/null)
   [[ -n "${WM_KINDS:-}" && -n "${WM_STATES:-}" && -n "${WM_ITEM_FIELDS:-}" ]] ||
     anfs_fail 69 "quire's item type has no kinds, states or fields: ppm install anfs/quire"
   for t in $WM_STATES; do
@@ -153,6 +183,86 @@ _wim_quire() {
 
 # Whether <state> is of the done or dropped category (closed); 1 open, active or unknown
 _wim_closed() { _wim_quire; _wim_in "$1" "$WM_CLOSED"; }
+
+# Item <id>'s value of <field>, one of its single ids (I_LINKS: epic_id=..., parent_id=...), into
+# REPLY ("" none)
+_wim_link_of() {
+  local w
+  REPLY=""
+  for w in ${I_LINKS[$1]:-}; do [[ "${w%%=*}" != "$2" ]] || { REPLY="${w#*=}"; return 0; }; done
+}
+
+# Whether item <id> (of kind <kind>; "" a new one) may name <value> in <field>, a reference to an
+# item the schema declares (WM_REF, by reflection: x-quire-association): the field is one its kind
+# has (x-quire-kinds), the value an item of the store (a name resolved to its id: REPLY), not the
+# item itself, of the kind the association says (kind:, or same_kind: its own), and a same-kind
+# chain (parent_id) never comes back to it. 1 when not, WM_REF_WHY why (the loaded store's arrays)
+_wim_ref_check() {
+  local id="$1" kind="$2" field="$3" v="$4" want t n seen
+  _wim_quire
+  want="${WM_REF[$field]:-}" WM_REF_WHY="" REPLY="$v"
+  if [[ -n "${WM_FIELD_KINDS[$field]:-}" ]] && ! _wim_in "$kind" "${WM_FIELD_KINDS[$field]}"; then
+    WM_REF_WHY="kind $kind has no $field (the kinds that have it: ${WM_FIELD_KINDS[$field]// /, })"; return 1
+  fi
+  [[ -n "${I_FILE[$v]:-}" || -z "${ALIAS[$v]:-}" ]] || REPLY="${ALIAS[$v]}"
+  t="$REPLY"
+  [[ -n "${I_FILE[$t]:-}" ]] || { WM_REF_WHY="$v is no item of the store"; return 1; }
+  [[ "$t" != "$id" ]] || { WM_REF_WHY="$v is the item itself"; return 1; }
+  case "$want" in
+    "") ;;
+    @same) [[ "${I_KIND[$t]}" == "$kind" ]] ||
+      { WM_REF_WHY="$t is of kind ${I_KIND[$t]:-none}, not $kind: $field names an item of its own kind"; return 1; } ;;
+    *) [[ "${I_KIND[$t]}" == "$want" ]] || { WM_REF_WHY="$t is of kind ${I_KIND[$t]:-none}, not $want"; return 1; } ;;
+  esac
+  [[ "$want" == @same && -n "$id" ]] || return 0
+  # the chain from the target: back to the item, a cycle (refused); a loop of others, stopped
+  n="$t" seen=" "
+  while [[ -n "$n" && "$seen" != *" $n "* ]]; do
+    [[ "$n" != "$id" ]] || { WM_REF_WHY="a cycle: $id's $field $t leads back to $id"; REPLY="$t"; return 1; }
+    seen+="$n "
+    _wim_link_of "$n" "$field"; n="$REPLY"
+  done
+  REPLY="$t"
+}
+
+# jq: the store's validations (its quire.yml's item.validates, $v) over records [{id, file,
+# fields}] (dsm record list's rows), each state's category $cat and the kinds that have each
+# field $fk (x-quire-kinds): a line for each rule an item breaks, id US file US field US message
+# US the rule (Rails' messages, as the SDK's models give them). A field is validated on the kinds
+# that have it, a rule only while if: or unless: holds (the state's category)
+# shellcheck disable=SC2016
+_WIM_JQ_VALIDATES='
+def blank: . == null or . == "" or (type == "array" and length == 0);
+def each: if type == "array" then .[] else . end;
+def len: if type == "string" then length else tostring | length end;
+.[] | . as $r | ($r.fields // {}) as $f | ($cat[($f.state // "") | tostring] // "") as $c
+| $v | to_entries[] | .key as $k | .value as $rule
+| select(($fk[$k] // null) == null or ($fk[$k] | index([$f.kind | tostring])) != null)
+| select(($rule.if == null or $rule.if == $c) and ($rule.unless == null or $rule.unless != $c))
+| ($f[$k]) as $x
+| ([(if $rule.if then "if \($rule.if)" else empty end), (if $rule.unless then "unless \($rule.unless)" else empty end)] | join(" ")) as $when
+| ((if ($rule.presence // false) and ($x | blank) then ["presence", "can'"'"'t be blank"] else empty end),
+   (if ($x | blank) then empty else
+     (if $rule.inclusion != null and ([$x | each | tostring] - ($rule.inclusion | map(tostring)) | length) > 0
+        then ["inclusion", "is not included in the list"] else empty end),
+     (if $rule.format != null and ([$x | each | tostring | test($rule.format) | not] | any) then ["format", "is invalid"] else empty end),
+     (if ($rule.length.maximum // null) != null and ([$x | each | len > $rule.length.maximum] | any)
+        then ["length", "is too long (maximum is \($rule.length.maximum) characters)"] else empty end),
+     (if ($rule.length.minimum // null) != null and ([$x | each | len < $rule.length.minimum] | any)
+        then ["length", "is too short (minimum is \($rule.length.minimum) characters)"] else empty end) end))
+| [$r.id, ($r.file // ""), $k, .[1], (.[0] + (if $when != "" then ", " + $when else "" end))] | join("\u001f")'
+
+# The store's validations (WM_VALIDATES) over the records of JSON file <f> (dsm record list's
+# rows): _WIM_JQ_VALIDATES's lines on stdout; none when the store declares none
+_wim_validates() {
+  _wim_quire
+  [[ "$WM_VALIDATES" != "{}" ]] || return 0
+  local st cat="{}"
+  for st in $WM_STATES; do cat=$(jq -c --arg s "$st" --arg c "${WM_CATEGORY[$st]}" '.[$s] = $c' <<< "$cat"); done
+  local fk="{}" k
+  for k in "${!WM_FIELD_KINDS[@]}"; do fk=$(jq -c --arg k "$k" --arg v "${WM_FIELD_KINDS[$k]}" '.[$k] = ($v | split(" "))' <<< "$fk"); done
+  jq -r --argjson v "$WM_VALIDATES" --argjson cat "$cat" --argjson fk "$fk" "$_WIM_JQ_VALIDATES" "$1"
+}
 
 # The store's categories as SQL rows for the views (temp.wim_cat: views.sql), into REPLY: an
 # INSERT of each state's, for the store at <source> (dsm_params' source)
@@ -363,7 +473,7 @@ _wim_reset() {
   UNITS=() ITEMS=() LINT=() WM_DUP=() WM_UCOMMITS=() GR_UNK=() GR_FEED=""
   declare -gA U_FILE=() U_PATH=() U_URL=() U_STATE=() U_OBJ=() U_TAGS=() U_KEYS=() U_TITLE=() U_BLOB=() U_COMMIT=()
   declare -gA I_FILE=() I_PATH=() I_URL=() I_BLOB=() I_TITLE=() I_KIND=() I_STATE=() I_UNIT=() I_BLOCKED_BY=() I_NEEDS=()
-  declare -gA I_ALIAS=() I_WORD=() I_CREATED=() I_CLOSED=() I_PRIORITY=() I_TAGS=() I_REPOS=() I_KEYS=()
+  declare -gA I_ALIAS=() I_WORD=() I_CREATED=() I_CLOSED=() I_PRIORITY=() I_TAGS=() I_REPOS=() I_KEYS=() I_LINKS=()
   declare -gA B_DONE=() B_TOTAL=() B_NEEDS=() B_NEEDS_AT=() ALIAS=() I_COMMIT=() I_FTYPE=() I_FID=() U_FTYPE=() U_FID=()
   declare -gA PG_MERGED=() PG_OPEN=() PG_BRANCH=() PG_COMMITS=() PG_WORDS=()
 }
@@ -390,6 +500,8 @@ def icols: [["I_FILE", (.file)], ["I_PATH", (.path)], ["I_URL", (.url // "")], [
   ["I_CREATED", (.fields.created_at | s)], ["I_CLOSED", (.fields.closed_at | s)], ["I_PRIORITY", (.fields.priority | s)],
   ["I_TAGS", (.fields.tags | s)], ["I_REPOS", (.fields.repo_names | s)],
   ["I_KEYS", (.fields | keys_unsorted | join(" "))],
+  ["I_LINKS", (.fields | to_entries | map(select((.key | endswith("_id")) and .key != "unit_id" and (.value | type) == "string"
+     and (.value | test("^[^\\s=]+$"))) | "\(.key)=\(.value)") | join(" "))],
   ["B_DONE", (if .tasks_count != null then .done_tasks_count | s else "" end)], ["B_TOTAL", (.tasks_count | s)],
   ["B_NEEDS", (.markers["Needs the person"].text // "")], ["B_NEEDS_AT", (.markers["Needs the person"].line | s)],
   ["I_FTYPE", (.fields.type | s)], ["I_FID", (.fields.id | s)]];

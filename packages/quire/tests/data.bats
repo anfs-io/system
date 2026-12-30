@@ -11,8 +11,9 @@ bats_require_minimum_version 1.5.0
 
 setup() { quire_setup; }
 
-# Quire's keys of x-quire-association (QUIRE.md, seaside anfs-2ie2u; polymorphic: hearth Q4)
-ASSOC_KEYS="class_name inverse_of name external polymorphic"
+# Quire's keys of x-quire-association (QUIRE.md, seaside anfs-2ie2u; polymorphic: hearth Q4; kind
+# and same_kind: a type's kinds, yardstick anfs-6blnc)
+ASSOC_KEYS="class_name inverse_of name external polymorphic kind same_kind"
 
 @test "the schema reads in core's anfs_schema_check: an item passes, a bad one is refused by field" {
   # shellcheck source=/dev/null
@@ -62,11 +63,11 @@ ASSOC_KEYS="class_name inverse_of name external polymorphic"
   [ "$table" = "$schema" ]
 }
 
-@test "the associations: on unit_id, blocked_by_ids, external_blocked_by and refs, Quire's keys only" {
+@test "the associations: on unit_id, epic_id, parent_id, blocked_by_ids, external_blocked_by and refs, Quire's keys only" {
   local s bad
   s=$(schema_json item)
   [ "$(jq -r '[.properties | to_entries[] | select(.value["x-quire-association"]) | .key] | join(" ")' <<< "$s")" = \
-    "unit_id blocked_by_ids external_blocked_by refs" ]
+    "unit_id epic_id parent_id blocked_by_ids external_blocked_by refs" ]
   # only Quire's keys
   bad=$(jq -r --arg k "$ASSOC_KEYS" '($k | split(" ")) as $ok | .properties | to_entries[]
     | select(.value["x-quire-association"]) | .key as $f | .value["x-quire-association"] | keys[]
@@ -85,6 +86,25 @@ ASSOC_KEYS="class_name inverse_of name external polymorphic"
   [ "$(jq -c '.properties.blocked_by_ids["x-quire-association"]' <<< "$s")" = '{"class_name":"item","name":"blocked_by","inverse_of":"blocks"}' ]
   [ "$(jq -c '.properties.unit_id["x-quire-association"]' <<< "$s")" = '{"class_name":"unit","inverse_of":"items"}' ]
   [ "$(jq -c '.properties.refs["x-quire-association"]' <<< "$s")" = '{"external":true,"polymorphic":true}' ]
+}
+
+@test "the epic: a kind of the item; epic_id names an epic, on the other kinds; parent_id one of the item's own kind" {
+  local s t bad
+  s=$(schema_json item)
+  t=$(type_json item)
+  [ "$(jq -c '.kinds' <<< "$t")" = '["plan","bug","idea","task","epic"]' ]
+  [ "$(jq -c '.properties.epic_id["x-quire-association"]' <<< "$s")" = '{"class_name":"item","kind":"epic","inverse_of":"items"}' ]
+  [ "$(jq -c '.properties.parent_id["x-quire-association"]' <<< "$s")" = \
+    '{"class_name":"item","same_kind":true,"name":"parent","inverse_of":"children"}' ]
+  # crag Q2: plan, bug, idea and task may have epic_id; an epic's own group is its parent_id
+  [ "$(jq -c '.properties.epic_id["x-quire-kinds"]' <<< "$s")" = '["plan","bug","idea","task"]' ]
+  [ "$(jq -r '.properties.parent_id["x-quire-kinds"]' <<< "$s")" = null ]
+  # every x-quire-kinds names kinds of the type; kind names one; an epic needs no unit
+  bad=$(jq -r --argjson k "$(jq -c '.kinds' <<< "$t")" '.properties | to_entries[]
+    | ((.value["x-quire-kinds"] // [])[], (.value["x-quire-association"].kind // empty))
+    | select(. as $x | $k | index($x) | not)' <<< "$s")
+  [ -z "$bad" ]
+  [ "$(jq -r '.required | index("unit_id")' <<< "$s")" = null ]
 }
 
 @test "external is on a field of external_refs only, and external_ref is FORMAT 2.11's map" {

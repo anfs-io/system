@@ -43,7 +43,7 @@ SELECT r.path, e.key,
     ELSE CAST(e.value AS TEXT) END AS s
 FROM records r, json_each(r.front_matter) e
 WHERE r.type = 'items' AND e.key IN ('state', 'kind', 'title', 'unit_id', 'blocked_by_ids', 'needs', 'created_at',
-  'closed_at', 'priority', 'tags', 'repo_names');
+  'closed_at', 'priority', 'tags', 'repo_names', 'epic_id', 'parent_id');
 CREATE TEMP TABLE wim_kv AS
 SELECT path,
   coalesce(max(CASE key WHEN 'state' THEN s END), '') AS state,
@@ -56,7 +56,9 @@ SELECT path,
   coalesce(max(CASE key WHEN 'closed_at' THEN s END), '') AS closed_at,
   coalesce(max(CASE key WHEN 'priority' THEN s END), '') AS priority,
   coalesce(max(CASE key WHEN 'tags' THEN s END), '') AS tags,
-  coalesce(max(CASE key WHEN 'repo_names' THEN s END), '') AS repo_names
+  coalesce(max(CASE key WHEN 'repo_names' THEN s END), '') AS repo_names,
+  coalesce(max(CASE key WHEN 'epic_id' THEN s END), '') AS epic_id,
+  coalesce(max(CASE key WHEN 'parent_id' THEN s END), '') AS parent_id
 FROM wim_fm GROUP BY path;
 CREATE UNIQUE INDEX temp.wim_kv_path ON wim_kv(path);
 CREATE TEMP TABLE wim_items AS
@@ -66,6 +68,7 @@ SELECT row_number() OVER (ORDER BY r.path) AS n, r.path, r.id, coalesce(r.name, 
   coalesce(v.unit_id, '') AS unit_id, coalesce(v.blocked_by, '') AS blocked_by, coalesce(v.needs, '') AS needs,
   coalesce(v.created_at, '') AS created_at, coalesce(v.closed_at, '') AS closed_at, coalesce(v.priority, '') AS priority,
   coalesce(v.tags, '') AS tags, coalesce(v.repo_names, '') AS repo_names,
+  coalesce(v.epic_id, '') AS epic_id, coalesce(v.parent_id, '') AS parent_id,
   (CASE WHEN EXISTS (SELECT 1 FROM wim_cat c WHERE c.source = (SELECT value FROM dsm_params WHERE key = 'source'))
      THEN coalesce((SELECT c.category FROM wim_cat c WHERE c.source = (SELECT value FROM dsm_params WHERE key = 'source')
        AND c.state = coalesce(v.state, '')), 'open') NOT IN ('done', 'dropped')
@@ -176,7 +179,7 @@ SELECT i.n, i.id, i.name, i.kind, i.state,
   CASE WHEN i.open AND EXISTS (SELECT 1 FROM wim_unsat u WHERE u.x = i.id) THEN 'true' ELSE 'false' END AS blocked,
   CASE WHEN i.open THEN CAST(coalesce(d.depth, 0) AS TEXT) ELSE '' END AS depth,
   CASE WHEN i.open THEN CAST(coalesce(u.unblocks, 0) AS TEXT) ELSE '' END AS unblocks_count,
-  i.blob AS version
+  i.blob AS version, i.epic_id, i.parent_id
 FROM wim_items i
   LEFT JOIN wim_progress p ON p.id = i.id LEFT JOIN wim_branches b ON b.id = i.id
   LEFT JOIN wim_blocks k ON k.id = i.id LEFT JOIN wim_depth d ON d.id = i.id LEFT JOIN wim_unblocks u ON u.id = i.id;
@@ -185,7 +188,7 @@ FROM wim_items i
 CREATE TEMP VIEW wim_list_rows AS
 SELECT n, id, name, kind, state, progress, unit_id, title, path, needs, needs_line, needs_at,
   blocked_by_ids, blocks, created_at, closed_at, priority, tags, repo_names, merged, unmerged, branches, commits,
-  done_tasks_count, tasks_count, url, store, blocked, depth, unblocks_count, version
+  done_tasks_count, tasks_count, url, store, blocked, depth, unblocks_count, version, epic_id, parent_id
 FROM wim_list;
 
 -- the list's JSON, an item each (anfs_table's for wim list --json: a string empty is null, a
@@ -201,7 +204,7 @@ SELECT n, id, json_object('id', nullif(id, ''), 'name', nullif(name, ''), 'kind'
   'commits', json(coalesce(commits_json, '[]')), 'done_tasks_count', json(nullif(done_tasks_count, '')),
   'tasks_count', json(nullif(tasks_count, '')), 'url', nullif(url, ''), 'store', nullif(store, ''),
   'blocked', json(blocked), 'depth', json(nullif(depth, '')), 'unblocks_count', json(nullif(unblocks_count, '')),
-  'version', nullif(version, '')) AS json
+  'version', nullif(version, ''), 'epic_id', nullif(epic_id, ''), 'parent_id', nullif(parent_id, '')) AS json
 FROM wim_list;
 
 -- the units (wim unit list's rows, its JSON: the view wim.units, anfs-a58qo): the first record of

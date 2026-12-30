@@ -79,10 +79,10 @@ NAME is the word it is said by (FORMAT.md 2.4). STATE is written (draft, ready,
 done, dropped; the store's quire.yml's); PROGRESS is what git says, from the store's repos (the item's
 repo_names:, else its space's tree): active (a branch named for it, or its Dsm-Item
 commits not merged), merged (all on a default branch), - (nothing). Filter by any
-key, a comma list each: --state ready,draft --needs person --unit dsm (unit_id);
---sort=priority, --columns. --json has every key (blocked, depth, unblocks_count
+key, a comma list each: --state ready,draft --needs person --unit dsm (unit_id),
+--epic_id falcon (an epic's items); --sort=priority, --columns. --json has every key (blocked, depth, unblocks_count
 derived from blocked_by_ids and blocks its inverse, FORMAT.md 7.1; url its page in the anfs ui;
-version its file's blob, what update --if takes). --up:
+version what update --if takes). --up:
 the stores above too, nearest first, STORE after ID; --at: as a commit held them." \
   --arg "[dir]" \
   --opt "--unblocked: What can start: its last open state, nothing in its way" \
@@ -91,7 +91,7 @@ the stores above too, nearest first, STORE after ID; --at: as a commit held them
   --opt "--at rev: The items at the store's commit rev (no progress)" \
   --opt "--store store: From anywhere: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
-  --table "ITEM:id NAME:name KIND:kind STATE:state PROGRESS:progress UNIT:unit_id TITLE:title :path :needs :needs_line :needs_at# :blocked_by_ids[] :blocks[] :created_at :closed_at :priority# :tags[] :repo_names[] :merged# :unmerged# :branches[] :commits[] :done_tasks_count# :tasks_count# :url :store :blocked? :depth# :unblocks_count# :version"
+  --table "ITEM:id NAME:name KIND:kind STATE:state PROGRESS:progress UNIT:unit_id TITLE:title :path :needs :needs_line :needs_at# :blocked_by_ids[] :blocks[] :created_at :closed_at :priority# :tags[] :repo_names[] :merged# :unmerged# :branches[] :commits[] :done_tasks_count# :tasks_count# :url :store :blocked? :depth# :unblocks_count# :version :epic_id :parent_id"
 cli_cmd "item show" "One item, unit or catalog row: its fields, what git says of it, its files
 
 REF is an id (anfs-7k3q), a name (falcon: the one item that has it, open or
@@ -108,12 +108,15 @@ the anfs ui (ANFS_DSM_UI_URL; a catalog's row: its unit's page); --url prints
 only that. An id of another store on the machine
 (by its prefix, or <store id>:<id>) is read from that store. refs: what it
 names, backlinks: what names it (dsm record show's, FORMAT.md 2.11).
-version: an item's file's blob, what update --if takes." --arg "ref" \
+version: an item's file's blob, what update --if takes. An item's epic_id
+and parent_id are its epic and parent (Epic:, Parent: with their names and
+titles); an epic's items are those naming it in epic_id, an item's children
+those naming it in parent_id." --arg "ref" \
   --opt "--url: Print only its link in the anfs ui (ANFS_DSM_UI_URL)" \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
-  --detail "id name kind path version:- url:URL type state status progress title description created_at:Created updated frozen?:- unit_id:Unit attached_to generated verified decision_makers priority# needs needs_line:Needs_the_person needs_at#:- closed_at:Closed done_tasks_count#:Tasks tasks_count#:- merged#:- unmerged#:- blocked_by_ids[]:Blocked_by blocks[] blocked? depth# unblocks_count#:Unblocks tags[] repo_names[]:Repos branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] decision_ids[] justifies[] superseded_ids[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,type,created_at,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}" \
+  --detail "id name kind path version:- url:URL type state status progress title description created_at:Created updated frozen?:- unit_id:Unit epic_id:Epic parent_id:Parent attached_to generated verified decision_makers priority# needs needs_line:Needs_the_person needs_at#:- closed_at:Closed done_tasks_count#:Tasks tasks_count#:- merged#:- unmerged#:- blocked_by_ids[]:Blocked_by blocks[] blocked? depth# unblocks_count#:Unblocks tags[] repo_names[]:Repos branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] children[] decision_ids[] justifies[] superseded_ids[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,type,created_at,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}" \
   --detail-schema fields=_wim_item_schema
 cli_group feature "A unit's feature catalog: its rows" --default list
 cli_cmd "feature list" "A unit's feature catalog, one row per feature in build order
@@ -256,15 +259,18 @@ Prints its path, then its link in the anfs ui when ANFS_DSM_UI_URL is set
 (--json: id, path, url). Commit it with your paths (Dsm-Item: <id>), or --commit.
 An active item is given a name (FORMAT.md 2.4): a word of dsm's list no
 item has had (two or three once they are spent), unless --name gives one; one
-another item has, open or closed (or an id, a unit's), is refused (73). Its research: dsm doc create --attach <id>." \
-  --opt "--kind kind: plan, bug, idea (the default) or task" \
+another item has, open or closed (or an id, a unit's), is refused (73). An epic
+(--kind epic) crosses units: its items name it, --field epic_id=<epic>. What
+the store's quire.yml validates is refused (1, naming the field). Its
+research: dsm doc create --attach <id>." \
+  --opt "--kind kind: plan, bug, idea (the default), task or epic" \
   --opt "--unit unit: The unit it belongs to" \
   --opt "--state state: One of the store's (draft, the default)" \
   --opt "--blocked-by ids: Items to be done first (comma-separated)" \
   --opt "--needs who: person: a step only the person can take" \
   --opt "--body file: Its Markdown under the title (- is stdin)" \
-  --opt "--name word: The word it is said by (a-z; two or three joined by -)" \
-  --opt "--field key=value...: priority repo_names tags created_at" \
+  --opt "--name word: The word it is said by (FORMAT.md 2.4)" \
+  --opt "--field key=value...: priority tags repo_names epic_id parent_id ..." \
   --opt "--commit: Commit it and its unit's list (Dsm-Item: <id>)" \
   --opt "-m --message text: The commit's subject (--commit)" \
   --opt "--trailer text...: Another trailer for the commit (--commit)" \
@@ -280,7 +286,7 @@ _WIM_WRITE_OPTS=(
   --space "id: The source: this wsm space's document store"
   --opt "--no-commit: Write the file; commit nothing"
   --opt "-m --message text: The commit's subject (default: what changed)"
-  --opt "--trailer text...: Another trailer for the commit (give it once per trailer)"
+  --opt "--trailer text...: Another trailer for the commit (once per trailer)"
 )
 cli_cmd "item update" "Change an item's state, priority, unit_id, blocked_by_ids or more
 
@@ -289,22 +295,21 @@ Dsm-Item: <id>. state is the store's (draft, ready, done, dropped; quire.yml's
 and its moves): it writes closed_at: (done, dropped: the time; taken out
 otherwise) and a line in its ## Log (the time, who, --note); done is refused
 while the item's commits are on a branch not merged (it names the branch),
-and warned of when no commit in the space's repos names it yet. priority 0 (highest) to 4; unit_id a unit's id;
-blocked_by_ids item ids, comma-separated (each must be an item); needs person (a
-step only the person can take; its **Needs the person:** marker is the
-body's), empty when it is taken; tags comma-separated words; name the word
-it is said by (FORMAT.md 2.4: a word of a-z, or two or three joined by -;
-none another item has, never reused). An empty value, or -, takes the field
-out. A closed item made active again keeps its name (one with none is given
-a word). Its unit's list of items is rewritten (both units' when unit_id
-changes).
+and warned of when no commit in the space's repos names it yet. priority 0
+(highest) to 4; unit_id a unit's id; blocked_by_ids item ids, comma-separated
+(each an item); needs person (its **Needs the person:** marker is the body's),
+empty when the step is taken; tags comma-separated words; name the word it is
+said by (FORMAT.md 2.4; never another item's); epic_id an epic, by id or name
+(not on an epic); parent_id an item of its own kind (never a cycle). An empty
+value, or -, takes the field out; what the store's quire.yml validates is
+refused (1). A closed item made active again keeps its name (one with none
+is given a word). Its unit's list is rewritten (both when unit_id changes).
 --if VERSION: refused (75), nothing written, when the item is no longer at
-the version it was read at (show's and list's version: its file's blob).
---json: {id, path, field, from, to, commit, units, fields} (field, from
-and to: the first change's; fields: every field it changed). A refused
-value's error names its field (--json: {error, field, code})." \
+the version it was read at (show's and list's version).
+--json: {id, path, field, from, to, commit, units, fields} (field, from,
+to: the first change's). A refused value's error names its field." \
   --arg "id" --arg "assignment..." "${_WIM_WRITE_OPTS[@]}" \
-  --opt "--note text: Why, in one line (into the log and the commit's subject)" \
+  --opt "--note text: Why, one line (into the log and the commit's subject)" \
   --opt "--if version: Only if the item is at this version (75 when not)" \
   --example "wim update anfs-7k3q state=done --note 'merged in stack 0.9.0'" \
   --example "wim set anfs-7k3q priority=1 blocked_by_ids=anfs-0ld1,anfs-f1x0" \

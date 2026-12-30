@@ -46,7 +46,7 @@ no_quire() {
 @test "a stub quire's kind and state: create --kind chore, update state=doing, validate and item validate pass" {
   run --separate-stderr wim create --kind chore "A chore"
   [ "$status" -ne 0 ]
-  [[ "$stderr" == *"--kind: one of plan bug idea task"* ]]
+  [[ "$stderr" == *"--kind: one of plan bug idea task epic"* ]]
   stub_quire
   run --separate-stderr wim create --kind chore --commit "A chore"
   [ "$status" -eq 0 ]
@@ -115,7 +115,7 @@ no_quire() {
   local f
   f=$(jq -c '.methods[] | select(.name == "wim.item.show") | .result.schema.properties.fields' <<< "$output")
   [ "$(jq -r '.title' <<< "$f")" = Item ]
-  [ "$(jq -r '.properties | keys | length' <<< "$f")" = 20 ]
+  [ "$(jq -r '.properties | keys | length' <<< "$f")" = 22 ]
   [ "$(jq -c '.properties.blocked_by_ids["x-quire-association"]' <<< "$f")" = \
     '{"class_name":"item","name":"blocked_by","inverse_of":"blocks"}' ]
   # no $ref is left to resolve against rpc.discover's root, and no $defs, $schema or $id
@@ -131,16 +131,16 @@ no_quire() {
     '{"type":"object","additionalProperties":true}' ]
 }
 
-@test "wim item-type show: quire's item type passed through (a stub's, its moves added: none, any); text by detail.sh; a store" {
+@test "wim item-type show: quire's item type passed through (a stub's, its moves and validates added: none); text by detail.sh; a store" {
   stub_quire
   run --separate-stderr wim item-type show --json
   [ "$status" -eq 0 ]
-  [ "$(jq -cS . <<< "$output")" = "$(jq -cS '. + {moves: {}}' "$STUB/item.json")" ]
+  [ "$(jq -cS . <<< "$output")" = "$(jq -cS '. + {moves: {}, validates: {}}' "$STUB/item.json")" ]
   [ "$(jq -r '.schema.properties.blocked_by_ids["x-quire-association"].inverse_of' <<< "$output")" = blocks ]
   run --separate-stderr wim item-type show
   [ "$status" -eq 0 ]
   [[ "$output" == $'Name: item\nTitle: Item\nVersion: 1\n'* ]]
-  [[ "$output" == *$'\nKinds:\n  - plan\n  - bug\n  - idea\n  - task\n  - chore\n'* ]]
+  [[ "$output" == *$'\nKinds:\n  - plan\n  - bug\n  - idea\n  - task\n  - epic\n  - chore\n'* ]]
   [[ "$output" == *$'  - doing  (active)\n'* ]]
   # --store names the store, from anywhere; an unknown one fails
   cd "$HOME"

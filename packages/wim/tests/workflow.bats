@@ -60,7 +60,7 @@ words: words.txt
   [ "$(jf "$output" '.moves.doing | join(" ")')" = "shipped triage" ]
   [ "$(jf "$output" '[.tags[].tag] | join(" ")')" = "area/<x> deferred urgent" ]
   # Quire's kinds stand (no kinds: of a store's own)
-  [ "$(jf "$output" '.kinds | join(" ")')" = "plan bug idea task" ]
+  [ "$(jf "$output" '.kinds | join(" ")')" = "plan bug idea task epic" ]
 }
 
 @test "validate: the store's states pass; one of Quire's it lacks fails; a tag none declared warns" {

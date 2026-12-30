@@ -17,13 +17,13 @@ setup() { quire_setup; }
   [ "$(jq -c 'keys_unsorted' <<< "$j")" = \
     '["name","title","version","description","kinds","default_kind","states","default_state","categories","tags","fields","schema"]' ]
   [ "$(jq -r '.name, .title, .version, .default_kind, .default_state' <<< "$j")" = $'item\nItem\n1\nidea\ndraft' ]
-  [ "$(jq -c '.kinds' <<< "$j")" = '["plan","bug","idea","task"]' ]
+  [ "$(jq -c '.kinds' <<< "$j")" = '["plan","bug","idea","task","epic"]' ]
   [ "$(jq -c '.states' <<< "$j")" = \
     '[{"name":"draft","category":"open"},{"name":"ready","category":"open"},{"name":"done","category":"done"},{"name":"dropped","category":"dropped"}]' ]
   [ "$(jq -c '.categories' <<< "$j")" = '["open","active","done","dropped"]' ]
   [ "$(jq -c '[.tags[].tag]' <<< "$j")" = '["area/<x>","ref/<x>","deferred"]' ]
   [ "$(jq -r '.tags[0] | .on != "" and .means != ""' <<< "$j")" = true ]
-  [ "$(jq -r '.fields | length' <<< "$j")" = 20 ]
+  [ "$(jq -r '.fields | length' <<< "$j")" = 22 ]
   [ "$(jq -c '.fields' <<< "$j")" = "$(schema_json item | jq -c '.properties | keys_unsorted')" ]
   # the short form: the first kind's noun implied
   run --separate-stderr quire show item --json
@@ -44,7 +44,7 @@ setup() { quire_setup; }
   run --separate-stderr quire show item
   [ "$status" -eq 0 ]
   [[ "$output" == $'Name: item\nTitle: Item\nVersion: 1\nDescription: '* ]]
-  [[ "$output" == *$'\nDefault kind: idea\nDefault state: draft\n\nKinds:\n  - plan\n  - bug\n  - idea\n  - task\n'* ]]
+  [[ "$output" == *$'\nDefault kind: idea\nDefault state: draft\n\nKinds:\n  - plan\n  - bug\n  - idea\n  - task\n  - epic\n'* ]]
   [[ "$output" == *$'\nStates:\n  - draft  (open)\n  - ready  (open)\n  - done  (done)\n  - dropped  (dropped)\n'* ]]
   [[ "$output" == *$'\nFields:\n  - type\n  - id\n'* ]]
   [[ "$output" != *'$defs'* && "$output" != *x-quire* ]]

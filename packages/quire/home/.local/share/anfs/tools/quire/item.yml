@@ -5,9 +5,10 @@ name: item
 title: Item
 version: 1
 description: >-
-  A unit of work in a document store: a plan, a bug, an idea or a task, in one of its workflow
-  states, each state in one of Quire's four categories.
-kinds: [plan, bug, idea, task]
+  A unit of work in a document store: a plan, a bug, an idea, a task or an epic (an outcome that
+  crosses units, its items naming it in epic_id), in one of its workflow states, each state in one
+  of Quire's four categories.
+kinds: [plan, bug, idea, task, epic]
 default_kind: idea
 # Each workflow state in one of the categories: a tool binds to a state's category, never its name
 states:

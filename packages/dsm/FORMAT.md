@@ -132,8 +132,10 @@ A unit is a **part of the project**, long-lived: its decisions (`D<n>`, 3) and i
 (2.7). Grouping work has a second axis, never a hierarchy over units: an **epic** is an outcome
 that crosses units, ordered against other epics and done when its items are (derived); an item has
 one unit and at most one epic, and the groups inside an epic are **child epics** (anfs-pfjaa Q30).
-The epic's record is not in this format yet (anfs-e1zqi); until it is, DELIVERABLE.md's milestones
-(5) stand for epics, and then fold into them.
+An epic is an item of kind `epic` (2.3; crag, anfs-e1zqi, Q1): in `items/`, it moves through the
+workflow as any item, has no unit of its own (it crosses them), and its items name it in `epic_id`;
+a child epic names its epic in `parent_id`. DELIVERABLE.md's milestones (5) fold into epics
+(crag Q8).
 
 Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `## Decisions` (3);
 `## Open questions`; `## Completion criteria`; and the generated list of its items, between two comment lines that `wim unit render` rewrites (the marker's words are the format's, from before the command's name changed):
@@ -155,9 +157,11 @@ Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `##
 | `type` | `item` | yes | |
 | `id` | `<prefix>-<hash>` (2.4) | yes | **[lint: id]** the file starts with it; unique; the project's prefix; never changed (**[lint: renamed]**, from git's renames under `items/`) |
 | `title` | one line, ≤ 100 characters | yes | **[lint: required]**, **[lint: title]** |
-| `kind` | one of Quire's kinds (QUIRE.md): `plan`, `bug`, `idea`, `task` | yes | **[lint: enum]**. Promoting an idea to a plan changes `kind`, never the file or the id |
+| `kind` | one of Quire's kinds (QUIRE.md): `plan`, `bug`, `idea`, `task`, `epic` | yes | **[lint: enum]**. Promoting an idea to a plan changes `kind`, never the file or the id |
 | `state` | one of the store's workflow states (QUIRE.md: Quire's `draft`, `ready`, `done`, `dropped`, or its `quire.yml`'s) | yes | **[lint: enum]**: the only status written by hand |
 | `unit_id` | a unit's id | no | **[lint: ref]** resolves |
+| `epic_id` | an item id, of kind `epic` | no | the epic it is in, the narrowest (a child epic, when its epic has them); on a plan, bug, idea or task, never an epic (its group is `parent_id`) **[lint: ref]**; its inverse an epic's `items` |
+| `parent_id` | an item id, of the item's own kind | no | the item it is part of (a child epic's epic); another kind's is refused **[lint: ref]**, a chain back to itself **[lint: cycle]**; its inverse `children` |
 | `blocked_by_ids` | list of item ids: the store's own, or another store's (`<store id>:<id>`, or an id whose prefix is another store's: 2.11) | no | the items it is blocked by, done first **[lint: ref]**; its inverse `blocks` and what it derives (blocked, depth, unblocks) and its checks (**[lint: cycle]**, **[lint: blocked-by]**): 7.1 |
 | `external_blocked_by` | list of `{store_id, record_id}` (2.11's canonical map) | no | the items of other stores it is blocked by (seaside, anfs-2ie2u): declared in Quire's schema; until its entries are split from `blocked_by_ids` (`<store id>:<id>` there today), no store holds one (11, 3.1) |
 | `needs` | `person` (or a list holding it) | no | a step only the person can take (4) |
@@ -178,6 +182,8 @@ A key that is not in the table is [lint: field]'s warning.
 What these fields mean, their types and the values they take are Quire's (`packages/quire`'s
 QUIRE.md, its schema given by `quire type show item --json`): this section is their encoding
 (trowel Q4), and the table names exactly the schema's fields (quire's `data.bats` holds it).
+A store requires more of its items in its `quire.yml`'s `validates:` (QUIRE.md: a store's model),
+`wim validate`'s **[lint: validates]** (a fail, naming the item and the rule).
 
 The body is the spec. A bug says what was expected, what happened, how to reproduce. An idea may
 be one paragraph. A plan MAY use these sections, in this order (the shapes of spec-kit and

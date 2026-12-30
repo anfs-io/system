@@ -52,7 +52,7 @@ meta:
       place: "items/{id}-{slug}.md"
       id: prefix
       alias: {fields: [name]}
-      links: [unit_id, blocked_by_ids]
+      links: [unit_id, epic_id, parent_id, blocked_by_ids]
       type: [item-type, show, --json]
       list: [list, --json]
       roles: {state: state, closed: closed_at, unit: unit_id}

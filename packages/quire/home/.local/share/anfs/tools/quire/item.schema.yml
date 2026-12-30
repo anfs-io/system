@@ -8,15 +8,20 @@
 # unique in its store, stable, never reused.
 #
 # x-quire-association: the field holds references (seaside, anfs-2ie2u). Its keys are Rails' words:
-# class_name (the target's kind), inverse_of (the inverse's name), name (the association's, when it
-# is not the field without _id/_ids), external (the values point into other stores, each an
-# external_ref) and polymorphic (the target's kind comes with the value). The macro is never
-# declared: an id is belongs_to, an array of ids has many by ids.
+# class_name (the target's document type), inverse_of (the inverse's name), name (the
+# association's, when it is not the field without _id/_ids), external (the values point into other
+# stores, each an external_ref) and polymorphic (the target's type comes with the value); and two of
+# Quire's for a type's kinds (STI's role, crag Q13): kind (the target is of that kind) and
+# same_kind (the target is of the record's own kind: a self-reference, its cycles refused). The
+# macro is never declared: an id is belongs_to, an array of ids has many by ids.
+#
+# x-quire-kinds: the kinds that have the field (crag Q2: per kind); none, every kind. A store's
+# quire.yml validates a field only on the kinds that have it.
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://anfs.io/quire/1/item.schema.json
 title: Item
 description: >-
-  A unit of work in a document store (a plan, a bug, an idea, a task): its stored front matter.
+  A unit of work in a document store (a plan, a bug, an idea, a task, an epic): its stored front matter.
   What is derived (blocked, depth, progress, blocks) is the tool's, never stored.
 type: object
 required: [type, id, title, kind, state]
@@ -35,7 +40,7 @@ properties:
     minLength: 1
     maxLength: 100
   kind:
-    description: What sort of work it is, one of the document type's kinds (plan, bug, idea, task).
+    description: What sort of work it is, one of the document type's kinds (plan, bug, idea, task, epic).
     type: string
     minLength: 1
   state:
@@ -46,6 +51,15 @@ properties:
     description: The unit it belongs to, a unit's id.
     type: string
     x-quire-association: {class_name: unit, inverse_of: items}
+  epic_id:
+    description: The epic it is in, the narrowest (a child epic, when its epic has them); an item of kind epic.
+    $ref: "#/$defs/id"
+    x-quire-association: {class_name: item, kind: epic, inverse_of: items}
+    x-quire-kinds: [plan, bug, idea, task]
+  parent_id:
+    description: The item of its own kind it is part of (a child epic's epic, a subtask's task); never a cycle.
+    $ref: "#/$defs/id"
+    x-quire-association: {class_name: item, same_kind: true, name: parent, inverse_of: children}
   blocked_by_ids:
     description: The items it is blocked by, done first; their inverse is blocks.
     type: array

@@ -30,7 +30,11 @@ by the front matter's `id`, and a file renamed keeps its record.
 
 ## The item
 
-An item is a unit of work in a document store: a plan, a bug, an idea or a task.
+An item is a unit of work in a document store: a plan, a bug, an idea, a task or an **epic**, an
+outcome that crosses units (crag, anfs-e1zqi, Q1: an item kind, since it moves through the
+workflow). An epic has no unit of its own; the items in it name it in `epic_id`, the narrowest
+(a child epic, when it has them), and a child epic names its epic in `parent_id` (Q2: `parent_id`
+for the same kind, `<kind>_id` for another). An epic is done when its items are (derived: crag).
 
 | Field | Required | What it means |
 |---|---|---|
@@ -40,6 +44,8 @@ An item is a unit of work in a document store: a plan, a bug, an idea or a task.
 | `kind` | yes | what sort of work it is, one of the type's kinds; it can change, the id cannot |
 | `state` | yes | its workflow state, the intent written by hand; each state is in one category |
 | `unit_id` | no | the unit it belongs to |
+| `epic_id` | no | the epic it is in, an item of kind `epic`; on a plan, bug, idea or task only (`x-quire-kinds`) |
+| `parent_id` | no | the item of its own kind it is part of (a child epic's epic); never a cycle |
 | `blocked_by_ids` | no | the items of its store it is blocked by, done first; their inverse is `blocks` |
 | `external_blocked_by` | no | the items of other stores it is blocked by, each `{store_id, record_id}` |
 | `needs` | no | `person`: a step only the person can take |
@@ -90,7 +96,33 @@ words: words.txt               # the words names are given from, one a line (def
 ```
 
 No item kind of a store's own (padlock Q13), and no field: a field and its association
-(`x-quire-association`) are the schema's alone. What can start is an item in the store's last
+(`x-quire-association`) are the schema's alone.
+
+**A store's model** (crag Q15): Quire's schema is the store's `db/schema.rb`, its `quire.yml` the
+model's declarations over it, in Rails' words. Its `validates:` requires more of an item than the
+schema does, a field at a time, the rules ActiveModel's validators:
+
+```yaml
+item:
+  validates:
+    epic_id: {presence: true, if: open}           # an open item names its epic
+    priority: {inclusion: [0, 1, 2], unless: done}
+    title: {format: "^[A-Z]", length: {maximum: 72}}
+```
+
+- `presence: true`: the field has a value (not empty, not an empty list).
+- `inclusion: [<value>...]`: its value (each of a list's) is one of these.
+- `format: <regex>`: its value matches (a list's each).
+- `length: {maximum: <n>, minimum: <n>}`: its characters (a list's entries).
+- `if: <category>` or `unless: <category>`: only while the item's state is (is not) of that
+  category (`open`, `active`, `done`, `dropped`); none, always.
+
+A field is validated only on the kinds that have it (`x-quire-kinds`: an epic has no `epic_id`).
+A field Quire's schema does not have is refused, naming it (no field of the store's own), as a
+rule or a key not above. The tool that keeps the type applies them on every write (`wim create`
+and `wim update` refuse what breaks one, exit 1, naming the field) and `wim validate` lists each
+item that breaks one (`validates`, a fail); the SDK's models (`Anfs::Model`) read them from the
+store's item type and declare the same validations, their errors on the field. What can start is an item in the store's last
 open state, with nothing open in its way. A key that is wrong is not applied (Quire's own stand)
 and `wim validate`'s `quire` rows say why; a tag none of a declared `tags:` matches is a warning.
 The store engine's view read (dsmd's) keeps Quire's state names until rocket (anfs-fk6i1).
@@ -152,8 +184,8 @@ name no record of a store: plain values.
   the item), backlinks; a report's name, an item's reports.
 - **The store engine's**: `path`, `sections`, `url`, `files`, `links_to`, the id's grammar, where a
   record's file is and how its front matter is written.
-- **Not yet**: units and their catalogs (FORMAT.md 2.2, 2.7), epics (crag, anfs-e1zqi: `epic_id`
-  comes with it), questions (2.10), references' resolving and attachments.
+- **Not yet**: units and their catalogs (FORMAT.md 2.2, 2.7), an epic's derived progress and
+  order (crag, anfs-e1zqi), questions (2.10), references' resolving and attachments.
 
 ## Associations: x-quire-association
 
@@ -163,16 +195,23 @@ ignores; the `quire` namespace keeps it apart from other tools' keys. Its keys a
 
 | Key | What it says |
 |---|---|
-| `class_name` | the target's kind (`item`, `unit`) |
+| `class_name` | the target's document type (`item`, `unit`) |
 | `inverse_of` | the inverse association's name (never a field: an inverse is derived) |
 | `name` | the association's name, only when it is not the field's without `_id` or `_ids` |
 | `external` | its values point into other stores, each an `external_ref`, `{store_id, record_id}` |
-| `polymorphic` | its target's kind comes with the value, so no `class_name` names it |
+| `polymorphic` | its target's type comes with the value, so no `class_name` names it |
+| `kind` | the target is of this kind of its type (STI's role: `epic_id`'s `epic`), checked on write |
+| `same_kind` | the target is of the record's own kind (a self-reference, `parent_id`); a chain back to the record is refused |
+
+Beside it, `x-quire-kinds: [<kind>...]` on a field: the kinds that have it (none: every kind).
 
 The macro is never declared: it comes from the field's shape. An id is `belongs_to`; an array of
 ids has many by ids; their inverses are has many, and has many by who lists me. The item declares:
 
 - `unit_id`: `{class_name: unit, inverse_of: items}`
+- `epic_id`: `{class_name: item, kind: epic, inverse_of: items}`, `x-quire-kinds: [plan, bug, idea,
+  task]`: an epic's `items`
+- `parent_id`: `{class_name: item, same_kind: true, name: parent, inverse_of: children}`
 - `blocked_by_ids`: `{class_name: item, name: blocked_by, inverse_of: blocks}`
 - `external_blocked_by`: `{class_name: item, external: true}` (an entry of another store still
   sits in `blocked_by_ids` as `<store id>:<id>` until seaside's Step A splits them out)

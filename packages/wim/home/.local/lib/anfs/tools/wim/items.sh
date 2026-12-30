@@ -369,6 +369,27 @@ _wim_needs_filter() {
   CLI_FILTER[needs]="$out"
 }
 
+# The filter of a reference <key> (--epic_id falcon): each plain name in it the id of the item
+# that has it (dsm's), so an item is named as wim names it anywhere; an id, a glob, a !<glob> kept
+_wim_ref_filter() {
+  local key="$1" line w out="" id
+  [[ -n "${CLI_FILTER[$key]:-}" ]] || return 0
+  while IFS= read -r line; do
+    local -a ws=() got=()
+    IFS=',' read -ra ws <<< "$line" || true
+    for w in "${ws[@]}"; do
+      if [[ "$w" =~ $WM_NAME_RE ]] && id=$(dsm record show "$w" "${WM_SARGS[@]}" --json 2>/dev/null </dev/null | jq -r '.id // empty' 2>/dev/null) && [[ -n "$id" ]]; then
+        got+=("$id")
+      else
+        got+=("$w")
+      fi
+    done
+    local IFS=,
+    out+="${out:+$'\n'}${got[*]}"
+  done <<< "${CLI_FILTER[$key]}"
+  CLI_FILTER[$key]="$out"
+}
+
 # What can start, first first (wim list --unblocked's order, and graph show's recommended item:
 # its head): by priority, then by what it unblocks, then the oldest
 _WIM_UNBLOCKED_SORT="priority,-unblocks_count,created_at"
@@ -387,6 +408,8 @@ _wim_cmd_list() {
   # --blocked-by: the blocked_by_ids key's filter (--after is the page's cursor)
   [[ -z "${CLI_OPT[blocked-by]:-}" ]] || CLI_FILTER[blocked_by_ids]="${CLI_FILTER[blocked_by_ids]:+${CLI_FILTER[blocked_by_ids]}$'\n'}${CLI_OPT[blocked-by]}"
   _wim_needs_filter
+  _wim_ref_filter epic_id
+  _wim_ref_filter parent_id
   if [[ "${CLI_OPT[up]:-false}" == true ]]; then
     [[ -z "${CLI_OPT[at]:-}" ]] || cli_usage_err "--at reads one store's past: not with --up"
     if [[ -z "${CLI_COLUMNS:-}" ]] && ! anfs_json_on && [[ "${_ANFS_TABLE:-}" != json ]]; then
@@ -411,7 +434,7 @@ SELECT '!', $src FROM wim_row_commits LIMIT 1;"
   if [[ "$1" == json ]]; then
     REPLY+=$'\n'"SELECT '=', $src;"$'\n'"SELECT coalesce(group_concat(json, ','), '') FROM (SELECT json FROM wim_list_json ORDER BY n);"
   else
-    REPLY+=$'\n'"SELECT '@', $src;"$'\n'"SELECT id, name, kind, state, progress, unit_id, title, path, needs, needs_line, needs_at, blocked_by_ids, blocks, created_at, closed_at, priority, tags, repo_names, merged, unmerged, branches, commits, done_tasks_count, tasks_count, url, store, blocked, depth, unblocks_count, version FROM wim_list_rows ORDER BY n;"
+    REPLY+=$'\n'"SELECT '@', $src;"$'\n'"SELECT id, name, kind, state, progress, unit_id, title, path, needs, needs_line, needs_at, blocked_by_ids, blocks, created_at, closed_at, priority, tags, repo_names, merged, unmerged, branches, commits, done_tasks_count, tasks_count, url, store, blocked, depth, unblocks_count, version, epic_id, parent_id FROM wim_list_rows ORDER BY n;"
   fi
 }
 
@@ -540,7 +563,7 @@ _wim_rows() {
 
 # The list's rows of the loaded store, one anfs_row each
 _wim_list_rows() {
-  local id progress
+  local id progress ep pa
   _wim_blocks
   _gr_derive
   # _wim_progress_of and _wim_commit_words, inline (a row each: no call)
@@ -549,13 +572,15 @@ _wim_list_rows() {
     elif [[ ${PG_MERGED[$id]:-0} -gt 0 ]]; then progress=merged
     else progress=""
     fi
+    _wim_link_of "$id" epic_id; ep="$REPLY"
+    _wim_link_of "$id" parent_id; pa="$REPLY"
     REPLY="${PG_WORDS[$id]:-}"
     anfs_row "$id" "${I_WORD[$id]}" "${I_KIND[$id]}" "${I_STATE[$id]}" "$progress" "${I_UNIT[$id]}" "${I_TITLE[$id]}" \
       "${I_PATH[$id]}" "${I_NEEDS[$id]}" "${B_NEEDS[$id]:-}" "${B_NEEDS_AT[$id]:-}" "${I_BLOCKED_BY[$id]}" "${BLOCKS[$id]:-}" \
       "${I_CREATED[$id]}" "${I_CLOSED[$id]}" "${I_PRIORITY[$id]}" \
       "${I_TAGS[$id]}" "${I_REPOS[$id]}" "${PG_MERGED[$id]:-0}" "${PG_OPEN[$id]:-0}" "${PG_BRANCH[$id]:-}" \
       "$REPLY" "${B_DONE[$id]:-}" "${B_TOTAL[$id]:-}" "${I_URL[$id]}" "${_WM_RSTORE:-}" \
-      "${DV_BLOCKED[$id]}" "${DV_DEPTH[$id]}" "${DV_UNBLOCKS[$id]}" "${I_BLOB[$id]:-}"
+      "${DV_BLOCKED[$id]}" "${DV_DEPTH[$id]}" "${DV_UNBLOCKS[$id]}" "${I_BLOB[$id]:-}" "$ep" "$pa"
   done
 }
 
@@ -592,7 +617,7 @@ _wim_load_views_one() {
     LC_ALL=C grep -q '^!' "$f" && return 1
     mapfile -t unk < <(LC_ALL=C grep '^?' "$f" | cut -d"$US" -f2)
     _wim_vext "${unk[@]}"
-    _wim_views_one_query "x.id = $q" "i.id = $q"; _wim_views "$REPLY"; f="$REPLY"
+    _wim_views_one_query "x.id = $q" "i.id = $q" "h.x = $q"; _wim_views "$REPLY"; f="$REPLY"
     all=false
   fi
   if $all && [[ -n "$cf" ]]; then
@@ -613,18 +638,25 @@ _wim_views_sum() {
 }
 
 # The show's statements after the views, for the items <cond> chooses (an SQL condition on x.id,
-# 1 for every item; [icond] the same on i.id): ! (commits name a catalog's row), ? (an entry of no
-# item of the store), then each item's I (its values), E (its entries) and C (its commits) lines,
-# each with the item's id second
+# 1 for every item; [icond] the same on i.id; [hcond] on h.x, the item named): ! (commits name a
+# catalog's row), ? (an entry of no item of the store), then each item's I (its values), N (the
+# items its epic_id and parent_id name: id, name, title), H (the items naming it: items by
+# epic_id, children by parent_id), E (its entries) and C (its commits) lines, each with the item's
+# id second
 _wim_views_one_query() {
-  local c="$1" ic="${2:-1}" src="(SELECT value FROM dsm_params WHERE key = 'source')"
+  local c="$1" ic="${2:-1}" hc="${3:-1}" src="(SELECT value FROM dsm_params WHERE key = 'source')"
   REPLY="SELECT '!' FROM wim_row_commits LIMIT 1;
 SELECT DISTINCT '?', x.e FROM wim_entries x WHERE $c AND x.e IN (SELECT entry FROM wim_unknown);
 SELECT 'I', l.id, l.name, l.kind, l.path, substr(l.path, length($src) + 1), l.version, l.url, l.state, l.progress, l.title,
   l.unit_id, l.priority, l.needs, replace(coalesce(i.markers ->> '\$.\"Needs the person\".text', ''), char(10), char(30)),
   l.needs_at, l.created_at, l.closed_at, l.done_tasks_count, l.tasks_count, l.merged, l.unmerged, l.blocked_by_ids, l.blocks,
-  l.tags, l.repo_names, l.branches, l.commits, l.blocked, l.depth, l.unblocks_count, l.store
+  l.tags, l.repo_names, l.branches, l.commits, l.blocked, l.depth, l.unblocks_count, l.store, l.epic_id, l.parent_id
 FROM wim_list l JOIN wim_items i ON i.id = l.id WHERE $ic;
+SELECT 'N', i.id, t.id, t.name, t.title FROM wim_items i JOIN wim_items t ON t.id IN (i.epic_id, i.parent_id) WHERE $ic;
+SELECT 'H', h.x, h.rel, h.id, h.state, h.title FROM (
+  SELECT epic_id AS x, 'items' AS rel, id, state, title, n FROM wim_items WHERE epic_id <> ''
+  UNION ALL SELECT parent_id, 'children', id, state, title, n FROM wim_items WHERE parent_id <> '') h
+WHERE $hc ORDER BY h.rel, h.n;
 SELECT 'E', x.id, x.e, g.e, (u.x IS NOT NULL), coalesce(i.state, ''), (i.id IS NOT NULL)
 FROM wim_entries x JOIN wim_edges g ON g.x = x.id AND g.e = coalesce((SELECT own FROM wim_ext t WHERE t.entry = x.e AND t.kind = 'R'), x.e)
   LEFT JOIN wim_unsat u ON u.x = g.x AND u.e = g.e LEFT JOIN wim_items i ON i.id = g.e
@@ -640,14 +672,14 @@ _wim_views_one_read() {
   local id="$1" f="$2" line by="" found=false
   local -a v=()
   _wim_reset
-  declare -gA DV_BLOCKED=() DV_BY=() DV_DEPTH=() DV_UNBLOCKS=() DV_CYCLE=() BLOCKS=()
+  declare -gA DV_BLOCKED=() DV_BY=() DV_DEPTH=() DV_UNBLOCKS=() DV_CYCLE=() BLOCKS=() WM_HAS=()
   while IFS= read -r line; do
     IFS="$US" read -ra v <<< "$line" || true
     [[ "${v[1]:-}" == "$id" ]] || continue
     case "${v[0]}" in
       I)
         found=true
-        v+=("" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "")
+        v+=("" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "")
         I_WORD[$id]="${v[2]}" I_ALIAS[$id]="${v[2]}" I_KIND[$id]="${v[3]}" I_PATH[$id]="${v[4]}" I_FILE[$id]="${v[5]}"
         I_BLOB[$id]="${v[6]}" I_URL[$id]="${v[7]}" I_STATE[$id]="${v[8]}" I_TITLE[$id]="${v[10]}" I_UNIT[$id]="${v[11]}"
         I_PRIORITY[$id]="${v[12]}" I_NEEDS[$id]="${v[13]}" B_NEEDS[$id]="${v[14]//$'\x1e'/$'\n'}" B_NEEDS_AT[$id]="${v[15]}"
@@ -658,7 +690,10 @@ _wim_views_one_read() {
         [[ -z "${v[26]}" ]] || PG_BRANCH[$id]="${v[26]}"
         [[ -z "${v[27]}" ]] || PG_WORDS[$id]="${v[27]}"
         DV_BLOCKED[$id]="${v[28]}" DV_DEPTH[$id]="${v[29]}" DV_UNBLOCKS[$id]="${v[30]}" DV_CYCLE[$id]=false
-        _WM_RSTORE="${v[31]}" ;;
+        _WM_RSTORE="${v[31]}"
+        I_LINKS[$id]="${v[32]:+epic_id=${v[32]}}${v[33]:+${v[32]:+ }parent_id=${v[33]}}" ;;
+      N) I_WORD[${v[2]}]="${v[3]:-}" I_TITLE[${v[2]}]="${v[4]:-}" ;;
+      H) WM_HAS[${v[2]}]+="${v[3]}$US${v[4]:-}$US${v[5]:-}$GS" ;;
       E)
         # an entry as written, the item it names (its own id when qualified), unsatisfied, that
         # item's state, whether it is one of the store's
@@ -792,6 +827,11 @@ _wim_show_item() {
   anfs_field progress "$progress" "$note"
   anfs_field title "${I_TITLE[$id]}"
   anfs_field unit_id "${I_UNIT[$id]}"
+  # its epic and its parent (the items they name: their names and titles)
+  for key in epic_id parent_id; do
+    _wim_link_of "$id" "$key"; e="$REPLY"
+    anfs_field "$key" "$e" "${e:+${I_WORD[$e]:+${I_WORD[$e]}: }${I_TITLE[$e]:-}}"
+  done
   anfs_field priority "${I_PRIORITY[$id]}"
   # derived from blocked_by_ids (graph.sh): an open item's blocked, depth and unblocks N
   if [[ -n "${DV_DEPTH[$id]}" ]]; then
@@ -829,6 +869,19 @@ _wim_show_item() {
       anfs_entry blocked_by_ids "$e" "$REPLY"
     done
     anfs_items blocks ${BLOCKS[$id]:-}
+    # what names it: an epic's items (by epic_id), an item's children (by parent_id), each with
+    # its state and title
+    _wim_has "$id"
+    local rel rec x xs xt
+    for rel in items children; do
+      local -a recs=()
+      IFS="$GS" read -ra recs <<< "${WM_HAS[$rel]:-}" || true
+      for rec in "${recs[@]}"; do
+        [[ -n "$rec" ]] || continue
+        IFS="$US" read -r x xs xt <<< "$rec"
+        anfs_entry "$rel" "$x" "${xs:-no state}: $xt"
+      done
+    done
     anfs_items tags ${I_TAGS[$id]}
     anfs_items repo_names ${I_REPOS[$id]}
     anfs_items branches ${PG_BRANCH[$id]:-}
@@ -845,8 +898,25 @@ _wim_show_item() {
   anfs_block body "$body"
   _wim_sections "$body"
   for key in "${SECT_KEYS[@]}"; do anfs_block --label - "sections.$key" "${SECT[$key]}"; done
-  _wim_show_fields "$json" "type id title kind state unit_id" "priority needs created_at closed_at blocked_by_ids name tags repo_names"
+  _wim_show_fields "$json" "type id title kind state unit_id epic_id parent_id" "priority needs created_at closed_at blocked_by_ids name tags repo_names"
   anfs_detail
+}
+
+# The items naming item <id> (WM_HAS: items, those whose epic_id names it; children, whose
+# parent_id does; each id US state US title GS), the views' (_wim_views_one_read) or, when the
+# store was loaded whole, found among its items
+_wim_has() {
+  local id="$1" i rel f
+  [[ "${WM_VIEWS_ONE:-}" == "$id" ]] && return 0
+  declare -gA WM_HAS=()
+  for i in "${ITEMS[@]}"; do
+    [[ "${I_LINKS[$i]:-}" == *"=$id"* ]] || continue
+    for rel in items:epic_id children:parent_id; do
+      f="${rel#*:}"
+      _wim_link_of "$i" "$f"
+      [[ "$REPLY" != "$id" ]] || WM_HAS[${rel%%:*}]+="$i$US${I_STATE[$i]}$US${I_TITLE[$i]}$GS"
+    done
+  done
 }
 
 # An item's (or a row slug's) commits as commit_log entries

@@ -25,8 +25,8 @@ It depends on dsm (and sqlite3, through it).
 | --- | --- |
 | `wim list [--unit u] [--state s] [--kind k] [--tags t] [--blocked-by id] [--up] [--unblocked] [--limit n] [--after cursor\|--offset n]` | The items of the store you are in: `ITEM NAME KIND STATE PROGRESS UNIT TITLE`; `--json` every field (FORMAT.md 3.1's names: `unit_id`, `blocked_by_ids`, `created_at`), with what git and `blocked_by_ids` derive (`blocks`, `blocked`, `depth`, `unblocks_count`; which entries are open is a filter, `wim show` saying each one's state); all rows unless `--limit`, then `--after` the page's `next_cursor` or `--offset` n |
 | `wim show <id\|name\|unit\|unit#slug\|path> [--url]` | One item (by its id or its name: `falcon`), unit or catalog row: its fields, its progress, its documents, what it names and what names it |
-| `wim create --kind k --unit u "<title>"` | A new item with a fresh id and, when active, a name: a word of core's list no item has had, never reused (`--name`: its own) |
-| `wim update <id> <field>=<value>... [--note] [--if <version>]` (typed `set`) | An item's fields, one commit with its trailer (`--if`: only if the item is at the `version` its show or list gave, else 75 and nothing written; a refused value names its field, under `--json` `{error, field, code}`): `state=` draft, ready, done or dropped (`closed_at:`, a log line), `priority=`, `unit_id=`, `blocked_by_ids=`, `needs=`, `tags=`, `name=` |
+| `wim create --kind k --unit u "<title>"` | A new item with a fresh id and, when active, a name: a word of core's list no item has had, never reused (`--name`: its own); `--kind epic` an epic (no unit: it crosses them), `--field epic_id=<epic>` its epic |
+| `wim update <id> <field>=<value>... [--note] [--if <version>]` (typed `set`) | An item's fields, one commit with its trailer (`--if`: only if the item is at the `version` its show or list gave, else 75 and nothing written; a refused value names its field, under `--json` `{error, field, code}`): `state=` draft, ready, done or dropped (`closed_at:`, a log line), `priority=`, `unit_id=`, `blocked_by_ids=`, `needs=`, `tags=`, `name=`, `epic_id=` (an epic, by id or name), `parent_id=` (its own kind, never a cycle); what the store's `quire.yml` validates is refused (1) |
 | `wim log create <item> <text> [--more <file>] [--trailer <text>]...` | A line in the item's log, under today's entry; one commit, `Dsm-Item:` and each `--trailer` (`wim.log.create`) |
 | `wim promote <id\|unit#slug>` | An idea made a plan; a catalog's row made an item |
 | `wim verify <id>` | The person's review of an item (refused for an agent) |
@@ -149,6 +149,17 @@ params: `core/containers/ui/bin/plugin-test packages/wim/ui`.
 
 ## Changes
 
+- **0.53.0-dev.1**, 2026-12-31 (yardstick, anfs-6blnc, step 1; crag, anfs-e1zqi): epics. Kind
+  `epic` (Quire's item type), `epic_id` (an epic, on a plan, bug, idea or task) and `parent_id`
+  (an item of its own kind, never a cycle), checked by reflection over the schema's
+  `x-quire-association` (`kind:`, `same_kind:`) and `x-quire-kinds` on `wim create --field`,
+  `wim update <id> epic_id=<epic>` and `wim validate`; `wim list --epic_id <id|name>` (the keys
+  `epic_id`, `parent_id`; `--columns=...,epic_id`); `wim show` of an epic lists its `items` and
+  `children`, of an item its Epic and Parent; package.yml's `links:` gain both. A store's model:
+  its `quire.yml`'s `item.validates` (presence, inclusion, format, length; `if:`/`unless:` a
+  category), checked (a field Quire's schema lacks refused, naming it: `quire` rows), in `wim
+  item-type show --json`'s `validates` (the SDK's models read it), applied by create and update
+  (1, naming the field) and `wim validate` (`validates`, a fail per item that breaks a rule).
 - **0.53.0-dev.1**, 2026-12-30 (anfs-89xei): the items' kind declares `roles:` (`{state: state,
   closed: closed_at, unit: unit_id}`) and the units' `{state: state}`, the fields dsm reads for what
   they are; wim's id grammar is dsm's (`id_pattern` of `dsm store show` or `dsm index --json`, asked

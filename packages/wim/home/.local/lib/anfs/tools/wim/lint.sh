@@ -150,6 +150,19 @@ _wim_lint_tags() {
   done
 }
 
+# The store's validations (its quire.yml's item.validates, crag Q15), [lint: validates]: over the
+# items' front matter (dsm record list's, read only when the store declares some), a fail for
+# each rule an item breaks, naming the item, the field and the rule
+_wim_lint_validates() {
+  local f id file field msg rule
+  [[ "$WM_VALIDATES" != "{}" ]] || return 0
+  _wim_records items ""; f="$REPLY"
+  while IFS="$US" read -r id file field msg rule; do
+    [[ -n "$id" ]] || continue
+    _lint "$file" 1 validates error "$id: $field $msg (quire.yml: item.validates.$field, $rule): wim update $id $field=<value>"
+  done < <(_wim_validates "$f")
+}
+
 # The store's quire.yml (egret, anfs-ucbxp), [lint: quire]: what _wim_quire found wrong in it, an
 # error each (that key is not applied: Quire's own values stand)
 _wim_lint_quire() {
@@ -307,7 +320,19 @@ _wim_lint() {
     for a in ${I_NEEDS[$id]}; do
       [[ "$a" == person || -n "${I_FILE[$a]:-}" ]] || _lint "$rel" 1 enum error "needs: $a is neither person nor an item"
     done
+    # its references to items the schema declares (epic_id, parent_id: by reflection), [lint:
+    # ref], a same-kind chain back to it [lint: cycle]
+    for a in ${I_LINKS[$id]:-}; do
+      [[ -n "${WM_REF[${a%%=*}]+x}" ]] || continue
+      _wim_ref_check "$id" "${I_KIND[$id]}" "${a%%=*}" "${a#*=}" && continue
+      if [[ "$WM_REF_WHY" == "a cycle"* ]]; then _lint "$rel" 1 cycle error "${a%%=*}: $WM_REF_WHY"
+      else _lint "$rel" 1 ref error "${a%%=*}: $WM_REF_WHY"
+      fi
+    done
   done
+  # the store's model (its quire.yml's item.validates), [lint: validates]: each item that breaks a
+  # rule, a fail naming it
+  _wim_lint_validates
   # the graph of blocked_by_ids: (graph.sh): the entries of other stores resolved at once, [lint: ref],
   # [lint: cycle], [lint: blocked-by]
   _gr_derive

@@ -14,6 +14,7 @@
 
 # An item of a list set (blocked_by_ids, tags): no space, quote, bracket, brace or #
 WM_WORD_RE='^[^][:space:]"'"'"'[{}#,]+$'
+# and the schema's references to an item (WM_REF: epic_id, parent_id), read from it
 WM_UPDATE_FIELDS="state priority unit_id blocked_by_ids needs tags name"
 WM_NEW_FIELDS="priority repo_names tags objective created_at"
 # A time as written (FORMAT.md 2.1: ISO 8601 with its offset)
@@ -79,6 +80,31 @@ _wim_log_add() {
   W_BODY=true
 }
 
+# The store's validations (its quire.yml's item.validates: WM_VALIDATES) over item <id> as it
+# would be written: its front matter <fields> (JSON; {} a new item's) with <key>=<value>... over it
+# (dsm's form: a list or a text as JSON, else as written; empty takes the key out). The first rule
+# it breaks is refused (1), naming the field, the rule and how to give it
+_wim_validates_refuse() {
+  local id="$1" base="$2" kv json line f msg rule
+  shift 2
+  _wim_quire
+  [[ "$WM_VALIDATES" != "{}" ]] || return 0
+  _wim_tmpdir
+  json=$(for kv in "$@"; do printf '%s\0' "$kv"; done | jq -Rsc --argjson b "$base" --arg id "$id" '
+    split("\u0000") | map(select(. != "")) | [{id: $id, file: "", fields: (reduce .[] as $kv ($b;
+      ($kv | index("=")) as $i | $kv[0:$i] as $k | $kv[$i + 1:] as $x
+      | if $x == "" then del(.[$k]) elif ($x | test("^[\\[\"{]")) then .[$k] = (try ($x | fromjson) catch $x)
+        else .[$k] = $x end))}]')
+  printf '%s\n' "$json" > "$WM_TMP/validates.json"
+  line=$(_wim_validates "$WM_TMP/validates.json" | head -n 1)
+  [[ -n "$line" ]] || return 0
+  IFS="$US" read -r _ _ f msg rule <<< "$line"
+  local nx="wim update $id $f=<value>"
+  [[ -n "$id" ]] || nx="wim create --field $f=<value> <title>"
+  cli_field_err --exit 1 --next "$nx" "$f" invalid \
+    "${id:+$id: }$f $msg (the store's quire.yml: item.validates.$f, $rule)"
+}
+
 # A change made (W_CHANGED, W_FROM, W_TO: aligned)
 _wim_changed() { W_CHANGED+=("$1") W_FROM+=("$2") W_TO+=("$3"); }
 
@@ -95,6 +121,7 @@ _wim_set_value() {
     name) [[ -z "$value" || "$value" =~ $WM_NAME_RE ]] || cli_field_err name invalid "name: '$value': a word of the letters a-z, or two or three joined by -" ;;
     # FORMAT.md 2.6: needs is person, or nothing (the step taken)
     needs) [[ -z "$value" || "$value" == person ]] || cli_field_err needs invalid "needs: person, or empty to take it off" ;;
+    *_id) [[ -z "$value" || "$value" =~ $WM_WORD_RE ]] || cli_field_err "$field" invalid "$field: an item's id or name" ;;
     blocked_by_ids|tags)
       IFS=',' read -ra list <<< "$value" || true
       value=""
@@ -254,10 +281,13 @@ _wim_cmd_update() {
   [[ "$note" != *$'\n'* ]] || cli_field_err note invalid "--note: one line"
   local -a fields=() values=()
   local -A seen=()
+  local allowed="$WM_UPDATE_FIELDS"
   for a in "$@"; do
     [[ "$a" == ?*=* ]] || cli_usage_err "$a: a change is <field>=<value> (state=done, priority=1)"
     f="${a%%=*}" v="${a#*=}"
-    _wim_in "$f" "$WM_UPDATE_FIELDS" || cli_field_err "$f" unknown "$f: a field changed is one of: $WM_UPDATE_FIELDS"
+    # the schema's references to an item (epic_id, parent_id) are fields too: Quire read for them
+    if ! _wim_in "$f" "$allowed"; then _wim_quire; allowed="$WM_UPDATE_FIELDS${WM_REF[*]+ ${!WM_REF[*]}}"; fi
+    _wim_in "$f" "$allowed" || cli_field_err "$f" unknown "$f: a field changed is one of: $allowed"
     [[ -z "${seen[$f]:-}" ]] || cli_field_err "$f" invalid "$f: given twice"
     seen[$f]=1
     if [[ "$f" == state ]]; then
@@ -287,6 +317,13 @@ _wim_cmd_update() {
     anfs_info "$W_ID: $a already: nothing changed"
     if anfs_json_on; then anfs_result id "$W_ID" path "$W_FILE" field "${fields[0]}" from "${values[0]}" to "${values[0]}" commit "" "units[]" "" "fields[]" ""; fi
     return 0
+  fi
+  # the store's model (its quire.yml's item.validates): the item as it would be written (a store
+  # with no quire.yml has none: Quire not read for it)
+  [[ ! -f "$WM_SRC/quire.yml" ]] || _wim_quire
+  if [[ "${WM_VALIDATES:-"{}"}" != "{}" ]]; then
+    a=$(_wim_dsm record show "$W_ID" "${WM_SARGS[@]}" --json </dev/null)
+    _wim_validates_refuse "$W_ID" "$(jq -c '.fields // {}' <<< "$a")" "${W_SETS[@]}"
   fi
   # made active again with no word left: dsm gives it a new one; written once first, so the log
   # says which
@@ -393,6 +430,13 @@ _wim_set_apply() {
         cli_field_err --exit 1 blocked_by_ids invalid "blocked_by_ids: a cycle: $W_ID blocked by $REPLY: no order could finish them" ;;
     tags) from="${I_TAGS[$W_ID]}" ;;
     needs) from="${I_NEEDS[$W_ID]}" ;;
+    # a reference to an item the schema declares (epic_id, parent_id): checked by reflection
+    *_id) _wim_link_of "$W_ID" "$field"; from="$REPLY"
+      if [[ -n "$value" ]]; then
+        _wim_ref_check "$W_ID" "${I_KIND[$W_ID]}" "$field" "$value" ||
+          cli_field_err --exit 1 "$field" invalid "$W_ID: $field $value: $WM_REF_WHY"
+        value="$REPLY"
+      fi ;;
     name) from="${I_ALIAS[$W_ID]}" a="$value"
       # FORMAT.md 2.4: an item's is no other item's, open or closed (never reused), nor an id or
       # a unit's
@@ -599,6 +643,14 @@ _wim_cmd_create() {
     fi
     [[ -z "$REPLY" ]] || cli_field_err --exit "$EX_EXISTS" --next "wim show $a" name taken "--name $a: $REPLY has it already"
   done
+  # each reference given (--field epic_id=...): the item it names, of the kind it must be
+  local j
+  for j in "${!fkeys[@]}"; do
+    [[ -n "${WM_REF[${fkeys[$j]}]+x}" ]] || continue
+    _wim_ref_check "" "$kind" "${fkeys[$j]}" "${fvals[$j]}" ||
+      cli_field_err --exit 1 "${fkeys[$j]}" invalid "--field ${fkeys[$j]}=${fvals[$j]}: $WM_REF_WHY"
+    fvals[j]="$REPLY"
+  done
   by="${by//,/ }"
   local aa=""
   for a in $by; do _gr_blocked_by_entry "$a"; _wim_in "$REPLY" "$aa" || aa+="${aa:+ }$REPLY"; done
@@ -608,6 +660,7 @@ _wim_cmd_create() {
   local -a sets=()
   _wim_json_str "$title"; sets=("title=$REPLY" "kind=$kind" "state=$state")
   [[ -z "$unit" ]] || sets+=("unit_id=$unit")
+  _wim_new_item_fields "${!WM_REF[*]}"
   _wim_new_item_fields "priority"
   # shellcheck disable=SC2086 # the ids
   if [[ -n "$by" ]]; then _wim_json_list $by; sets+=("blocked_by_ids=$REPLY"); fi
@@ -620,6 +673,8 @@ _wim_cmd_create() {
   _wim_new_item_fields created_at
   _wim_in created_at "${fkeys[*]:-}" || sets+=("created_at=$now")
   ! _wim_closed "$state" || sets+=("closed_at=$now")
+  # the store's model (its quire.yml's item.validates): the new item as it would be written
+  _wim_validates_refuse "" "{}" "${sets[@]}"
   body="# $title"$'\n'
   [[ -z "$needs" || "$text" == *"**Needs the person:**"* ]] || body+=$'\n'"**Needs the person:** "$'\n'
   [[ -z "$text" ]] || body+=$'\n'"$text"$'\n'
@@ -662,7 +717,8 @@ _wim_new_item_input() {
     [[ -n "$line" ]] || continue
     [[ "$line" == *=* ]] || cli_usage_err "--field $line: key=value"
     k="${line%%=*}" v="${line#*=}"
-    _wim_in "$k" "$WM_NEW_FIELDS" || cli_field_err "$k" unknown "--field $k: one of $WM_NEW_FIELDS (the others have their own options)"
+    _wim_in "$k" "$WM_NEW_FIELDS${WM_REF[*]+ ${!WM_REF[*]}}" ||
+      cli_field_err "$k" unknown "--field $k: one of $WM_NEW_FIELDS${WM_REF[*]+ ${!WM_REF[*]}} (the others have their own options)"
     ! _wim_in "$k" "${fkeys[*]:-}" || cli_field_err "$k" invalid "--field $k: given twice"
     [[ "$v" != *$'\n'* && -n "$v" ]] || cli_field_err "$k" invalid "--field $k: a value, one line"
     case "$k" in
@@ -679,6 +735,9 @@ _wim_new_item_input() {
         out+=("$w")
       done
       _wim_json_list "${out[@]}"; v="$REPLY"
+    elif [[ -n "${WM_REF[$k]+x}" ]]; then
+      # a reference (epic_id, parent_id): an id or a name, checked once the store is read
+      [[ "$v" =~ $WM_WORD_RE_NEW ]] || cli_field_err "$k" invalid "--field $k: an item's id or name"
     elif [[ "$k" != priority ]]; then
       _wim_json_str "$v"; v="$REPLY"
     fi
