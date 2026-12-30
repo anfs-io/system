@@ -170,7 +170,8 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 @test "set: priority, unit_id, blocked_by_ids, tags, name; each checked; - takes a field out; a unit change rewrites both lists" {
   run wim update acme-x9z2 priority=1
   [ "$status" -eq 0 ]
-  [ "$(sed -n '/^unit_id:/{n;p;}' items/acme-x9z2-two.md)" = "priority: 1" ]
+  # a key it lacks: the store engine's place, before generated: or the front matter's end (zinc)
+  [ "$(sed -n '/^priority:/{n;p;}' items/acme-x9z2-two.md)" = "---" ]
   [[ "$(last_msg)" == "acme-x9z2: priority 1"*"Dsm-Item: acme-x9z2"* ]]
   run wim update acme-x9z2 priority=5
   [ "$status" -eq 64 ]

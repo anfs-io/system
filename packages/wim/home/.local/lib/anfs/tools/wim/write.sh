@@ -3,17 +3,15 @@
 # An item changed by a command, not by hand (anfs-zr85): wim create, update, log create, promote
 # and verify. Sourced by wim for those commands only, after wim.sh, items.sh and graph.sh.
 #
-# Each one reads the store (_wim_load: dsm record list), changes the one item's text (its front
-# matter and, for a state and promote, its ## Log) and hands it to dsm whole (dsm record update
-# --from -, --if the blob it was read at: 75 when it changed since); rewrites the generated list of
+# Each one reads the store (_wim_load: dsm record list), hands dsm the values it changed (dsm
+# record update KEY=VALUE..., a list as JSON: the store engine writes the front matter, zinc,
+# anfs-o3ny7) and the body when it changed it (its ## Log, a promote's sections: --body-from), --if
+# the blob it was read at (75 when it changed since); rewrites the generated list of
 # the units whose list changed (unit render's, those units only); commits the files in one commit
 # (dsm record commit: git commit --only, Dsm-Item: <id> and --trailer's), unless --no-commit; then
 # prints what it did, or with --json the result object (anfs_result). Exit 64 used wrongly, 1
 # otherwise (no such item, a refusal), dsm's code when dsm fails.
 
-# The order keys are written in, for one that is added: after the last of those before it here
-# that the item has, else before the front matter's end
-WM_KEY_ORDER="type id title kind state unit_id priority blocked_by_ids needs repo_names tags name created_at closed_at"
 # An item of a list set (blocked_by_ids, tags): no space, quote, bracket, brace or #
 WM_WORD_RE='^[^][:space:]"'"'"'[{}#,]+$'
 WM_UPDATE_FIELDS="state priority unit_id blocked_by_ids needs tags name"
@@ -22,66 +20,31 @@ WM_NEW_FIELDS="priority repo_names tags objective created_at"
 WM_TIME_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})$'
 WM_WORD_RE_NEW='^[^][:space:]"'"'"'[{}#,]+$'
 
-# <value> as a YAML scalar on stdout: plain when it is a plain word, else double-quoted
-_wim_yaml_scalar() {
+# A front matter value of the open item's (W_ID) changed: <key> <value> ("" takes it out), handed to
+# dsm as KEY=VALUE when it is written (W_SETS; a list a JSON one: _wim_json_list, a text a JSON
+# string: _wim_json_str); a later one for the key replaces it
+_wim_set() {
+  local k="$1" v="${2-}" j
+  for j in "${!W_SETS[@]}"; do
+    [[ "${W_SETS[$j]%%=*}" != "$k" ]] || { W_SETS[$j]="$k=$v"; return 0; }
+  done
+  W_SETS+=("$k=$v")
+}
+
+# <text> as a JSON string (a YAML double-quoted scalar: dsm reads it as that text) into REPLY
+_wim_json_str() {
   local v="$1"
-  if [[ "$v" =~ ^[A-Za-z0-9_][A-Za-z0-9_./@+-]*$ && ! "${v,,}" =~ ^(true|false|null|yes|no|on|off)$ ]]; then
-    printf '%s' "$v"
-  else
-    v="${v//\\/\\\\}"; v="${v//\"/\\\"}"
-    printf '"%s"' "$v"
-  fi
+  v="${v//\\/\\\\}" v="${v//\"/\\\"}" v="${v//$'\t'/\\t}"
+  REPLY="\"$v\""
 }
 
-# The lines of <file> into FL (no newlines), and its front matter's closing line's index into
-# FL_END; 1 when it has none
-_wim_lines() {
-  local j
-  mapfile -t FL < "$1"
-  FL_END=-1
-  [[ "${FL[0]:-}" =~ ^---[[:space:]]*$ ]] || return 1
-  for (( j = 1; j < ${#FL[@]}; j++ )); do
-    if [[ "${FL[$j]}" =~ ^(---|\.\.\.)[[:space:]]*$ ]]; then FL_END=$j; return 0; fi
-  done
-  return 1
-}
-
-# FL with front matter key <key> set to <line> (the whole line: "priority: 1"), or taken out when
-# <line> is empty; its lines that go on (a block list, a block scalar, an indented value) go too
-_wim_fm_set() {
-  local key="$1" new="$2" j k cur="" at=-1 p
-  local -A start=() stop=()
-  for (( j = 1; j < FL_END; j++ )); do
-    if [[ "${FL[$j]}" =~ ^([A-Za-z0-9_][A-Za-z0-9_.-]*)[[:space:]]*: ]]; then
-      [[ -z "$cur" ]] || stop[$cur]=$j
-      cur="${BASH_REMATCH[1]}"; start[$cur]=$j
-    elif [[ "${FL[$j]}" == "#"* ]]; then
-      [[ -z "$cur" ]] || stop[$cur]=$j
-      cur=""
-    fi
-  done
-  [[ -z "$cur" ]] || stop[$cur]=$FL_END
-  local -a out=()
-  if [[ -n "${start[$key]:-}" ]]; then
-    out=("${FL[@]:0:${start[$key]}}")
-    [[ -z "$new" ]] || out+=("$new")
-    out+=("${FL[@]:${stop[$key]}}")
-  else
-    [[ -n "$new" ]] || return 0
-    # after the last key before it in WM_KEY_ORDER that the item has
-    if _wim_in "$key" "$WM_KEY_ORDER"; then
-      for k in $WM_KEY_ORDER; do
-        [[ "$k" != "$key" ]] || break
-        [[ -z "${stop[$k]:-}" ]] || at="${stop[$k]}"
-      done
-    fi
-    (( at >= 0 )) || at=$FL_END
-    out=("${FL[@]:0:$at}" "$new" "${FL[@]:$at}")
-  fi
-  FL=("${out[@]}")
-  for (( p = 1; p < ${#FL[@]}; p++ )); do
-    if [[ "${FL[$p]}" =~ ^(---|\.\.\.)[[:space:]]*$ ]]; then FL_END=$p; break; fi
-  done
+# The words <word>... as a JSON list into REPLY ("" for none: the key taken out)
+_wim_json_list() {
+  local w out=""
+  REPLY=""
+  [[ $# -gt 0 ]] || return 0
+  for w in "$@"; do _wim_json_str "$w"; out+="${out:+,}$REPLY"; done
+  REPLY="[$out]"
 }
 
 # FL with a line added to its ## Log (FORMAT.md 2.5: ### <date> entries, newest first): under
@@ -113,6 +76,7 @@ _wim_log_add() {
     fi
   fi
   FL=("${out[@]}")
+  W_BODY=true
 }
 
 # A change made (W_CHANGED, W_FROM, W_TO: aligned)
@@ -142,12 +106,6 @@ _wim_set_value() {
       done ;;
   esac
   REPLY="$value"
-}
-
-# FL_END for FL as built (its front matter's closing line)
-_wim_lines_end() {
-  local j
-  for (( j = 1; j < ${#FL[@]}; j++ )); do [[ "${FL[$j]}" != --- ]] || { FL_END=$j; return 0; }; done
 }
 
 # <file>'s text with line <n>'s cell <k> (a table row's, from 1) set to <text>, on stdout
@@ -192,22 +150,36 @@ _wim_write_open() {
   _wim_find "$1" && [[ "$FOUND" == item ]] ||
     anfs_fail_next "$EX_NOTFOUND" "wim list" "$1: no item of $(anfs_display "$WM_SRC") has that id or name"
   W_ID="$REPLY" W_REL="${I_FILE[$REPLY]}" W_FILE="${I_PATH[$REPLY]}" _W_BLOB="${I_BLOB[$REPLY]}"
-  W_UNITS=() W_EXTRA=() W_COMMIT=""
+  W_UNITS=() W_EXTRA=() W_COMMIT="" W_SETS=() W_BODY=false
   text=$(_wim_dsm record show "$W_ID" "${WM_SARGS[@]}" --text)
   _wim_lines_of "$text" || anfs_fail 1 "$(anfs_display "$W_FILE"): its front matter does not close"
 }
 
-# FL handed to dsm as the item's text (--if _W_BLOB): W_ALIAS the name dsm says it by after
+# The item's changed values (W_SETS) and, when it changed (W_BODY), its body (FL below its front
+# matter) handed to dsm (--if _W_BLOB), then cleared: W_ALIAS the name dsm says it by after
 _wim_write_item() {
   local json
   # the store's words (its quire.yml's words:), for a name dsm gives
-  local -a words=()
+  local -a words=() body=()
   [[ -z "${WM_WORDS:-}" ]] || words=(--words "$WM_WORDS")
-  json=$(printf '%s\n' "${FL[@]}" | _wim_dsm record update "$W_ID" "${WM_SARGS[@]}" "${words[@]}" --from - ${_W_BLOB:+--if "$_W_BLOB"} --json)
+  if [[ "$W_BODY" == true ]]; then
+    body=(--body-from -)
+    json=$(_wim_body_lines | _wim_dsm record update "$W_ID" "${W_SETS[@]}" "${WM_SARGS[@]}" "${words[@]}" "${body[@]}" ${_W_BLOB:+--if "$_W_BLOB"} --json)
+  else
+    json=$(_wim_dsm record update "$W_ID" "${W_SETS[@]}" "${WM_SARGS[@]}" "${words[@]}" ${_W_BLOB:+--if "$_W_BLOB"} --json </dev/null)
+  fi
   IFS="$US" read -r _W_BLOB W_ALIAS < <(jq -r --arg us "$US" '.result // . | [(.blob // ""), (.name // "")] | join($us)' <<< "$json")
+  W_SETS=() W_BODY=false
 }
 
-# Write FL as the item's text, rewrite the lists of units <unit>... whose list changed (W_UNITS:
+# FL's body (below its front matter, the blank lines it opens with left to dsm) on stdout
+_wim_body_lines() {
+  local j=$(( FL_END + 1 ))
+  while (( j < ${#FL[@]} )) && [[ -z "${FL[$j]//[[:space:]]/}" ]]; do j=$(( j + 1 )); done
+  (( j >= ${#FL[@]} )) || printf '%s\n' "${FL[@]:$j}"
+}
+
+# Write the item (_wim_write_item: its values, its body when changed), rewrite the lists of units <unit>... whose list changed (W_UNITS:
 # their files, the store's), and commit them all with <message> (W_COMMIT: its short hash;
 # nothing with --no-commit): the item, the units, W_EXTRA's files (the store's)
 _wim_write_close() {
@@ -233,7 +205,7 @@ _wim_units_render() {
     file="$WM_TREE/${U_FILE[$u]}"
     _wim_unit_block "$u"; lines="$REPLY"
     if _wim_unit_current "$file" && [[ "$REPLY" == "$lines" ]]; then continue; fi
-    _wim_unit_rewrite "$file" "$lines" | _wim_dsm record update "$u" "${WM_SARGS[@]}" --from - ${U_BLOB[$u]:+--if "${U_BLOB[$u]}"} >/dev/null
+    _wim_unit_rewrite "$file" "$lines" | _wim_body_of | _wim_dsm record update "$u" "${WM_SARGS[@]}" --body-from - ${U_BLOB[$u]:+--if "${U_BLOB[$u]}"} >/dev/null
     W_UNITS+=("${U_FILE[$u]}")
   done
 }
@@ -367,8 +339,8 @@ _wim_state_apply() {
     fi
   fi
   _wim_now; _wim_iso "$REPLY"; now="$REPLY"
-  _wim_fm_set state "state: $to"
-  if _wim_closed "$to"; then _wim_fm_set closed_at "closed_at: \"$now\""; else _wim_fm_set closed_at ""; fi
+  _wim_set state "$to"
+  if _wim_closed "$to"; then _wim_set closed_at "$now"; else _wim_set closed_at ""; fi
   _wim_actor
   _wim_log_add "- state: ${from:-none} → $to ($REPLY)${note:+: $note}"
   _wim_changed state "$from" "$to"
@@ -380,7 +352,7 @@ _wim_state_apply() {
 # reused, so no other item has it); one with none is given a word (dsm's: W_REOPEN)
 _wim_alias_reopen() {
   [[ -z "${I_ALIAS[$W_ID]}" ]] || return 0
-  _wim_fm_set name 'name: ""'
+  _wim_set name '""'
   W_REOPEN="$US"
 }
 
@@ -432,14 +404,10 @@ _wim_set_apply() {
   esac
   REPLY=""
   [[ "$from" != "$value" ]] || return 0
-  line=""
-  if [[ -n "$value" ]]; then
-    case "$field" in
-      priority|unit_id|needs|name) line="$field: $value" ;;
-      blocked_by_ids|tags) line="$field: [${value// /, }]" ;;
-    esac
-  fi
-  _wim_fm_set "$field" "$line"
+  line="$value"
+  # shellcheck disable=SC2086 # the words
+  case "$field" in blocked_by_ids|tags) _wim_json_list $value; line="$REPLY" ;; esac
+  _wim_set "$field" "$line"
   _wim_changed "$field" "$from" "$value"
   REPLY="$units"
 }
@@ -496,7 +464,8 @@ _wim_cmd_promote() {
     if anfs_json_on; then anfs_result id "$W_ID" path "$W_FILE" field kind from "$from" to plan commit "" "units[]" ""; fi
     return 0
   fi
-  _wim_fm_set kind "kind: plan"
+  _wim_set kind plan
+  W_BODY=true
   local -a add=()
   while [[ ${#FL[@]} -gt 0 && -z "${FL[-1]//[[:space:]]/}" ]]; do unset 'FL[-1]'; done
   # the sections go before an ## Log it has (a log stays last), else at the end
@@ -546,25 +515,26 @@ _wim_promote_row() {
   fi
   [[ -z "${R_AREATAG[$r]}" ]] || ! _wim_in "${R_AREATAG[$r]}" "${U_TAGS[$u]:-}" || tags="${R_AREATAG[$r]}"
   [[ -z "${R_DEFER[$r]}" ]] || tags+="${tags:+ }deferred"
-  q="${title//\\/\\\\}"; q="${q//\"/\\\"}"
-  FL=("---" "type: item" "title: \"$q\"" "kind: plan" "state: $state" "unit_id: $u")
-  [[ -z "${R_PRIO[$r]}" ]] || FL+=("priority: ${R_PRIO[$r]}")
-  [[ -z "$tags" ]] || FL+=("tags: [${tags// /, }]")
-  _wim_closed "$state" || FL+=('name: ""')
-  FL+=("created_at: \"$now\"")
-  ! _wim_closed "$state" || FL+=("closed_at: \"$now\"")
-  FL+=("---" "" "# $title" "" "## Spec" "" "${R_WHAT[$r]:-(to write)}" "")
+  # its values, the store engine's to write (zinc), and its body
+  local -a sets=()
+  _wim_json_str "$title"; sets=("title=$REPLY" kind=plan "state=$state" "unit_id=$u")
+  [[ -z "${R_PRIO[$r]}" ]] || sets+=("priority=${R_PRIO[$r]}")
+  # shellcheck disable=SC2086 # the words
+  if [[ -n "$tags" ]]; then _wim_json_list $tags; sets+=("tags=$REPLY"); fi
+  _wim_closed "$state" || sets+=('name=""')
+  sets+=("created_at=$now")
+  ! _wim_closed "$state" || sets+=("closed_at=$now")
+  FL=("---" "---" "# $title" "" "## Spec" "" "${R_WHAT[$r]:-(to write)}" "") FL_END=1
   [[ -z "${R_REF[$r]}" ]] || FL+=("Surveyed from: ${R_REF[$r]}." "")
   FL+=("Row ${R_N[$r]} of [$u's feature catalog](../${R_FILE[$r]}) (\`$ref\`)." ""
        "Acceptance (to write): When ..., the tool shall ..." "" "## Plan" "" "(to write: the approach, the files to read first, the test spec)" ""
        "## Tasks" "" "- [ ] T001 (to write)")
-  _wim_lines_end
   _wim_actor
   _wim_log_add "- promoted from the catalog's row $ref ($REPLY)"
   # the item, its id and word dsm's
   local -a words=()
   [[ -z "${WM_WORDS:-}" ]] || words=(--words "$WM_WORDS")
-  json=$(printf '%s\n' "${FL[@]}" | _wim_dsm record create "${WM_SARGS[@]}" "${words[@]}" --type items --from - --json)
+  json=$(_wim_body_lines | _wim_dsm record create "${sets[@]}" "${WM_SARGS[@]}" "${words[@]}" --type items --body-from - --json)
   IFS="$US" read -r id rel < <(jq -r --arg us "$US" '.result // . | [.id, .path] | join($us)' <<< "$json")
   # the row's Item cell
   cat="$WM_TREE/${R_FILE[$r]}"
@@ -581,7 +551,7 @@ _wim_promote_row() {
 # {by, at} entry added to its verified: list (a block list; one is begun when it has none). The
 # person's, never an agent's: refused to an agent (ANFS_ACTOR, 77), as a guard's skip is. One commit
 _wim_cmd_verify() {
-  local ref="$1" by at j start=-1 stop=-1 entry
+  local ref="$1" by at entry
   if anfs_actor_agent; then
     anfs_fail 77 "verify is the person's review of what an agent wrote: an agent ($ANFS_ACTOR) does not verify; ask the person to run it"
   fi
@@ -589,23 +559,11 @@ _wim_cmd_verify() {
   by="${CLI_OPT[by]:-human:${USER:-$(id -un)}}"
   [[ "$by" =~ ^[A-Za-z0-9_][A-Za-z0-9_.:@/+-]*$ ]] || cli_usage_err "--by: an actor (human:<id>, <harness>/<version>)"
   _wim_now; _wim_iso "$REPLY"; at="$REPLY"
-  entry="  - {by: $by, at: \"$at\"}"
-  for (( j = 1; j < FL_END; j++ )); do
-    if (( start < 0 )); then
-      [[ "${FL[$j]}" =~ ^verified[[:space:]]*: ]] && start=$j
-      continue
-    fi
-    [[ "${FL[$j]}" =~ ^[[:space:]] ]] || { stop=$j; break; }
-  done
-  (( start < 0 || stop >= 0 )) || stop=$FL_END
-  if (( start < 0 )); then
-    FL=("${FL[@]:0:$FL_END}" "verified:" "$entry" "${FL[@]:$FL_END}")
-  elif [[ "${FL[$start]}" =~ ^verified[[:space:]]*:[[:space:]]*$ ]]; then
-    FL=("${FL[@]:0:$stop}" "$entry" "${FL[@]:$stop}")
-  else
-    anfs_fail 1 "$W_ID: its verified: is not a block list (verified:, then - {by, at} lines): change it by hand"
-  fi
-  _wim_lines_end
+  # its list with the entry added, a value (the store engine writes it: zinc)
+  entry=$(printf '%s\n' "${FL[@]:1:$(( FL_END - 1 ))}" | yq -p=yaml -o=json -I0 '.verified // []' 2>/dev/null) &&
+    entry=$(jq -c --arg by "$by" --arg at "$at" 'if type == "array" then . + [{by: $by, at: $at}] else error end' <<< "$entry" 2>/dev/null) ||
+    anfs_fail 1 "$W_ID: its verified: is not a list of {by, at}: change it by hand"
+  _wim_set verified "$entry"
   _wim_write_close "$W_ID: verified by $by${CLI_OPT[note]:+: ${CLI_OPT[note]}}"
   _wim_write_said "verified by $by" verified "" "$at"
 }
@@ -646,26 +604,28 @@ _wim_cmd_create() {
   for a in $by; do _gr_blocked_by_entry "$a"; _wim_in "$REPLY" "$aa" || aa+="${aa:+ }$REPLY"; done
   by="$aa"
   _wim_now; _wim_iso "$REPLY"; now="$REPLY"
-  local q="${title//\\/\\\\}"; q="${q//\"/\\\"}"
-  body="---"$'\n'"type: item"$'\n'"title: \"$q\""$'\n'"kind: $kind"$'\n'"state: $state"$'\n'
-  [[ -z "$unit" ]] || body+="unit_id: $unit"$'\n'
+  # its values, in their order, the store engine's to write (zinc), and its body
+  local -a sets=()
+  _wim_json_str "$title"; sets=("title=$REPLY" "kind=$kind" "state=$state")
+  [[ -z "$unit" ]] || sets+=("unit_id=$unit")
   _wim_new_item_fields "priority"
-  [[ -z "$by" ]] || body+="blocked_by_ids: [${by// /, }]"$'\n'
-  [[ -z "$needs" ]] || body+="needs: person"$'\n'
+  # shellcheck disable=SC2086 # the ids
+  if [[ -n "$by" ]]; then _wim_json_list $by; sets+=("blocked_by_ids=$REPLY"); fi
+  [[ -z "$needs" ]] || sets+=(needs=person)
   _wim_new_item_fields "repo_names tags objective"
   # its name here (an active item given none: dsm gives one, in its place)
-  if [[ -n "$aliases" ]]; then body+="name: $aliases"$'\n'
-  elif ! _wim_closed "$state"; then body+='name: ""'$'\n'
+  if [[ -n "$aliases" ]]; then sets+=("name=$aliases")
+  elif ! _wim_closed "$state"; then sets+=('name=""')
   fi
   _wim_new_item_fields created_at
-  _wim_in created_at "${fkeys[*]:-}" || body+="created_at: \"$now\""$'\n'
-  ! _wim_closed "$state" || body+="closed_at: \"$now\""$'\n'
-  body+="---"$'\n\n'"# $title"$'\n'
+  _wim_in created_at "${fkeys[*]:-}" || sets+=("created_at=$now")
+  ! _wim_closed "$state" || sets+=("closed_at=$now")
+  body="# $title"$'\n'
   [[ -z "$needs" || "$text" == *"**Needs the person:**"* ]] || body+=$'\n'"**Needs the person:** "$'\n'
   [[ -z "$text" ]] || body+=$'\n'"$text"$'\n'
   local -a words=()
   [[ -z "${WM_WORDS:-}" ]] || words=(--words "$WM_WORDS")
-  json=$(printf '%s' "$body" | _wim_dsm record create "${WM_SARGS[@]}" "${words[@]}" --type items --from - --json)
+  json=$(printf '%s' "$body" | _wim_dsm record create "${sets[@]}" "${WM_SARGS[@]}" "${words[@]}" --type items --body-from - --json)
   IFS="$US" read -r id file url < <(jq -r --arg us "$US" '.result // . | [.id, .path, (.url // "")] | join($us)' <<< "$json")
   W_COMMIT=""
   if $commit; then
@@ -709,26 +669,27 @@ _wim_new_item_input() {
       priority) [[ "$v" =~ ^[0-4]$ ]] || cli_field_err priority invalid "--field priority: 0 (highest) to 4" ;;
       created_at) [[ "$v" =~ $WM_TIME_RE ]] || cli_field_err created_at invalid "--field created_at: a time, ISO 8601 with its offset (2026-12-29T14:00:00+08:00)" ;;
     esac
+    # a value for the store engine: a list a JSON one, a text a JSON string (zinc)
     if [[ "$k" == tags || "$k" == repo_names ]]; then
-      local out=""
+      local -a out=()
       IFS=', ' read -ra ws <<< "$v"
       for w in "${ws[@]}"; do
         [[ -n "$w" ]] || continue
         [[ "$w" =~ $WM_WORD_RE_NEW ]] || cli_field_err "$k" invalid "--field $k: '$w': no spaces, quotes, brackets or #"
-        out+="${out:+, }$w"
+        out+=("$w")
       done
-      v="[$out]"
-    elif [[ ! "$v" =~ ^[A-Za-z0-9_][A-Za-z0-9_./@:+#-]*$ || "${v,,}" =~ ^(true|false|null|yes|no|on|off)$ ]] || [[ "$k" == objective || "$k" == created_at ]]; then
-      v="${v//\\/\\\\}"; v="${v//\"/\\\"}"; v="\"$v\""
+      _wim_json_list "${out[@]}"; v="$REPLY"
+    elif [[ "$k" != priority ]]; then
+      _wim_json_str "$v"; v="$REPLY"
     fi
     fkeys+=("$k") fvals+=("$v")
   done <<< "${CLI_OPT[field]:-}"
 }
 
-# The --field lines of <keys> (in that order) onto body
+# The --field values of <keys> (in that order) onto sets
 _wim_new_item_fields() {
   local k j
   for k in $1; do
-    for j in "${!fkeys[@]}"; do [[ "${fkeys[$j]}" != "$k" ]] || body+="$k: ${fvals[$j]}"$'\n'; done
+    for j in "${!fkeys[@]}"; do [[ "${fkeys[$j]}" != "$k" ]] || sets+=("$k=${fvals[$j]}"); done
   done
 }

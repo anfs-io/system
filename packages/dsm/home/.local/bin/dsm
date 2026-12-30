@@ -287,16 +287,19 @@ gives it). --text: its file as it is." --arg "ref" \
   --detail "id name kind path url:URL type status title description created_at updated frozen?:- unit_id attached_to generated verified decision_makers blob commit tags[] branches[] commit_log[sha,repo,subject,merged?]:Commits files[] item_ids[] decision_ids[] justifies[] superseded_ids[] superseded_by[] linked_from[] links_to[] documents[path,type,created_at,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{} version:-"
 cli_cmd "record create" "A new record of a type dsm keeps, placed by its declaration
 
---from: its text whole (front matter and body: its tool's), type: its
-type's noun when given. dsm places it (the type's place:), gives its id
-(the store's prefix and a hash; a named type's: --name, else its front
-matter's id) and its name by the type's alias: rule (an empty name field
-is given a word no record has, two or three once the words are spent), and
-writes generated: for an agent (ANFS_ACTOR). 73: its file is there, or a
-given name is held. Prints its path, then its link in the anfs ui; --json:
-id, type, name, path, url, commit." \
+KEY=VALUE: its front matter's values (as update's), written by dsm after
+type: (its type's noun) in the order given; --body-from: its body; --from:
+its text whole (front matter and body), the values set on it. dsm places
+it (the type's place:), gives its id (the store's prefix and a hash; a
+named type's: --name, else its front matter's id) and its name by the
+type's alias: rule (an empty name field is given a word no record has, two
+or three once the words are spent), and writes generated: for an agent
+(ANFS_ACTOR). 73: its file is there, or a given name is held. Prints its
+path, then its link in the anfs ui; --json: id, type, name, path, url, commit." \
+  --arg "[assignment...]" \
   --opt "--type type: The record's type (dsm record list --type)" \
   --opt "--from file: Its text whole, front matter too (- is stdin)" \
+  --opt "--body-from file: Its body (- is stdin)" \
   --opt "--slug slug: Its file's slug (default: its title's)" \
   --opt "--name name: A named type's id" \
   --opt "--words file: The words its name is given from (default: core's)" \
@@ -309,14 +312,15 @@ id, type, name, path, url, commit." \
   --space "id: The source: this wsm space's document store"
 cli_cmd "record update" "Change a record: its front matter keys, its body, or its text whole
 
-KEY=VALUE sets a front matter key (VALUE as YAML: done, \"a: b\", [a, b];
-a key it lacks goes before generated:), KEY= takes it out; --from: its
-text whole (front matter and body, its id kept); --body-from: its body
-(below the front matter). --if BLOB: refused (75) when its file is no
-longer that blob (what was read is stale). Its name made right by its
-type's rule (one another record has refused, 73; an empty one given a word).
-Written, not committed: dsm record commit, or --commit. --json: id, type,
-name, path, blob, commit, changed." \
+KEY=VALUE sets a front matter key (VALUE as YAML: done, \"a: b\", [a, b],
+JSON; written in dsm's form: flow lists and maps, a reference's map
+{store_id, record_id}; a key it lacks goes before generated:), KEY= takes
+it out; --from: its text whole (front matter and body, its id kept);
+--body-from: its body (below the front matter). --if BLOB: refused (75)
+when its file is no longer that blob (what was read is stale). Its name
+made right by its type's rule (one another record has refused, 73; an
+empty one given a word). Written, not committed: dsm record commit, or
+--commit. --json: id, type, name, path, blob, commit, changed." \
   --arg "ref" --arg "[assignment...]" \
   --opt "--from file: Its text whole (- is stdin)" \
   --opt "--body-from file: Its body (- is stdin)" \

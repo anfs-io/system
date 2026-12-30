@@ -40,7 +40,7 @@ the index off, use it.
 | `dsm decision list` | The ADRs, newest first (the units' decisions, `### D<n>.`: `wim decision list`) |
 | `dsm doc create --type adr\|standard\|guide\|glossary\|note "<title>"` | A new document at its type's home |
 | `dsm doc create --attach research\|review\|findings <id> ["<description>"]` | A typed attachment of a record, beside it (`<id>-<slug>.<type>.md`); `--from <file>` writes the document given, its front matter merged; `-n`, `--replace`, `--commit` as a document's |
-| `dsm record create\|update\|commit\|resolve` | The store layer a tool writes its records through (wim's items and units): a record placed, given its id and name by its kind's declaration; its front matter or text changed; records committed with their `Dsm-Item:` trailers; references resolved across stores |
+| `dsm record create\|update\|commit\|resolve` | The store layer a tool writes its records through (wim's items and units): a record placed, given its id and name by its kind's declaration; its front matter's values (`KEY=VALUE`, a list or map as JSON or YAML, written in dsm's one form, a reference a `{store_id, record_id}` map) and its body set; records committed with their `Dsm-Item:` trailers; references resolved across stores |
 | `dsm search <words>` | Look for words in every store you see: `MATCH TYPE STORE SNIPPET`; every match unless `--limit` |
 | `dsm count --store <store>... [--limit n]` | What waits on the person in many stores, in one call: per store the open questions and the notices owed, each a count (`count(*)` on its index) and its first rows, with the store's version (`src_head`, then a hash of what differs from it and of the repos' branches) and `indexed_at`; the ui's rail and Home read it (anfs-tfja3). The items waiting are `wim count`'s |
 | `dsm index [stats]` | Bring the store's index current; `stats`, what it holds |
@@ -195,6 +195,9 @@ repo's trailers), each in a temp HOME, the median of `-r` runs.
 A tool above dsm (a workflow: a guard, a session brief, reports) reads the records through dsm's
 commands with `--json`, and writes them through its commands too (`dsm record create|update|commit`,
 `dsm doc create --from -`; wim is one, its items and units): never its files, and never its library.
+It hands dsm values, not text (zinc, anfs-o3ny7): `dsm record create --type <t> KEY=VALUE...
+--body-from -` and `dsm record update <id> KEY=VALUE... [--body-from -]`, dsm writing the front
+matter (its key order, its quoting), so the write boundary is one, the engine's.
 `~/.local/lib/anfs/tools/dsm` is dsm's own; core's library is the only one tools share (anfs-860hm, Q5:
 commands only). Core's `tests/calls.sh` fails on a package that loads another's library.
 

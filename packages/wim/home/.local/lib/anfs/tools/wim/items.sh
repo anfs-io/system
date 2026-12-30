@@ -113,6 +113,16 @@ _wim_unit_blocks() {
   eval "$code"
 }
 
+# A record's text on stdin, its body (below its front matter, the blank lines it opens with left
+# out) on stdout: what dsm record update --body-from takes
+_wim_body_of() {
+  awk 'NR == 1 && /^---[[:space:]]*$/ { fm = 1; next }
+       fm && /^(---|\.\.\.)[[:space:]]*$/ { fm = 0; lead = 1; next }
+       fm { next }
+       lead && /^[[:space:]]*$/ { next }
+       { lead = 0; print }'
+}
+
 # The unit file <path>'s text with its generated list replaced by <lines> (an ## Items section
 # added at the end when it has none), on stdout
 _wim_unit_rewrite() {
@@ -1005,7 +1015,7 @@ _wim_cmd_unit_show() {
 }
 
 # wim unit render [dir]: each unit's generated list of its items, rewritten where it changed (dsm
-# record update, its text whole: --if the blob it was read at)
+# record update, its body: --if the blob it was read at)
 _wim_cmd_unit_render() {
   local u file changed=0 dry=${CLI_OPT[dry-run]:-false} lines
   _wim_source "${1:-}"
@@ -1016,7 +1026,7 @@ _wim_cmd_unit_render() {
     if _wim_unit_current "$file" && [[ "$REPLY" == "$lines" ]]; then continue; fi
     changed=$(( changed + 1 ))
     if $dry; then anfs_item "${U_FILE[$u]}" "would update"; continue; fi
-    _wim_unit_rewrite "$file" "$lines" | _wim_dsm record update "$u" "${WM_SARGS[@]}" --from - ${U_BLOB[$u]:+--if "${U_BLOB[$u]}"} >/dev/null
+    _wim_unit_rewrite "$file" "$lines" | _wim_body_of | _wim_dsm record update "$u" "${WM_SARGS[@]}" --body-from - ${U_BLOB[$u]:+--if "${U_BLOB[$u]}"} >/dev/null
     anfs_item "${U_FILE[$u]}" updated
   done
   [[ $changed -gt 0 ]] || anfs_info "every unit's list of items is up to date"

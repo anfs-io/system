@@ -172,10 +172,10 @@ setup() {
 @test "verify: the person's review, a {by, at} entry each time; refused for an agent (77)" {
   run wim verify acme-k3q7
   [ "$status" -eq 0 ]
-  grep -q '^verified:$' items/acme-k3q7-contacts.md
-  grep -qE '^  - \{by: human:tester, at: "20[0-9-]+T[0-9:]+[+-][0-9:]+"\}$' items/acme-k3q7-contacts.md
+  # a value of the store engine's, written in its flow form (zinc)
+  grep -qE '^verified: \[\{by: human:tester, at: "20[0-9-]+T[0-9:]+[+-][0-9:]+"\}\]$' items/acme-k3q7-contacts.md
   wim verify acme-k3q7 --by human:rob
-  [ "$(grep -c '^  - {by: ' items/acme-k3q7-contacts.md)" -eq 2 ]
+  [ "$(yq --front-matter=extract -o=json -I0 '[.verified[].by]' items/acme-k3q7-contacts.md)" = '["human:tester","human:rob"]' ]
   [ "$(git log -1 --format=%s)" = "acme-k3q7: verified by human:rob" ]
   run wim validate
   [ "$status" -eq 0 ]

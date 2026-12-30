@@ -250,6 +250,60 @@ DOC
   [ -z "$(git status --porcelain -- items units)" ]
 }
 
+@test "record create KEY=VALUE --body-from: the engine writes the front matter (type: first, the order given) and the body (zinc)" {
+  _DSM_ID_TRY=v4lu _DSM_ALIAS_TRY=otter run dsm record create --type items title='"A new: one"' kind=idea state=draft \
+    'blocked_by_ids=["acme-k3q7"]' 'name=""' created_at=2026-12-26T10:00:00+00:00 --body-from - --json <<'DOC'
+
+# A new: one
+
+Its text.
+DOC
+  [ "$status" -eq 0 ]
+  f=items/acme-v4lu-a-new-one.md
+  [ "$(jf "$output" '.result | "\(.id) \(.name) \(.path | sub(".*/docs/"; ""))"')" = "acme-v4lu otter $f" ]
+  [ "$(sed -n '1,10p' "$f")" = '---
+type: item
+id: acme-v4lu
+title: "A new: one"
+kind: idea
+state: draft
+blocked_by_ids: [acme-k3q7]
+name: otter
+created_at: "2026-12-26T10:00:00+00:00"
+---' ]
+  [ "$(sed -n '11,$p' "$f")" = '
+# A new: one
+
+Its text.' ]
+  # type: is the engine's; a value not YAML, refused (65), nothing written
+  run dsm record create --type items type=unit title=X
+  [ "$status" -eq 64 ]
+  run dsm record create --type items title=X 'tags=[a, b'
+  [ "$status" -eq 65 ]
+  [[ "$output" == *"tags: [a, b: not a YAML value"* ]]
+  [ "$(ls items | wc -l | tr -d ' ')" -eq 4 ]
+}
+
+@test "record update: a list and a map are values, written in one form: a reference's map {store_id, record_id}, never text (zinc)" {
+  f=items/acme-k3q7-build-the-one.md
+  run dsm record update acme-k3q7 'refs=[{"record_id":"rws-b1b1","store_id":"j5ftceiysh"},"j5ftceiysh:rws-x1y2"]' \
+    'tags=["area/x","deferred"]' "note='a: b'" 'verified=[{"by":"human:rob","at":"2026-12-30T10:00:00+08:00"}]' priority=1
+  [ "$status" -eq 0 ]
+  grep -qx 'refs: \[{store_id: j5ftceiysh, record_id: rws-b1b1}, j5ftceiysh:rws-x1y2\]' "$f"
+  grep -qx 'tags: \[area/x, deferred\]' "$f"
+  grep -qx 'note: "a: b"' "$f"
+  grep -qx 'verified: \[{by: human:rob, at: "2026-12-30T10:00:00+08:00"}\]' "$f"
+  grep -qx 'priority: 1' "$f"
+  # YAML that is not JSON is read the same; its value the map
+  run dsm record update acme-k3q7 'refs=[{record_id: rws-b1b1, store_id: j5ftceiysh}]'
+  [ "$status" -eq 0 ]
+  grep -qx 'refs: \[{store_id: j5ftceiysh, record_id: rws-b1b1}\]' "$f"
+  [ "$(yq --front-matter=extract -o=json -I0 .refs "$f")" = '[{"store_id":"j5ftceiysh","record_id":"rws-b1b1"}]' ]
+  run dsm record update acme-k3q7 'refs={store_id: x'
+  [ "$status" -eq 65 ]
+  grep -qx 'refs: \[{store_id: j5ftceiysh, record_id: rws-b1b1}\]' "$f"
+}
+
 @test "record update --from: a text larger than a pipe's buffer is read whole (anfs-livyz)" {
   f=items/acme-k3q7-build-the-one.md
   { sed 's/^state: ready$/state: done/' "$f"; for i in $(seq 1 2000); do printf 'A line of the plan, number %d, long enough to fill the buffer up.\n' "$i"; done; } > "$BATS_TEST_TMPDIR/big.md"

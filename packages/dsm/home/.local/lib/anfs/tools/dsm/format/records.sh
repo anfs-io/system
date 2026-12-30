@@ -400,25 +400,57 @@ _rec_aliases_fix() {
 
 # --- dsm record create ----------------------------------------------------------------------------
 
-# dsm record create --type <t> --from <file> [--slug s] [--name n] [--commit -m --items ids]: a new
-# record of a type dsm keeps, its text whole (front matter and body: its tool's) placed by the
+# dsm record create --type <t> [key=value...] [--body-from <file> | --from <file>] [--slug s]
+# [--name n] [--commit -m --items ids]: a new record of a type dsm keeps, from its values (key=value:
+# _rec_values; the engine writes the front matter, type: first, the keys in the order given) and
+# its body, or its text whole (--from: front matter and body, the values set on it), placed by the
 # type's place:, its id given by its id: rule (the store's prefix and a hash; or --name, else its
 # front matter's id), its name by its alias: rule, generated: written for an agent. Its front
 # matter must be YAML; type: names the type's noun. 73 when its file is there, or a given name is
 # held. --json: {id, type, name, path, url, commit}
 _rec_cmd_create() {
-  local t="${CLI_OPT[type]:-}" from="${CLI_OPT[from]:-}" text id slug name file rel dir given commit=false
+  local t="${CLI_OPT[type]:-}" from="${CLI_OPT[from]:-}" bfrom="${CLI_OPT[body-from]:-}" text body="" id slug name file rel dir given commit=false a k
+  local -a sets=()
+  for a in "$@"; do
+    [[ "$a" == *=* ]] || cli_usage_err "$a: key=value"
+    k="${a%%=*}"
+    [[ "$k" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || cli_usage_err "$a: no front matter key"
+    [[ "$k" != type ]] || cli_usage_err "type: its type's noun, written by dsm (--type)"
+    sets+=("$a")
+  done
   [[ -n "$t" ]] || cli_usage_err "--type: the record's type (dsm record list --type)"
-  [[ -n "$from" ]] || cli_usage_err "--from: the record's text whole, front matter too (- is stdin)"
+  [[ -n "$from" || ${#sets[@]} -gt 0 ]] || cli_usage_err "its front matter: KEY=VALUE..., or --from its text whole (- is stdin)"
+  [[ -z "$from" || -z "$bfrom" ]] || cli_usage_err "--from or --body-from, not both"
   [[ "${CLI_OPT[commit]:-false}" != true ]] || commit=true
   $commit || [[ -z "${CLI_OPT[message]:-}${CLI_OPT[trailer]:-}${CLI_OPT[items]:-}" ]] || cli_usage_err "-m, --items and --trailer are --commit's"
-  if [[ "$from" == - ]]; then text=$(cat); else [[ -f "$from" ]] || cli_usage_err "--from: no file $from"; text=$(< "$from"); fi
+  if [[ "$from" == - ]]; then text=$(cat)
+  elif [[ -n "$from" ]]; then [[ -f "$from" ]] || cli_usage_err "--from: no file $from"; text=$(< "$from")
+  fi
+  if [[ "$bfrom" == - ]]; then body=$(cat)
+  elif [[ -n "$bfrom" ]]; then [[ -f "$bfrom" ]] || cli_usage_err "--body-from: no file $bfrom"; body=$(< "$bfrom")
+  fi
   _fmt_source "${CLI_OPT[source]:-}"
   _fmt_require_v2
   _rec_types
   [[ -n "${REC_DIR[$t]:-}" ]] || t="${REC_OF_NOUN[$t]:-$t}"
   [[ -n "${REC_DIR[$t]:-}" ]] || cli_usage_err "--type $t: no record type dsm keeps (${REC_TYPES[*]:-none})"
-  _rec_fm_of "$text" || anfs_fail 65 "--from: its front matter is not YAML that opens and closes (---)"
+  # its values (KEY=VALUE, in the order given, after type:) and its body, written by the engine
+  if [[ -z "$from" ]]; then
+    FL=("---" "type: ${REC_NOUN[$t]}" "---") FL_END=2
+    _rec_values "${sets[@]}"
+    for a in "${REC_SET[@]}"; do _rec_fm_set "${a%%=*}" "${a#*=}"; done
+    while [[ "$body" == $'\n'* ]]; do body="${body#$'\n'}"; done
+    if [[ -n "$body" ]]; then local -a bl=(); mapfile -t bl <<< "$body"; FL+=("" "${bl[@]}"); fi
+    text=$(printf '%s\n' "${FL[@]}")
+  elif [[ ${#sets[@]} -gt 0 ]]; then
+    _dsm_tmp record; printf '%s\n' "$text" > "$REPLY"
+    _fmt_lines "$REPLY" || { rm -f -- "$REPLY"; anfs_fail 65 "--from: its front matter does not close"; }
+    rm -f -- "$REPLY"
+    _rec_values "${sets[@]}"
+    for a in "${REC_SET[@]}"; do _rec_fm_set "${a%%=*}" "${a#*=}"; done
+    text=$(printf '%s\n' "${FL[@]}")
+  fi
+  _rec_fm_of "$text" || anfs_fail 65 "its front matter is not YAML that opens and closes (---)"
   local ty
   ty=$(jq -r '.type // ""' <<< "$REC_FM")
   [[ -z "$ty" || "$ty" == "${REC_NOUN[$t]}" ]] || anfs_fail 65 "--from: type: $ty, not ${REC_NOUN[$t]}"
@@ -527,10 +559,59 @@ _rec_commit_paths() {
   _dsm_commit "$msg" "$tr" "${abs[@]}"
 }
 
+# The values of KEY=VALUE assignments as the front matter is written with them, into REC_SET
+# (KEY=its text; KEY= takes it out): the store engine writes the values a tool hands it, never
+# the tool's text (zinc, anfs-o3ny7). A plain word is itself (double-quoted when YAML would read
+# it as another thing: "a b", "true"); a value that opens with [ { " or ' is YAML (JSON is), read
+# and written in one form: a list and a map in flow style, a string plain or double-quoted as a
+# word is (a reference's one string, <store id>:<id>, plain), a reference's map {store_id,
+# record_id} in that order (FORMAT.md 2.11), so a reference
+# crosses as a map, never as text. 65 when such a value is not YAML. One jq for the JSON ones, a yq
+# for each other
+_REC_JQ_VALUE='
+  def w: if type == "string" then
+           (if (test("^[A-Za-z0-9_][A-Za-z0-9_./@+-]*$") and (ascii_downcase | IN("true", "false", "null", "yes", "no", "on", "off") | not))
+               or test("^[A-Za-z0-9_]*[A-Za-z][A-Za-z0-9_./@+-]*:[A-Za-z0-9_][A-Za-z0-9_./@+-]*$")
+            then . else tojson end)
+         elif type == "array" then "[" + (map(w) | join(", ")) + "]"
+         elif type == "object" then
+           (if (keys == ["record_id", "store_id"]) then {store_id, record_id} else . end)
+           | "{" + (to_entries | map("\(.key | w): \(.value | w)") | join(", ")) + "}"
+         else tojson end;
+  $ARGS.positional[] | (try (fromjson | "=" + w) catch "!")'
+_rec_values() {
+  local a k v j
+  local -a raw=() at=() out=()
+  REC_SET=()
+  for a in "$@"; do
+    k="${a%%=*}" v="${a#*=}"
+    [[ "$v" != - ]] || v=""
+    if [[ "$v" =~ ^[\[\{\"\'] ]]; then
+      at+=("${#REC_SET[@]}") raw+=("$v")
+      REC_SET+=("$k=")
+    else
+      [[ -z "$v" ]] || v=$(_fmt_yaml_scalar "$v")
+      REC_SET+=("$k=$v")
+    fi
+  done
+  (( ${#raw[@]} > 0 )) || return 0
+  mapfile -t out < <(jq -nr "$_REC_JQ_VALUE" --args "${raw[@]}")
+  for j in "${!raw[@]}"; do
+    a="${REC_SET[${at[$j]}]}" v="${out[$j]:-!}"
+    if [[ "$v" == "!" ]]; then
+      # YAML that is not JSON ([a, b], 'a: b'): read by yq, written as the JSON ones are
+      v=$(yq -p=yaml -o=json -I0 '.' <<< "${raw[$j]}" 2>/dev/null) && [[ -n "$v" ]] &&
+        v=$(jq -nr "$_REC_JQ_VALUE" --args "$v") && [[ "$v" == "="* ]] ||
+        anfs_fail 65 "${a%=}: ${raw[$j]}: not a YAML value (a list [a, b], a map {k: v}, a quoted string)"
+    fi
+    REC_SET[${at[$j]}]="$a${v#=}"
+  done
+}
+
 # --- dsm record update, commit ------------------------------------------------------------------
 
 # dsm record update <ref> [key=value | key=]... [--from file | --body-from file] [--if blob]: a
-# record's front matter keys set (the value as YAML: done, "a: b", [a, b]) or taken out (key=),
+# record's front matter keys set (a value, _rec_values: done, "a: b", [a, b], JSON) or taken out (key=),
 # its text replaced whole (--from: front matter and body, its id kept) or its body (--body-from:
 # below the front matter); --if: refused (75) when its file is no longer that blob (a read gone
 # stale). Its name made right by its type's rule (a word held by another given up for a new
@@ -597,12 +678,8 @@ _rec_cmd_update() {
       FL=("${fm[@]}" "" "${bl[@]}")
     fi
   fi
-  for a in "${sets[@]}"; do
-    k="${a%%=*}" v="${a#*=}"
-    [[ "$v" != - ]] || v=""
-    [[ -z "$v" || "$v" =~ ^[\[\{\"\'] ]] || v=$(_fmt_yaml_scalar "$v")
-    _rec_fm_set "$k" "$v"
-  done
+  _rec_values "${sets[@]}"
+  for a in "${REC_SET[@]}"; do _rec_fm_set "${a%%=*}" "${a#*=}"; done
   # the name it had: one the write changes is given (refused when another has it)
   local was="" given=""
   if _rec_fm_of "$before"; then _rec_fm_aliases "$t"; was="$REPLY"; fi
