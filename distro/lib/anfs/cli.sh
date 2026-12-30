@@ -232,17 +232,27 @@
 #   :key                a key with no header: in --json only (and in --columns, headed KEY), after
 #                       the headed ones
 #   [pattern...]        a command that declares no --arg of its own takes patterns: shell globs
-#                       matched against the first column, any of them (node*, nas?, node[23]).
+#                       matched against the first column, any of them (node*, nas?, node[23]);
+#                       one ending in / is everything under it (rws/ is rws/*); !<glob> is not.
 #                       In CLI_PATTERNS, for a command that can skip work with them; it gets no
 #                       "$@". A command with its own arguments takes none: its first column's
 #                       flag does that
-#   --<key> <VALUE>     every key (without []) is a flag; --key=VALUE too. VALUE is a comma list
-#                       of globs, any of them; there is no NOT (list the values wanted, or
-#                       filter --json with jq). Flags AND, a flag given twice too. A field matches when its
+#   --<key> <VALUE>     every key (without []) is a flag; --key=VALUE too; a list key's by its
+#                       singular too (--category: categories). VALUE is a comma list of globs:
+#                       any of the plain ones and none of the !<glob> ones (anfs-2fev4; \! a
+#                       literal !). Flags AND, a flag given twice too. A field matches when its
 #                       value or its cell (- for empty, ~ for HOME) does, a list key when any item
 #                       does; case-insensitive. A glob with no / matches a <org>/<name> value's
 #                       name too (a pattern or --image=deb* is anfs/debian-13). In CLI_FILTER
-#                       (key -> value, one per line)
+#                       (key -> value, one per line). A list that declares :meta{} (the
+#                       resource's meta:, as JSON) takes any other --<name> as a filter on
+#                       meta.<name> (dotted: --ui.plugin), its key meta.<name>; a <name> no
+#                       row's meta: has is an unknown option (64): a typo never selects
+#
+#   SELECTING (anfs-2fev4): an action on several objects declares --selects "<list> [flags]"
+#   (ppm install's "package list --all") and selects exactly as that list does, then acts on the
+#   result: it takes the list's filter flags, and cli_select "$@" (below) gives CLI_SELECTED and
+#   CLI_SELECT_WIDE; a wide selection's plan is shown and asked unless -y (the tool's)
 #   --sort=<KEYS>       k1,-k2: by these keys, -key descending; version-aware (node9 before
 #                       node10), case-insensitive, stable. Without it, the list's setting
 #                       (below), else the command's own order; --sort= the command's own for
@@ -412,6 +422,8 @@ _CLI_US=$'\x1f'
 # ? dropped); its typed scalar keys as declared (ahead#, linked?); and 1 when it takes patterns
 # (it declares no --arg)
 declare -gA CLI_TABLE=() CLI_TABLE_HEADS=() CLI_TABLE_KEYS=() CLI_TABLE_TYPES=() CLI_TABLE_PATTERNS=()
+# action -> the list it selects from, with that list's flags (cli_cmd --selects "package list --all")
+declare -gA CLI_SELECTS=()
 # What the running list was given: its patterns, its filters (key -> value, one per line),
 # --sort and --columns (keys as declared), --limit, --after and --offset (its page: table.sh's PAGES)
 CLI_PATTERNS=() CLI_SORT="" CLI_COLUMNS="" CLI_LIMIT="" CLI_AFTER="" CLI_OFFSET=""
@@ -592,6 +604,7 @@ cli_cmd() {
         spaceopts+=("--$a ${tok%%: *}: ${tok#*: }")
         ;;
       --table) table="${2:?cli_cmd $name: --table needs its columns}"; shift 2 ;;
+      --selects) CLI_SELECTS[$name]="${2:?cli_cmd $name: --selects needs its list}"; shift 2 ;;
       --detail) detail="${2:?cli_cmd $name: --detail needs its keys}"; shift 2 ;;
       --detail-json) djson="${2:-}"; shift 2 ;;
       --detail-schema)
@@ -1221,10 +1234,17 @@ _cli_opt() {
     _O_KIND="" _O_KEY=interactive
     return 0
   fi
-  # A list's flags (--table): --<key>, --sort, --columns, --limit, --after, --offset; _O_LIST says which
-  [[ -n "${CLI_TABLE[$1]:-}" && "$2" == --?* ]] || return 1
+  # A list's flags (--table): --<key>, --sort, --columns, --limit, --after, --offset; _O_LIST says which.
+  # An action that selects (--selects): its list's --<key> filters, and only those
+  local t="$1"
+  if [[ -n "${CLI_SELECTS[$1]:-}" && "$2" == --?* ]]; then
+    _cli_selects_list "$1" || return 1
+    t="$REPLY"
+  fi
+  [[ -n "${CLI_TABLE[$t]:-}" && "$2" == --?* ]] || return 1
   local w="${2#--}" k
   w="${w,,}"
+  [[ "$t" == "$1" ]] || { _cli_filter_flag "$t" "$w"; return; }
   if [[ "$w" == sort || "$w" == columns ]]; then
     _O_KIND=KEYS _O_KEY="$w" _O_LIST="$w"
     return 0
@@ -1233,6 +1253,12 @@ _cli_opt() {
   if [[ "$w" == limit ]]; then _O_KIND=N _O_KEY=limit _O_LIST=limit; return 0; fi
   if [[ "$w" == after ]]; then _O_KIND=CURSOR _O_KEY=after _O_LIST=after; return 0; fi
   if [[ "$w" == offset ]]; then _O_KIND=N _O_KEY=offset _O_LIST=offset; return 0; fi
+  _cli_filter_flag "$1" "$w"
+}
+
+# Whether --<w> is a filter flag of list <command>: its key, into _O_KEY (_O_KIND, _O_LIST set)
+_cli_filter_flag() {
+  local w="$2" k
   for k in ${CLI_TABLE_KEYS[$1]}; do
     k="${k%\[\]}"
     [[ "${k,,}" == "$w" ]] || continue
@@ -1240,14 +1266,67 @@ _cli_opt() {
     return 0
   done
   # a reference's key by its word: --unit filters unit_id, --item item_ids (the naming standard:
-  # a key is <singular>_id or _ids, its flag the word)
+  # a key is <singular>_id or _ids, its flag the word); a list key by its singular: --category
+  # filters categories
+  local l
   for k in ${CLI_TABLE_KEYS[$1]}; do
-    k="${k%\[\]}"
-    [[ "${k,,}" == "${w}_id" || "${k,,}" == "${w}_ids" ]] || continue
-    _O_KIND=VALUE _O_KEY="$k" _O_LIST=filter
-    return 0
+    l="${k%\[\]}" l="${l,,}"
+    if [[ "$l" == "${w}_id" || "$l" == "${w}_ids" ]] ||
+      [[ "$k" == *"[]" && ( "$l" == "${w}s" || "$l" == "${w%y}ies" ) ]]; then
+      _O_KIND=VALUE _O_KEY="${k%\[\]}" _O_LIST=filter
+      return 0
+    fi
   done
+  # a list with the resource's metadata (a meta{} key): any other --<name> filters meta.<name>
+  # (dotted: --ui.plugin), anfs-2fev4
+  if [[ " ${CLI_TABLE_TYPES[$1]:-} " == *" meta{} "* && " $CLI_LIST_RESERVED verbose quiet color version dry-run " != *" $w "* &&
+    "$w" =~ ^[a-z0-9_][a-z0-9_-]*(\.[a-z0-9_][a-z0-9_-]*)*$ ]]; then
+    _O_KIND=VALUE _O_KEY="meta.$w" _O_LIST=filter
+    return 0
+  fi
   return 1
+}
+
+# The list an action selects from (cli_cmd --selects), its command's name into REPLY and the
+# declaration's flags for it into _CLI_SEL_FLAGS; 1 when it names no list
+_cli_selects_list() {
+  local -a w=()
+  read -ra w <<< "${CLI_SELECTS[$1]:-}"
+  _cli_find "${w[@]}" || return 1
+  [[ -n "${CLI_TABLE[$_CLI_NAME]:-}" ]] || return 1
+  _CLI_SEL_FLAGS=("${w[@]:_CLI_SHIFT}")
+  REPLY="$_CLI_NAME"
+}
+
+# SELECTING (anfs-2fev4): an action on several objects declared --selects "<list> [flags]" selects
+# exactly as that list does, then acts on the result. <arg>... are the action's arguments: when
+# none is a pattern (a glob, a trailing /, a !) and no filter flag was given, CLI_SELECTED is them
+# as given (names, the tool's own lookup); else the list is run here (its declared flags, the
+# filters, the arguments as its patterns) and CLI_SELECTED is its rows' first column, with
+# CLI_SELECT_WIDE=true (more than was named: the tool shows its plan and asks unless -y). Nothing
+# selected is 69, naming what was asked.
+cli_select() {
+  local a k v name wide=false out
+  local -a flags=() asked=()
+  CLI_SELECTED=() CLI_SELECT_WIDE=false
+  (( ${#CLI_FILTER[@]} == 0 )) || wide=true
+  for a in "$@"; do
+    [[ "$a" != *[][*?]* && "$a" != */ && "$a" != '!'* ]] || wide=true
+  done
+  if ! $wide; then CLI_SELECTED=("$@"); return 0; fi
+  _cli_selects_list "$CLI_COMMAND" || { echo "$CLI_TOOL: cli_select: $CLI_COMMAND selects no list (cli_cmd --selects)" >&2; return 70; }
+  name="$REPLY"
+  for k in "${!CLI_FILTER[@]}"; do
+    while IFS= read -r v; do flags+=("--${k#meta.}=$v") asked+=("--${k#meta.} $v"); done <<< "${CLI_FILTER[$k]}"
+  done
+  out=$(ANFS_JSON="" _ANFS_TABLE=tsv _ANFS_TABLE_NOCACHE=1 cli_run "$name" "${_CLI_SEL_FLAGS[@]}" "${flags[@]}" "$@") || return
+  [[ -z "$out" ]] || mapfile -t CLI_SELECTED < <(cut -f1 <<< "$out")
+  CLI_SELECT_WIDE=true
+  (( ${#CLI_SELECTED[@]} )) && return 0
+  a="nothing in $CLI_TOOL ${name} matches ${*:-every row}${asked[*]:+ (${asked[*]})}"
+  if declare -F anfs_fail >/dev/null; then anfs_fail 69 "$a"; fi
+  echo "$CLI_TOOL: $a" >&2
+  exit 69
 }
 
 # The keys of <command>'s --table that are its filter flags, without [], into REPLY: "a, b, c"
@@ -1430,7 +1509,8 @@ _cli_parse() {
     [[ "$spec" != *"..."* ]] || many=true
   done <<< "${CLI_ARGSPEC[$name]:-}"
   [[ -z "$pass" ]] || many=true
-  (( ${#CLI_POS[@]} >= min )) || cli_usage_err
+  # an action that selects (--selects) may name nothing but its filters: they select
+  (( ${#CLI_POS[@]} >= min )) || [[ -n "${CLI_SELECTS[$name]:-}" && ${#CLI_FILTER[@]} -gt 0 ]] || cli_usage_err
   $many || (( ${#CLI_POS[@]} <= max )) || cli_usage_err "too many arguments"
   # A list's patterns are the library's (anfs_table applies them): the command gets no "$@"
   if [[ -n "${CLI_TABLE_PATTERNS[$name]:-}" ]]; then
@@ -2657,6 +2737,12 @@ _cli_s_command() {
       fi
     done
     _CS_MORE=true
+  elif [[ -n "${CLI_SELECTS[$name]:-}" ]] && _cli_selects_list "$name"; then
+    # an action that selects (anfs-2fev4): its list's filter flags, in a row
+    local sl="${CLI_FULL[$REPLY]:-$REPLY}" meta=""
+    [[ " ${CLI_TABLE_TYPES[$REPLY]:-} " != *" meta{} "* ]] || meta=", or a meta: key"
+    _cli_table_keys "$REPLY"
+    lrows+=("    $_CS_N--<key>$_CS_0=$_CS_P<VALUE>$_CS_0${_CLI_US}19${_CLI_US}Select as \`$CLI_TOOL $sl\` does: a key of it ($REPLY$meta); a glob, <org>/, !<glob> (not)")
   fi
   printf '\n'
   [[ -z "${CLI_ALIAS_LIST[$name]:-}" ]] || printf '\nShort form: %s\n' "${CLI_ALIAS_LIST[$name]// /, }"
@@ -2922,7 +3008,8 @@ cli_list_cache() {
 
 # The distinct values of <key> in <command>'s rows (a list key's items), one per line, the first
 # spelling of each when they differ in case only; with no key
-# the first column's, and what follows the source of each (anfs/debian-13: debian-13 too). The
+# the first column's, and what follows the source of each (anfs/debian-13: debian-13 too), and the
+# source's whole (anfs/). The
 # rows are the cache's; one missing or older than 5 minutes is filled first by running the
 # command, when it is named list (at most 2 s).
 _cli_list_values() {
@@ -2954,6 +3041,9 @@ _cli_list_values() {
       # once each, whatever its case: a filter does not tell them apart
       [[ -n "${seen[${v,,}]:-}" ]] || { seen[${v,,}]=1; printf '%s\n' "$v"; }
       [[ -z "$key" && "$v" == ?*/?* ]] || continue
+      # its organisation's whole (<org>/, anfs-2fev4), and its name
+      k="${v%%/*}/"
+      [[ -n "${seen[${k,,}]:-}" ]] || { seen[${k,,}]=1; printf '%s\n' "$k"; }
       v="${v#*/}"
       [[ -n "${seen[${v,,}]:-}" ]] || { seen[${v,,}]=1; printf '%s\n' "$v"; }
     done

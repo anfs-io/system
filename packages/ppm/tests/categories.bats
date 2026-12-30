@@ -143,3 +143,35 @@ pkg() {
   [[ "$output" == *"stack/widget"* ]]
   [[ "$output" == *"skipping unreadable"*"broken"* ]]
 }
+
+@test "expand a selection (anfs-2fev4): <org>/, a glob, a --<key> filter, !<glob>: what ppm list selects; install asks" {
+  pkg stack acme 'categories: [ai]'
+  pkg stack widget 'categories: [ai, pde]'
+  pkg user mine 'categories: [pde]'
+  cli_cmd install "Install" --arg "spec..." --selects "list"
+  CLI_COMMAND=install
+  expand_packages install stack/ >/dev/null
+  [ "${EXPANDED_PACKAGES[*]}" = "stack/acme stack/widget" ]
+  expand_packages install 'stack/w*' >/dev/null
+  [ "${EXPANDED_PACKAGES[*]}" = "stack/widget" ]
+  # the filters alone select; a name among them is a pattern too (its name part)
+  CLI_FILTER[categories]=pde
+  expand_packages install >/dev/null
+  [ "${EXPANDED_PACKAGES[*]}" = "user/mine stack/widget" ]
+  expand_packages install mine >/dev/null
+  [ "${EXPANDED_PACKAGES[*]}" = "user/mine" ]
+  CLI_FILTER[categories]='!ai'
+  expand_packages install >/dev/null
+  [ "${EXPANDED_PACKAGES[*]}" = "user/mine" ]
+  # names alone are as given, for ppm's own lookup (layers)
+  CLI_FILTER=()
+  expand_packages install acme user/mine >/dev/null
+  [ "${EXPANDED_PACKAGES[*]}" = "acme user/mine" ]
+  # a selection asks before installing (no terminal, no -y: 77); nothing selected is 69
+  CLI_OPT[yes]=false
+  run expand_packages install stack/ </dev/null
+  [ "$status" -eq 77 ]
+  [[ "$output" == *"About to install all packages (2) from stack/"*"install stack/ installs 2 packages; pass -y"* ]]
+  run expand_packages install none/ </dev/null
+  [ "$status" -eq 69 ] && [[ "$output" == *"nothing in ppm list matches none/"* ]]
+}

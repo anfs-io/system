@@ -3297,10 +3297,20 @@ screen).
 sort** (cli.sh and table.sh have the detail):
 
 - `[pattern...]`: shell globs over the first column, any of them; only when the command declares
-  no `--arg` (in `CLI_PATTERNS`).
-- `--<key>=<globs>` for every key: a comma list, any of them; no NOT (anfs-2osq0: list the values
-  wanted, or `--json | jq`); flags, and a flag given twice, AND; case-insensitive; a field's value or its cell, a list key's items, and a
-  `<org>/<name>`'s name too (in `CLI_FILTER`).
+  no `--arg` (in `CLI_PATTERNS`). One ending in `/` is everything under it (`rws/` is `rws/*`).
+- `--<key>=<globs>` for every key (a list key by its singular too: `--category`): a comma list,
+  any of its plain globs and none of its `!<glob>` ones (anfs-2fev4: `--status '!installed'`;
+  `\!` a literal `!`), in patterns too; flags, and a flag given twice, AND; case-insensitive; a
+  field's value or its cell, a list key's items, and a `<org>/<name>`'s name too (in
+  `CLI_FILTER`). A list that declares `:meta{}` (the resource's `meta:` as JSON: ppm's) takes any
+  other `--<name>` as a filter on `meta.<name>` (dotted: `--ui.plugin`); a `<name>` no row's
+  `meta:` has is an unknown option (64), so a typo never selects.
+- **An action selects as its list does** (anfs-2fev4): one on several objects (install, remove,
+  push...) declares `--selects "<list> [flags]"` (ppm install's `"package list --all"`, remove's
+  `"package list --status=!-"`), takes that list's filter flags, and calls `cli_select "$@"`:
+  names alone are as given (the tool's own lookup); a pattern, `<org>/` or a filter runs the list
+  and selects its rows (`CLI_SELECTED`, `CLI_SELECT_WIDE`), whose plan the tool shows and asks
+  unless `-y`. Nothing selected is 69. Stacks stay the named, reviewed selections.
 - `--sort=k1,-k2` (version-aware, case-insensitive, stable) and `--columns=k1,k2` (every form).
 - A list's defaults are the person's settings (anfs-0dy7o), one pair per list:
   `<PREFIX>_<COMMAND>_SORT` and `_COLUMNS`, the tool's settings prefix (`ANFS`, `ANFS_<TOOL>`) and

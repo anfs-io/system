@@ -43,8 +43,9 @@
 #                                          WHERE, the same meaning): one entry each in ANFS_LF_KEY
 #                                          (the key), ANFS_LF_IDX (its column's index), ANFS_LF_LIST
 #                                          (true: a list key, its items each) and ANFS_LF_VALUES
-#                                          (its values, globs, any of them: US-separated); flags
-#                                          AND; there is no NOT. The
+#                                          (its values, globs: any plain one and no !<glob>
+#                                          one, US-separated; a meta.<name> key's index is past
+#                                          the columns: no index has it); flags AND. The
 #                                          patterns are an entry of the first column's
 #   anfs_list_filtered                     the command applied the list's patterns and filters
 #                                          itself (an index's WHERE): anfs_table does not again
@@ -83,9 +84,10 @@
 #   filtered: the patterns (CLI_PATTERNS) against the first column, any of them; then each
 #     --<key> filter (CLI_FILTER), all of them. Globs, case-insensitive, against a field's value or
 #     its cell (- for empty, ~ for HOME), a list key's items each; a glob with no / against a
-#     <org>/<name> value's name too (deb* is anfs/debian-13). A comma list is any of its globs;
-#     there is no NOT (a ^ is a character like any other): the values wanted are listed, or the
-#     reader filters --json (jq)
+#     <org>/<name> value's name too (deb* is anfs/debian-13). A comma list is any of its plain globs
+#     and none of its !<glob> ones (anfs-2fev4; \! a literal !; a flag of ! ones only keeps every
+#     row matching none); a glob ending in / is everything under it (rws/ is rws/*). A meta.<name>
+#     filter (a list that declares meta{}) matches the row's meta.<name>, one jq for every row
 #   sorted by --sort (CLI_SORT: k1,-k2; sort -V, -f, stable), else left in the command's order;
 #     without --sort on the line, CLI_SORT is the list's setting's (<PREFIX>_<COMMAND>_SORT:
 #     cli.sh's A LIST'S SETTINGS), and CLI_SORT_FROM its name
@@ -575,12 +577,26 @@ _anfs_list_rows() {
     # the whole list, for completion: not a page of it
     [[ "${_ANFS_TABLE_NOCACHE:-}" == 1 ]] || anfs_list_paging || _anfs_list_cache_write
   elif [[ -z "${_AL_FILTERED:-}" ]]; then
-    local -a kept=()
+    local -a kept=() f=()
+    local nf=${#keys[@]} cut=false
+    # a meta.<name> filter (a list with meta{}): the values, one jq for every row, as fields after
+    # the row's, taken off again once filtered
+    local mrc=0
+    _anfs_list_meta_add || mrc=$?
+    case $mrc in 0) cut=true ;; 1) ;; *) return "$mrc" ;; esac
     _anfs_list_prep
     for r in "${rows[@]}"; do
       ! _anfs_list_keep "$r" || kept+=("$r")
     done
-    rows=("${kept[@]}")
+    if $cut; then
+      rows=()
+      for r in "${kept[@]}"; do
+        IFS="$ANFS_US" read -ra f <<< "$r$ANFS_US" || true
+        rows+=("$(IFS="$ANFS_US"; printf '%s' "${f[*]:0:nf}")")
+      done
+    else
+      rows=("${kept[@]}")
+    fi
   fi
   [[ -z "${CLI_SORT:-}" || ${#rows[@]} -lt 2 ]] || _anfs_list_sort
   [[ -n "${_AL_PAGED:-}" ]] || ! anfs_list_paging || _anfs_list_page
@@ -606,6 +622,40 @@ _anfs_list_cache_write() {
   return 0
 }
 
+# The meta.<name> filters of the running list (a list that declares meta{}, anfs-2fev4): each row's
+# meta.<name> values (a list's items space-separated, a map as JSON; none: empty) appended to the
+# rows (anfs_table's, dynamic scope), one jq for them all, _AL_META_AT[meta.<name>] each one's
+# field; 1 when there is none. A <name> no row's meta: has is no key at all: an unknown option, 64
+# (a typo selects nothing, never everything)
+_anfs_list_meta_add() {
+  local k n mi="" i=0 line seen
+  local -a names=() vals=()
+  declare -gA _AL_META_AT=()
+  for k in "${!CLI_FILTER[@]}"; do [[ "$k" != meta.* ]] || names+=("${k#meta.}"); done
+  (( ${#names[@]} )) || return 1
+  for n in "${!keys[@]}"; do [[ "${keys[$n]}" != meta ]] || mi=$n; done
+  [[ -n "$mi" ]] || return 1
+  for k in "${names[@]}"; do _AL_META_AT[meta.$k]=$(( ${#keys[@]} + i )); i=$((i + 1)); done
+  (( ${#rows[@]} )) || return 0
+  # each row's values, then a last line: the names some row's meta: has (1, else empty)
+  mapfile -t vals < <(for line in "${rows[@]}"; do
+      IFS="$ANFS_US" read -ra f <<< "$line$ANFS_US" || true
+      printf '%s\n' "${f[$mi]:-}"
+    done | jq -nrR --arg us "$ANFS_US" '[inputs | try fromjson catch null | if type == "object" then . else null end] as $ms |
+      ($ms[] as $m | [$ARGS.positional[] | split(".") as $p | ($m | if . == null then null else (try getpath($p) catch null) end) |
+        if . == null then "" elif type == "array" then map(if type == "string" then . else tojson end) | join(" ")
+        elif type == "string" then . else tojson end | gsub("[\t\n\u001f]"; " ")] | join($us)),
+      ([$ARGS.positional[] | split(".") as $p | if any($ms[]; . != null and ((try getpath($p) catch null) != null)) then "1" else "" end] | join($us))' --args "${names[@]}")
+  IFS="$ANFS_US" read -ra seen <<< "${vals[-1]:-}$ANFS_US" || true
+  unset 'vals[-1]'
+  for i in "${!names[@]}"; do
+    [[ -z "${seen[i]:-}" ]] || continue
+    echo "${CLI_TOOL:-anfs}: unknown option '--${names[i]}' (no key of ${CLI_TOOL:-anfs} ${CLI_FULL[${CLI_COMMAND:-}]:-${CLI_COMMAND:-}}, nor a meta: key of any of its rows)" >&2
+    return 64
+  done
+  for i in "${!rows[@]}"; do rows[i]+="$ANFS_US${vals[i]:-}"; done
+}
+
 # The filters of the running list, ready to test: the patterns in _AL_PATS (0x1f-separated); per
 # filter flag its field's index (_AL_IDX), whether it is a list key (_AL_LIST), and its globs
 # (_AL_GLOBS, 0x1f-separated)
@@ -617,34 +667,48 @@ _anfs_list_prep() {
   read -ra ks <<< "${CLI_TABLE_KEYS[$cmd]:-}"
   [[ "${ks[0]:-}" != *"[]" ]] || _AL_FIRST_LIST=true
   for k in "${!CLI_FILTER[@]}"; do
-    for n in "${!ks[@]}"; do [[ "${ks[$n]%\[\]}" != "$k" ]] || break; done
+    if [[ "$k" == meta.* ]]; then n="${_AL_META_AT[$k]:-$(( ${#ks[@]} + 99 ))}"
+    else for n in "${!ks[@]}"; do [[ "${ks[$n]%\[\]}" != "$k" ]] || break; done
+    fi
     while IFS= read -r line; do
       v="$line"
       _AL_IDX+=("$n")
-      if [[ "${ks[$n]}" == *"[]" ]]; then _AL_LIST+=(true); else _AL_LIST+=(false); fi
+      if [[ "$k" == meta.* || "${ks[$n]}" == *"[]" ]]; then _AL_LIST+=(true); else _AL_LIST+=(false); fi
       _AL_GLOBS+=("${v//,/$ANFS_US}")
     done <<< "${CLI_FILTER[$k]}"
   done
 }
 
-# Whether one field matches any of <globs> (0x1f-separated): its value or its cell, each item of
-# a list; for a glob with no /, a <org>/<name> value's name too (anfs/debian-13 for deb*)
+# Whether one field matches <globs> (0x1f-separated): any of the plain ones (all, when it has
+# none) and none of the !-ones (anfs-2fev4), its value or its cell, each item of a list; a glob
+# ending in / is everything under it (rws/ is rws/*); for a glob with no /, a <org>/<name> value's
+# name too (anfs/debian-13 for deb*). \! is a literal !
 _anfs_list_field() {
-  local value="$1" list="$2" g it
-  local -a globs=() items=()
+  local value="$1" list="$2" g it pos=false hit=false
+  local -a globs=() items=() neg=() plain=()
   IFS="$ANFS_US" read -ra globs <<< "$3"
+  for g in "${globs[@]}"; do
+    [[ "$g" != */ ]] || g+="*"
+    if [[ "$g" == '!'?* ]]; then neg+=("${g#!}"); else plain+=("$g"); pos=true; fi
+  done
+  $pos || hit=true
   if $list; then read -ra items <<< "$value"; else items=("$value"); fi
   [[ ${#items[@]} -gt 0 ]] || items=("")
   for it in "${items[@]}"; do
     _anfs_cell "$it"
-    for g in "${globs[@]}"; do
-      # shellcheck disable=SC2053 # the globs are globs
-      [[ "$it" == $g || "$REPLY" == $g ]] && return 0
-      # shellcheck disable=SC2053 # <org>/<name>: a glob with no / is the name's too
-      [[ "$g" != */* && "$it" == [!/~]*/* && "${it#*/}" == $g ]] && return 0
-    done
+    for g in "${neg[@]}"; do _anfs_list_glob "$it" "$REPLY" "$g" && return 1; done
+    $hit && continue
+    for g in "${plain[@]}"; do _anfs_list_glob "$it" "$REPLY" "$g" && { hit=true; break; }; done
   done
-  return 1
+  $hit
+}
+
+# Whether a value or its cell matches one glob (a glob with no /: a <org>/<name> value's name too)
+_anfs_list_glob() {
+  # shellcheck disable=SC2053 # the globs are globs
+  [[ "$1" == $3 || "$2" == $3 ]] && return 0
+  # shellcheck disable=SC2053 # <org>/<name>: a glob with no / is the name's too
+  [[ "$3" != */* && "$1" == [!/~]*/* && "${1#*/}" == $3 ]]
 }
 
 # Whether a row passes the prepared filters (_anfs_list_prep)

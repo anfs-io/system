@@ -153,56 +153,75 @@ categories_list() {
 
 # --- Expansion ---
 
-# Expand "<org>/" (every package of an organisation, across its sources) and "@category" (every name in a category) into
-# packages, skipping those this platform doesn't support. Other arguments pass through.
+# Expand the arguments into packages, skipping those this platform doesn't support: a selection
+# (anfs-2fev4: a pattern, <org>/, a glob, !<glob>, or the list's --<key> filters) is what `ppm
+# list` selects (install: every package, `--all`; remove: what is installed), cli.sh's
+# cli_select; "@category" every name in a category. Other arguments pass through as names.
 # Sets EXPANDED_PACKAGES array in caller's scope
 expand_packages() {
   local verb="$1"; shift
   EXPANDED_PACKAGES=()
-  local arg label p dir supported
+  local arg label p wide=false
+  local -a named=()
   for arg in "$@"; do
-    if [[ "$arg" == */ ]] && is_repo_name "${arg%/}"; then
-      label="organisation '${arg%/}'"
-      collect_packages "${arg%/}"
-    elif [[ "$arg" == @?* ]]; then
-      label="category '${arg#@}'"
-      collect_repos
-      PACKAGES=()
-      while IFS= read -r p; do
-        [[ -n "$p" ]] && PACKAGES+=("$p")
-      done < <(category_members "${arg#@}" | sed 's|.*/||' | awk '!seen[$0]++')
-    else
-      EXPANDED_PACKAGES+=("$arg")
+    [[ "$arg" == @?* ]] && continue
+    named+=("$arg")
+    [[ "$arg" != *[][*?]* && "$arg" != */ && "$arg" != '!'* ]] || wide=true
+  done
+  (( ${#CLI_FILTER[@]} == 0 )) || wide=true
+  # a selection: what the list selects (the names among it are patterns too), then the categories
+  if $wide && declare -F cli_select >/dev/null; then
+    cli_select "${named[@]}"
+    PACKAGES=("${CLI_SELECTED[@]}")
+    label="${named[*]}"
+    for p in "${!CLI_FILTER[@]}"; do label+="${label:+ }--${p#meta.} ${CLI_FILTER[$p]//$'\n'/,}"; done
+    _expand_selected "$verb" "$label" "$label"
+  fi
+  for arg in "$@"; do
+    if [[ "$arg" != @?* ]]; then
+      $wide || EXPANDED_PACKAGES+=("$arg")
       continue
     fi
+    label="category '${arg#@}'"
+    collect_repos
+    PACKAGES=()
+    while IFS= read -r p; do
+      [[ -n "$p" ]] && PACKAGES+=("$p")
+    done < <(category_members "${arg#@}" | sed 's|.*/||' | awk '!seen[$0]++')
     [[ ${#PACKAGES[@]} -eq 0 ]] && { anfs_warn "No packages found in $label"; exit 1; }
-
-    supported=()
-    for p in "${PACKAGES[@]}"; do
-      # A category's bare name is judged by its highest-priority layer
-      if [[ "$p" == */* ]]; then
-        ppm_pkg_dir_reply "$p"
-        dir="$REPLY"
-      else
-        dir=$(find_package_dir "$p") && dir="${dir##*$'\t'}"
-      fi
-      if meta_supported "$dir"; then
-        supported+=("$p")
-      else
-        ppm_say "Skipping $p: not supported on $(platform)"
-      fi
-    done
-    [[ ${#supported[@]} -gt 0 ]] || { anfs_warn "No packages in $label support $(platform)"; exit 1; }
-    PACKAGES=("${supported[@]}")
-
-    # remove asks for every run (cmd_remove); install only for this, more than was named
-    if [[ "$verb" == install ]]; then
-      ppm_say "About to $verb all packages (${#PACKAGES[@]}) from $label:"
-      for p in "${PACKAGES[@]}"; do ppm_say "  $p"; done
-      ${dry_run:-false} || anfs_confirm "install $arg installs ${#PACKAGES[@]} packages" "Install them?"
-    fi
-    EXPANDED_PACKAGES+=("${PACKAGES[@]}")
+    _expand_selected "$verb" "$label" "$arg"
   done
+}
+
+# PACKAGES (a selection, more than was named) onto EXPANDED_PACKAGES: those this platform supports,
+# said, and for install asked first unless -y (remove asks every run: cmd_remove).
+# Usage: _expand_selected <verb> <label: what it is> <asked: as typed>
+_expand_selected() {
+  local verb="$1" label="$2" asked="$3" p dir
+  local -a supported=()
+  collect_repos
+  for p in "${PACKAGES[@]}"; do
+    # A category's bare name is judged by its highest-priority layer
+    if [[ "$p" == */* ]]; then
+      ppm_pkg_dir_reply "$p"
+      dir="$REPLY"
+    else
+      dir=$(find_package_dir "$p") && dir="${dir##*$'\t'}"
+    fi
+    if meta_supported "$dir"; then
+      supported+=("$p")
+    else
+      ppm_say "Skipping $p: not supported on $(platform)"
+    fi
+  done
+  [[ ${#supported[@]} -gt 0 ]] || { anfs_warn "No packages in $label support $(platform)"; exit 1; }
+  PACKAGES=("${supported[@]}")
+  if [[ "$verb" == install ]]; then
+    ppm_say "About to $verb all packages (${#PACKAGES[@]}) from $label:"
+    for p in "${PACKAGES[@]}"; do ppm_say "  $p"; done
+    ${dry_run:-false} || anfs_confirm "install $asked installs ${#PACKAGES[@]} packages" "Install them?"
+  fi
+  EXPANDED_PACKAGES+=("${PACKAGES[@]}")
 }
 
 # Find all package directories for a given package specifier
@@ -604,7 +623,7 @@ _tracker_remove_file() {
 # packages (<org>/<pkg>); --all is every one's.
 cmd_list() {
   local pkg line meta_key="${CLI_OPT[meta]:-}" org=""
-  local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=() PPM_LIST_TITLE=() seen=()
+  local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=() PPM_LIST_TITLE=() PPM_LIST_METAJ=() seen=()
   _list_about
   _list_by
   collect_packages
@@ -683,14 +702,15 @@ cmd_category_list() {
 # PPM_LIST_TITLE["<org>/<pkg>"]: its title (package.yml's title:, a person's name for it), when it
 # has one.
 _list_about() {
-  local metas=() meta description categories title
+  local metas=() meta description categories title mj
   while IFS= read -r meta; do metas+=("$meta"); done < <(_package_metas)
   # Each field starts with "=", so an empty one is not folded away by read's tab splitting
-  while IFS=$'\t' read -r meta description categories title; do
+  while IFS=$'\t' read -r meta description categories title mj; do
     ppm_pkg_id_reply "$meta" || continue
     PPM_LIST_ABOUT["$REPLY"]="${description#=}$ANFS_US${categories#=}"
     [[ "$title" == "=" || -z "$title" ]] || PPM_LIST_TITLE["$REPLY"]="${title#=}"
-  done < <(_yq_metas 'filename + "\t=" + ((.description // "") | tostring | sub("[\t\n]+", " ")) + "\t=" + ([.categories // []] | flatten | join(" ")) + "\t=" + ((.title // "") | tostring | sub("[\t\n]+", " "))' \
+    [[ "$mj" == "=" || -z "$mj" ]] || PPM_LIST_METAJ["$REPLY"]="${mj#=}"
+  done < <(_yq_metas 'filename + "\t=" + ((.description // "") | tostring | sub("[\t\n]+", " ")) + "\t=" + ([.categories // []] | flatten | join(" ")) + "\t=" + ((.title // "") | tostring | sub("[\t\n]+", " ")) + "\t=" + ((.meta | select(. != null) | @json) // "")' \
     "${metas[@]}")
 }
 
@@ -730,7 +750,7 @@ _list_row() {
   if [[ -n "${meta_key:-}" ]] && ppm_pkg_dir_reply "$1" 2>/dev/null; then
     dir=$(cd -P -- "$REPLY" 2>/dev/null && pwd) || dir=""
   fi
-  m+="$ANFS_US$dir"
+  m+="$ANFS_US$dir$ANFS_US${PPM_LIST_METAJ[$1]:-}"
   _list_status "$1"
   [[ -z "$PPM_LS_STATUS" ]] || by="${PPM_LIST_BY[$1]:-}"
   version="$PPM_LS_HAVE"
@@ -819,7 +839,7 @@ cmd_show() {
     matches+="$m"$'\n'
   done
   local files=${CLI_OPT[files]:-false} word
-  local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=() PPM_LIST_TITLE=()
+  local -A PPM_LIST_ABOUT=() PPM_LIST_BY=() PPM_LIST_META=() PPM_LIST_TITLE=() PPM_LIST_METAJ=()
   local -a items
 
   while IFS=$'\t' read -r -u 3 repo_index repo_name package_dir; do

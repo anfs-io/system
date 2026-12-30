@@ -169,9 +169,12 @@ EOF
   [ -z "$output" ]
   t _ANFS_TABLE=aligned interaction ls --kind=ask,dialogue,workaround,other --sort=-at
   [[ "${lines[1]}" == *"a profile" ]] && [ "${lines[3]}" = "2 candidates" ]
-  # the options of their own are the standard flags now
+  # the options of their own are the standard flags now: --layer is the layers key's singular
+  # (anfs-2fev4), the same filter
+  t interaction ls --layers cnfs
+  local by_key="$output"
   t interaction ls --layer cnfs
-  [ "$status" -eq 64 ]
+  [ "$status" -eq 0 ] && [ "$output" = "$by_key" ] && [[ "$output" == *"a profile"* ]]
   t interaction ls --since yesterday
   [ "$status" -eq 64 ]
 }

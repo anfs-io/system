@@ -91,6 +91,9 @@ source "$_ANFS_LIB_DIR/cli.sh"
 CLI_TOOL=ppm
 # its first kind's noun (packages): `cli_cmd "package list"` is typed `ppm list`, the method ppm.package.list
 CLI_NOUN=package
+# list's --meta KEY is its own option; its meta key (the packages' meta:, JSON) has no flag of that
+# name: any other --<name> on it filters meta.<name> (cli.sh, anfs-2fev4)
+CLI_OWN_FLAGS="${CLI_OWN_FLAGS:+$CLI_OWN_FLAGS }meta"
 CLI_DESCRIPTION="packages: your tools and their config, from the anfs sources"
 CLI_COMMON="list install upgrade remove show"
 # The config group (lib/anfs/config.sh); optional for the same reason as bash.sh
@@ -111,7 +114,7 @@ every one's." \
   --example "ppm ls  # what is installed" --example "ppm ls --all 'node*'  # every node package" \
   --example "ppm ls --status=outdated  # what has a newer version" \
   --example "ppm ls --all --meta ui.plugin  # the ui's plugins, installed or not" \
-  --table "PACKAGE:package STATUS:status VERSION:version LATEST:latest :description :categories[] :by[] :value :title :dir"
+  --table "PACKAGE:package STATUS:status VERSION:version LATEST:latest :description :categories[] :by[] :value :title :dir :meta{}"
 cli_group software "The software packages bring in: brew formulas, casks, mise tools, hooks"
 cli_cmd "software list" "The software the installed packages bring in, and what waits
 
@@ -130,7 +133,7 @@ update. --json has by_ppm: true when ppm installed it." \
 cli_group category "The categories packages are grouped in (package.yml categories:)"
 cli_cmd "category list" "Each category, with its number of packages" \
   --table "CATEGORY:category PACKAGES:packages"
-cli_cmd "package install" "Install packages and their dependencies" \
+cli_cmd "package install" "Install packages and their dependencies" --selects "package list --all" \
   --opt "-c --config: Config only: no hooks, no declared software" \
   --opt "-f --force: Replace conflicting files" \
   --opt "-n --dry-run: Print what would be linked, kept or in the way; change nothing" \
@@ -181,6 +184,7 @@ declare." \
   --opt "-n --dry-run: Print the plan: what would go and what stays, and why; change nothing" \
   --opt "--by CLAIM: Who lets go: the label install recorded (default manual)" \
   --opt "-y --yes: Do not ask before removing (and do not print the plan first)" --arg "installed..." \
+  --selects "package list --status=!-" \
   --example "ppm rm -n pcm  # what removing pcm would take, brew's cascade too" \
   --example "ppm rm pcm  # pcm, once nobody else asks for it" --changes --host
 cli_cmd "package prune" "Remove the packages nobody asks for any more" \

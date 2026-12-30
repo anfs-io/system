@@ -1280,6 +1280,9 @@ _idx_glob_cond() {
   _idx_bind "$HOME" || return 1
   home="$REPLY"
   for g in "${gs[@]}"; do
+    # a negation (anfs-2fev4) is anfs_table's to apply; a trailing / is everything under it
+    [[ "$g" != '!'?* ]] || return 1
+    [[ "$g" != */ ]] || g+="*"
     _idx_glob "$g" || return 1
     _idx_bind "$REPLY" || return 1
     p="$REPLY"

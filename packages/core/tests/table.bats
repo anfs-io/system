@@ -609,6 +609,114 @@ names() { cut -f1 <<< "$output" | paste -sd' ' -; }
   [ "$output" = list ]
 }
 
+# --- Selecting (anfs-2fev4): <org>/, !<glob>, a list's meta, an action selecting as its list does ---
+
+# A tool with a list that has meta{} and an action that selects from it (`sel thing install`)
+selects_tool() {
+  export XDG_CACHE_HOME="$BATS_TEST_TMPDIR/cache"
+  X="$BATS_TEST_TMPDIR/sel"
+  cat > "$X" <<SH
+#!/usr/bin/env bash
+set -euo pipefail
+source "$LIB/log.sh"
+source "$LIB/cli.sh"
+source "$LIB/table.sh"
+CLI_TOOL=sel
+CLI_NOUN=thing
+cli_cmd "thing list" "The things" --opt "-a --all: Every one" --table "THING:thing STATUS:status :tags[] :meta{}"
+cmd_list() {
+  { anfs_row rws/a on "x y" '{"audience":"user","ui":{"plugin":"p"}}'
+    anfs_row rws/b off y '{"audience":["developer","user"]}'
+    anfs_row anfs/c on "" ""
+    if \${CLI_OPT[all]:-false}; then anfs_row anfs/d off z '{"audience":"developer"}'; fi; } | anfs_table
+}
+cli_cmd "thing install" "Install things" --selects "thing list --all" --arg "thing..."
+cmd_install() { cli_select "\$@"; echo "\$CLI_SELECT_WIDE \${CLI_SELECTED[*]}"; }
+cli_standard
+cli_dispatch "\$@"
+SH
+  chmod +x "$X"
+}
+firsts() { cut -f1 <<< "$output" | paste -sd' ' -; }
+
+@test "a pattern ending in / is everything under it: rws/ is rws/*" {
+  selects_tool
+  run "$X" ls rws/
+  [ "$status" -eq 0 ] && [ "$(firsts)" = "rws/a rws/b" ]
+  run "$X" ls --thing anfs/
+  [ "$(firsts)" = "anfs/c" ]
+}
+
+@test "!<glob> (not): a flag keeps a row matching any plain glob and none of its ! ones; patterns too; \\! is a literal !" {
+  selects_tool
+  run "$X" ls --status '!on'
+  [ "$(firsts)" = "rws/b" ]
+  run "$X" ls '!rws/'
+  [ "$(firsts)" = "anfs/c" ]
+  run "$X" ls 'rws/*,!*b'
+  [ "$(firsts)" = "" ]
+  run "$X" ls 'rws/*' '!*b'
+  [ "$(firsts)" = "rws/a" ]
+  # a list key: none of its items may match a ! one
+  run "$X" ls --tags '!x'
+  [ "$(firsts)" = "rws/b anfs/c" ]
+  run "$X" ls --status '\!on'
+  [ -z "$output" ]
+}
+
+@test "a list's key by its singular (--tag: tags); a list with meta{} filters any other --<name> on meta.<name>, dotted" {
+  selects_tool
+  run "$X" ls --tag y
+  [ "$(firsts)" = "rws/a rws/b" ]
+  run "$X" ls --audience user
+  [ "$(firsts)" = "rws/a rws/b" ]
+  run "$X" ls --audience '!developer'
+  [ "$(firsts)" = "rws/a anfs/c" ]
+  run "$X" ls --ui.plugin p
+  [ "$(firsts)" = "rws/a" ]
+  # the rows keep their fields (the meta values are taken off again)
+  run "$X" ls --audience user --json
+  [ "$(jq -c '.[0] | keys' <<< "$output")" = '["meta","status","tags","thing"]' ]
+  # a reserved word is never a meta filter
+  run "$X" ls --help
+  [ "$status" -eq 0 ] && [[ "$output" == *"Usage: sel list"* ]]
+}
+
+@test "an action selects as its list does (--selects): names as given, else the list's rows; nothing selected is 69" {
+  selects_tool
+  run "$X" install pcm foo
+  [ "$output" = "false pcm foo" ]
+  run "$X" install rws/
+  [ "$output" = "true rws/a rws/b" ]
+  # the list's own flags (--all) are the declaration's; the filters alone select
+  run "$X" install --audience developer
+  [ "$output" = "true rws/b anfs/d" ]
+  run "$X" install 'anfs/*' --status off
+  [ "$output" = "true anfs/d" ]
+  # a meta key no row has is no key: an unknown option, 64, the list's and the action's (a typo
+  # never selects); one some row has but none matches selects nothing, 69
+  run --separate-stderr "$X" ls --colour x
+  [ "$status" -eq 64 ] && [[ "$stderr" == *"unknown option '--colour' (no key of sel thing list, nor a meta: key of any of its rows)"* ]]
+  run "$X" install --colour x
+  [ "$status" -eq 64 ]
+  run "$X" install --audience nobody
+  [ "$status" -eq 69 ]
+  # --json is the action's: the list it runs prints rows, not JSON
+  run "$X" install --json 'rws/*'
+  [ "$output" = "true rws/a rws/b" ]
+  run --separate-stderr "$X" install none/
+  [ "$status" -eq 69 ] && [[ "$stderr" == *"nothing in sel list matches none/"* ]]
+  run "$X" install --help
+  [[ "$output" == *'--<key>=<VALUE>  Select as `sel thing list` does'* && "$output" == *"or a meta: key"* ]]
+}
+
+@test "completion offers a first column's <org>/" {
+  selects_tool
+  "$X" ls -a > /dev/null
+  run bash -c "source '$LIB/cli.sh'; source '$LIB/table.sh'; CLI_TOOL=sel CLI_NOUN=thing; cli_cmd 'thing list' 'x' --table 'THING:thing STATUS:status :tags[] :meta{}'; XDG_CACHE_HOME='$XDG_CACHE_HOME'; _cli_list_values list"
+  [[ "$output" == *$'\nrws/\n'* || "$output" == *$'rws/\n'* ]] && [[ "$output" == *"anfs/"* ]]
+}
+
 @test "the cache: written by a bare table with no pattern and no filter, never with _ANFS_TABLE_NOCACHE" {
   declared
   local f="$XDG_CACHE_HOME/anfs/lists/t/ls.tsv"

@@ -160,12 +160,31 @@ psm() { "$PSM" "$@"; }
   run psm install acme/ </dev/null
   [ "$status" -eq 77 ]
   # said, not just "failed" (anfs-avjd): what it would do, and the way past it
-  [[ "$output" == *"install acme/ installs every skill acme has; pass -y to confirm without a terminal"* ]]
+  [[ "$output" == *"install acme/ installs 2 skills; pass -y to confirm without a terminal"* ]]
   [[ "$output" != *failed* ]]
   [ ! -e "$HOME/.agents/skills" ]
   run psm install -y acme/
   [ "$status" -eq 0 ]
   [ -L "$HOME/.agents/skills/hello" ] && [ -L "$HOME/.agents/skills/bye" ]
+}
+
+@test "install and remove select as psm list does (anfs-2fev4): a glob, !<glob>, a filter; nothing selected is 69" {
+  source_dir acme
+  skill acme hello
+  skill acme help
+  skill acme bye
+  run psm install -y 'acme/he*' '!*help'
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -L "$HOME/.agents/skills/hello" ] && [ ! -e "$HOME/.agents/skills/help" ] && [ ! -e "$HOME/.agents/skills/bye" ]
+  run psm install -n acme/ --skill '!*hel*' </dev/null
+  [[ "$output" == *"link   ~/.agents/skills/bye -> acme/bye"* && "$output" != *"skills/help ->"* ]]
+  run psm install -y nobody/
+  [ "$status" -eq 69 ] && [[ "$output" == *"nothing in psm list matches nobody/"* ]]
+  # remove: of the recorded skills only
+  run psm remove -n --how link </dev/null
+  [[ "$output" == *"Plan for psm remove acme/hello; nothing is changed (-n):"* ]]
+  run psm remove -y 'acme/*'
+  [ "$status" -eq 0 ] && [ ! -e "$HOME/.agents/skills/hello" ]
 }
 
 @test "an npx copy of a source skill is replaced by the link (npx removes it); anything else in the way fails" {
@@ -467,7 +486,7 @@ home_state() { (cd "$HOME" && find . \( -path ./.cache -o -path ./.local/state/a
   # a whole source/ without -y: the plan, then the question (77 with no terminal), nothing done
   run psm install acme/ </dev/null
   [ "$status" -eq 77 ]
-  [[ "$output" == *"psm install acme/ will:"*"link   ~/.agents/skills/hello -> acme/hello"*"install acme/ installs every skill acme has; pass -y"* ]]
+  [[ "$output" == *"psm install acme/ will:"*"link   ~/.agents/skills/hello -> acme/hello"*"install acme/ installs 2 skills; pass -y"* ]]
   [ "$(home_state)" = "$before" ]
 }
 

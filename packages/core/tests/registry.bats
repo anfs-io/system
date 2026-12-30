@@ -1258,9 +1258,10 @@ cmd_list() { echo "store=${CLI_OPT[store]:-} filters=${#CLI_FILTER[@]}"; }' > "$
   [ "$output" = $'--tags=rack1\n--tags=gpu\n--tags=rack2' ]
   run "$LISTER" __complete device list --serial=
   [[ "$output" == *"--serial=S10"* ]]
-  # a pattern: the first column's values, and each one's name after its source
+  # a pattern: the first column's values, each one's source whole once (<org>/, anfs-2fev4) and
+  # its name after its source
   run "$LISTER" __complete device list ""
-  [ "$output" = $'core/node10\nnode10\ncore/node9\nnode9\nnas1\ncore/node2\nnode2' ]
+  [ "$output" = $'core/node10\ncore/\nnode10\ncore/node9\nnode9\nnas1\ncore/node2\nnode2' ]
   run "$LISTER" __complete device list 'node*' ""
   [[ "$output" == *"nas1"* ]]
   # nothing ran: the cache was fresh
