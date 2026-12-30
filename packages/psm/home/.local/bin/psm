@@ -88,7 +88,7 @@ The skill as psm list lists it, each place it is linked (~/.agents/skills
 and every installed harness's folder) with the link's state, and its
 SKILL.md as written. A skill is its address, an address it was asked
 for by, or its name." --arg "skill" \
-  --detail "skill:Name status how by[] name path asked[] ref links[path,state] skill_md:SKILL.md"
+  --detail "skill:Name status how by[] name path asked[] ref kind requires[] links[path,state] skill_md:SKILL.md"
 cli_cmd "skill remove" "Let go of skills; removed once nobody asks for them
 
 Drop the claim --by names from each skill; one nobody else asks for is
@@ -184,6 +184,7 @@ cli_topic addresses "What add and remove take: a source's skill, or npx's"
 cli_topic records "Who asks for a skill, and when it is removed"
 cli_topic live "A linked skill is its source's checkout, live"
 cli_topic harnesses "The agents skills are installed for"
+cli_topic requires "A skill's skill.yml: what it is and the skills it needs"
 
 topic_addresses() {
   cat <<'TOPIC'
@@ -212,6 +213,19 @@ topic_live() {
 Live means the checkout's branch: a linked skill is whatever branch its
 source's checkout is on. Work in a worktree; the skill changes everywhere
 when the branch is merged.
+TOPIC
+}
+
+topic_requires() {
+  cat <<'TOPIC'
+A source's skill may hold a skill.yml beside its SKILL.md: kind (original,
+derived, adopted), version, upstream (repo, path, commit), harnesses, and
+requires: the skills it needs. install installs those first, recursively,
+each asked for by the skill that needs it (skill:<address>); a cycle, or one
+no source has, refuses the install. remove takes a requirement away with the
+last skill that needed it; apply follows each skill.yml as it is now. A name
+is found in the skill's organisation or a lower one; owner/repo:<skill> is
+the skills CLI's. psm validate checks them (packages/psm/skill.schema.yml).
 TOPIC
 }
 
@@ -319,6 +333,241 @@ _old_configs() {
     [[ -f "$f" && "${f##*/}" != example.yml ]] || continue
     warn "$(_abbreviate "$f") is no longer read: put its repos in a stack's skills: (owner/repo, owner/repo:<skill>) or psm install them (example.yml)"
   done
+}
+
+# --- What a skill requires (its skill.yml's requires:) -------------------------------------------
+#
+# A source's skill says in skill.yml (beside its SKILL.md; packages/psm/skill.schema.yml) the
+# skills it needs. install puts them in first, each claimed for the skill that needs it
+# (skill:<its address>: a claim like any --by label, psm the caller that makes it); remove lets go
+# of those claims when the skill goes, so a requirement nobody else asks for goes with it; apply
+# adds what a skill.yml requires now and lets go of what it no longer does. A requirement resolves
+# as every dependency does (lib/anfs/resolve.sh, rule 3): a bare name or <org>/<name> in the
+# requiring skill's organisation or a lower-priority one; anything else is the skills CLI's
+# (owner/repo:<skill>), installed and not read further. A cycle, or a requirement nothing has,
+# refuses the install before anything is changed.
+
+PSM_REQ_CLAIM=skill:
+
+# The requires: of the skill at <dir>, one a line; nothing without a skill.yml; 1 when it does not read
+_skill_requires() {
+  [[ -f "$1/skill.yml" ]] || return 0
+  yq -r '(.requires // [])[] | select(. != null)' "$1/skill.yml" 2>/dev/null
+}
+
+# Requirement <spec> of a skill of the source at index <min>, into RQ_ADDR, RQ_HOW (link | npx),
+# RQ_NAME, RQ_DIR and RQ_IDX (link), RQ_REPO (npx); 1 with RQ_WHY
+_req_one() {
+  local r="$1" min="$2" org ANFS_FOUND
+  RQ_ADDR="" RQ_HOW="" RQ_NAME="" RQ_DIR="" RQ_IDX="" RQ_REPO="" RQ_WHY=""
+  anfs_sources skills
+  org="${r%%/*}"
+  # a name, or <org>/<name> of an organisation with skills: the dependency rule; else an address
+  if [[ "$r" != *:* ]] && { [[ "$r" != */* ]] || { [[ "${r#*/}" != */* ]] && anfs_is_source "$org"; }; }; then
+    if _ANFS_RESOLVE_MARKER=SKILL.md _ANFS_NAME_NEST=false anfs_find_into skills "$r" "$min" "$min"; then
+      IFS=$'\t' read -r RQ_IDX org RQ_DIR <<< "${ANFS_FOUND[0]}"
+      RQ_DIR=$(cd -P -- "$RQ_DIR" && pwd -P) || { RQ_WHY="its directory cannot be read"; return 1; }
+      RQ_HOW=link RQ_NAME="${r##*/}" RQ_ADDR="$org/${r##*/}"
+      return 0
+    fi
+    if anfs_skill_parse "$r" 2>/dev/null; then
+      RQ_WHY="it is $ANFS_SKILL_ADDR, of a higher-priority organisation (a requirement resolves in its own organisation or a lower one)"
+    else
+      RQ_WHY="no source has it (anfs source list)"
+    fi
+    return 1
+  fi
+  anfs_skill_parse "$r" || { RQ_WHY="$ANFS_SKILL_ERR"; return 1; }
+  RQ_ADDR="$ANFS_SKILL_ADDR" RQ_HOW="$ANFS_SKILL_HOW" RQ_NAME="$ANFS_SKILL_NAME"
+  RQ_DIR="$ANFS_SKILL_DIR" RQ_REPO="$ANFS_SKILL_REPO"
+  [[ "$RQ_HOW" != link ]] || RQ_IDX=$(anfs_source_index "$ANFS_SKILL_SRC")
+}
+
+# What the skills walked require, depth first: REQ_ORDER (each address once, what it requires
+# before it), REQ_BY[<address>] (the addresses requiring it, space-separated), REQ_HOW[], REQ_NAME[],
+# REQ_DIR[], REQ_REPO[]; REQ_ERR on a cycle, a requirement nothing has, a skill.yml that does not read
+REQ_ORDER=() REQ_ERR=""
+declare -A REQ_BY=() REQ_HOW=() REQ_NAME=() REQ_DIR=() REQ_REPO=() _REQ_ON=() _REQ_SEEN=()
+_req_reset() {
+  REQ_ORDER=() REQ_ERR="" REQ_BY=() REQ_HOW=() REQ_NAME=() REQ_DIR=() REQ_REPO=() _REQ_ON=() _REQ_SEEN=()
+}
+
+# Walk what source skill <addr> (at <dir>, its source at index <idx>) requires, recursively; 1
+# with REQ_ERR. <path>: how it was reached, for a cycle's message.
+# Usage: _req_walk <addr> <dir> <idx> [path]
+_req_walk() {
+  local addr="$1" dir="$2" idx="$3" path="${4:-$1}" out r raddr rdir ridx rhow
+  local -a reqs=()
+  out=$(_skill_requires "$dir") || { REQ_ERR="$addr: its skill.yml does not read (psm validate $addr)"; return 1; }
+  [[ -z "$out" ]] || mapfile -t reqs <<< "$out"
+  _REQ_ON[$addr]=1
+  for r in "${reqs[@]}"; do
+    [[ -n "$r" ]] || continue
+    if ! _req_one "$r" "$idx"; then REQ_ERR="$addr requires $r: $RQ_WHY"; return 1; fi
+    raddr="$RQ_ADDR" rdir="$RQ_DIR" ridx="$RQ_IDX" rhow="$RQ_HOW"
+    if [[ -n "${_REQ_ON[$raddr]:-}" ]]; then
+      REQ_ERR="a cycle of requires: $path -> $raddr (psm cannot order it): drop one of them"
+      return 1
+    fi
+    [[ " ${REQ_BY[$raddr]:-} " == *" $addr "* ]] || REQ_BY[$raddr]+="${REQ_BY[$raddr]:+ }$addr"
+    [[ -z "${_REQ_SEEN[$raddr]:-}" ]] || continue
+    REQ_HOW[$raddr]="$rhow" REQ_NAME[$raddr]="$RQ_NAME" REQ_DIR[$raddr]="$rdir" REQ_REPO[$raddr]="$RQ_REPO"
+    if [[ "$rhow" == link ]]; then _req_walk "$raddr" "$rdir" "$ridx" "$path -> $raddr" || return 1; fi
+    _REQ_SEEN[$raddr]=1
+    REQ_ORDER+=("$raddr")
+  done
+  unset '_REQ_ON[$addr]'
+}
+
+# Walk the parsed skill (anfs_skill_parse's variables), when it is a source's; 1 with REQ_ERR
+_req_walk_parsed() {
+  [[ "$ANFS_SKILL_HOW" == link ]] || return 0
+  anfs_sources skills
+  _req_walk "$ANFS_SKILL_ADDR" "$ANFS_SKILL_DIR" "$(anfs_source_index "$ANFS_SKILL_SRC")"
+}
+
+# Parse requirement <address> as the walk found it (its ANFS_SKILL_* set)
+_req_parse() {
+  if [[ "${REQ_HOW[$1]}" == link ]]; then
+    anfs_skill_parse "$1"
+    # the walk's directory (rule 3's match), not a bare lookup's
+    ANFS_SKILL_DIR="${REQ_DIR[$1]}"
+  else
+    anfs_skill_parse "$1"
+  fi
+}
+
+# The rows (as _rec_rows) whose by: holds <claim>
+_rec_claimed_by() {
+  _rec_rows | awk -F'|' -v c="$1" '{ n = split($5, b, ","); for (i = 1; i <= n; i++) if (b[i] == c) { print; next } }'
+}
+
+# <addr> is gone: let go of its claims (skill:<addr>) on what it required; one nobody else asks for
+# goes too, and lets go of what it required in turn. Under _ANFS_RES_DRY=true only says (the plan),
+# <addr> and each requirement it takes away kept in REQ_GONE so the next ones count them gone.
+declare -A REQ_GONE=()
+_req_release() {
+  local gone="$1" dry="${_ANFS_RES_DRY:-false}" row a n h w who left rc=0 c
+  local -a rows=() whos=()
+  REQ_GONE[$gone]=1
+  mapfile -t rows < <(_rec_claimed_by "$PSM_REQ_CLAIM$gone")
+  for row in "${rows[@]}"; do
+    [[ -n "$row" ]] || continue
+    IFS='|' read -r a n h w who <<< "$row"
+    [[ -z "${REQ_GONE[$a]:-}" ]] || continue
+    if [[ "$dry" == true ]]; then
+      left=""
+      IFS=, read -ra whos <<< "$who"
+      for c in "${whos[@]}"; do
+        [[ "$c" == "$PSM_REQ_CLAIM"* && -n "${REQ_GONE[${c#"$PSM_REQ_CLAIM"}]:-}" ]] || left+="${left:+,}$c"
+      done
+    else
+      left=$(_rec_unclaim "$a" "$PSM_REQ_CLAIM$gone")
+    fi
+    if [[ -n "$left" ]]; then echo "keep   $a: still asked for by $left"; continue; fi
+    echo "forget $a (required by $gone only)"
+    if [[ "$dry" == true ]]; then
+      if [[ "$h" == link ]]; then
+        anfs_skill_unlink_dir "$HOME" user "$n" "$w"
+        for c in "${ANFS_SKILL_GONE[@]}"; do echo "unlink $(_abbreviate "$c")"; done
+      else
+        echo "npx    remove $n"
+      fi
+      _req_release "$a"
+    elif _uninstall "$a" "$n" "$h" "$w"; then
+      _rec_del "$a"
+      _req_release "$a" || rc=1
+    else
+      rc=1
+    fi
+  done
+  return $rc
+}
+
+# apply's part: every recorded source skill's requirements in place, each claimed for what
+# requires it; a claim skill:<x> whose <x> is not recorded or no longer requires it let go (and
+# the skill with it when nobody else asks). Under _ANFS_RES_DRY=true only says (the plan). 1 when a
+# walk failed (its message said; nothing is let go then: what it required is unknown).
+_req_apply() {
+  local dry="${_ANFS_RES_DRY:-false}" addr name how where by raddr q rc=0 row who c
+  local -A recorded=() unknown=()
+  local -a rows=() whos=()
+  _req_reset
+  mapfile -t rows < <(_rec_rows)
+  for row in "${rows[@]}"; do
+    IFS='|' read -r addr name how where by <<< "$row"
+    [[ -n "$addr" ]] || continue
+    recorded[$addr]="$by"
+    [[ "$how" == link ]] || continue
+    # no source has it: what it required is unknown, so its claims stay (psm prune)
+    _skill_resolve "$addr" "$name" || { unknown[$addr]=1; continue; }
+    anfs_sources skills
+    if ! _req_walk "$RES_ADDR" "$RES_DIR" "$(anfs_source_index "${RES_ADDR%%/*}")"; then
+      warn "$REQ_ERR"
+      rc=1
+    fi
+  done
+  for raddr in "${REQ_ORDER[@]}"; do
+    for q in ${REQ_BY[$raddr]}; do
+      [[ ",${recorded[$raddr]:-}," != *",$PSM_REQ_CLAIM$q,"* ]] || continue
+      echo "require $raddr (for $q)"
+      if [[ -z "${recorded[$raddr]+x}" ]]; then
+        _req_parse "$raddr"
+        if [[ "$dry" == true ]]; then
+          if [[ "$ANFS_SKILL_HOW" == link ]]; then _link_plan; else _npx_plan "$ANFS_SKILL_ADDR" "$ANFS_SKILL_REPO" "$ANFS_SKILL_NAME"; fi
+          recorded[$raddr]=""
+          continue
+        fi
+        _install_parsed || { rc=1; continue; }
+        recorded[$raddr]=""
+      fi
+      if [[ "$dry" != true ]]; then _req_parse "$raddr"; _rec_put "$PSM_REQ_CLAIM$q" "$raddr"; fi
+      recorded[$raddr]+="${recorded[$raddr]:+,}$PSM_REQ_CLAIM$q"
+    done
+  done
+  (( rc == 0 )) || return $rc
+  # what is claimed for a skill that is gone or no longer requires it
+  REQ_GONE=()
+  for row in "${rows[@]}"; do
+    IFS='|' read -r addr name how where who <<< "$row"
+    [[ -n "$addr" && -z "${REQ_GONE[$addr]:-}" ]] || continue
+    IFS=, read -ra whos <<< "$who"
+    for c in "${whos[@]}"; do
+      [[ "$c" == "$PSM_REQ_CLAIM"* ]] || continue
+      q="${c#"$PSM_REQ_CLAIM"}"
+      [[ -z "${unknown[$q]:-}" ]] || continue
+      [[ -n "${recorded[$q]+x}" && " ${REQ_BY[$addr]:-} " == *" $q "* ]] && continue
+      echo "release $addr: $q no longer requires it"
+      _req_drop_claim "$addr" "$name" "$how" "$where" "$c" || rc=1
+    done
+  done
+  return $rc
+}
+
+# Let go of <claim> on recorded <addr>; taken away (and what it required released) when nobody is
+# left. Under _ANFS_RES_DRY=true only says.
+_req_drop_claim() {
+  local addr="$1" name="$2" how="$3" where="$4" claim="$5" row who left n
+  if [[ "${_ANFS_RES_DRY:-false}" == true ]]; then
+    row=$(_rec_get "$addr") || return 0
+    IFS='|' read -r _ _ _ _ who <<< "$row"
+    left=$(tr ',' '\n' <<< "$who" | grep -vxF -e "$claim" -e '' | paste -sd, - || true)
+  else
+    left=$(_rec_unclaim "$addr" "$claim")
+  fi
+  if [[ -n "$left" ]]; then echo "keep   $addr: still asked for by $left"; return 0; fi
+  echo "forget $addr (nobody else asks for it)"
+  if [[ "${_ANFS_RES_DRY:-false}" == true ]]; then
+    if [[ "$how" == link ]]; then
+      anfs_skill_unlink_dir "$HOME" user "$name" "$where"
+      for n in "${ANFS_SKILL_GONE[@]}"; do echo "unlink $(_abbreviate "$n")"; done
+    fi
+    _req_release "$addr"
+    return 0
+  fi
+  _uninstall "$addr" "$name" "$how" "$where" || return 1
+  _rec_del "$addr"
+  _req_release "$addr"
 }
 
 # --- Installing ---------------------------------------------------------------------------------
@@ -518,9 +767,17 @@ _record_plan() {
   else echo "record $ANFS_SKILL_ADDR: asked for by $1 too (with $who)"; fi
 }
 
-# What install would do for ADDRS (parsed), nothing changed
+# What install would do for ADDRS (parsed), nothing changed: what they require first (the walk's
+# REQ_ORDER), then each
 _install_plan() {
-  local addr
+  local addr q
+  for addr in "${REQ_ORDER[@]}"; do
+    _req_parse "$addr"
+    echo "require $addr (for ${REQ_BY[$addr]// /, })"
+    if [[ "$ANFS_SKILL_HOW" == link ]]; then _link_plan
+    else _npx_plan "$ANFS_SKILL_ADDR" "$ANFS_SKILL_REPO" "$ANFS_SKILL_NAME"; fi
+    for q in ${REQ_BY[$addr]}; do _record_plan "$PSM_REQ_CLAIM$q"; done
+  done
   for addr in "${ADDRS[@]}"; do
     anfs_skill_parse "$addr"
     [[ -z "$ANFS_SKILL_SHADOWED" ]] || echo "note   $ANFS_SKILL_ADDR shadows the same skill in: $ANFS_SKILL_SHADOWED"
@@ -553,12 +810,15 @@ _expand() {
 }
 
 cmd_install() {
-  local by="$PSM_CLAIM" addr rc=0 dry=${CLI_OPT[dry-run]:-false}
+  local by="$PSM_CLAIM" addr q rc=0 dry=${CLI_OPT[dry-run]:-false}
   _expand "$@"
   [[ ${#ADDRS[@]} -gt 0 ]] || die "no skill in $*"
-  # Every address is checked before anything is installed
+  # Every address is checked before anything is installed, and what each requires (skill.yml):
+  # a cycle, or a requirement nothing has, refuses the whole install
+  _req_reset
   for addr in "${ADDRS[@]}"; do
     anfs_skill_parse "$addr" || die "$ANFS_SKILL_ERR"
+    _req_walk_parsed || die "$REQ_ERR"
   done
   # the plan: -n's, and before the question a whole source/ asks
   if $dry || { [[ ${#EXPANDED[@]} -gt 0 ]] && ! ${CLI_OPT[yes]:-false}; }; then
@@ -572,6 +832,16 @@ cmd_install() {
   fi
   [[ ${#EXPANDED[@]} -eq 0 ]] ||
     anfs_confirm "install ${EXPANDED[*]/%//} installs every skill ${EXPANDED[*]} has" "Install them?"
+  # what they require first, each claimed for each skill that requires it
+  for addr in "${REQ_ORDER[@]}"; do
+    _req_parse "$addr"
+    echo "require $addr (for ${REQ_BY[$addr]// /, })"
+    if _install_parsed; then
+      for q in ${REQ_BY[$addr]}; do _req_parse "$addr"; _rec_put "$PSM_REQ_CLAIM$q" "$addr"; done
+    else
+      rc=1
+    fi
+  done
   for addr in "${ADDRS[@]}"; do
     anfs_skill_parse "$addr"
     if _install_parsed; then _rec_put "$by" "$addr"
@@ -674,6 +944,16 @@ cmd_show() {
   anfs_field path "$where"
   anfs_items asked "${asks[@]}"
   anfs_field ref "$ref"
+  # its skill.yml (a source's skill): whose it is, and what it requires
+  local kind="" reqs=""
+  if [[ "$how" == link && -f "$dir/skill.yml" ]]; then
+    kind=$(yq -r '.kind // ""' "$dir/skill.yml" 2>/dev/null) || kind=""
+    reqs=$(_skill_requires "$dir") || reqs=""
+  fi
+  anfs_field kind "$kind"
+  local -a rq=()
+  [[ -z "$reqs" ]] || mapfile -t rq <<< "$reqs"
+  anfs_items requires "${rq[@]}"
   if [[ "$name" != '*' ]]; then
     anfs_skill_places "$HOME" user
     for p in "${ANFS_SKILL_PLACES[@]}"; do
@@ -725,6 +1005,7 @@ _sync_plan() {
     PLAN_GONE=()
   done < <(_rec_rows)
   $any || echo "ok     no skill recorded (psm install)"
+  _ANFS_RES_DRY=true _req_apply || true
   return 0
 }
 
@@ -764,6 +1045,9 @@ cmd_apply() {
       LOADED=false
     fi
   done < <(_rec_rows)
+  # what the skills require now (their skill.yml, live), in place and claimed; what they no
+  # longer do let go
+  _req_apply || rc=1
   return $rc
 }
 
@@ -824,6 +1108,7 @@ _rec_find() { _rec_file; anfs_res_rec_find "$REC" skills "$1" _rec_canon; }
 _remove_plan() {
   local by="$PSM_CLAIM" arg row addr name how where who left n src _a _p
   local -a names=()
+  REQ_GONE=()
   for arg in "$@"; do
     if ! row=$(_rec_find "$arg"); then
       if [[ "$arg" != */* ]] && _load_installed 2>/dev/null && anfs_skill_installed_agents "$arg" >/dev/null 2>&1; then
@@ -852,6 +1137,7 @@ _remove_plan() {
       [[ ${#names[@]} -eq 0 ]] || echo "npx    remove ${names[*]}"
     fi
     echo "forget $addr (nobody else asks for it)"
+    _ANFS_RES_DRY=true _req_release "$addr"
   done
   return 0
 }
@@ -884,7 +1170,14 @@ cmd_remove() {
       echo "keep   $addr: still asked for by $left"
       continue
     fi
-    if _uninstall "$addr" "$name" "$how" "$where"; then _rec_del "$addr"; else rc=1; fi
+    if _uninstall "$addr" "$name" "$how" "$where"; then
+      _rec_del "$addr"
+      # what it required, nobody else asking for it, goes with it
+      REQ_GONE=()
+      _req_release "$addr" || rc=1
+    else
+      rc=1
+    fi
   done
   return $rc
 }
@@ -925,11 +1218,105 @@ cmd_prune() {
     _uninstall "$addr" "$name" link "$where"
     _rec_del "$addr" || rc=1
     anfs_info "forget $addr"
+    REQ_GONE=()
+    _req_release "$addr" || rc=1
   done
   if [[ ${#orphans[@]} -gt 0 ]]; then
     anfs_skill_remove -g "${orphans[@]}" || rc=1
   fi
   return $rc
+}
+
+# --- Validate: psm validate [skill|DIR...] ----------------------------------------------------------
+
+# psm's package directory (its skill.schema.yml), into REPLY: this command's, its links followed
+_psm_pkg_dir() {
+  local f="${BASH_SOURCE[0]}" l
+  while [[ -L "$f" ]]; do
+    l=$(readlink "$f")
+    case $l in /*) f=$l ;; *) f=${f%/*}/$l ;; esac
+  done
+  REPLY=$(cd -P -- "${f%/*}/../../.." && pwd -P)
+}
+
+# A schema finding's path (skill.yml.requires[0]) as the field it names (requires[0]; the file: none)
+_psm_field() { local f="${1#skill.yml}"; echo "${f#.}"; }
+
+# One skill's rows: its skill.yml against the schema, an upstream for a derived or adopted one,
+# its requires resolved with no cycle. Usage: _validate_skill <thing> <dir> <source index>
+_validate_skill() {
+  local thing="$1" dir="$2" idx="$3" f="$2/skill.yml" schema i st kind n
+  _psm_pkg_dir; schema="$REPLY/skill.schema.yml"
+  if [[ ! -f "$f" ]]; then
+    anfs_finding "$thing" skill.yml warn "no skill.yml beside its SKILL.md (its kind and what it requires: packages/psm/skill.schema.yml)"       file="$dir/SKILL.md" fix="printf 'kind: original\nversion: 0.1.0\nrequires: [anfs]\n' > $(_abbreviate "$f")"
+    return 0
+  fi
+  local rc=0
+  anfs_schema_check "$schema" "$f" . skill.yml || rc=$?
+  if (( ${#ANFS_SCHEMA_F_PATH[@]} == 0 && rc == 0 )); then
+    anfs_finding "$thing" skill.yml ok "skill.yml as skill.schema.yml says" file="$f"
+  fi
+  for i in "${!ANFS_SCHEMA_F_PATH[@]}"; do
+    st=fail
+    [[ "${ANFS_SCHEMA_F_LEVEL[$i]}" != warning ]] || st=warn
+    anfs_finding "$thing" skill.yml "$st" "${ANFS_SCHEMA_F_PATH[$i]}: ${ANFS_SCHEMA_F_MSG[$i]}" file="$f" field="$(_psm_field "${ANFS_SCHEMA_F_PATH[$i]}")"
+  done
+  (( rc == 0 )) || return 0
+  kind=$(yq -r '.kind // ""' "$f" 2>/dev/null) || kind=""
+  case "$kind" in
+    derived|adopted)
+      if [[ -n "$(yq -r '.upstream.repo // ""' "$f" 2>/dev/null)" ]]; then
+        anfs_finding "$thing" upstream ok "$kind from $(yq -r '.upstream.repo' "$f")" file="$f" field=upstream
+      else
+        anfs_finding "$thing" upstream fail "a $kind skill names where it came from (upstream: {repo, path, commit})" file="$f" field=upstream
+      fi ;;
+  esac
+  _req_reset
+  if _req_walk "$thing" "$dir" "$idx"; then
+    n=${#REQ_ORDER[@]}
+    if (( n == 0 )); then anfs_finding "$thing" requires ok "requires nothing" file="$f" field=requires
+    else anfs_finding "$thing" requires ok "$n required (with theirs), each resolved, no cycle" file="$f" field=requires; fi
+  else
+    anfs_finding "$thing" requires fail "$REQ_ERR" file="$f" field=requires
+  fi
+}
+
+# The kind's rules (lib/anfs/validate.sh): every source's skill, or those named (an address, or a
+# skill's directory or a file in it: --staged's paths); static, never writing
+cli_validate_skill() {
+  local spec org name dir
+  # shellcheck source=/dev/null
+  source "$_ANFS_LIB_DIR/schema.sh"
+  if (( $# == 0 )); then
+    anfs_sources skills
+    local any=false
+    while IFS='|' read -r org name dir; do
+      [[ -n "$name" ]] || continue
+      any=true
+      anfs_sources skills
+      _validate_skill "$org/$name" "$(cd -P -- "$dir" && pwd -P)" "$(anfs_source_index "$org")"
+    done < <(anfs_skill_source_skills)
+    $any || anfs_finding skills skill.yml skip "no source has a skill (anfs source list)"
+    return 0
+  fi
+  for spec in "$@"; do
+    if [[ -e "$spec" && ( "$spec" == */* || "$spec" == . ) ]]; then
+      dir="$spec"
+      [[ -d "$dir" ]] || dir="${dir%/*}"
+      if [[ ! -f "$dir/SKILL.md" ]]; then
+        anfs_finding "$spec" skill.yml fail "not a skill's directory (no SKILL.md)"
+        continue
+      fi
+      _validate_skill "$spec" "$(cd -P -- "$dir" && pwd -P)" 0
+      continue
+    fi
+    if ! anfs_skill_parse "$spec" || [[ "$ANFS_SKILL_HOW" != link ]]; then
+      anfs_finding "$spec" skill.yml fail "${ANFS_SKILL_ERR:-not a source's skill (the skills CLI's are not validated)}" fix="psm list --all"
+      continue
+    fi
+    anfs_sources skills
+    _validate_skill "$ANFS_SKILL_ADDR" "$ANFS_SKILL_DIR" "$(anfs_source_index "$ANFS_SKILL_SRC")"
+  done
 }
 
 # --- Agents -------------------------------------------------------------------------------------

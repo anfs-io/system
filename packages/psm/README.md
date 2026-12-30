@@ -49,6 +49,7 @@ A skill stays as long as someone asks for it (`psm help records`):
 | You, on every machine | a stack in your own source lists it (`stack.yml`'s `skills:`) | `stm install <stack>` installs it, recorded as `stack:<source>/<stack>`; `stm remove` lets go |
 | You, on this machine | nothing but the record | `psm install <address>`, recorded as `manual`; `psm remove <address>` |
 | A space | its `space.yml`'s `psm:` block | wsm installs it in the space's directory, not in psm's record |
+| A skill that needs it | the other skill's `skill.yml` `requires:` | installed with it, recorded as `skill:<its address>`; goes when that skill goes |
 
 ```yaml
 # <your source>/stacks/me/stack.yml
@@ -66,6 +67,30 @@ none is left: `keep <address>: still asked for by stack:...` says why it stayed.
 The record is `~/.local/state/anfs/tools/psm/skills.yml`: each skill's address (and the addresses it was
 asked for by), how it is installed (`link` or `npx`), the source's commit or the CLI's version,
 who asked, and when.
+
+## What a skill needs: skill.yml
+
+Beside a source's `SKILL.md` (what the harnesses read), a `skill.yml` says what anfs knows of the
+skill ([skill.schema.yml](skill.schema.yml)):
+
+```yaml
+# <source>/skills/grill-with-docs/skill.yml
+kind: derived                 # original (ours alone), derived (ours, made from another's), adopted (another's as it is)
+version: 0.1.0
+upstream: {repo: mattpocock/skills, path: skills/grill-with-docs, commit: 1a2b3c4}   # derived and adopted
+harnesses: [<agent id>]      # the harnesses it is written for (meta.agent ids); left out, every one
+requires: [anfs, grilling]    # the skills it needs
+```
+
+`psm install` installs what a skill requires first, recursively, each recorded as asked for by
+the skill that needs it (`skill:<address>`), so `psm remove` takes a requirement away with the
+last skill that needed it. A name or `<org>/<name>` is found in the requiring skill's
+organisation or a lower-priority one, as every dependency is; `owner/repo:<skill>` is the skills
+CLI's (installed, not read further). A cycle, or a requirement no source has, refuses the install
+before anything changes. A skill.yml is live like the rest of the skill: `psm apply` installs what
+one requires now and lets go of what it no longer does. `psm show` gives a skill's `kind` and
+`requires`; `psm validate` checks every source's skill.yml against the schema, an upstream for a
+derived or adopted skill, and that its requires resolve with no cycle.
 
 ## The state: psm list
 
@@ -101,7 +126,7 @@ its `SKILL.md`.
 | `agent list`, `agent remove <id>` | the agents skills are installed for; take psm's links out of one |
 | `implode` | remove every skill, psm's config and its record |
 | `section` | psm's block of a new space's `space.yml` (wsm create asks it) |
-| `validate` | check psm's definitions, settings and what it put in place |
+| `validate` | check every source's skill (its skill.yml, its requires), psm's settings and what it put in place |
 
 `-n` (`--dry-run`) on `install`, `remove`, `sync`, `update`, `prune` and `agent remove` prints the
 plan, each link made or taken away and each record entry, and changes nothing. `prune`, `agent

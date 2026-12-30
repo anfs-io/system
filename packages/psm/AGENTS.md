@@ -40,7 +40,33 @@ on every call (anfs-etut4).
 | The person, everywhere | a stack in their user source (`stack.yml` `skills:`) | `stm install` runs `psm install -y --by stack:<source>/<stack>`; `stm remove` runs `psm remove -y --by stack:<source>/<stack>` |
 | By hand, this machine | nothing: the record only | `psm install <addr>`, `psm rm <addr>` |
 | A space | `space.yml` `psm.skills` | wsm's, in the space's directory; not in psm's record |
+| A skill that needs it | the other skill's `skill.yml` `requires:` | `psm install` (and `apply`) installs it, claimed `skill:<the requiring skill's address>`; `remove` lets go of the claim when that skill goes |
 | A package | (plan step 5, not built) | |
+
+## skill.yml and requires
+
+A source's skill may hold a `skill.yml` beside its SKILL.md (anfs-euh1y's first step, built by
+anfs-fk39q): `kind` (original, derived, adopted), `version`, `upstream` (repo, path, commit),
+`harnesses`, `requires`; its schema is `skill.schema.yml` in this package, found beside the
+command (`_psm_pkg_dir`: its links followed), read by `lib/anfs/schema.sh`.
+
+- **The walk** (`_req_walk`): depth first from each source skill install names, its requires
+  resolved by `_req_one`: a name or `<org>/<name>` of an organisation with skills by resolve.sh's
+  dependency rule (`anfs_find_into skills <spec> <idx> <idx>`: the requiring skill's
+  organisation, any of its sources, or a lower-priority one), anything else by
+  `anfs_skill_parse` (the skills CLI's, a leaf). A requirement on the current path is a cycle
+  (`a -> b -> a`), one nothing has (or only a higher organisation has) is said; either refuses the
+  install before anything is linked. REQ_ORDER is the install order, REQ_BY who requires each.
+- **The claim** is `skill:<address>` (PSM_REQ_CLAIM), one per requiring skill, stored like any
+  `--by` label. psm makes it itself, so it reads it: `remove` (and `prune`'s dead entries), once
+  an entry is gone, unclaims `skill:<it>` on every entry (`_req_release`), and one nobody asks for
+  goes, recursively. `remove -n` says it with the entries it takes counted gone (REQ_GONE).
+- **apply** (`_req_apply`, after the links): walks every recorded source skill as it is now; a
+  requirement not claimed for a skill is installed (when not recorded) and claimed; a `skill:<x>`
+  claim whose `<x>` is not recorded or no longer requires it is let go (`release`). A walk that
+  fails lets nothing go (what it required is unknown); a recorded skill no source has keeps its
+  claims (prune's).
+- A space's skills (wsm) do not read requires yet: anfs-fk39q's question.
 
 **The record** is `$ANFS_PSM_STATE_HOME/skills.yml` (plan resources/05-records): one entry per
 canonical address, `{address, asked: [the addresses it was asked for by], name, how: link|npx,

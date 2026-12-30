@@ -1,0 +1,80 @@
+# A skill's skill.yml: what psm knows of a skill beyond its SKILL.md (anfs-euh1y's first step,
+# built by anfs-fk39q). It sits beside SKILL.md in a source's skills/<name>/; SKILL.md stays what
+# the harnesses read (name, description, the instructions), skill.yml is anfs's alone.
+#
+#   kind: original                  # original (ours alone), derived (ours, made from another's),
+#                                   # adopted (another's, taken as it is)
+#   version: 0.1.0
+#   upstream:                       # derived and adopted: where it came from
+#     repo: mattpocock/skills
+#     path: skills/domain-modeling
+#     commit: 1a2b3c4
+#   harnesses: [<agent id>]         # the harnesses it is written for (meta.agent ids); none: every one
+#   requires: [anfs, grilling]      # the skills it needs, installed with it: psm addresses
+#
+# requires: is resolved by psm install (and psm apply), recursively: each is installed first and
+# claimed for the skill that needs it (skill:<its address>), refused on a cycle, said when no
+# source has it. A bare name or <org>/<name> resolves as every dependency does (lib/anfs/resolve.sh,
+# rule 3: in the dependent's organisation or a lower-priority one); anything else is the skills
+# CLI's (owner/repo:<skill>), installed but not read further.
+#
+# JSON Schema (draft 2020-12), written in YAML, the part lib/anfs/schema.sh reads; `psm validate`
+# checks every source's skill.yml against it and adds the rules a schema cannot say (upstream
+# for derived and adopted, requires that resolve, no cycle).
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://raw.githubusercontent.com/anfs-io/kernel/main/packages/psm/skill.schema.yml
+title: an agent skill's metadata, beside its SKILL.md
+type: object
+additionalProperties: false
+required: [kind]
+properties:
+  kind:
+    title: Kind
+    description: >-
+      Whose the skill is. original: ours alone; derived: ours, made from another's (upstream:
+      names it); adopted: another's, taken as it is (upstream: names it).
+    type: string
+    enum: [original, derived, adopted]
+  version:
+    title: Version
+    description: The skill's version, x.y.z.
+    type: string
+    pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+  upstream:
+    title: Upstream
+    description: Where a derived or adopted skill came from, and the commit it was taken at.
+    type: object
+    additionalProperties: false
+    required: [repo]
+    properties:
+      repo:
+        title: Repository
+        description: The upstream's repository (owner/repo or a URL).
+        type: string
+        minLength: 1
+      path:
+        title: Path
+        description: The skill's directory in that repository.
+        type: string
+        minLength: 1
+      commit:
+        title: Commit
+        description: The upstream's commit it was taken at.
+        type: string
+        pattern: '^[0-9a-f]{7,40}$'
+  harnesses:
+    title: Harnesses
+    description: The harnesses it is written for (their meta.agent ids); left out, every one.
+    type: array
+    items:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9-]*$'
+  requires:
+    title: Requires
+    description: >-
+      The skills it needs, installed with it (psm addresses: a name, <org>/<name>, or the skills
+      CLI's owner/repo:<skill>).
+    type: array
+    items:
+      type: string
+      minLength: 1
