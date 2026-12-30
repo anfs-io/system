@@ -99,7 +99,7 @@ pmm_v_thing() {
 # image's from:) resolves there first: their ids into REPLY_IDS, each one's directory in
 # _pmm_v_dir. 1, saying so, for a path that is none. Usage: pmm_v_dirs <marker> <dir>...
 pmm_v_dirs() {
-  local marker="$1" d abs kdir i origin found
+  local marker="$1" d abs kdir i origin found n
   shift
   REPLY_IDS=()
   for d in "$@"; do
@@ -118,6 +118,12 @@ pmm_v_dirs() {
     found="$origin/${abs##*/}"
     _pmm_v_dir[$found]="$abs"
     REPLY_IDS+=("$found")
+    # a machine: its name is the directory's (mach_instance), and this resource has it, above an
+    # installed source's (the checkout of that source: no shadow; anfs-8hfoj)
+    if [[ "$marker" == machine.yml ]]; then
+      n=$(mach_instance "$found")
+      PMM_ID_NAME[$found]="$n" PMM_NAME_ID[$n]="$found"
+    fi
   done
 }
 

@@ -26,14 +26,16 @@ canon()         { anfs_id "$@"; }
 all_ids()       { anfs_ids; }
 effective_ids() { anfs_effective_ids; }
 
-# The machine a resource makes: its machine.yml's name:, else the local origin's directory name,
-# else <source>-<name> (once: a name that starts with it already is kept)
+# The machine a resource makes: its machine.yml's name:, else the local origin's directory name
+# (a checkout's too: .dir<n>, the origin pmm validate DIR and the staged check give a directory,
+# validate.sh's pmm_v_dirs, is no source; anfs-8hfoj), else <source>-<name> (once: a name that
+# starts with it already is kept)
 # Usage: mach_instance <id>
 mach_instance() {
   local src="${1%%/*}" name="${1#*/}" n
   n=$(yq -r '.name // "" | select(tag == "!!str")' "$(anfs_dir "$1")/machine.yml" 2>/dev/null) || n=""
   if [[ -n "$n" ]]; then echo "$n"
-  elif [[ "$src" == "$PMM_LOCAL_SOURCE" || "$name" == "$src"-* ]]; then echo "$name"
+  elif [[ "$src" == "$PMM_LOCAL_SOURCE" || "$src" == .dir* || "$name" == "$src"-* ]]; then echo "$name"
   else echo "$src-$name"
   fi
 }
@@ -52,9 +54,9 @@ mach_names_load() {
   done < <(all_ids)
 }
 # The source that defines <id>: its organisation for a source's resource; nothing for a local, a
-# project's or a run machine
+# checkout's (.dir<n>), a project's or a run machine
 mach_source_of() {
-  mach_is_run "$1" || mach_is_file "$1" || [[ "${1%%/*}" == "$PMM_LOCAL_SOURCE" || "$1" != */* ]] || echo "${1%%/*}"
+  mach_is_run "$1" || mach_is_file "$1" || [[ "${1%%/*}" == "$PMM_LOCAL_SOURCE" || "${1%%/*}" == .dir* || "$1" != */* ]] || echo "${1%%/*}"
 }
 # The machine name of a catalog resource
 mach_named() { echo "${PMM_ID_NAME[$1]:-$(mach_instance "$1")}"; }

@@ -87,6 +87,50 @@ setup() {
   not grep -q lgat-lgat-solana <<< "$output"
 }
 
+@test "naming: a checkout's machine (pmm validate DIR, --staged, the pre-commit hook) is its directory's, never its temp copy's origin's; above an installed source's (anfs-8hfoj)" {
+  # the kinds register knows pmm's machines (as ppm's installed pmm would say)
+  load ../../core/tests/kinds
+  seed_kinds pmm
+  _ANFS_KINDS_LOADED="" ANFS_KINDS=()
+  source "$ANFS_LIB/validate.sh"
+  add_source lgat
+  machine "$T/srcs/lgat/machines/lgat-solana" "image: deb"
+  load_machines
+  R="$T/repo"
+  mkdir -p "$R"; echo "# lgat" > "$R/README.md"
+  git -C "$R" init -q
+  git -C "$R" add -A
+  git -C "$R" -c user.email=t@example.com -c user.name=t commit -qm init
+  machine "$R/machines/lgat-solana" "image: deb"
+  machine "$R/machines/box" "$(printf 'image: deb\nname: cnfs-dev')"
+  git -C "$R" add machines
+  cd "$R"
+  CLI_OPT[staged]=true
+  run pmm_validate machine
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ "$(nrows ok)" -eq 2 ]
+  not grep -q '\.dir' <<< "$output"
+  [ "$(nrows fail)" -eq 0 ]
+  [ "$(nrows warn)" -eq 0 ]
+  CLI_OPT[staged]=false
+  run anfs_validate_hook pre-commit
+  echo "$output"
+  [ "$status" -eq 0 ]
+  not grep -q '\.dir' <<< "$output"
+  # the work tree by its path: the same
+  run pmm_validate machine ./machines/lgat-solana ./machines/box
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [ "$(nrows warn)" -eq 0 ]
+  # the directory's name is checked as the machine's
+  machine "$R/machines/images" "image: deb"
+  run pmm_validate machine ./machines/images
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"name: 'images'"* ]]
+  not grep -q '\.dir' <<< "$output"
+}
+
 @test "naming: an explicit source's machine by its full name or its machine name, never a bare name (anfs-j9p7, anfs-xe2c)" {
   mkdir -p "$T/srcs/lgat/machines/solana"
   mkdir -p "$HOME/.local/share/anfs/sources/lgat"; ln -sfn "$T/srcs/lgat" "$HOME/.local/share/anfs/sources/lgat/anfs"
