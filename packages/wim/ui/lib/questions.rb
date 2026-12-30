@@ -68,7 +68,7 @@ module WimUi
     end
 
     def valid?(params)
-      WimUi::ID.match?(params["subject"].to_s) && ID.match?(params["q"].to_s) &&
+      WimUi::REF.match?(params["subject"].to_s) && ID.match?(params["q"].to_s) &&
         ACTS.include?(params["act"] || "answer") && WimUi::REPO.match?(params["repo"].to_s) &&
         params["note"].to_s.size <= NOTE_MAX
     end

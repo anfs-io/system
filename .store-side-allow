@@ -40,6 +40,5 @@ packages/wim/home/.local/lib/anfs/tools/wim/wim.sh:records:id anfs-89xei # WM_ID
 packages/wim/home/.local/lib/anfs/tools/wim/lint.sh:records:id anfs-89xei # lint's id capture, a copy
 packages/rsm/home/.local/lib/anfs/tools/rsm/report.sh:records:id anfs-89xei # a report's item tokens, a copy
 packages/rsm/home/.local/lib/anfs/tools/rsm/facts.sh:records:id anfs-89xei # a commit's item token, a copy
-packages/wim/ui/lib/wim_ui.rb:records:id anfs-89xei # the routes' ID_PATTERN, a copy
 packages/dsm/ui/lib/dsm_ui.rb:records:id anfs-89xei # the routes' ID_PATTERN, a copy
 containers/ui/views/events.rb:records:id anfs-89xei # an event's item id, a copy

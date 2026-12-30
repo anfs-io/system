@@ -477,6 +477,13 @@ class WimItemsCrumbsTest < WimItemsBase
 
     assert_equal(302, last_response.status)
     assert_equal("/anfs-dev/items/anfs-skck", last_response.headers["Location"])
+    # walnut's two or three words (anfs-wzp7s; plover, anfs-4wuv7), the shape of an id: no item of
+    # that id, so the name
+    fixtures[["wim.item.show", { "ref" => "quiet-otter", "store" => repo }]] = fixture("show-anfs-skck.json")
+    get "/anfs-dev/items/quiet-otter"
+
+    assert_equal(302, last_response.status)
+    assert_equal("/anfs-dev/items/anfs-skck", last_response.headers["Location"])
     get "/anfs-dev/items/nosuch"
 
     assert_equal(404, last_response.status)
@@ -1302,13 +1309,13 @@ end
 
 # the Items plugin: ids
 class WimIdsTest < WimItemsBase
-  test "takes an id of four characters or more (dsm's newer ids have five)" do
-    assert_match(WimUi::ID, "anfs-skck")
-    assert_match(WimUi::ID, "anfs-m8dwu")
-    refute_match(WimUi::ID, "anfs-abc")
+  test "takes a ref of a path segment's shape, an id or a name; which, and whether, is the store's (sagebrush Q3)" do
+    %w[anfs-skck anfs-m8dwu falcon quiet-otter].each { assert_match(WimUi::REF, it) }
+    ["Anfs-skck", "-x", "a/b", "..", "x y", "a" * 64].each { refute_match(WimUi::REF, it) }
     get "/admin/items/anfs-m8dwu"
     assert_has(body, "No item <code>anfs-m8dwu</code>") # the item's page: the store has none of it
-    get "/admin/items/anfs-abc"
+    assert_equal(404, last_response.status)
+    get "/admin/items/Anfs-skck"
     assert_equal(404, last_response.status)
     refute_has(body, "No item")
   end

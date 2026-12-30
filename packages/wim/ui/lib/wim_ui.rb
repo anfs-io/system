@@ -9,9 +9,13 @@ require "date"
 require "delegate"
 
 module WimUi
-  # An item's id, the one pattern routes (plugin.rb's matcher :item_id), actions and links use
-  ID_PATTERN = "[a-z][a-z0-9]*-[a-z0-9]{4,}"
-  ID = /\A#{ID_PATTERN}\z/
+  # An item's ref as a path or a param says it, its id or its name (FORMAT.md 2.4: falcon; walnut's
+  # two or three words, quiet-otter, which can have an id's shape): a path segment's shape, no more.
+  # Which it is, and whether there is one, is the store engine's (the id grammar's one definition,
+  # dsm's: dsm store show --json's id_pattern; wim show resolves either), never a copy here
+  # (sagebrush, anfs-89xei, Q3). Routes (plugin.rb's matcher :item_ref), actions and links use it.
+  REF_PATTERN = "[a-z0-9][a-z0-9-]{0,62}"
+  REF = /\A#{REF_PATTERN}\z/
   # A unit's id (units/<unit>.md): matcher :unit
   UNIT_PATTERN = "[A-Za-z0-9_][A-Za-z0-9_.-]*"
   # A window wim stats show takes from a page's ?since=: <n>d, a date or all (anything else: none)

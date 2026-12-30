@@ -18,7 +18,7 @@
 # are every store's, each record linked to its space's page. Waiting on you is every project's. A
 # unit is its own top-level resource (/units/<unit>: its objective, its items, its feature catalog
 # in build order, its documents; anfs-n5llj): the plugin's branch (anfs/ui's Anfs::Plugin#branch).
-# Ids and units are Roda's named matchers (:item_id, :unit) and every URL of its own is one of
+# Ids and units are Roda's named matchers (:item_ref, :unit) and every URL of its own is one of
 # Roda's paths (item_path, unit_path, ...), both defined here once (anfs/ui 0.16's matcher and
 # path: the standard "Roda apps"). A write is the verb on the resource: PATCH /items/:id with
 # state= or priority=, run as the ui's job (plugin_act: same origin, the CSRF token, may act).
@@ -58,7 +58,7 @@ Anfs::Plugin.define("items", label: "Items") do
     end
   end
 
-  matcher :item_id, /(#{WimUi::ID_PATTERN})/
+  matcher :item_ref, /(#{WimUi::REF_PATTERN})/
   matcher :unit, /(#{WimUi::UNIT_PATTERN})/
   matcher :message_id, /(#{WimUi::Messages::ID_PATTERN})/
   # Every link is at its store's place (WimUi.carry, anfs-r569a): no link names a store, the path
@@ -96,7 +96,7 @@ Anfs::Plugin.define("items", label: "Items") do
     admin = WimUi.org(self).nil?
     may_act = may_act?
     # ?item=<id>: the item the page opens in its peek (elk Q7), one of the page's store's
-    peek = r.params["item"].to_s[WimUi::ID] unless admin
+    peek = r.params["item"].to_s[WimUi::REF] unless admin
     page = lambda do |title, view, bar = nil|
       plugin_page(title, Views::Items::Page.new(project:, projects:, failed:, view:, bar:, may_act:, peek:))
     end
@@ -141,7 +141,7 @@ Anfs::Plugin.define("items", label: "Items") do
       list, result = WimUi.concurrently(items, -> { plugin.read { it.wim.graph.show(all: true, store: project.repo) } })
       filters = WimUi::Filters.parse(r.query_string, list&.ok? ? Array(list.rows) : [])
       path = WimUi.at(self, "/items/graph")
-      page.call("Graph", Views::Items::GraphPage.new(result:, filters:, path:, at: r.params["at"].to_s[WimUi::ID]),
+      page.call("Graph", Views::Items::GraphPage.new(result:, filters:, path:, at: r.params["at"].to_s[WimUi::REF]),
                 Views::Items::Sidebar.new(filters:, path:, counts: false))
     end
     # The store's statistics (elk Q8, Q15): wim stats show over ?since= (14d by default), ?unit=
@@ -154,7 +154,7 @@ Anfs::Plugin.define("items", label: "Items") do
     # A message's answer from its button: agm message answer <id> <answer>, as a job
     r.post("waiting/messages", :message_id, "answers") { |id| plugin_act("message", id) }
     # An answer from the item's panel: dsm answer, as a job (the one write path), in the page's store
-    r.post(:item_id, "answers") do |id|
+    r.post(:item_ref, "answers") do |id|
       store = admin ? WimUi.admin_store(self, projects, id) : project
       plugin_act("answer", id, "repo" => store.repo) if store
     end
@@ -163,14 +163,19 @@ Anfs::Plugin.define("items", label: "Items") do
       query = r.query_string.to_s
       r.redirect(query.empty? ? unit_path(unit) : "#{unit_path(unit)}?#{query}", 301)
     end
-    r.is :item_id do |id|
+    r.is :item_ref do |id|
       # Admin's: its store's space's page, else its store's (WimUi.admin_store)
       project = WimUi.admin_store(self, projects, id) if admin
       r.get do
         # the item on the models (its unit, blocked_by, blocks and external_blocked_by preloaded), its
         # record (dsm record show: its body, commits, documents, refs), its questions (dsm's records)
         # and its dependency graph both ways (anfs-rbv2c; wim graph show), at once (WimUi::Models.page)
-        item, record, graph, questions = (WimUi::Models.page(self, plugin, project, id) if project)
+        item, record, graph, questions = (WimUi::Models.page(self, plugin, project, id) if project && id.include?("-"))
+        # none of that id: a name (FORMAT.md 2.4: falcon, one word, never an id; walnut's quiet-otter,
+        # which can look like one), its page at its id as wim show resolves it, in the page's store
+        named = WimUi.named(plugin, project.repo, id) if project && !admin && item.nil?
+        next r.redirect(item_path(named)) if named
+
         response.status = 404 if project && item.nil?
         view = Views::Items::Item.new(item:, record:, id:, back: WimUi.back(r.params["back"], items_path),
                                       questions: WimUi::Questions.hashes(questions), may_act:, graph:,
@@ -185,15 +190,6 @@ Anfs::Plugin.define("items", label: "Items") do
       r.patch do
         plugin_act(WimUi::WRITES.find { typecast_params.nonempty_str(it) }, id, "repo" => project.repo) if project
       end
-    end
-    # An item by its name (FORMAT.md 2.4: /items/falcon): its page at its id, as wim show resolves
-    # the word (an active item's, else the most recently closed one's); in the page's store
-    r.get(/([a-z]+)/) do |word|
-      result = plugin.read { it.wim.item.show(ref: word, store: project.repo) } if project && !admin
-      id = result&.ok? && result.rows.respond_to?(:id) ? result.rows.id.to_s : ""
-      next unless WimUi::ID.match?(id)
-
-      r.redirect(item_path(id))
     end
   end
 
@@ -225,7 +221,7 @@ Anfs::Plugin.define("items", label: "Items") do
   # one of the store's states (its item type's: WimUi::Workflow) (wim.item.update)
   action "state" do |params, anfs|
     id, repo, state = params.values_at("subject", "repo", "state")
-    next unless WimUi::ID.match?(id.to_s) && WimUi::Workflow.state?(repo, state)
+    next unless WimUi::REF.match?(id.to_s) && WimUi::Workflow.state?(repo, state)
     next unless WimUi.projects(self).first.any? { it.repo == repo }
 
     anfs.wim.item.update(id:, assignment: ["state=#{state}"], store: repo)
@@ -247,7 +243,7 @@ Anfs::Plugin.define("items", label: "Items") do
   # wim update <id> priority=<p>, one of the store's priorities (WimUi::Workflow) (wim.item.update)
   action "priority" do |params, anfs|
     id, repo, value = params.values_at("subject", "repo", "priority")
-    next unless WimUi::ID.match?(id.to_s) && WimUi::Workflow.priority?(repo, value)
+    next unless WimUi::REF.match?(id.to_s) && WimUi::Workflow.priority?(repo, value)
     next unless WimUi.projects(self).first.any? { it.repo == repo }
 
     anfs.wim.item.update(id:, assignment: ["priority=#{value}"], store: repo)

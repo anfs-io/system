@@ -14,6 +14,14 @@ module WimUi
     calls.map { |call| plugin.read(&call) }
   end
 
+  # A name's item's id, as wim show resolves the name (an active item's, else the most recently
+  # closed one's), in the store repo; nil when none, or the ref is its own id
+  def named(plugin, repo, ref)
+    result = plugin.read { it.wim.item.show(ref:, store: repo) }
+    id = result.ok? && result.rows.respond_to?(:id) ? result.rows.id.to_s : ""
+    id unless id.empty? || id == ref || !REF.match?(id)
+  end
+
   # The blocks' values, in order
   def concurrently(*blocks) = defined?(Anfs::Concurrent) ? Anfs::Concurrent.all(*blocks) : blocks.map(&:call)
 end
