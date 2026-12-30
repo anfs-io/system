@@ -49,6 +49,10 @@ module OrganizationRoutes
 
   def organizations = opts[:organizations]
 
+  # The document stores' rules (Anfs::Stores: the SDK's Store objects), what the ui's own pages
+  # apply to say what an id is
+  def stores = opts[:stores]
+
   # A plugin's path (/items/x) where this request is: its space's (/lgat/items/x, the root space;
   # /lgat/technical/items/x), else Admin's (/admin/items/x). Its path blocks give theirs so
   # (Anfs::RouteNames::Mount)

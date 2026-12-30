@@ -46,18 +46,19 @@ module DsmUi
     repo = row.repo
     ref = row.ref.to_s
     case row.type
-    when "item" then item_href(paths, ref, repo) if ID.match?(ref)
+    when "item" then item_href(paths, ref, repo) if DsmUi.ref?(ref, repo)
     when "unit" then unit_href(paths, ref, repo)
     when "doc" then doc_href(paths, ref, repo)
     when "qa"
       item, qid = ref.split("#", 2)
-      "#{item_href(paths, item, repo)}#qa-#{qid}" if ID.match?(item.to_s)
+      "#{item_href(paths, item, repo)}#qa-#{qid}" if DsmUi.ref?(item, repo)
     end
   end
 
-  # A document's page: an item's own file is the item's
+  # A document's page: an item's own file is the item's (the store's places: DsmUi.record_of)
   def self.doc_href(paths, path, repo)
-    return item_href(paths, Regexp.last_match(1), repo) if path =~ ITEM_FILE
+    record = DsmUi.record_of(path, repo)
+    return item_href(paths, record.id, repo) if DsmUi.item?(record, repo)
 
     paths.doc_path(path, repo:)
   end

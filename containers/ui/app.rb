@@ -50,6 +50,9 @@ class App < Roda
   # The organisations declared on this machine (anfs organization list): the first level of the
   # pages (/<org>/..., anfs-ky0g6)
   opts[:organizations] = Anfs::Organizations.new(rpc: opts[:rpc])
+  # The document stores' rules, as dsm declares them (dsm store list --json's rules): an event's
+  # values that are ids (sagebrush, anfs-89xei, Q5 d)
+  opts[:stores] = Anfs::Stores.new(rpc: opts[:rpc])
   # The kinds register and the resources of the kinds the ui has no page of its own for, read in
   # place (anfs kind list, anfs catalog list <kind>: blueprints, targets, people, ...)
   opts[:catalog] = Anfs::Catalog.new(rpc: opts[:rpc])

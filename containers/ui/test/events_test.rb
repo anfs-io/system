@@ -234,6 +234,27 @@ class EventsPageTest < EventsTest
     assert_equal 404, last_response.status
   end
 
+  test "links an event's item ids by a store's rules (dsm's, the SDK's Store), none when no store gives them" do
+    get "/admin/events/#{id(4)}"
+    assert last_response.ok?
+    refute_has html, "Item anfs-krb5q", 'href="/admin/items/anfs-krb5q"'
+
+    rules = JSON.parse(File.read(File.expand_path("fixtures/store-rules.json", __dir__)))
+    row = { "store" => "anfs", "id" => "tkj76y3abc", "source" => "/s/docs", "rules" => rules, "spaces" => {} }
+    stores = Anfs::Stores.new(rpc: FakeTools.new({ "dsm.store.list" => [row] }))
+    assert stores.ref?("anfs-krb5q")
+    refute stores.ref?("ui_ui_1")
+    events = self.events
+    @app = Class.new(App) do
+      opts.merge!(store: store_with, events:, bus_status: Anfs::BusStatus.new(log: ->(_) {}), jobs: FakeJobs.new,
+                  now: -> { NOW }, stores:)
+    end.app
+    get "/admin/events/#{id(4)}"
+    assert_has html, "Item anfs-krb5q", 'href="/admin/items/anfs-krb5q"'
+    get "/admin/events/#{id(1)}"
+    refute_has html, "Item ui_ui_1"
+  end
+
   test "says the log is not mounted when it is not, and still shows the bus's" do
     events.load(nil)
     get "/admin/events"
