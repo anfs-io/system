@@ -102,16 +102,14 @@ ASSOC_KEYS="class_name inverse_of name external polymorphic"
     '[["store_id","record_id"],["record_id","store_id"],false]' ]
 }
 
-@test "every field wim's package.yml indexes as a link (links:) is a declared, non-external association" {
-  local wim="$PKG/../wim/package.yml" f s n=0
+@test "wim's package.yml indexes as links (links:) exactly the schema's non-external associations" {
+  local wim="$PKG/../wim/package.yml" s links want
   [ -f "$wim" ]
   s=$(schema_json item)
-  for f in $(yq -r '.meta.kinds[] | select(.noun == "item") | (.links // [])[]' "$wim"); do
-    n=$((n + 1))
-    [ "$(jq -r --arg f "$f" '.properties[$f]["x-quire-association"] | (. != null and (.external // false) == false)' <<< "$s")" = true ] ||
-      { echo "wim's links: $f is not a non-external x-quire-association" >&2; return 1; }
-  done
-  (( n > 0 ))
+  links=$(yq -r '.meta.kinds[] | select(.noun == "item") | (.links // [])[]' "$wim" | LC_ALL=C sort | tr '\n' ' ')
+  want=$(jq -r '.properties | to_entries[] | select(.value["x-quire-association"] != null and (.value["x-quire-association"].external // false) == false) | .key' <<< "$s" | LC_ALL=C sort | tr '\n' ' ')
+  [ -n "$want" ]
+  [ "$links" = "$want" ] || { echo "wim's links: $links; the schema's non-external associations: $want" >&2; return 1; }
 }
 
 @test "QUIRE.md's table of the item names exactly the schema's fields" {

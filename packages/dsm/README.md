@@ -197,7 +197,12 @@ commands with `--json`, and writes them through its commands too (`dsm record cr
 `dsm doc create --from -`; wim is one, its items and units): never its files, and never its library.
 It hands dsm values, not text (zinc, anfs-o3ny7): `dsm record create --type <t> KEY=VALUE...
 --body-from -` and `dsm record update <id> KEY=VALUE... [--body-from -]`, dsm writing the front
-matter (its key order, its quoting), so the write boundary is one, the engine's.
+matter (its key order, its quoting), so the write boundary is one, the engine's. The engine reads
+no item's meaning itself (anfs-akuyt): what a state means (its category: open, active, done,
+dropped) it asks the kind's tool, by the command the kind's declaration names (`type:`, wim's
+`item-type show --json`), once per store version; with no tool to ask, the rules that need it
+(validate's "an active item has a name", the glossary's open items, a notice's acting and done) are
+not run.
 `~/.local/lib/anfs/tools/dsm` is dsm's own; core's library is the only one tools share (anfs-860hm, Q5:
 commands only). Core's `tests/calls.sh` fails on a package that loads another's library.
 

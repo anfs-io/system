@@ -202,6 +202,9 @@ ever fed to beads (or carried into Linear as an external id):
   (through `dsm record create`) allocates one and retries on a clash; nothing ever reuses one.
 - One id space for every kind: the kind can change, the id cannot, so the prefix never encodes it.
   Old names (format 1's `machines/09`, a bug report's id) stay in git only (format 3).
+- **One definition** (anfs-akuyt): the grammar is the store engine's, given out by `dsm store show
+  --json` as `id_pattern` (`^[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}$`); a tool that reads ids reads it
+  there.
 
 **Names** (2.6, anfs-w6ker; one word since 3, anfs-gzh5w). An id is for files, links, trailers and
 `blocked_by_ids`; a name is for people: one plain English word an item is said by, out loud too ("on

@@ -204,8 +204,11 @@ _gl_lint_vocabulary() {
   local -a files=()
   local -A skip=() show=()
   for g in "${GL_FILES[@]}"; do skip[$g]=1; done
+  # the items not closed (their state's category done or dropped: _fmt_meaning; every one when the
+  # store has no meaning here)
+  _fmt_meaning
   for id in "${ITEMS[@]}"; do
-    case "${I_STATE[$id]}" in done|dropped) continue ;; esac
+    case "${FMT_CAT[${I_STATE[$id]:-}]:-}" in done|dropped) continue ;; esac
     files+=("$FMT_SRC/${I_FILE[$id]}")
   done
   for f in "${UNITS[@]}"; do files+=("$FMT_SRC/${U_FILE[$f]}"); done

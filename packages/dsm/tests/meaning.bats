@@ -1,0 +1,67 @@
+#!/usr/bin/env bats
+# The store engine asks an item's meaning of its kind's tool (anfs-akuyt, optic; padlock Q1 b): the
+# kinds register's tool of the record type of id: prefix runs the command its declaration names
+# (type:, wim's item-type show --json), once per store version (cached beside the index); a
+# state's category then decides what dsm's rules read as open or closed. No tool: no meaning, and
+# the rules needing one are not run. The fixture is store acme's; its tool a stub wim.
+# Run: bats packages/dsm/tests/meaning.bats </dev/null
+
+load helper
+
+item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
+
+setup() {
+  dsm_setup
+  unset _DSM_ITEM_TYPE
+  git init -q -b main "$HOME/docs"
+  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  item acme-k3q7-one "id: acme-k3q7\ntitle: One\nkind: plan\nstate: triage\nunit_id: alpha\n" "# One\n"
+  item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: plan\nstate: shipped\nunit_id: alpha\n" "# Two\n"
+  git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
+  project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
+  # the kind's tool: a wim that answers its declared command, counting its calls
+  cat > "$BATS_TEST_TMPDIR/bin/wim" <<'SH'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >> "$HOME/wim.calls"
+[ "$*" = "item-type show --json" ] || exit 64
+printf '{"name":"item","states":[{"name":"triage","category":"open"},{"name":"doing","category":"active"},{"name":"shipped","category":"done"}]}\n'
+SH
+  chmod +x "$BATS_TEST_TMPDIR/bin/wim"
+  cd "$HOME/docs"
+}
+
+@test "the kind's tool is asked its declared command, once per store version; a state's category decides" {
+  [ "$(command -v wim)" = "$BATS_TEST_TMPDIR/bin/wim" ]
+  run dsm validate
+  # triage is open: an active item with no name is warned of; shipped is done: not
+  [[ "$output" == *$'items/acme-k3q7-one.md\tname\twarn\tno name: an active item'* ]]
+  [[ "$output" != *"acme-x9z2-two.md"*"no name"* ]]
+  [ "$(cat "$HOME/wim.calls")" = "item-type show --json" ]
+  # the same version: the cache's answer, no call
+  run dsm validate
+  [ "$(wc -l < "$HOME/wim.calls" | tr -d ' ')" -eq 1 ]
+  # the store changed: asked again
+  printf '\nMore.\n' >> items/acme-k3q7-one.md && git commit -qam more
+  run dsm validate
+  [ "$(wc -l < "$HOME/wim.calls" | tr -d ' ')" -eq 2 ]
+}
+
+@test "no tool answers: no meaning, the rule that needs one not run; the stub file answers in its place" {
+  rm "$BATS_TEST_TMPDIR/bin/wim"
+  run dsm validate
+  [[ "$output" != *"no name"* ]]
+  printf '{"states":[{"name":"triage","category":"done"},{"name":"shipped","category":"open"}]}\n' > "$BATS_TEST_TMPDIR/t.json"
+  _DSM_ITEM_TYPE="$BATS_TEST_TMPDIR/t.json" run dsm validate
+  [[ "$output" == *"acme-x9z2-two.md"*"no name: an active item"* ]]
+  [[ "$output" != *"acme-k3q7-one.md"*"no name"* ]]
+}
+
+
+@test "the id grammar's one definition: dsm store show --json gives it out (id_pattern)" {
+  run dsm store show --json
+  [ "$status" -eq 0 ]
+  p=$(jq -r '.id_pattern // .result.id_pattern' <<< "$output")
+  [ "$p" = '^[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}$' ]
+  [[ acme-k3q7 =~ $p ]]
+  [[ ! acme-k3 =~ $p ]]
+}

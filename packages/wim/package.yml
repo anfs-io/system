@@ -34,7 +34,10 @@ meta:
   # given); alias: (the kinds register's key, a named exception: anfs-gzh5w) fields (the field its
   # name is in: a word, or two or three joined by - once the words are spent), with no unless: or
   # latest:, so an item holds its name for ever, closed too (never reused: anfs-wzp7s); links: the
-  # fields that hold ids (the index's links)
+  # fields that hold ids (the index's links): every non-external association Quire's schema declares
+  # (x-quire-association; quire's data.bats holds them equal); type: the command that gives a store's
+  # item type (its states' categories), the store engine's route to an item's meaning (dsm asks it,
+  # never Quire: anfs-akuyt, padlock Q1 b)
   kinds:
     - name: items
       class: record
@@ -45,7 +48,8 @@ meta:
       place: "items/{id}-{slug}.md"
       id: prefix
       alias: {fields: [name]}
-      links: [blocked_by_ids]
+      links: [unit_id, blocked_by_ids]
+      type: [item-type, show, --json]
     - {name: units, class: record, noun: unit, files: ["units/*.md", "units/*/*.md"], store: dsm, place: "units/{name}.md", id: name}
     - {name: logs, class: state, noun: log}
     - {name: features, class: state, noun: feature}

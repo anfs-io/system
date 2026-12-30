@@ -27,7 +27,7 @@ BEGIN { n = split(PFX, a, " "); for (i = 1; i <= n; i++) pfx[a[i]] = 1 }
 function idok(t,   p, h) {
   if (t !~ /^[a-z][a-z0-9]*-[0-9a-z]+$/) return 0
   p = t; sub(/-.*$/, "", p); h = t; sub(/^[^-]*-/, "", h)
-  return length(p) <= 12 && length(h) >= 4 && length(h) <= 8
+  return length(p) <= PMAX && length(h) >= HMIN && length(h) <= HMAX
 }
 function out(k, s, t) { printf "%s%s%s%s%s%s%s%s%s\n", k, US, FILENAME, US, FNR, US, s, US, t }
 function link(target, b,   base, id) {
@@ -52,7 +52,7 @@ fence { next }
     link(target, "")
   }
   t = line
-  while (match(t, /`items\/[A-Za-z0-9_.\/#-]+`/)) {
+  while (IDIR != "" && match(t, "`" IDIR "/[A-Za-z0-9_./#-]+`")) {
     target = substr(t, RSTART + 1, RLENGTH - 2); t = substr(t, RSTART + RLENGTH)
     link(target, "b")
   }
@@ -143,19 +143,21 @@ _ref_entry() {
   RE_T="$s"
 }
 
-# Whether store <i> has <target>: an item (its own file, items/<id>[-<slug>].md), a notice of
+# Whether store <i> has <target>: an item (its own file, <dir>/<id>[-<slug>].md, its type's declared
+# directory: REC_IDIR), a notice of
 # its register (notices/<id>.yml, FORMAT.md 2.12), a unit (units/<id>.md) or a document's path.
 # REPLY its path (relative), RR_TYPE item, notice, unit or doc
 _ref_exists() {
   local src="${P_SCANON[$1]}" t="$2" f b
   REPLY="" RR_TYPE=""
   [[ -n "$src" && -n "$t" ]] || return 1
+  _rec_types
   if [[ "$t" =~ $FMT_ID_RE ]]; then
-    for f in "$src/items/$t.md" "$src/items/$t"-*.md; do
-      [[ -f "$f" ]] || continue
+    for f in "$src/$REC_IDIR/$t.md" "$src/$REC_IDIR/$t"-*.md; do
+      [[ -n "$REC_IDIR" && -f "$f" ]] || continue
       b="${f##*/}"
       [[ "${b%.md}" != *.* ]] || continue
-      REPLY="items/$b" RR_TYPE=item
+      REPLY="$REC_IDIR/$b" RR_TYPE=item
       return 0
     done
     if [[ -f "$src/notices/$t.yml" ]]; then REPLY="notices/$t.yml" RR_TYPE=notice; return 0; fi
@@ -164,7 +166,7 @@ _ref_exists() {
   if [[ "$t" == */* || "$t" == *.md ]]; then
     [[ "$t" != *..* && -f "$src/$t" ]] || return 1
     REPLY="$t" RR_TYPE=doc
-    [[ ! "$t" =~ ^items/($FMT_ID_PAT)(-[^./]*)?\.md$ ]] || RR_TYPE=item
+    [[ -z "$REC_IDIR" || ! "$t" =~ ^$REC_IDIR/($FMT_ID_PAT)(-[^./]*)?\.md$ ]] || RR_TYPE=item
     [[ ! "$t" =~ ^units/[^/.]+\.md$ ]] || RR_TYPE=unit
     return 0
   fi
@@ -268,10 +270,11 @@ _ref_scan() {
       fi
     done
   done < <(_frontmatter "$@" | grep -F -- "${US}refs$US" || true)
+  _rec_types
   _ref_prefixes
   # REF_SCAN_PFX: the prefixes whose bare ids are wanted, when not all of them (lint: the ambiguous)
   [[ -z "${REF_SCAN_PFX+x}" ]] || REPLY="$REF_SCAN_PFX"
-  exec {fd}< <(printf '%s\0' "$@" | xargs -0 awk -v PFX="$REPLY" -v US="$US" "$_REFS_AWK")
+  exec {fd}< <(printf '%s\0' "$@" | xargs -0 awk -v PFX="$REPLY" -v US="$US" -v IDIR="$REC_IDIR" -v PMAX="$DSM_ID_PREFIX_MAX" -v HMIN="$DSM_ID_HASH_MIN" -v HMAX="$DSM_ID_HASH_MAX" "$_REFS_AWK")
   pid=$!
   while IFS="$US" read -r -u "$fd" k file ln s t rest; do
     case "$k" in
@@ -281,15 +284,16 @@ _ref_scan() {
         [[ -z "${_REF_SCAN_NOLINKS:-}" ]] || continue
         if [[ "$s" == b ]]; then dir="$src"; else dir="${file%/*}"; fi
         _ref_norm "$t" "$dir"
-        # an item's own file: <a store>/items/<id>[-<slug>].md
+        # an item's own file: <a store>/<dir>/<id>[-<slug>].md (its type's declared directory)
         local abs="$REPLY"
-        if [[ "$abs" == "$src"/items/* ]]; then s=.
+        [[ -n "$REC_IDIR" ]] || continue
+        if [[ "$abs" == "$src/$REC_IDIR"/* ]]; then s=.
         else
           _ref_store_at "$abs"
-          [[ -n "$REPLY" && "$abs" == "${P_SCANON[$REPLY]}"/items/* ]] || continue
+          [[ -n "$REPLY" && "$abs" == "${P_SCANON[$REPLY]}/$REC_IDIR"/* ]] || continue
           _ref_key "$REPLY"; s="$REPLY"
         fi
-        [[ "${abs##*/items/}" != */* ]] || continue
+        [[ "${abs##*/"$REC_IDIR"/}" != */* ]] || continue
         printf '%s\n' "$file$US$ln${US}link$US$s$US$rest"
         ;;
     esac

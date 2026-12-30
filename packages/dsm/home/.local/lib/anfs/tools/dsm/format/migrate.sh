@@ -31,7 +31,7 @@ _mg_items_check() {
   [[ -n "${CLI_OPT[item]:-}" ]] || return 0
   [[ "${CLI_OPT[commit]:-false}" == true ]] || anfs_fail 2 "--item names the commits' item: give --commit too"
   while IFS= read -r t; do
-    [[ -z "$t" || "$t" =~ ^[a-z][a-z0-9]*-[a-z0-9]{4,}$ || "$t" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*#[a-z0-9][a-z0-9-]*$ ]] ||
+    [[ -z "$t" || "$t" =~ $FMT_ID_RE || "$t" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*#[a-z0-9][a-z0-9-]*$ ]] ||
       anfs_fail 2 "--item $t: not an item id (<prefix>-<id>) or a catalog row (<unit>#<slug>)"
   done <<< "${CLI_OPT[item]}"
 }
@@ -283,9 +283,15 @@ _mg3_cmd() {
   git -C "$FMT_SRC" log --reverse -M --format=$'\x01%aI' --name-status 2>/dev/null |
     awk -F'\t' '/^\001/ { t = substr($0, 2); next } NF < 2 { next }
       $1 ~ /^R/ { print "R\t" $2 "\t" $3 "\t" t; next } $1 ~ /^C/ { print "T\t" $3 "\t" t; next } { print "T\t" $2 "\t" t }' > "$tmp/times"
-  git -C "$FMT_SRC" log --reverse --no-renames -p --unified=0 --format=$'\x01%aI' -G'^state:[[:space:]]*(done|dropped)' -- items 2>/dev/null |
-    awk '/^\001/ { t = substr($0, 2); next } /^\+\+\+ b\// { f = substr($0, 7); next }
-         /^\+state:[ \t]*["\047]?(done|dropped)/ { if (f != "") print f "\t" t }' > "$tmp/closes"
+  # (the closed states: their category done or dropped, _fmt_meaning; none when the store has no
+  # meaning here)
+  _fmt_closed_states
+  local closed="${REPLY// /|}"
+  : > "$tmp/closes"
+  [[ -z "$closed" || -z "$REC_IDIR" ]] ||
+  git -C "$FMT_SRC" log --reverse --no-renames -p --unified=0 --format=$'\x01%aI' -G"^state:[[:space:]]*($closed)" -- "$REC_IDIR" 2>/dev/null |
+    awk -v C="^[+]state:[ \t]*[\"']?($closed)" '/^\001/ { t = substr($0, 2); next } /^\+\+\+ b\// { f = substr($0, 7); next }
+         $0 ~ C { if (f != "") print f "\t" t }' > "$tmp/closes"
   LC_ALL=C awk -F'\t' -v SRC="$FMT_SRC" -v OUT="$tmp/out" -v MAP="$ANFS_DSM_LIB_HOME/format/names3.tsv" \
     -v TIMES="$tmp/times" -v CLOSES="$tmp/closes" -v LIST="$tmp/list" "$_MG3_AWK" \
     "$ANFS_DSM_LIB_HOME/format/names3.tsv" "$tmp/times" "$tmp/closes" "$tmp/list" > "$tmp/plan" ||

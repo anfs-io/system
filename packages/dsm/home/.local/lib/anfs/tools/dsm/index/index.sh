@@ -26,9 +26,10 @@
 #                attachment names its record (record_id); its front matter's unit_id: and
 #                item_ids: as written (item_ids space-separated, quotes dropped), whose documents
 #                dsm show finds from them
-#   attachments  every file of items/ that is not an item's own: its item, part and type
+#   attachments  every file of the items' declared directory that is not an item's own: its item,
+#                part and type
 #                (research, review, findings, log, qa, session, ...)
-#   questions    the Q&A sidecars' questions (items/<id>.qa.yml, FORMAT.md 2.10), each answer
+#   questions    the Q&A sidecars' questions (<id>.qa.yml beside its item, FORMAT.md 2.10), each answer
 #                (options and value: JSON; FTS5 over prompt and note): dsm question's rows
 #   notices      the register's notices (notices/<id>.yml, FORMAT.md 2.12): id, title, summary
 #                (FTS5), poster_id, state as written, when, and the whole notice as read (data:
@@ -506,7 +507,7 @@ _idx_apply() {
 }
 
 # What a path of the source is to the index: item (an item's own file), unit (a unit's), qa (a
-# Q&A sidecar), attachment (any other file of items/), notice (notices/<id>.yml), notice_qa (its
+# Q&A sidecar), attachment (any other file of the items' declared directory, REC_IDIR), notice (notices/<id>.yml), notice_qa (its
 # responses, notices/<id>.qa.yml), doc (any other .md), into REPLY ("" none)
 _idx_kind() {
   local p="$1" base="${1##*/}" t
@@ -516,11 +517,17 @@ _idx_kind() {
     _rec_types
     for t in "${REC_TYPES[@]}"; do [[ "${p%/*}" != "${REC_DIR[$t]}" ]] || { REPLY=qa; return 0; }; done
   fi
+  _rec_types
+  if [[ -n "$REC_IDIR" && "$p" == "$REC_IDIR"/* ]]; then
+    case "${p#"$REC_IDIR"/}" in
+      */*) REPLY=attachment ;;
+      *.qa.yml) REPLY=qa ;;
+      *.md) if [[ "${base%.md}" != *.* ]]; then REPLY=item; else REPLY=attachment; fi ;;
+      *) REPLY=attachment ;;
+    esac
+    return 0
+  fi
   case "$p" in
-    items/*/*) REPLY=attachment ;;
-    items/*.qa.yml) REPLY=qa ;;
-    items/*.md) if [[ "${base%.md}" != *.* ]]; then REPLY=item; else REPLY=attachment; fi ;;
-    items/*) REPLY=attachment ;;
     units/*/*) [[ "$p" != *.md ]] || REPLY=doc ;;
     units/*.md) if [[ "${base%.md}" != *.* ]]; then REPLY=unit; else REPLY=doc; fi ;;
     notices/*/*) ;;
@@ -741,15 +748,15 @@ _idx_docs_script() {
   printf 'DROP TABLE dc_in; DROP TABLE dc_txt;\n'
 }
 
-# What a file of items/ is attached to: IDX_ATT_ITEM (the id its name starts with; "" none),
+# What a file of the items' directory (REC_IDIR, declared) is attached to: IDX_ATT_ITEM (the id its name starts with; "" none),
 # IDX_ATT_PART (what follows the item's own name: research, log, qa, transcripts, ...) and
 # IDX_ATT_TYPE (research, review, findings, log: the part name's, docs.sh's; qa; session: a
 # transcript; else the part)
 _idx_attachment_of() {
   local rel="$1" first part
   IDX_ATT_ITEM="" IDX_ATT_PART="" IDX_ATT_TYPE=""
-  [[ "$rel" == items/* ]] || return 0
-  first="${rel#items/}" first="${first%%/*}"
+  [[ -n "$REC_IDIR" && "$rel" == "$REC_IDIR"/* ]] || return 0
+  first="${rel#"$REC_IDIR"/}" first="${first%%/*}"
   [[ "$first" =~ ^($FMT_ID_PAT)([-.]|$) ]] || return 0
   IDX_ATT_ITEM="${BASH_REMATCH[1]}"
   part="${first#"$IDX_ATT_ITEM"}" part="${part#[-.]}"

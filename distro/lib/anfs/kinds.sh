@@ -41,6 +41,9 @@ _ANFS_KINDS_SH=1
 #                                   record holds its word); empty: none
 #   ANFS_KIND_LINKS[<name>]         its fields that hold ids (links:, space-separated): the store's
 #                                   index keeps them as links
+#   ANFS_KIND_TYPE[<name>]          the command of its tool that gives a store's type of it (type:,
+#                                   its words space-separated, e.g. "item-type show --json"): what
+#                                   the store asks the kind's meaning by (anfs-akuyt; padlock Q1 b)
 #   ANFS_KIND_PATH[<name>]          where an instance's data is on this host (path:, an activity of
 #                                   the paths register, lib/anfs/paths: space, job, machine,
 #                                   container, organization; anfs-384f5): an instance kind's
@@ -65,6 +68,7 @@ ANFS_KINDS=()
 declare -gA ANFS_KIND_CLASS=() ANFS_KIND_NOUN=() ANFS_KIND_TOOL=() ANFS_KIND_MANIFEST=() ANFS_KIND_FLAGS=() ANFS_KIND_PACKAGE=()
 declare -gA ANFS_KIND_SUMMARY=() ANFS_KIND_ORDER=() ANFS_KIND_STACK=() ANFS_KIND_FILES=() _ANFS_KIND_CORE=()
 declare -gA ANFS_KIND_FIELDS=() ANFS_KIND_STORE=() ANFS_KIND_PLACE=() ANFS_KIND_ID=() ANFS_KIND_ALIAS=() ANFS_KIND_LINKS=() ANFS_KIND_PATH=()
+declare -gA ANFS_KIND_TYPE=()
 _ANFS_KINDS_LOADED=""
 
 anfs_kinds_load() {
@@ -157,7 +161,7 @@ anfs_kinds_declare_json() {
 
 # One package's declarations ($v, its meta.kinds; $p, its name) as lines of the register's format:
 # the cache's (with package=<org>/<name> when the caller adds it), order= and stack= flags, and a
-# record kind's files=, fields=, store=, place=, id=, alias= (base64 JSON) and links=
+# record kind's files=, fields=, store=, place=, id=, alias= (base64 JSON), links= and type=
 _ANFS_KINDS_EXPR='([$v] | flatten | .[]) | select(tag == "!!map")
     | (.class // "resource") as $c | (.noun // (.name | sub("s$"; ""))) as $n
     | (if $c == "resource" then $n + ".yml" else "-" end) as $m
@@ -173,6 +177,7 @@ _ANFS_KINDS_EXPR='([$v] | flatten | .[]) | select(tag == "!!map")
        (if (.id // "") != "" then "id=" + (.id | tostring) else "" end),
        (if (.alias // "") != "" then "alias=" + (.alias | to_json(0) | @base64) else "" end),
        (if ((.links // []) | length) > 0 then "links=" + ([.links[] | tostring] | join(",")) else "" end),
+       (if ((.type // []) | length) > 0 then "type=" + ([.type[] | tostring] | join(",")) else "" end),
        (if (.path // "") != "" then "path=" + (.path | tostring) else "" end),
        (if (.summary // "") != "" then "-- " + .summary else "" end)] | map(select(. != "")) | join(" ")'
 
@@ -191,7 +196,7 @@ _anfs_kinds_read() {
     elif [[ "$flags" == *" -- "* ]]; then sum="${flags#* -- }" flags="${flags%% -- *}"
     fi
     sum="${sum# }"
-    local o="" st="" fl="" fd="" so="" pl="" ir="" al="" ln="" pa=""
+    local o="" st="" fl="" fd="" so="" pl="" ir="" al="" ln="" pa="" ty=""
     for x in $flags; do
       case "$x" in
         package=*) p="${x#package=}" ;;
@@ -204,6 +209,7 @@ _anfs_kinds_read() {
         id=*) ir="${x#id=}" ;;
         alias=*) al="${x#alias=}" ;;
         links=*) ln="${x#links=}" ln="${ln//,/ }" ;;
+        type=*) ty="${x#type=}" ty="${ty//,/ }" ;;
         path=*) pa="${x#path=}" ;;
         *) f+="${f:+ }$x" ;;
       esac
@@ -213,7 +219,7 @@ _anfs_kinds_read() {
     ANFS_KIND_ORDER[$name]="${o:-50}" ANFS_KIND_STACK[$name]="$st" ANFS_KIND_FILES[$name]="$fl"
     ANFS_KIND_FIELDS[$name]="$fd" ANFS_KIND_STORE[$name]="$so" ANFS_KIND_PLACE[$name]="$pl"
     ANFS_KIND_ID[$name]="$ir" ANFS_KIND_ALIAS[$name]="$al" ANFS_KIND_LINKS[$name]="$ln"
-    ANFS_KIND_PATH[$name]="$pa"
+    ANFS_KIND_PATH[$name]="$pa" ANFS_KIND_TYPE[$name]="$ty"
     ANFS_KINDS+=("$name")
     ANFS_KIND_CLASS[$name]="$class" ANFS_KIND_NOUN[$name]="${noun:-${name%s}}" ANFS_KIND_TOOL[$name]="${tool:--}"
     ANFS_KIND_MANIFEST[$name]="${manifest:--}" ANFS_KIND_FLAGS[$name]="$f" ANFS_KIND_PACKAGE[$name]="${p:-core}"

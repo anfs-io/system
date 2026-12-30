@@ -54,6 +54,9 @@ dsm_setup() {
   # the kinds register's cache, as ppm's installs write it: dsm's kinds, and the record types a
   # tool declares with store: dsm (wim's items and units: the fixtures' records)
   BATS_TEST_TMPDIR=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P) seed_kinds dsm wim
+  # the items' meaning, as their kind's tool (wim item-type show) gives it: Quire's states and an
+  # active one (meaning.bats asks a stub tool instead)
+  export _DSM_ITEM_TYPE="$_DSM_TESTS/item-type.json"
   cd "$HOME" || return 1
 }
 

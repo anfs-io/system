@@ -87,8 +87,8 @@ def statuses($qs; $up):
              response: (if $said then {state: $qq.state, value: $qq.value, note: ($qq.note // null), by: ($qq.answered_by // null), at: ($qq.answered_at // null)} else null end),
              items: [$items[] | {id, state, title, store, repo, url}],
              status: (if $e.role == "responsible" then
-                        (if any($items[]; .state == "done") then "done"
-                         elif any($items[]; .state == "draft" or .state == "ready") then "acting"
+                        (if any($items[]; $cat[.state // ""] == "done") then "done"
+                         elif any($items[]; $cat[.state // ""] == "open" or $cat[.state // ""] == "active") then "acting"
                          elif $said and ($noted or $qq.state == "discuss") then "commented"
                          elif $said and $qq.value == true then "acknowledged"
                          else "pending" end)
@@ -306,8 +306,10 @@ _nt_rows() {
   if [[ -n "${ANFS_DSM_UI_URL:-}" ]]; then
     _fmt_ui_base "${NT_RI:-}"; base="$REPLY"
   fi
+  # an item's state's category, the store's items' meaning (_fmt_meaning: none, no item acts)
+  _fmt_meaning
   NT_ROWS=$(jq -c --arg as "$NT_AS" --argjson t "$NT_TREE" --arg today "$today" --argjson qa "$NT_QA" \
-      --argjson up "$NT_UP" --arg base "$base" --arg q "$q" "$NT_JQ_DEFS"'
+      --argjson up "$NT_UP" --arg base "$base" --arg q "$q" --argjson cat "$FMT_CAT_JSON" "$NT_JQ_DEFS"'
     . as $all | map(row($all; $as; $t; $today; $qa; $up; $base; $q)
       + {asker: $as})' <<< "$NT_ALL") || anfs_fail 1 "the register's notices could not be read (dsm validate)"
 }

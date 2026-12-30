@@ -605,7 +605,7 @@ in (exit 1 when none); none: the current directory's, as dsm list finds it
 (its files, or a repo whose commits count for it)." --arg "[store]: A store (its id, wsm repository id or label), or a space" \
   --opt "--path file: The store this file is in (it need not exist yet)" \
   --space "id: The store the wsm space reads (its own, else the nearest up the tree)" \
-  --detail "store:Name id space for_space:- docs:- register:- kind file settings prefix source{} source.id:Source_id source.path:Source above[store,space,id,source_id,path]:Above repos[id,path,common] unresolved[id,severity] deprecated[] planned[] priorities{} adr{} adr.dir:ADR_directory adr.pattern:ADR_names"
+  --detail "store:Name id space for_space:- docs:- register:- kind file settings prefix id_pattern source{} source.id:Source_id source.path:Source above[store,space,id,source_id,path]:Above repos[id,path,common] unresolved[id,severity] deprecated[] planned[] priorities{} adr{} adr.dir:ADR_directory adr.pattern:ADR_names"
 cli_cmd "store path" "Print a document store's directory
 
 Its clone (dsm store list's SOURCE): STORE any of its names (its id, its
@@ -653,7 +653,7 @@ CLI_GIT_REPO_KIND=none
 CLI_GIT_OPTS=("--source dir: The store's source (default: the current directory's project's)"
   "--store store: The store: its id, wsm repository id or label"
   "--space id: The store's source: this wsm space's document store")
-declare -A CLI_GIT_RECORD_MATCH=([items]='^[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}')
+declare -A CLI_GIT_RECORD_MATCH=([items]="^$DSM_ID_PAT")
 CLI_GIT_HISTORY_TABLE="REPOSITORY:repository COMMIT:commit DATE:date ITEMS:items[] SUBJECT:subject :sha :time# :author :store? :files[]"
 CLI_GIT_HISTORY_HELP="The repos whose commits count for its items (its space's tree, its
 sources: dsm store show's Repos) and the store itself, each on its default
@@ -998,6 +998,8 @@ cmd_store_show() {
   anfs_field file "${P_FILE[$i]}"
   anfs_field settings "${P_CFILE[$i]}"
   anfs_field prefix "${P_PREFIX[$i]:-${P_NAME[$i]}}"
+  # the id grammar, the store engine's one definition (dsm.sh's; anfs-akuyt)
+  anfs_field id_pattern "^$DSM_ID_PAT\$"
   anfs_field source.id "${P_SID[$i]}"
   anfs_field source.path "${P_SPATH[$i]}"
   # the stores above it, nearest first: what a reader in it reads too (anfs-hw0r8)

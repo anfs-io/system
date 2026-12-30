@@ -477,19 +477,21 @@ _qa_cmd_wait() {
 
 # --- lint ------------------------------------------------------------------------------------
 
-# Every items/*.qa.yml checked (FORMAT.md 2.10), as LINT rows [qa]: YAML, type qa, its record_id,
+# Every <items' directory>/*.qa.yml checked (FORMAT.md 2.10; the directory declared: REC_IDIR), as LINT rows [qa]: YAML, type qa, its record_id,
 # rounds of questions, each question's definition and answer, ids unique
 _fmt_lint_qa() {
   local f rel id json errs line
   shopt -s nullglob
-  local -a files=("$FMT_SRC"/items/*.qa.yml)
+  _rec_types
+  [[ -n "$REC_IDIR" ]] || return 0
+  local -a files=("$FMT_SRC/$REC_IDIR"/*.qa.yml)
   shopt -u nullglob
   (( ${#files[@]} )) || return 0
   command -v yq >/dev/null && command -v jq >/dev/null || return 0
   for f in "${files[@]}"; do
     rel="${f#"$FMT_SRC"/}" id="${f##*/}" id="${id%.qa.yml}"
     if [[ -z "${I_FILE[$id]:-}" ]]; then
-      _lint "$rel" 0 qa error "a Q&A sidecar is items/<id>.qa.yml, of an item: $id is none"
+      _lint "$rel" 0 qa error "a Q&A sidecar is $REC_IDIR/<id>.qa.yml, of an item: $id is none"
       continue
     fi
     if ! json=$(yq -o=json -I=0 '.' "$f" 2>/dev/null) || [[ "$json" != "{"* ]]; then

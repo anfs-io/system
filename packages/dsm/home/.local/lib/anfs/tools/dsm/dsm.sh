@@ -26,6 +26,13 @@
 # file, as anfs_lib_dir gives it (a job's copy under ANFS_JOB)
 anfs_tool_paths dsm
 ANFS_DSM_LIB_HOME="${ANFS_DSM_LIB_HOME:-$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)}"
+# The id grammar (FORMAT.md 2.4), its one definition, the store engine's (anfs-akuyt; padlock Q3:
+# ids stay as they are): <prefix>-<hash>, the prefix a lowercase letter and up to 11 letters or
+# digits, the hash 4 to 8 of lowercase base36. dsm store show --json gives it out (id_pattern); dsm's
+# readers take it from here (an awk its parts: DSM_ID_PREFIX_MAX, DSM_ID_HASH_MIN, DSM_ID_HASH_MAX)
+DSM_ID_PREFIX_MAX=12 DSM_ID_HASH_MIN=4 DSM_ID_HASH_MAX=8
+DSM_PREFIX_PAT="[a-z][a-z0-9]{0,$(( DSM_ID_PREFIX_MAX - 1 ))}"
+DSM_ID_PAT="$DSM_PREFIX_PAT-[0-9a-z]{$DSM_ID_HASH_MIN,$DSM_ID_HASH_MAX}"
 _DSM_HOT="${_DSM_HOT:-false}"
 EX_NOTFOUND="${EX_NOTFOUND:-1}"
 
@@ -361,7 +368,7 @@ _store_of_space() {
 _store_of_id() {
   local ref="$1" i p
   REPLY=""
-  [[ "$ref" =~ ^[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}$ ]] || return 1
+  [[ "$ref" =~ ^$DSM_ID_PAT$ ]] || return 1
   p="${ref%-*}"
   _stores_load
   for i in "${!P_NAME[@]}"; do

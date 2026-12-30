@@ -1,0 +1,1 @@
+{"name":"item","states":[{"name":"draft","category":"open"},{"name":"ready","category":"open"},{"name":"active","category":"active"},{"name":"done","category":"done"},{"name":"dropped","category":"dropped"}]}

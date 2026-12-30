@@ -18,8 +18,9 @@ FMT_VERSION=3.1
 # Ids, hash-based (FORMAT.md 2.4): <prefix>-<hash>, the prefix the store's (its
 # .anfs/store.yml's prefix:, else its name), the hash lowercase base36, 4 characters, 5 past 500 items, 6 past 1500
 FMT_ALPHABET=0123456789abcdefghijklmnopqrstuvwxyz
-FMT_ID_RE='^[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}$'
-FMT_ID_PAT='[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}'
+# (the grammar dsm.sh's: DSM_ID_PAT)
+FMT_ID_RE="^$DSM_ID_PAT\$"
+FMT_ID_PAT="$DSM_ID_PAT"
 
 # --- The source -------------------------------------------------------------------------------
 
@@ -190,8 +191,65 @@ _fmt_alias_claim() {
   [[ -n "${ALIAS[$1]:-}" ]] || ALIAS[$1]="$2"
 }
 
-# Whether item <id> is active: draft or ready (not done or dropped)
-_fmt_active() { [[ "${I_STATE[$1]:-}" != done && "${I_STATE[$1]:-}" != dropped ]]; }
+# The meaning of the store's items, its kind's tool's (anfs-akuyt): the store engine keeps their
+# bytes and reads no Quire, so it asks the tool of its record type of id: prefix (the kinds
+# register's ANFS_KIND_TOOL) the command its declaration names (type:, wim's `item-type show
+# --json`: padlock Q1 b, the route core's git hook runner takes), once per store version (cached
+# beside the index). FMT_CAT[<state>]: its category (open, active, done, dropped); FMT_CAT_JSON the
+# same as a JSON object; FMT_TYPED: true when a tool answered, else the store has no meaning here
+# and the rules that need one are not run. _DSM_ITEM_TYPE (tests): a file of the answer instead
+# (empty: none)
+_fmt_meaning() {
+  [[ -z "${_FMT_MEANING_DONE:-}" ]] || return 0
+  _FMT_MEANING_DONE=1
+  declare -gA FMT_CAT=()
+  FMT_TYPED=false FMT_CAT_JSON='{}'
+  local t tool="" cmd="" json="" cache="" key="" st cat
+  _rec_types
+  if [[ -n "${_DSM_ITEM_TYPE+x}" ]]; then
+    [[ -z "$_DSM_ITEM_TYPE" || ! -f "$_DSM_ITEM_TYPE" ]] || json=$(< "$_DSM_ITEM_TYPE")
+  else
+    for t in "${REC_TYPES[@]}"; do
+      [[ "${REC_IDRULE[$t]}" == prefix && -n "${ANFS_KIND_TYPE[$t]:-}" ]] || continue
+      tool="${ANFS_KIND_TOOL[$t]:-}" cmd="${ANFS_KIND_TYPE[$t]}"
+      break
+    done
+    [[ -n "$tool" && "$tool" != - ]] && command -v "$tool" >/dev/null 2>&1 || return 0
+    # cached under the store's version (it moves with the store, its quire.yml too) and the command
+    declare -F _idx_usable >/dev/null || _index_lib
+    if _idx_usable 2>/dev/null && _idx_refresh 2>/dev/null && _idx_version 2>/dev/null; then
+      cache="${IDX_DB%.sqlite3}.type.json" key="$REPLY $tool $cmd"
+      if [[ -f "$cache" ]] && { IFS= read -r st; [[ "$st" == "$key" ]]; } < "$cache"; then json=$(tail -n +2 "$cache"); fi
+    fi
+    if [[ -z "$json" ]]; then
+      # shellcheck disable=SC2086 # the declared command's words
+      json=$(cd "$FMT_SRC" && ANFS_JSON= "$tool" $cmd </dev/null 2>/dev/null) || json=""
+      [[ -z "$json" || -z "$cache" ]] || printf '%s\n%s\n' "$key" "$json" > "$cache.$$" 2>/dev/null && mv -f "$cache.$$" "$cache" 2>/dev/null || true
+    fi
+  fi
+  [[ -n "$json" ]] || return 0
+  while IFS=$'\t' read -r st cat; do
+    [[ -n "$st" ]] || continue
+    FMT_CAT[$st]="$cat" FMT_TYPED=true
+  done < <(jq -r '(.result // .) | .states[]? | [.name, .category] | @tsv' <<< "$json" 2>/dev/null)
+  $FMT_TYPED || return 0
+  FMT_CAT_JSON=$(jq -c '(.result // .) | [.states[] | {(.name): .category}] | add // {}' <<< "$json")
+}
+
+# The states of the done and dropped categories (the closed ones), space-separated, into REPLY
+_fmt_closed_states() {
+  local st
+  REPLY=""
+  _fmt_meaning
+  for st in "${!FMT_CAT[@]}"; do [[ "${FMT_CAT[$st]}" != done && "${FMT_CAT[$st]}" != dropped ]] || REPLY+="${REPLY:+ }$st"; done
+}
+
+# Whether item <id> is active: its state's category open or active (1 when the store has no
+# meaning here: _fmt_meaning)
+_fmt_active() {
+  _fmt_meaning
+  [[ "${FMT_CAT[${I_STATE[$1]:-}]:-}" == open || "${FMT_CAT[${I_STATE[$1]:-}]:-}" == active ]]
+}
 
 # The item or unit <ref> names, into REPLY (the id) and FOUND (item or unit); 1 when none. A ref
 # is an id, an alias (falcon: the one item that has it), a unit's id, a catalog's row

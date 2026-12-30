@@ -45,6 +45,8 @@ _rec_types() {
   anfs_kinds_load
   declare -gA REC_NOUN=() REC_DIR=() REC_GLOB=() REC_PLACE=() REC_IDRULE=() REC_AFIELDS=()
   declare -gA REC_LINKS=() REC_OF_NOUN=()
+  # the directory of the type whose ids are the store's (id: prefix: its items), as declared
+  REC_IDIR=""
   while IFS= read -r t; do
     [[ -n "$t" && -n "${ANFS_KIND_PLACE[$t]:-}" ]] || continue
     # its records' files: the first glob of files: (the others are its attachments' and
@@ -56,6 +58,7 @@ _rec_types() {
     REC_DIR[$t]="${g%/*}" REC_GLOB[$t]="${g##*/}"
     REC_PLACE[$t]="${ANFS_KIND_PLACE[$t]}" REC_IDRULE[$t]="${ANFS_KIND_ID[$t]:-name}"
     REC_LINKS[$t]="${ANFS_KIND_LINKS[$t]:-}"
+    [[ -n "$REC_IDIR" || "${REC_IDRULE[$t]}" != prefix ]] || REC_IDIR="${REC_DIR[$t]}"
     # its names' fields (alias:'s fields): a record's word is its own for ever, open or closed;
     # nothing here knows a field's value (FORMAT.md 2.4, anfs-wzp7s)
     json='{}'
