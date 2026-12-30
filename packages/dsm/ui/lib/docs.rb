@@ -104,6 +104,7 @@ module DsmUi
   # A document's path in the source, as a route's rest (several segments, .md): no .., no dot
   # files, the characters dsm's files use (matcher :doc_path)
   DOC_PATTERN = "(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*\\.md"
+  UNIT_FILE = %r{\Aunits/([^/.]+)\.md\z}
   # A file of a record's attachment or a document's directory, as a route's rest: a document's path
   # whose extension is an image's (dsm attachment show reads it; matcher :attachment_path), the
   # path an image a document links by a relative src resolves to (anfs-7hf2x)

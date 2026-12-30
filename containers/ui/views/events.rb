@@ -508,6 +508,9 @@ module Views
     # What Events filters by, by attribute
     FILTERED = { "subject" => "subject", "source" => "source", "host" => "host", "actor" => "actor",
                  "spacepath" => "space", "severity" => "severity" }.freeze
+    # An item id, as dsm names them (anfs-7k3q, anfs-krb5q): a link when the ui has Items
+    ITEM = /\A[a-z][a-z0-9]*-[0-9a-z]{4,8}\z/
+
     def initialize(entry:, back: Events::PATH)
       @entry = entry
       @event = entry.event
@@ -535,33 +538,27 @@ module Views
 
     # [[label, href]]: a package's, container's, pod's or source's row on its kind's page (searched
     # for: none has a page of its own); the space's page at its path (space: the app's space_path,
-    # anfs-ucuop); an item's page when the ui has Items (item: its path method) and a store's rules
-    # say the value is an id (ref: the app's stores' ref?, anfs-89xei Q5 d)
-    def self.related(entry, item: nil, space: nil, ref: nil)
+    # anfs-ucuop); an item's page when the ui has Items (item: its path method)
+    def self.related(entry, item: nil, space: nil)
       subject = entry.subject.to_s
       kind = KINDS[entry.domain] unless subject.empty?
       links = kind ? [["#{kind.capitalize}: #{subject}", "#{Anfs::ADMIN}/#{kind}?q=#{Rack::Utils.escape subject}"]] : []
       path = entry.event["spacepath"]
       links << ["Space: #{path}", space ? space.call(path) : "#{Spaces::PATH}/#{path}"] if path
-      links + items(entry, item, ref)
+      links + items(entry, item)
     end
 
-    # The item ids it names, as links, when the ui has Items and a store's rules say what an id is
-    # (ref: a value's test, the stores'; none: no link, the ui holds no grammar of its own)
-    def self.items(entry, item, ref)
-      return [] unless item && ref
+    # The item ids it names, as links, when the ui has Items
+    def self.items(entry, item)
+      return [] unless item
 
       data = entry.event["data"].is_a?(Hash) ? entry.event["data"] : {}
-      [entry.subject.to_s, *data.values.grep(String)].select { ref.call(it) }.uniq.map { ["Item #{it}", item.call(it)] }
+      [entry.subject.to_s, *data.values.grep(String)].grep(ITEM).uniq.map { ["Item #{it}", item.call(it)] }
     end
 
     private
 
     def app = context[:app]
-
-    # Whether a value is a record's id by the rules of the store the event's space reads (the app's
-    # stores: dsm's declarations through the SDK's Store), false when none gives them
-    def ref?(value) = app.respond_to?(:stores) && app.stores ? app.stores.ref?(value, space: @event["spacepath"]) : false
     def path_method(name) = (app.method(name) if app.respond_to?(name))
 
     def attributes
@@ -610,7 +607,7 @@ module Views
     end
 
     def item_or_text(value)
-      return plain(value) unless app.respond_to?(:item_path) && ref?(value)
+      return plain(value) unless value.match?(ITEM) && app.respond_to?(:item_path)
 
       a(href: app.item_path(value)) { value }
     end
@@ -624,8 +621,7 @@ module Views
 
     # The pages of what it names
     def related
-      links = self.class.related(@entry, item: path_method(:item_path), space: path_method(:space_path),
-                                         ref: method(:ref?))
+      links = self.class.related(@entry, item: path_method(:item_path), space: path_method(:space_path))
       return if links.empty?
 
       nav(aria_label: "What it names", class: "event-related mt-3 flex flex-wrap gap-2") do

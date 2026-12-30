@@ -4,5 +4,8 @@
 # Pay a debt, then delete its line (the check says which lines no longer match). Never add a line
 # without an item that says how it goes away.
 #
-# None left (sagebrush, anfs-89xei, paid them all: the ui reads the store's rules through the SDK's
-# Store object, Q5 d).
+# What sagebrush (anfs-89xei) leaves: the ui's last copies of the id grammar (wim's plugin's paid
+# by dill phase 2a, anfs-l3ntf): dsm's plugin's and the events page's wait on how the ui reads the
+# grammar (sagebrush Q5)
+packages/dsm/ui/lib/dsm_ui.rb:records:id anfs-89xei # the routes' ID_PATTERN, a copy (Q5)
+containers/ui/views/events.rb:records:id anfs-89xei # an event's item id, a copy (Q5)

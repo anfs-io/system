@@ -29,7 +29,7 @@ module DsmUi
     end
 
     def respond?(params)
-      DsmUi.ref?(params["subject"], params["repo"]) && Questions::ID.match?(params["q"].to_s) &&
+      DsmUi::ID.match?(params["subject"].to_s) && Questions::ID.match?(params["q"].to_s) &&
         DsmUi::REPO.match?(params["repo"].to_s) && Questions::ACTS.include?(params["act"] || "answer") &&
         params["note"].to_s.size <= Questions::NOTE_MAX
     end

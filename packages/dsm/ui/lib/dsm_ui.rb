@@ -9,13 +9,13 @@ require "date"
 require "delegate"
 
 module DsmUi
-  # A record's id (an item's, a notice's) as a path or a param says it: a path segment's shape, no
-  # more (plugin.rb's matcher :record_id). Whether it is one, and what a path in a store is, are the
-  # store's rules (dsm store list --json's rules, read through the SDK's Store object: DsmUi.ref?,
-  # DsmUi.record_of; sagebrush, anfs-89xei, Q5 d), never a copy here
-  SEGMENT_PATTERN = "[a-z0-9][a-z0-9-]{0,62}"
+  # A record's id (an item's, a notice's), the one pattern routes (plugin.rb's matcher :record_id),
+  # actions and links use
+  ID_PATTERN = "[a-z][a-z0-9]*-[a-z0-9]{4,}"
+  ID = /\A#{ID_PATTERN}\z/
   # A unit's id (units/<unit>.md): matcher :unit
   UNIT_PATTERN = "[A-Za-z0-9_][A-Za-z0-9_.-]*"
+  ITEM_FILE = %r{\Aitems/(#{ID_PATTERN})-[^./]+\.md\z}
   # A wsm repository id: <space>/<path>, as dsm --store takes it (a write's, which the route names)
   REPO = %r{\A[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)+\z}
   # A docs store (dsm store list): name its label (its prefix), space the space it is the docs of
@@ -58,38 +58,9 @@ module DsmUi
     by_dir = by_id.invert
     Array(projects).filter_map do |project|
       repo = by_id.key?(project.source_id) ? project.source_id : by_dir[project.source]
-      repo && project_of(project, repo).tap { remember_rules(project, repo) }
+      repo && project_of(project, repo)
     end
   end
-
-  def remember_rules(row, repo)
-    store = store_of(row) or return
-    @stores = stores.merge(repo => store).freeze
-  end
-
-  # A store's rules, the SDK's Store object built from its row (its rules: dsm store list --json's),
-  # kept by the SDK until their version moves; nil when its row has none (an older dsm)
-  def store_of(row)
-    rules = row.respond_to?(:rules) ? row.rules : nil
-    ::Anfs::Model::Store.load(row) if rules.respond_to?(:key?) && rules.key?("kinds")
-  end
-
-  # Whether a string is a record's id by the rules of repo's store (else any store's: dsm gives one
-  # grammar), false when no store gives them
-  def ref?(string, repo = nil) = rules(repo)&.ref?(string.to_s) || false
-
-  # What a path in repo's store is (its record by the store's places: an item's, a unit's), nil when
-  # it is none or no store gives its rules
-  def record_of(path, repo = nil) = rules(repo)&.record_for(path.to_s)
-
-  # Whether a record (record_of's) is an item, the kind a bare id names (the store's id_kind)
-  def item?(record, repo = nil) = !record.nil? && record.kind == rules(repo)&.id_kind&.name
-
-  # The Store whose rules apply to repo: its own, else the first store read
-  def rules(repo = nil) = (stores[repo] || stores.values.first if stores.any?)
-
-  # The stores' rules by repo, as DsmUi.projects last read them
-  def stores = @stores || {}
 
   # The stores above it (its parent spaces' docs), whose changes its list shows too: none when dsm says none
   def project_of(row, repo)
