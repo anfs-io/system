@@ -1147,8 +1147,19 @@ _idx_changes() {
   git -C "$FMT_SRC" -c core.quotepath=off log --reverse --first-parent --diff-merges=first-parent --no-renames --no-abbrev \
     --raw --format="C$US%H$US%cI" "${rv[@]}" -- "${dirs[@]}" "$DSM_STORE_FILE" README.md 2>/dev/null > "$IDX_TMP/rclog" || return 1
   [[ -s "$IDX_TMP/rclog" ]] || return 0
-  LC_ALL=C awk -F'\t' '/^:/ { split($1, m, " "); if (m[3] !~ /^0+$/) print m[3]; if (m[4] !~ /^0+$/) print m[4] }' "$IDX_TMP/rclog" |
-    LC_ALL=C sort -u | git -C "$FMT_SRC" cat-file --batch > "$IDX_TMP/rcblobs" 2>/dev/null || return 1
+  # the blobs of the record files and the store files alone (a type's directory holds attachments,
+  # images too); a NUL made a space, the same length (awk would end the line there and lose count)
+  LC_ALL=C awk -F'\t' -v TYPES="$types" -v STORE="$DSM_STORE_FILE" '
+    BEGIN { nt = split(TYPES, tl, "|"); for (i = 1; i <= nt; i++) { split(tl[i], f, "\t"); d[i] = f[1] "/"; re[i] = f[2] } }
+    /^:/ {
+      p = $2; k = (p == STORE || p == "README.md")
+      for (i = 1; !k && i <= nt; i++) if (substr(p, 1, length(d[i])) == d[i] && substr(p, length(d[i]) + 1) ~ re[i]) k = 1
+      if (!k) next
+      split($1, m, " "); if (m[3] !~ /^0+$/) print m[3]; if (m[4] !~ /^0+$/) print m[4]
+    }' "$IDX_TMP/rclog" |
+    LC_ALL=C sort -u > "$IDX_TMP/rcshas" || return 1
+  git -C "$FMT_SRC" cat-file --batch < "$IDX_TMP/rcshas" > "$IDX_TMP/rcraw" 2>/dev/null || return 1
+  LC_ALL=C tr '\000' ' ' < "$IDX_TMP/rcraw" > "$IDX_TMP/rcblobs" || return 1
   LC_ALL=C awk -v MAP="$ANFS_DSM_LIB_HOME/format/names3.tsv" -v BLOBS="$IDX_TMP/rcblobs" -v TYPES="$types" \
     -v ID="$FMT_ID_PAT" -v STORE="$DSM_STORE_FILE" -v OLD="$DSM_OLD_TOOL" "$_IDX_CHANGES_AWK" \
     "$ANFS_DSM_LIB_HOME/format/names3.tsv" "$IDX_TMP/rcblobs" "$IDX_TMP/rclog" > "$IDX_TMP/rc" || return 1

@@ -259,7 +259,9 @@ anfs/ui's, tested there).
 ## Changes
 
 - **0.53.0-dev.1**, 2026-12-30 (anfs-m8uj0 Q16 c): the index fills `record_changes`, each field a
-  commit changed, read on from `changes_head`; a rename and a format's migration none.
+  commit changed, read on from `changes_head`; a rename and a format's migration none. Only the
+  record files' blobs are read (an image in `items/`, its NULs, had thrown the count off and lost
+  the next blob's record): an index filled before that is read again with `dsm index --rebuild`.
 
 - **0.53.0-dev.1**, 2026-12-29 (anfs-2zt2u): FORMAT 3.1, blocked by: an item's `after_ids` is
   `blocked_by_ids`, the marker `**Blocked by:**` is `**Waiting on:**` (its rule `waiting`, and

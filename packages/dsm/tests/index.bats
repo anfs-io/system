@@ -267,6 +267,11 @@ setup() {
   at 2026-12-04T09:00:00+08:00 commit_docs rename
   awk '/^state: ready$/ { print "state: done"; print "closed_at: \"2026-12-05T09:30:00+08:00\""; next } { print }' items/acme-p0p0-pear-renamed.md > x && mv x items/acme-p0p0-pear-renamed.md
   at 2026-12-05T09:30:00+08:00 commit_docs done
+  # an attachment of no record type beside them, NULs in it, then a record in the same commit
+  local n
+  for n in 1 2 3 4 5 6; do printf 'PNG%s\0\0\r\n\0bin\0\n---\nid: acme-zzzz\n---\n' "$n" > "items/acme-p0p0-$n.png"; done
+  item acme-m1m1-melon "id: acme-m1m1\ntitle: Melon\nkind: idea\nstate: draft\n" "a NUL\0in its body\n"
+  at 2026-12-05T10:00:00+08:00 commit_docs attachment
   git rm -q items/acme-x9z2-two.md
   at 2026-12-06T12:00:00+08:00 commit_docs gone
   want="type|-|item|2026-12-02T10:00:00+08:00
@@ -283,10 +288,13 @@ closed_at|-|2026-12-05T09:30:00+08:00|2026-12-05T09:30:00+08:00"
   dsm index >/dev/null
   [ "$(rows acme-p0p0)" = "$want" ] || { diff <(rows acme-p0p0) <(printf '%s\n' "$want") >&2; false; }
   # each row its commit's: the done one's is the commit that made it
-  [ "$(DB "SELECT c.sha FROM record_changes r JOIN commits c ON c.id = r.commit_id WHERE r.record_id = 'acme-p0p0' AND r.field = 'closed_at'")" = "$(git rev-parse HEAD~1)" ]
+  [ "$(DB "SELECT c.sha FROM record_changes r JOIN commits c ON c.id = r.commit_id WHERE r.record_id = 'acme-p0p0' AND r.field = 'closed_at'")" = "$(git rev-parse HEAD~2)" ]
   # a record gone: each of its fields gone; the setup's records appeared in its first commit
   [ "$(DB "SELECT count(*) FROM record_changes WHERE record_id = 'acme-x9z2' AND new_value IS NULL")" = 8 ]
   [ "$(DB "SELECT new_value FROM record_changes WHERE record_id = 'alpha' AND field = 'objective'")" = "The first unit" ]
+  # the attachment is no record; the record beside it read whole
+  [ "$(DB "SELECT count(*) FROM record_changes WHERE record_id = 'acme-zzzz' OR record_id LIKE 'acme-p0p0-%'")" = 0 ]
+  [ "$(rows acme-m1m1 | cut -d'|' -f1,3 | tr '\n' ' ')" = "type|item id|acme-m1m1 title|Melon kind|idea state|draft " ]
   # read to HEAD; a rebuild makes the same rows
   [ "$(DB "SELECT value FROM internal_metadata WHERE key = 'changes_head'")" = "$(git rev-parse HEAD)" ]
   dsm index --rebuild >/dev/null
