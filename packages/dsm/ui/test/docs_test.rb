@@ -20,8 +20,8 @@ class DsmDocsBase < PluginTest
   def fixtures
     @fixtures ||= {
       "dsm.store.list" => fixture("store-list.json"),
-      "wsm.repo.list" => fixture("wsm-repo-list.json"),
-      "wsm.space.list" => [],
+      DsmUi::WSM_REPOS => fixture("wsm-repo-list.json"),
+      DsmUi::WSM_SPACES => [],
       ["dsm.doc.list", { "store" => repo }] => fixture("docs.json"),
       ["dsm.decision.list", { "store" => repo }] => decisions.select { it["kind"] == "adr" },
       ["wim.decision.list", { "store" => repo }] => decisions.select { it["kind"] == "unit" },

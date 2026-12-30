@@ -20,8 +20,8 @@ class DsmQuestionsBase < PluginTest
   def fixtures
     @fixtures ||= {
       "dsm.store.list" => fixture("store-list.json"),
-      "wsm.repo.list" => fixture("wsm-repo-list.json"),
-      "wsm.space.list" => [],
+      DsmUi::WSM_REPOS => fixture("wsm-repo-list.json"),
+      DsmUi::WSM_SPACES => [],
       ["dsm.question.list", { "store" => repo }] => questions,
       counts_key(repo) => [counts_for(repo, questions:)]
     }

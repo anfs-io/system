@@ -101,7 +101,7 @@ class KeptByVersionTest < UiTest
     assert_equal(2, asked(rpc, "rpc.discover"))
   end
 
-  test "never waits on rpc.discover: every read kept until it answers, then what was kept of its methods forgotten (jersey anfs-6deiy)" do
+  test "never waits on rpc.discover: every read kept until it answers, then its methods forgotten (anfs-6deiy)" do
     clock = Later.new
     rpc = Anfs::KeptByVersion.install(tools, clock:)
     2.times { rpc.cached("wim.count", store: ["a/docs"]) }

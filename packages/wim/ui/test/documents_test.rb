@@ -16,8 +16,8 @@ class WimDocumentsBase < PluginTest
   def fixtures
     @fixtures ||= {
       "dsm.store.list" => fixture("store-list.json"),
-      "wsm.repo.list" => fixture("wsm-repo-list.json"),
-      "wsm.space.list" => [],
+      WimUi::WSM_REPOS => fixture("wsm-repo-list.json"),
+      WimUi::WSM_SPACES => [],
       ["wim.item.list", { "store" => repo }] => fixture("list.json"),
       ["wim.item.show", { "ref" => "anfs-v19zc", "store" => repo }] => fixture("show-anfs-v19zc.json"),
       ["wim.item.show", { "ref" => "toolkit-api", "store" => repo }] => fixture("show-unit-toolkit-api.json"),

@@ -47,8 +47,8 @@ class WimGraphBase < PluginTest
   def fixtures
     @fixtures ||= {
       "dsm.store.list" => fixture("store-list.json"),
-      "wsm.repo.list" => fixture("wsm-repo-list.json"),
-      "wsm.space.list" => [],
+      WimUi::WSM_REPOS => fixture("wsm-repo-list.json"),
+      WimUi::WSM_SPACES => [],
       ["wim.item.list", { "store" => repo }] => list,
       ["wim.item.show", { "ref" => "anfs-0pj3", "store" => repo }] => item,
       ["dsm.question.list", { "id" => "anfs-0pj3", "store" => repo }] => [],

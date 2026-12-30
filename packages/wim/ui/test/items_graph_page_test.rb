@@ -18,8 +18,8 @@ class WimPagesBase < PluginTest
   def fixtures
     @fixtures ||= {
       "dsm.store.list" => fixture("store-list.json"),
-      "wsm.repo.list" => fixture("wsm-repo-list.json"),
-      "wsm.space.list" => [],
+      WimUi::WSM_REPOS => fixture("wsm-repo-list.json"),
+      WimUi::WSM_SPACES => [],
       ["wim.graph.show", { "all" => true, "store" => repo }] => fixture("graph-all.json"),
       ["wim.graph.show", { "all" => true, "unit_id" => "gamma", "store" => repo }] =>
         fixture("graph-all-unit-gamma.json"),

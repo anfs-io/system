@@ -24,8 +24,8 @@ class WimItemsBase < PluginTest
   def fixtures
     @fixtures ||= {
       "dsm.store.list" => fixture("store-list.json"),
-      "wsm.repo.list" => fixture("wsm-repo-list.json"),
-      "wsm.space.list" => [],
+      WimUi::WSM_REPOS => fixture("wsm-repo-list.json"),
+      WimUi::WSM_SPACES => [],
       ["wim.item.list", { "store" => repo }] => fixture("list.json"),
       ["wim.item.show", { "ref" => "anfs-skck", "store" => repo }] => fixture("show-anfs-skck.json"),
       # written for anfs-krnm (anfs's docs keep no catalog yet), in wim feature list's and dsm store show's keys
@@ -738,7 +738,7 @@ class WimItemsAboveTest < WimItemsBase
                                   fixture("store-list.json").first.merge("store" => "org", "space" => "org",
                                                                          "spaces" => { "org" => {} },
                                                                          "source_id" => org, "prefix" => "org")]
-    fixtures["wsm.repo.list"] += [{ "repository" => org, "dir" => "/home/me/spaces/org/docs" }]
+    fixtures[WimUi::WSM_REPOS] += [{ "repository" => org, "dir" => "/home/me/spaces/org/docs" }]
     fixtures[["wim.item.list", { "store" => repo, "up" => true }]] =
       fixture("list.json").map { it.merge("store" => "anfs") } + [above]
   end
@@ -1157,7 +1157,7 @@ class WimProjectSettingTest < WimItemsBase
     assert_has(body, '<span class="items-project">Every space</span>')
     cnfs = { "store" => "cnfs", "space" => "cnfs", "source_id" => "cnfs/docs", "prefix" => "cnfs" }
     fixtures["dsm.store.list"] += [fixture("store-list.json").first.merge(cnfs)]
-    fixtures["wsm.repo.list"] += [{ "repository" => "cnfs/docs", "dir" => "/x" }]
+    fixtures[WimUi::WSM_REPOS] += [{ "repository" => "cnfs/docs", "dir" => "/x" }]
     fixtures[["wim.item.list", { "store" => "cnfs/docs" }]] = [fixture("list.json").first.merge("id" => "cnfs-a1b2")]
     ui.opts[:plugins]["items"].changed!
     get "/admin/items"
@@ -1174,10 +1174,10 @@ class WimProjectSettingTest < WimItemsBase
   end
 
   test "addresses a store whose source is a source link: wsm space list's sources, not repo list's rows (anfs-pdmzq)" do
-    fixtures["wsm.repo.list"] = []
+    fixtures[WimUi::WSM_REPOS] = []
     link = { "source" => "anfs/docs", "name" => "docs", "dir" => "/home/me/sources/anfs/docs", "status" => "ok" }
     space = { "space" => "anfs-dev", "dir" => "/home/me/spaces/anfs-dev", "sources" => { "docs" => link } }
-    fixtures["wsm.space.list"] = [space]
+    fixtures[WimUi::WSM_SPACES] = [space]
 
     get "/admin/items"
 
@@ -1190,7 +1190,7 @@ class WimProjectSettingTest < WimItemsBase
   end
 
   test "says so when no project can be addressed" do
-    fixtures["wsm.repo.list"] = []
+    fixtures[WimUi::WSM_REPOS] = []
 
     get "/admin/items"
 
@@ -1219,7 +1219,7 @@ module RwsProject
                                                                           "spaces" => { "rws" => {},
                                                                                         "rws/infra" => {} },
                                                                           "source_id" => rws, "prefix" => "rws")]
-    fixtures["wsm.repo.list"] += [{ "repository" => rws, "dir" => "/home/me/spaces/rws/docs" }]
+    fixtures[WimUi::WSM_REPOS] += [{ "repository" => rws, "dir" => "/home/me/spaces/rws/docs" }]
     fixtures[["wim.item.show", { "ref" => "rws-udlp", "store" => rws }]] = rws_item
     fixtures[["wim.item.list", { "store" => rws }]] =
       fixture("list.json").first(3).map { it.merge("unit_id" => "sites", "store" => "rws") }
@@ -1385,7 +1385,7 @@ class WimStoreBelowTest < WimItemsBase
                                                     "spaces" => { "anfs-dev/other" => {} },
                                                     "source_id" => "anfs-dev/other-docs", "prefix" => "two")
     fixtures["dsm.store.list"] += [second]
-    fixtures["wsm.repo.list"] += [{ "repository" => "anfs-dev/other-docs", "dir" => "/home/me/x" }]
+    fixtures[WimUi::WSM_REPOS] += [{ "repository" => "anfs-dev/other-docs", "dir" => "/home/me/x" }]
     get "/anfs-dev/items"
 
     assert_has(body, "No docs store")

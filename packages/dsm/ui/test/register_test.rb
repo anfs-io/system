@@ -32,8 +32,8 @@ class DsmRegisterBase < PluginTest
   def fixtures
     @fixtures ||= {
       "dsm.store.list" => fixture("store-list.json"),
-      "wsm.repo.list" => fixture("wsm-repo-list.json"),
-      "wsm.space.list" => [],
+      DsmUi::WSM_REPOS => fixture("wsm-repo-list.json"),
+      DsmUi::WSM_SPACES => [],
       ["dsm.notice.list", { "store" => repo }] => notices,
       ["dsm.notice.show", { "id" => v2, "store" => repo }] => fixture("notice-show.json"),
       ["dsm.notice.show", { "id" => proposal, "store" => repo }] => fixture("notice-show-proposed.json"),

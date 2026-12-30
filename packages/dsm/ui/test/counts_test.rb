@@ -42,8 +42,8 @@ class DsmCountsBase < PluginTest
   def fixtures
     @fixtures ||= {
       "dsm.store.list" => stores,
-      "wsm.repo.list" => repos,
-      "wsm.space.list" => [],
+      DsmUi::WSM_REPOS => repos,
+      DsmUi::WSM_SPACES => [],
       ["dsm.notice.list", { "store" => repo }] => [],
       ["dsm.notice.list", { "store" => other }] => []
     }

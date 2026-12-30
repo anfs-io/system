@@ -19,8 +19,8 @@ class DsmSearchTest < PluginTest
   def fixtures
     @fixtures ||= {
       "dsm.store.list" => fixture("store-list.json"),
-      "wsm.repo.list" => fixture("wsm-repo-list.json"),
-      "wsm.space.list" => [],
+      DsmUi::WSM_REPOS => fixture("wsm-repo-list.json"),
+      DsmUi::WSM_SPACES => [],
       # paged (--limit): dsm search's page, {rows, next_cursor} (anfs-2osq0)
       ["dsm.search", { "word" => ["ui"], "store" => repo, "limit" => "200" }] =>
         { "rows" => found, "next_cursor" => "ab" }

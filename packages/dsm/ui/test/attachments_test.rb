@@ -28,8 +28,8 @@ class DsmAttachmentsTest < PluginTest
   def fixtures
     @fixtures ||= {
       "dsm.store.list" => fixture("store-list.json"),
-      "wsm.repo.list" => fixture("wsm-repo-list.json"),
-      "wsm.space.list" => [],
+      DsmUi::WSM_REPOS => fixture("wsm-repo-list.json"),
+      DsmUi::WSM_SPACES => [],
       ["dsm.attachment.show", { "path" => DOT, "store" => repo }] => fixture("attachment-dot.json"),
       ["dsm.attachment.show", { "path" => SVG, "store" => repo }] => svg,
       ["dsm.record.show", { "ref" => RESEARCH, "store" => repo }] => fixture("show-research.json")

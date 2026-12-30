@@ -43,8 +43,8 @@ class WimCountsBase < PluginTest
   def fixtures
     @fixtures ||= {
       "dsm.store.list" => stores,
-      "wsm.repo.list" => repos,
-      "wsm.space.list" => [],
+      WimUi::WSM_REPOS => repos,
+      WimUi::WSM_SPACES => [],
       ["wim.item.list", { "store" => repo }] => fixture("list.json"),
       ["wim.item.list", { "store" => other }] => fixture("list.json"),
       ["agm.message.list", { "to" => "person" }] => []

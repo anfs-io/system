@@ -47,10 +47,11 @@ module DsmUi
   end
 
   # dsm's stores, wsm's repositories and its spaces (the sources each works on, which wsm repo
-  # leaves out: anfs-pdmzq), at once
+  # leaves out: anfs-pdmzq), at once; of wsm's only the columns read here (addressable,
+  # source_repos), so wsm asks no clone's git nor the spaces' skills (3-4 s cold: jersey anfs-6deiy)
   def stores_read(plugin)
-    read_all(plugin, ->(anfs) { anfs.dsm.store.list }, ->(anfs) { anfs.wsm.repo.list },
-             ->(anfs) { anfs.wsm.space.list })
+    read_all(plugin, ->(anfs) { anfs.dsm.store.list }, ->(anfs) { anfs.wsm.repo.list(columns: REPO_COLUMNS) },
+             ->(anfs) { anfs.wsm.space.list(columns: SPACE_COLUMNS) })
   end
 
   def addressable(projects, repos, spaces = nil)
