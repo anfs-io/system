@@ -3,6 +3,8 @@
 # validate (a written report's narrative against its window's facts), in the validate group's rows.
 # Run: bats packages/rsm/tests/validate.bats </dev/null
 
+bats_require_minimum_version 1.5.0
+
 load helper
 setup() { rsm_setup; }
 
@@ -72,7 +74,7 @@ definition() { mkdir -p "$HOME/mine/report-definitions/$1"; cat > "$HOME/mine/re
   [ "$status" -eq 0 ]
 }
 
-@test "report: a written report against its window's facts, by id or path; one rsm did not write, or none, fails" {
+@test "report: a written report against its window's facts, by id or path; one written by hand is a skip, none fails" {
   acme
   rsm run weekly-summary --since "2026-12-15 00:00 +08" || true
   F=$(dsm record list --type reports --json | jq -r '.[0].path')
@@ -92,5 +94,18 @@ definition() { mkdir -p "$HOME/mine/report-definitions/$1"; cat > "$HOME/mine/re
   other=$(dsm record list --type reports --json | jq -r --arg id "$id" 'map(select(.id != $id))[0].id')
   run rsm validate "$other" acme-n0ne --json
   [ "$status" -eq 1 ]
-  [ "$(jq -r '[.[] | .rule + ":" + .status] | join(",")' <<< "$output")" = "fields:fail,report:fail" ]
+  [ "$(jq -r '[.[] | .rule + ":" + .status] | join(",")' <<< "$output")" = "fields:skip,report:fail" ]
+}
+
+@test "report: the narrative's checks read an event with no subject (its tool is no name)" {
+  # shellcheck source=/dev/null
+  source "$_RSM_SELF/home/.local/lib/anfs/tools/rsm/report.sh"
+  printf '%s\n' '{"commits":[],"sources":[{"repo":"app"}],"events":{"items":[{"subject":null},{"subject":"anfs/tools/ppm"}]},"host":"h"}' \
+    > "$BATS_TEST_TMPDIR/facts.json"
+  printf '# Notes\n\nppm moved.\n' > "$BATS_TEST_TMPDIR/body.md"
+  RS_EFF='{"checks":["internals"]}'
+  run --separate-stderr _rs_output_findings "$BATS_TEST_TMPDIR/body.md" "$BATS_TEST_TMPDIR/facts.json"
+  [ "$status" -eq 0 ]
+  [ -z "$stderr" ]
+  [ "$output" = $'internals\ttool or host: ppm' ]
 }

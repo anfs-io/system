@@ -653,8 +653,9 @@ _rs_validate_record() {
   fi
   file="$RR_PATH" fm="$RR_FM"
   [[ "$thing" == */* ]] || thing="$RR_ID"
+  # a report written by hand holds what it has (Quire: type, id and title): no window to check it against
   if ! jq -e '.entry != null and .window_from_at != null and .window_to_at != null' <<< "$fm" >/dev/null; then
-    anfs_finding "$thing" fields fail "not a report rsm wrote (it has no entry or window)" file="$file"; return 0
+    anfs_finding "$thing" fields skip "written by hand (no entry or window): nothing of rsm's to check" file="$file"; return 0
   fi
   local entry
   entry=$(jq -r .entry <<< "$fm")
@@ -714,7 +715,7 @@ $f[0] as $F |
 ($F.commits | map(.sha)) as $shas |
 ($plain | split(" ") | map(select(length > 0))) as $plainw |
 (($F.sources | map(.repo)) + (($F.versions // []) | map(.package | split("/") | .[-1])) +
- (($F.events.items // []) | map(.subject // "" | split("/") | .[-1] | select(test("^[a-z][a-z0-9-]+$")))) +
+ (($F.events.items // []) | map(.subject // "" | split("/") | .[-1] // "" | select(test("^[a-z][a-z0-9-]+$")))) +
  ["git"] + (if ($F.host // "") != "" then [$F.host | ascii_downcase] else [] end)
  | unique | map(select(length > 1)) - $plainw) as $ids |
 def tokens($re): [$body | scan($re)] | map(if type == "array" then .[0] else . end) | unique;
