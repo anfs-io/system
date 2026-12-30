@@ -31,7 +31,8 @@ module Anfs
               version: nil
 
         attributes(
-          :asked, :by, :how, :name, :path, :ref, :skill, :status, :links, :skill_md
+          :asked, :by, :how, :name, :path, :ref, :skill, :status, :kind, :links, :requires,
+          :skill_md
         )
 
         # Install skills at the user scope, and record who asked (psm.skill.install)

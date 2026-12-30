@@ -1386,8 +1386,8 @@ module Anfs
           #
           # ShowResult::Counts: blueprints (Numeric, nil), containers (Numeric, nil), images (Numeric, nil),
           # isos (Numeric, nil), machines (Numeric, nil), packages (Numeric, nil), people (Numeric, nil),
-          # releases (Numeric, nil), reports (Numeric, nil), skills (Numeric, nil), spaces (Numeric, nil),
-          # stacks (Numeric, nil), targets (Numeric, nil).
+          # releases (Numeric, nil), report_definitions (Numeric, nil), skills (Numeric, nil), spaces (Numeric,
+          # nil), stacks (Numeric, nil), targets (Numeric, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             ahead: nil,
             behind: nil,
@@ -1408,7 +1408,7 @@ module Anfs
               packages: nil,
               people: nil,
               releases: nil,
-              reports: nil,
+              report_definitions: nil,
               skills: nil,
               spaces: nil,
               stacks: nil,

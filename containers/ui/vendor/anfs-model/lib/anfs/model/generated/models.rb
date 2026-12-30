@@ -14,6 +14,7 @@ require_relative "agm"
 require_relative "cxm"
 require_relative "dsm"
 require_relative "fleet"
+require_relative "rsm"
 require_relative "tsm"
 require_relative "wim"
 
@@ -22,6 +23,7 @@ module Anfs
   Collection = ::Anfs::Model::Anfs::UiCollection
   Container = ::Anfs::Model::Pcm::Container
   Context = ::Anfs::Model::Cxm::Context
+  Definition = ::Anfs::Model::Rsm::Definition
   Guard = ::Anfs::Model::Agm::Guard
   Harness = ::Anfs::Model::Agm::Harness
   Hook = ::Anfs::Model::Agm::Hook

@@ -314,25 +314,18 @@ module Anfs
           _call("dsm.index", params, &)
         end
 
-        # Move a store to format 3's names, then 3.1's, once each
+        # Move a format 3 store to 3.1's names, once
         #
-        # --to 3 (FORMAT.md 11): every item's, unit's and document's front matter, its
-        # Q&A sidecars and notices, in format 3's names, by the one name map
-        # (format/names3.tsv): unit_id, after_ids, created_at and closed_at (the time
-        # of the commit git has on the day written, else 14:00 local, counted),
-        # repo_names (old labels made today's), name (one word), refs as {store_id,
-        # record_id}; keys it drops kept in git only. Bodies are never changed, nor a
-        # key the map does not name. Writes a root index.md (OKF's bundle) when there
-        # is none, and format: "3" in .anfs/store.yml.
-        # --to 3.1, on a format 3 store: the items' after_ids made blocked_by_ids and
-        # the items' and units' **Blocked by:** markers **Waiting on:** (the map's 3.1
-        # rows; nothing else changes), and format: "3.1". Again: nothing to do. -n
-        # says what it would do.
+        # --to 3.1 (FORMAT.md 11), on a format 3 store: the items' after_ids made
+        # blocked_by_ids and the items' and units' **Blocked by:** markers **Waiting
+        # on:** (the one name map's 3.1 rows, format/names3.tsv; nothing else
+        # changes), and format: "3.1". Again: nothing to do. -n says what it would
+        # do.
         #
         # Method dsm.migrate (dsm migrate). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
-        # @param to [String, Numeric] 3 (the front matter's names) or 3.1 (blocked by) (version)
+        # @param to [String, Numeric] 3.1 (blocked by) (version)
         # @param dry_run [Boolean] Say what it would do; change nothing
         # @param commit [Boolean] Commit it, one commit of only the paths it changed
         # @param trailer [String, Numeric, Array<String, Numeric>] A trailer for the commit's message (give it
@@ -1287,8 +1280,8 @@ module Anfs
 
           # One record or document: its fields, files, documents and refs
           #
-          # REF is an id, a name (the record that holds it, else the latest that did,
-          # said), a path or <id>#<anchor>; a document's (an attachment's too)
+          # REF is an id, a name (the one record that has it: never reused), a path or
+          # <id>#<anchor>; a document's (an attachment's too)
           # path (FORMAT.md 2.9) is the document (its fields, what names it; --front-
           # matter: its front matter whole, as JSON). A record's --json: id,
           # name, type, path, url, title, blob, commit, branches and
@@ -1340,22 +1333,25 @@ module Anfs
 
           # A new record of a type dsm keeps, placed by its declaration
           #
-          # --from: its text whole (front matter and body: its tool's), type: its
-          # type's noun when given. dsm places it (the type's place:), gives its id
-          # (the store's prefix and a hash; a named type's: --name, else its front
-          # matter's id) and its name by the type's alias: rule (a record that holds a
-          # word and has none is given one: a word of core's list none holds), and
-          # writes generated: for an agent (ANFS_ACTOR). 73: its file is there, or a
-          # given name is held. Prints its path, then its link in the anfs ui; --json:
-          # id, type, name, path, url, commit.
+          # KEY=VALUE: its front matter's values (as update's), written by dsm after
+          # type: (its type's noun) in the order given; --body-from: its body; --from:
+          # its text whole (front matter and body), the values set on it. dsm places
+          # it (the type's place:), gives its id (the store's prefix and a hash; a
+          # named type's: --name, else its front matter's id) and its name by the
+          # type's alias: rule (an empty name field is given a word no record has, two
+          # or three once the words are spent), and writes generated: for an agent
+          # (ANFS_ACTOR). 73: its file is there, or a given name is held. Prints its
+          # path, then its link in the anfs ui; --json: id, type, name, path, url, commit.
           #
           # Method dsm.record.create (dsm create; aliases: new). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param type [String, Numeric] The record's type (dsm record list --type) (type)
           # @param from [String, Numeric] Its text whole, front matter too (- is stdin) (file)
+          # @param body_from [String, Numeric] Its body (- is stdin) (file)
           # @param slug [String, Numeric] Its file's slug (default: its title's) (slug)
           # @param name [String, Numeric] A named type's id (name)
+          # @param words [String, Numeric] The words its name is given from (default: core's) (file)
           # @param commit [Boolean] Commit it
           # @param message [String, Numeric] The commit's subject (--commit) (text)
           # @param items [String, Numeric] The commit's Dsm-Item: trailers (default: its id; --commit) (ids)
@@ -1365,14 +1361,18 @@ module Anfs
           # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param assignment [String, Numeric, Array<String, Numeric>] (the argument [assignment...];
+          #   assignment)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def create(
             type: nil,
             from: nil,
+            body_from: nil,
             slug: nil,
             name: nil,
+            words: nil,
             commit: nil,
             message: nil,
             items: nil,
@@ -1381,13 +1381,16 @@ module Anfs
             store: nil,
             space: nil,
             yes: nil,
+            assignment: nil,
             &
           )
             params = {
               "type" => type,
               "from" => from,
+              "body_from" => body_from,
               "slug" => slug,
               "name" => name,
+              "words" => words,
               "commit" => commit,
               "message" => message,
               "items" => items,
@@ -1395,21 +1398,23 @@ module Anfs
               "source" => source,
               "store" => store,
               "space" => space,
-              "yes" => yes
+              "yes" => yes,
+              "assignment" => assignment
             }
             _call("dsm.record.create", params, &)
           end
 
           # Change a record: its front matter keys, its body, or its text whole
           #
-          # KEY=VALUE sets a front matter key (VALUE as YAML: done, "a: b", [a, b];
-          # a key it lacks goes before generated:), KEY= takes it out; --from: its
-          # text whole (front matter and body, its id kept); --body-from: its body
-          # (below the front matter). --if BLOB: refused (75) when its file is no
-          # longer that blob (what was read is stale). Its name made right by its
-          # type's rule (a word another record holds now is given up for a new one).
-          # Written, not committed: dsm record commit, or --commit. --json: id, type,
-          # name, path, blob, commit, changed.
+          # KEY=VALUE sets a front matter key (VALUE as YAML: done, "a: b", [a, b],
+          # JSON; written in dsm's form: flow lists and maps, a reference's map
+          # {store_id, record_id}; a key it lacks goes before generated:), KEY= takes
+          # it out; --from: its text whole (front matter and body, its id kept);
+          # --body-from: its body (below the front matter). --if BLOB: refused (75)
+          # when its file is no longer that blob (what was read is stale). Its name
+          # made right by its type's rule (one another record has refused, 73; an
+          # empty one given a word). Written, not committed: dsm record commit, or
+          # --commit. --json: id, type, name, path, blob, commit, changed.
           #
           # Method dsm.record.update (dsm update; aliases: set). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
@@ -1417,6 +1422,7 @@ module Anfs
           # @param from [String, Numeric] Its text whole (- is stdin) (file)
           # @param body_from [String, Numeric] Its body (- is stdin) (file)
           # @param if [String, Numeric] Only if its file is this blob (75 when not) (blob)
+          # @param words [String, Numeric] The words its name is given from (default: core's) (file)
           # @param commit [Boolean] Commit it
           # @param message [String, Numeric] The commit's subject (--commit) (text)
           # @param items [String, Numeric] The commit's Dsm-Item: trailers (default: its id; --commit) (ids)
@@ -1437,6 +1443,7 @@ module Anfs
             from: nil,
             body_from: nil,
             if: nil,
+            words: nil,
             commit: nil,
             message: nil,
             items: nil,
@@ -1452,6 +1459,7 @@ module Anfs
               "from" => from,
               "body_from" => body_from,
               "if" => binding.local_variable_get(:if),
+              "words" => words,
               "commit" => commit,
               "message" => message,
               "items" => items,
@@ -2600,18 +2608,21 @@ module Anfs
         # dsm store: 4 methods
         class Store < ::Anfs::SDK::Tool
           # The result of dsm.store.list: a row with the fields above (Array<String>), deprecated
-          # (Array<String>), file (String, nil), id (String, nil), ids (Array<String>), kind (String, nil),
-          # prefix (String, nil), repos (Array<String>), settings (String, nil), source (String, nil), source_id
-          # (String, nil), space (String, nil), spaces (Hash, nil), store (String, nil), up (String, nil).
+          # (Array<String>), file (String, nil), format (String, nil), id (String, nil), ids (Array<String>),
+          # kind (String, nil), prefix (String, nil), repos (Array<String>), rules (Hash, nil), settings
+          # (String, nil), source (String, nil), source_id (String, nil), space (String, nil), spaces (Hash,
+          # nil), store (String, nil), up (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             above: :array,
             deprecated: :array,
             file: nil,
+            format: nil,
             id: nil,
             ids: :array,
             kind: nil,
             prefix: nil,
             repos: :array,
+            rules: nil,
             settings: nil,
             source: nil,
             source_id: nil,
@@ -2622,10 +2633,11 @@ module Anfs
           )
 
           # The result of dsm.store.show: the object with the fields above (Array<Hash>), adr (Hash), deprecated
-          # (Array<String>), docs (String, nil), file (String, nil), for_space (String, nil), id (String, nil),
-          # kind (String, nil), planned (Array<String>), prefix (String, nil), priorities (Hash), register
-          # (String, nil), repos (Array<Hash>), settings (String, nil), source (Hash), space (String, nil),
-          # store (String, nil), unresolved (Array<Hash>).
+          # (Array<String>), docs (String, nil), file (String, nil), for_space (String, nil), format (String,
+          # nil), id (String, nil), id_pattern (String, nil), kind (String, nil), planned (Array<String>),
+          # prefix (String, nil), priorities (Hash), register (String, nil), repos (Array<Hash>), rules (Hash),
+          # settings (String, nil), source (Hash), space (String, nil), store (String, nil), unresolved
+          # (Array<Hash>).
           #
           # ShowResult::AboveItem: id (String, nil), path (String, nil), source_id (String, nil), space (String,
           # nil), store (String, nil).
@@ -2653,7 +2665,9 @@ module Anfs
             docs: nil,
             file: nil,
             for_space: nil,
+            format: nil,
             id: nil,
+            id_pattern: nil,
             kind: nil,
             planned: :array,
             prefix: nil,
@@ -2664,6 +2678,7 @@ module Anfs
               id: nil,
               path: nil
             ),
+            rules: nil,
             settings: nil,
             source: ::Anfs::SDK::Result.one(
               id: nil,
@@ -2690,7 +2705,10 @@ module Anfs
           # up the tree): its dir and its register; deprecated the old keys it is read from (unmigrated: no
           # .anfs/store.yml yet,
           # dsm migrate). A store whose settings cannot be read is a warning naming it,
-          # and is left out; so is an id that names no repo (dsm validate).
+          # and is left out; so is an id that names no repo (dsm validate). --json's
+          # rules are the store's rules, declared (the id and name grammars, each record
+          # kind's place and the pattern its paths match), what any client applies and
+          # never copies; their version moves when one of them does (dsm help stores).
           #
           # Method dsm.store.list (dsm store list; aliases: ls). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
@@ -2714,6 +2732,8 @@ module Anfs
           # @param up [String, Array<String>] Only the rows whose up matches: globs (--up=GLOBS)
           # @param above [String, Array<String>] Only the rows whose above matches: globs (--above=GLOBS)
           # @param spaces [String, Array<String>] Only the rows whose spaces matches: globs (--spaces=GLOBS)
+          # @param format [String, Array<String>] Only the rows whose format matches: globs (--format=GLOBS)
+          # @param rules [String, Array<String>] Only the rows whose rules matches: globs (--rules=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -2744,6 +2764,8 @@ module Anfs
             up: nil,
             above: nil,
             spaces: nil,
+            format: nil,
+            rules: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -2769,6 +2791,8 @@ module Anfs
               "up" => up,
               "above" => above,
               "spaces" => spaces,
+              "format" => format,
+              "rules" => rules,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
