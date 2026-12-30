@@ -25,7 +25,7 @@ flowchart LR
   E["an edge<br/>(Cloudflare Tunnel)"] -.-> T
   subgraph N["the shared network (dev-net)"]
     T --> A["your app"]
-    A -->|_PCM_POSTGRES_URL| P[("postgres<br/>a database and role per app")]
+    A -->|ANFS_PCM_POSTGRES_URL| P[("postgres<br/>a database and role per app")]
     A -->|ANFS_PCM_VALKEY_URL| V[("valkey<br/>a database number per app")]
   end
 ```
@@ -77,7 +77,7 @@ services:
   web:
     build: .
     environment:
-      DATABASE_URL: ${_PCM_POSTGRES_URL}
+      DATABASE_URL: ${ANFS_PCM_POSTGRES_URL}
       REDIS_URL: ${ANFS_PCM_VALKEY_URL}
 x-pcm:
   depends_on:
@@ -97,9 +97,9 @@ What each bind gives you:
 
 | Dependency | Its bind hook | Your app gets |
 | --- | --- | --- |
-| postgres | a login role and database `myapp`, the role's (never the superuser); `extensions=a,b` adds extensions only a superuser may create | `_PCM_POSTGRES_URL`, `_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_DATABASE` |
+| postgres | a login role and database `myapp`, the role's (never the superuser); `extensions=a,b` adds extensions only a superuser may create | `ANFS_PCM_POSTGRES_URL`, `_HOST`, `_PORT`, `_USER`, `_PASSWORD`, `_DATABASE` |
 | valkey | a logical database number of its own, kept across restarts | `ANFS_PCM_VALKEY_URL`, `_HOST`, `_PORT`, `_DATABASE` |
-| the proxy (from `ingress:`) | a route for each host | `PCM_INGRESS_URL` |
+| the proxy (from `ingress:`) | a route for each host | `ANFS_PCM_INGRESS_URL` |
 
 The host in these URLs is `postgres` or `valkey`, the service's name on the shared network. The
 role's password is made once and kept by pcm for this machine, so it is the same at every `up`;
@@ -160,7 +160,7 @@ example.com: { provider: cloudflare-tunnel }
 ```
 
 The `cloudflare-tunnel` provider runs the `cloudflared` container, one tunnel per machine, and
-makes a DNS record for each host; Cloudflare terminates TLS, so `PCM_INGRESS_URL` is `https://`.
+makes a DNS record for each host; Cloudflare terminates TLS, so `ANFS_PCM_INGRESS_URL` is `https://`.
 It needs `CLOUDFLARE_API_TOKEN` (from fnox, if you keep secrets there). The `local` provider
 publishes nothing, for names your LAN already resolves. These two are the only providers built.
 

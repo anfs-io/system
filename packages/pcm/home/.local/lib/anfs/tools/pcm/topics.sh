@@ -132,7 +132,7 @@ A service's compose.yml may declare other pcm services it needs:
 attaches the service to the shared network and runs the dependency's
 `bind` hook (if present) with the settings as key=value args. Each
 KEY=VALUE line the hook prints is exported to the service's compose as
-PCM_<DEP>_<KEY>, e.g. _PCM_POSTGRES_URL. A value already set in the
+ANFS_PCM_<DEP>_<KEY>, e.g. ANFS_PCM_POSTGRES_URL. A value already set in the
 environment wins. `pcm remove` runs the dependency's `unbind` hook (if
 present) with the same settings; `pcm down` does not: a stopped service
 keeps its data and its credentials.
@@ -188,7 +188,7 @@ It is routed by the active proxy: the resource with `x-pcm.provides:
 proxy`, or the one ANFS_PCM_PROXY names when several do. The service implicitly
 depends on it, so `pcm up` starts the proxy first. The proxy's `labels` hook
 gets the ingress as key=value args and prints the labels pcm sets on the
-container; its `bind` hook prints the URL, exported as PCM_INGRESS_URL.
+container; its `bind` hook prints the URL, exported as ANFS_PCM_INGRESS_URL.
 EOF
 }
 

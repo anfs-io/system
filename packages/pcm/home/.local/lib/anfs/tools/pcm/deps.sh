@@ -98,8 +98,9 @@ hook_pairs() {
 }
 
 # Run dependency $2's bind hook for service $1 ($3: the spec as written).
-# Hook output lines KEY=VALUE are appended to PROVISIONED as PCM_<DEP>_<KEY>=VALUE, or under the
-# role's prefix when the dependency provides one (PCM_INGRESS_URL from the proxy).
+# Hook output lines KEY=VALUE are appended to PROVISIONED as ANFS_PCM_<DEP>_<KEY>=VALUE, or
+# under the role's prefix when the dependency provides one (ANFS_PCM_INGRESS_URL from the proxy):
+# public context values pcm gives what it runs (anfs-xgpo4).
 bind_dep() {
   local service="$1" dep="$2" spec="$3" output line
   has_hook bind "$dep" || return 0
@@ -111,7 +112,7 @@ bind_dep() {
   local prefix var role public=""
   role=$(service_role "$dep")
   prefix=$(role_prefix "$role")
-  [[ -n "$prefix" ]] || prefix="PCM_$(tr '[:lower:]-' '[:upper:]_' <<< "$(svc_name "$dep")")_"
+  [[ -n "$prefix" ]] || prefix="ANFS_PCM_$(tr '[:lower:]-' '[:upper:]_' <<< "$(svc_name "$dep")")_"
   # An edge publishing the first host knows its public URL; the proxy only knows the local one
   [[ "$role" == proxy ]] && public=$(ingress_public_url "$service")
   while IFS= read -r line; do

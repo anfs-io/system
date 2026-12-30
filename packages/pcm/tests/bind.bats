@@ -185,7 +185,7 @@ podman() {
   not grep -q "s3cret-value" "$T/anfs/state/anfs.log"
 }
 
-@test "up's binding is unchanged: a dependent gets PCM_DB_* from the same hook" {
+@test "up's binding is unchanged: a dependent gets ANFS_PCM_DB_* from the same hook" {
   define "$T/src/a/containers" app 'x-pcm:
   depends_on:
     db:
@@ -197,8 +197,30 @@ services:
   touch "$RUNNING_FILE"
   PROVISIONED=()
   start_deps a/app
-  [ "${PROVISIONED[*]}" == "PCM_DB_URL=postgres://u:s3cret-value@db:5432/x PCM_DB_PASSWORD=s3cret-value" ]
+  [ "${PROVISIONED[*]}" == "ANFS_PCM_DB_URL=postgres://u:s3cret-value@db:5432/x ANFS_PCM_DB_PASSWORD=s3cret-value" ]
   [ "$(cat "$HOOK_LOG")" == "bind|db|db|app|from-schema database=app" ]
+}
+
+@test "a bound container sees its dependency's values: its compose renders ANFS_PCM_<DEP>_<KEY> (anfs-xgpo4)" {
+  define "$T/src/a/containers" app 'x-pcm:
+  depends_on:
+    db:
+      database: app
+services:
+  app:
+    image: docker.io/library/alpine:3
+    environment:
+      DATABASE_URL: ${ANFS_PCM_DB_URL}
+      DB_PASSWORD: ${ANFS_PCM_DB_PASSWORD:-unset}'
+  load_sources
+  touch "$RUNNING_FILE"
+  PROVISIONED=()
+  start_deps a/app
+  # what compose's interpolation reads: the environment pcm runs it in (in_service_dir)
+  run in_service_dir a/app perl -pe 's/\$\{([A-Z_][A-Z0-9_]*)(?::-([^}]*))?\}/$ENV{$1} ne "" ? $ENV{$1} : $2/ge' compose.yml
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"DATABASE_URL: postgres://u:s3cret-value@db:5432/x"* ]] || { echo "$output"; return 1; }
+  [[ "$output" == *"DB_PASSWORD: s3cret-value"* ]]
 }
 
 @test "completion: bind and unbind are commands, and take a service" {

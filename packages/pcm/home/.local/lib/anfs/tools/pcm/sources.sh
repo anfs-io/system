@@ -4,7 +4,7 @@
 
 # --- sources and service resolution -------------------------------------------
 # Inside pcm a service is its id, `source/name`. The name alone is its runtime identity:
-# compose project, its volumes (svc_volumes), the PCM_<NAME>_* env its bind hooks give.
+# compose project, its volumes (svc_volumes), the ANFS_PCM_<NAME>_* env its bind hooks give.
 
 # Finding resources is anfs's one lookup library (lib/anfs/resolve.sh); these are pcm's names
 # for it. A service is a directory with a compose.yml, in $_PCM_CONTAINERS_DIR (local, first) or a

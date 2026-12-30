@@ -18,7 +18,7 @@
 # args (name service port healthcheck hosts network):
 #   labels     while compose_flags writes the service's override; prints label=value lines,
 #              set on the ingress compose service
-#   bind       prints URL=<public url of the first host>, exported as PCM_INGRESS_URL
+#   bind       prints URL=<public url of the first host>, exported as ANFS_PCM_INGRESS_URL
 
 # Roles a resource may provide, and the prefix its bind output is exported under: the role's,
 # not the resource's name, so swapping the provider changes nothing for the services using it.
@@ -27,7 +27,7 @@ PCM_ROLES="proxy edge"
 
 role_prefix() {
   case "$1" in
-    proxy) echo PCM_INGRESS_ ;;
+    proxy) echo ANFS_PCM_INGRESS_ ;;
   esac
 }
 

@@ -16,7 +16,7 @@ This is why pcm exists: one of each infrastructure service per machine, not one 
 - **A service that needs a database or a key-value store uses the shared pcm ones**, through
   `x-pcm.depends_on`: `postgres: {database: <name>}` (its own database and a login role of its
   own that owns it, from postgres's `bind`; never the superuser) and `valkey: {}` (its own
-  logical db, from valkey's `bind`); it reads the `PCM_POSTGRES_*` and `PCM_VALKEY_*` values
+  logical db, from valkey's `bind`); it reads the `ANFS_PCM_POSTGRES_*` and `ANFS_PCM_VALKEY_*` values
   bind injects, and only those (no user or password of its own for them). An extension its
   migrations cannot create as a database owner (an untrusted one, e.g. `amcheck`) goes in
   `extensions=` for bind to create. Never its own Postgres, Redis or Valkey compose service,
@@ -143,7 +143,7 @@ services:
     ports:
       - "${APP_PORT}:8080"           # every host port comes from the schema
     environment:
-      DATABASE_URL: ${_PCM_POSTGRES_URL}
+      DATABASE_URL: ${ANFS_PCM_POSTGRES_URL}
     volumes:
       - ${ANFS_PCM_VOLUMES_DIR}/<name>/data:/data
       - ./config.toml:/etc/app/config.toml:ro
@@ -262,7 +262,7 @@ done. `pcm remove` and `pcm implode` delete a service's snapshots with it.
   1. starts the dependency if it isn't running
   2. waits until its healthchecks pass (`ANFS_PCM_HEALTH_TIMEOUT`, default 120s)
   3. runs its `bind` hook with the map settings as `key=value` args
-  4. exports each `KEY=VALUE` the hook prints as `PCM_<DEP>_<KEY>` (dep upper-cased, `-`→`_`)
+  4. exports each `KEY=VALUE` the hook prints as `ANFS_PCM_<DEP>_<KEY>` (dep upper-cased, `-`→`_`)
 - **Existing values:** a value already in the environment wins over one the hook prints.
 - **Shared network:** resources with dependencies, their dependencies (any resource another
   names in `x-pcm.depends_on`, whichever starts first, and one `up` starts for a dependent), and
@@ -287,7 +287,7 @@ pcm unbind postgres --as myapp database=myapp         # when the app is gone
 - `bind` starts the service if needed, waits for it to be healthy, then runs the hook as `up`
   does for a dependent. `--as` sets `ANFS_PCM_DEPENDENT` (default `external`), and the `key=value` args
   are the hook's settings.
-- The keys are the hook's own (`URL`, not `_PCM_POSTGRES_URL`). The consumer maps them to its own
+- The keys are the hook's own (`URL`, not `ANFS_PCM_POSTGRES_URL`). The consumer maps them to its own
   variables, e.g. `DATABASE_URL`.
 - Treat the output as secrets: don't echo it into logs or commit it. Only `pcm bind`'s key
   names are logged. Don't pass secrets as args, because the command line is logged.
@@ -330,7 +330,7 @@ APP_PORT=8080
 # Connection URL for the shared pcm postgres (x-pcm.depends_on in compose.yml).
 # Optional because pcm only binds it on `up`; `down`, `logs` etc. run without it.
 # @optional @sensitive @type=url
-_PCM_POSTGRES_URL=
+ANFS_PCM_POSTGRES_URL=
 # Root of pcm service volumes.
 # @required @type=string
 ANFS_PCM_VOLUMES_DIR=
@@ -347,7 +347,7 @@ ANFS_PCM_VOLUMES_DIR=
   - `ANFS_PCM_VOLUMES_DIR`: always, `@required`.
   - `ANFS_PCM_PODMAN_SOCKET`: the podman API socket, set only when `compose.yml` references it.
     `@required`, and list it in `allow_mounts`.
-  - `PCM_<DEP>_<KEY>`: from dependency binding, `@optional`.
+  - `ANFS_PCM_<DEP>_<KEY>`: from dependency binding, `@optional`.
 
 ## bind hook
 

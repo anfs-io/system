@@ -368,7 +368,7 @@ _pcm_image_stale() {
 _pcm_up_fact() {
   local p
   for p in "${PROVISIONED[@]}"; do
-    [[ "$p" != PCM_INGRESS_URL=* ]] || { echo "${p#*=}"; return 0; }
+    [[ "$p" != ANFS_PCM_INGRESS_URL=* ]] || { echo "${p#*=}"; return 0; }
   done
 }
 

@@ -13,7 +13,7 @@
 # edges/<provider>, called with a verb:
 #   deps                    pcm services the edge needs running (printed one per line); the
 #                           service implicitly depends on them, like on the proxy
-#   scheme                  the public scheme (https), for PCM_INGRESS_URL
+#   scheme                  the public scheme (https), for ANFS_PCM_INGRESS_URL
 #   check                   prints what is missing (credentials) and fails; run by validate
 #   add <host> [k=v...]     publish host (DNS and so on); idempotent. Run on `pcm up`
 #   remove <host> [k=v...]  undo add; idempotent. Run on `pcm remove`
@@ -101,7 +101,7 @@ edge_deps() {
 }
 
 # The public URL of service $1's first host when an edge publishes it ("<scheme>://<host>"),
-# which replaces the proxy's local URL as PCM_INGRESS_URL; nothing when the first host is local
+# which replaces the proxy's local URL as ANFS_PCM_INGRESS_URL; nothing when the first host is local
 ingress_public_url() {
   local first e scheme
   has_ingress "$1" || return 0

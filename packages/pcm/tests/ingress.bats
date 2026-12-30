@@ -229,7 +229,7 @@ x-pcm:
   grep -q 'external: true' "$(override_file a/traefik)"
 }
 
-@test "a proxy's bind output is PCM_INGRESS_*; a plain dependency's stays PCM_<NAME>_*" {
+@test "a proxy's bind output is ANFS_PCM_INGRESS_*; a plain dependency's stays ANFS_PCM_<NAME>_*" {
   define_proxy traefik
   hook traefik bind 'for a in "$@"; do if [[ $a == hosts=* ]]; then echo "URL=http://${a#hosts=}:8080"; fi; done'
   define "$T/src/a/containers" db
@@ -245,6 +245,6 @@ x-pcm:
   PROVISIONED=()
   bind_dep a/app a/traefik a/traefik
   bind_dep a/app a/db db
-  [ "${PROVISIONED[0]}" = "PCM_INGRESS_URL=http://app.localhost:8080" ]
-  [ "${PROVISIONED[1]}" = "PCM_DB_URL=postgres://db" ]
+  [ "${PROVISIONED[0]}" = "ANFS_PCM_INGRESS_URL=http://app.localhost:8080" ]
+  [ "${PROVISIONED[1]}" = "ANFS_PCM_DB_URL=postgres://db" ]
 }

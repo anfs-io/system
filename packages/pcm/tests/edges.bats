@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Edges: edges.yml resolution, implicit edge dependencies, the public PCM_INGRESS_URL, publishing
+# Edges: edges.yml resolution, implicit edge dependencies, the public ANFS_PCM_INGRESS_URL, publishing
 # on up, validation; and the cloudflare-tunnel provider against a fake Cloudflare API (curl stub).
 # Run: bats packages/pcm/tests/
 
@@ -81,18 +81,18 @@ int.example.com: { provider: local }'
   [ "$(dep_ids a/app | paste -sd ' ' -)" = "a/traefik a/tun" ]
 }
 
-@test "PCM_INGRESS_URL is the edge's public URL when the first host is published" {
+@test "ANFS_PCM_INGRESS_URL is the edge's public URL when the first host is published" {
   edges_yml 'example.com: { provider: fake }'
   define_app
   load_sources
   PROVISIONED=()
   bind_dep a/app a/traefik a/traefik
-  [ "${PROVISIONED[0]}" = "PCM_INGRESS_URL=http://app.localhost:8088" ]
+  [ "${PROVISIONED[0]}" = "ANFS_PCM_INGRESS_URL=http://app.localhost:8088" ]
 
   echo 'APP_HOSTS=crm.example.com,app.localhost' > "$_PCM_CONTAINERS_DIR/app/local.env"
   PROVISIONED=()
   bind_dep a/app a/traefik a/traefik
-  [ "${PROVISIONED[0]}" = "PCM_INGRESS_URL=https://crm.example.com" ]
+  [ "${PROVISIONED[0]}" = "ANFS_PCM_INGRESS_URL=https://crm.example.com" ]
 }
 
 @test "edges_add/edges_remove: add/remove each published host with the origin and options" {

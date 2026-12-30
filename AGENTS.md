@@ -802,11 +802,11 @@ lifecycle: {product: postgresql}            # its endoflife.date product (pcm up
   `podman compose --pcm logs` goes through `compose_wrapper` to it. Agents use `pcm logs`.
 - **Binding** (units/machines/08: service binding, Cloud Foundry's and Kubernetes' term; pmm keeps
   `provision`, configuring inside a guest). A dependency's hooks are the executable files `bind`
-  (on a dependent's `up`, once healthy: KEY=VALUE lines, exported as `PCM_<DEP>_<KEY>`; `bind_dep`
-  in deps.sh) and `unbind` (on a dependent's `remove` only: `down` keeps the data and the
-  credentials). Until pcm 0.11 they were `provision`/`deprovision`: a resource with an old one
-  fails validate (`check_old_hooks`), and `pcm provision`/`deprovision` exit 64 naming the new
-  command (`bind_old_form`); no alias.
+  (on a dependent's `up`, once healthy: KEY=VALUE lines, exported as `ANFS_PCM_<DEP>_<KEY>`,
+  anfs-xgpo4; `bind_dep` in deps.sh) and `unbind` (on a dependent's `remove` only: `down` keeps
+  the data and the credentials). Until pcm 0.11 they were `provision`/`deprovision`: a resource
+  with an old one fails validate (`check_old_hooks`), and `pcm provision`/`deprovision` exit 64
+  naming the new command (`bind_old_form`); no alias.
 - **Binding a consumer outside pcm** (`pcm bind|unbind <service> [--as NAME] [key=value...]`,
   `lib/anfs/tools/pcm/bind.sh`): the hook through `hook_run` (`lib/anfs/tools/pcm/deps.sh`), the one `up` and `remove`
   use for a dependent, with `ANFS_PCM_DEPENDENT` the `--as` name (`external`). bind starts the service
