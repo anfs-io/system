@@ -6,7 +6,7 @@
 #   _doc_load             every document of the source, into D_* (below); after _fmt_load
 #   _doc_relations        what is derived: superseded_by, justifies, linked_from, links_to,
 #                         updated (git), the documents of each unit and item
-#   _doc_decisions        every ADR and every unit's D<n>, into DEC_*
+#   _doc_decisions        every ADR, into DEC_* (the units' D<n> are wim's: _doc_unit_decisions)
 #   _doc_lint             the 2.1 rules, into LINT (a 2.1 source only: _fmt_lint calls it)
 #
 # A document is a .md file of the source that is not a unit's or an item's own file, with a type:
@@ -375,14 +375,13 @@ fence { next }
 
 # --- Decisions --------------------------------------------------------------------------------
 
-# Every decision: each ADR (a document of type adr) and each unit's ### D<n>. heading (FORMAT.md
-# 3), newest first (then by name), into DECS (refs) and per ref: DEC_KIND (adr, unit) DEC_DATE
-# DEC_STATUS (an ADR's; a unit's: superseded when a later one supersedes it, else accepted)
-# DEC_UNIT DEC_TITLE DEC_PATH (the file, relative) DEC_BY DEC_SUP DEC_SUPBY DEC_ID (ADR's file
-# stem, or D<n>) DEC_LINE. A unit's ref is units/<unit>.md#d<n>
+# Every ADR (a document of type adr; FORMAT.md 3), newest first (then by name), into DECS (refs)
+# and per ref: DEC_KIND (adr) DEC_DATE DEC_STATUS DEC_UNIT DEC_TITLE DEC_PATH (the file, relative)
+# DEC_BY DEC_SUP DEC_SUPBY DEC_ID (its file's stem) DEC_LINE. The units' decisions are wim's (wim
+# decision list): dsm reads none (anfs-l2a6f; a ref to one, _doc_ref_ok)
 _doc_decisions() {
-  local p rel n title date by sup ln u key
-  local -a rows=() files=()
+  local p key
+  local -a rows=()
   DECS=()
   declare -gA DEC_KIND=() DEC_DATE=() DEC_STATUS=() DEC_UNIT=() DEC_TITLE=() DEC_PATH=() DEC_BY=() DEC_SUP=() DEC_SUPBY=() DEC_ID=() DEC_LINE=()
   for p in "${DOCS[@]}"; do
@@ -393,74 +392,32 @@ _doc_decisions() {
     key="${p##*/}"; DEC_ID[$p]="${key%.md}"
     rows+=("${DEC_DATE[$p]:-0000-00-00}$US$p")
   done
-  for u in "${UNITS[@]}"; do files+=("$FMT_SRC/${U_FILE[$u]}"); done
-  if [[ ${#files[@]} -gt 0 ]]; then
-    while IFS="$US" read -r rel ln n title date by sup; do
-      rel="${rel#"$FMT_SRC"/}"
-      u="${rel#units/}"; u="${u%.md}"
-      key="$rel#d$n"
-      DEC_KIND[$key]=unit DEC_DATE[$key]="$date" DEC_UNIT[$key]="$u" DEC_TITLE[$key]="$title" DEC_PATH[$key]="$rel"
-      DEC_BY[$key]="$by" DEC_SUP[$key]="${sup:+$rel#d$sup}" DEC_SUPBY[$key]="" DEC_ID[$key]="D$n" DEC_LINE[$key]="$ln"
-      DEC_STATUS[$key]=accepted
-      rows+=("${date:-0000-00-00}$US$key")
-    done < <(awk -v US="$US" "$_DOC_AWK_DECISIONS" "${files[@]}")
-  fi
-  # a unit's decision superseded by a later one
-  for key in "${!DEC_KIND[@]}"; do
-    [[ "${DEC_KIND[$key]}" == unit && -n "${DEC_SUP[$key]}" ]] || continue
-    sup="${DEC_SUP[$key]}"
-    [[ -n "${DEC_KIND[$sup]:-}" ]] || continue
-    DEC_STATUS[$sup]=superseded
-    DEC_SUPBY[$sup]+="${DEC_SUPBY[$sup]:+ }$key"
-  done
   [[ ${#rows[@]} -gt 0 ]] || return 0
   mapfile -t DECS < <(printf '%s\n' "${rows[@]}" | LC_ALL=C sort -t"$US" -k1,1r -k2,2V | awk -F"$US" '{ print $2 }')
 }
 
-# A unit's decisions: <file> US <line> US <n> US <title> US <date> US <by> US <supersedes m>, from
-# "### D<n>. <title>" and the first line under it, "*Decided YYYY-MM-DD by <actor>[ with
-# <actor>][; supersedes D<m>].*". Fenced code is not read
-# shellcheck disable=SC2016
-_DOC_AWK_DECISIONS='
-function flush() {
-  if (n == "") return
-  print file US ln US n US title US date US by US sup
-  n = ""
+# The units' decisions, asked of the units' tool by their declaration (decisions:, wim's decision
+# list --json: anfs-l2a6f), once and only when a ref is one's: UNIT_DEC[units/<unit>.md#d<n>]=1.
+# FMT_UDECS true when a tool answered; none: a unit decision's ref is its file's. _DSM_DECISIONS
+# (tests): a file of the answer instead (empty: none)
+_doc_unit_decisions() {
+  [[ -z "${_DOC_UDECS_DONE:-}" ]] || return 0
+  _DOC_UDECS_DONE=1
+  declare -gA UNIT_DEC=()
+  FMT_UDECS=false
+  local json="" ref
+  if [[ -n "${_DSM_DECISIONS+x}" ]]; then
+    [[ -z "$_DSM_DECISIONS" || ! -f "$_DSM_DECISIONS" ]] || json=$(< "$_DSM_DECISIONS")
+  else
+    _fmt_ask ANFS_KIND_DECISIONS decisions; json="$REPLY"
+  fi
+  _fmt_json_list "$json"; json="$REPLY"
+  [[ -n "$json" ]] || return 0
+  FMT_UDECS=true
+  while IFS= read -r ref; do
+    [[ -z "$ref" ]] || UNIT_DEC[$ref]=1
+  done < <(jq -r '.[] | .ref // "" | select(contains("#")) | split("#") | .[0] + "#" + (.[1] | ascii_downcase)' <<< "$json" 2>/dev/null)
 }
-FNR == 1 { flush(); fence = 0; want = 0; indec = 0 }
-/^[ \t]*(```|~~~)/ { fence = !fence; next }
-fence { next }
-{ sub(/\r$/, "") }
-/^### D[0-9]+\. / {
-  flush()
-  n = $0; sub(/^### D/, "", n); title = n; sub(/\..*$/, "", n)
-  sub(/^[0-9]+\.[ \t]+/, "", title); gsub(US, " ", title)
-  file = FILENAME; ln = FNR; date = by = sup = ""; want = 1; next
-}
-want && /^[ \t]*$/ { next }
-# a decision numbered in a list before format 2 (FORMAT.md 3: they stay as they are), under a
-# "## Decisions" heading: "<n>. **<title>** ...", dated by a date in the heading
-indec && !want && /^[0-9]+\. \*\*[^*]+\*\*/ {
-  flush()
-  n = $0; sub(/\..*$/, "", n)
-  title = $0; sub(/^[0-9]+\. \*\*/, "", title); sub(/\*\*.*$/, "", title); sub(/[.:][ \t]*$/, "", title); gsub(US, " ", title)
-  file = FILENAME; ln = FNR; date = decdate; by = sup = ""
-  if (match($0, /supersedes (decision |D)?[0-9]+/)) { sup = substr($0, RSTART, RLENGTH); sub(/^[^0-9]*/, "", sup) }
-  flush(); next
-}
-want {
-  want = 0
-  if ($0 ~ /Decided/) {
-    if (match($0, /[0-9][0-9][0-9][0-9]-[01][0-9]-[0-3][0-9]/)) date = substr($0, RSTART, RLENGTH)
-    if (match($0, / by [^;.*]+/)) { by = substr($0, RSTART + 4, RLENGTH - 4); sub(/[ \t]+$/, "", by) }
-    if (match($0, /supersedes D[0-9]+/)) sup = substr($0, RSTART + 12, RLENGTH - 12)
-  }
-  flush()
-}
-/^#{1,2} / { flush(); indec = ($0 ~ /^## Decisions/); decdate = ""
-             if (indec && match($0, /[0-9][0-9][0-9][0-9]-[01][0-9]-[0-3][0-9]/)) decdate = substr($0, RSTART, RLENGTH) }
-END { flush() }
-'
 
 # --- Reading one document's place -------------------------------------------------------------
 
@@ -502,15 +459,19 @@ _doc_status_words() {
 }
 
 # Whether <ref> (a path, with an #anchor maybe) names something of the source: a file; a unit's
-# decision (units/<unit>.md#d<n>) that exists
+# decision (units/<unit>.md#d<n>) that the units' tool gives (_doc_unit_decisions; its file's
+# when none answers)
 _doc_ref_ok() {
-  local r="${1#./}" path anchor
+  local r="${1#./}" path anchor n
   path="${r%%#*}"
   [[ -f "$FMT_SRC/$path" ]] || return 1
   [[ "$r" == *#* ]] || return 0
   anchor="${r#*#}"
   if [[ "$path" == units/*.md && "${anchor,,}" =~ ^d([0-9]+)$ ]]; then
-    grep -q "^### D${BASH_REMATCH[1]}\. " "$FMT_SRC/$path"
+    n="${BASH_REMATCH[1]}"
+    _doc_unit_decisions
+    $FMT_UDECS || return 0
+    [[ -n "${UNIT_DEC[$path#d$n]:-}" ]]
     return
   fi
   return 0
@@ -799,7 +760,6 @@ _fmt_cmd_decision() {
   _doc_ready
   _doc_decisions
   for k in "${DECS[@]}"; do
-    [[ "${DEC_KIND[$k]}" == adr ]] || continue
     just="${JUSTIFIES[$k]:-}"
     rows+=("$(anfs_row "${DEC_ID[$k]}" "${DEC_DATE[$k]}" "${DEC_STATUS[$k]}" "${DEC_UNIT[$k]}" "${DEC_TITLE[$k]}" \
       "$k" "${DEC_KIND[$k]}" "${DEC_PATH[$k]}" "${DEC_LINE[$k]}" "${DEC_BY[$k]}" "${DEC_SUP[$k]}" "${DEC_SUPBY[$k]}" "$just")")

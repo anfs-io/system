@@ -204,7 +204,9 @@ dropped) it asks the kind's tool, by the command the kind's declaration names (`
 (validate's "an active item has a name", the glossary's open items, a notice's acting and done) are
 not run. Nor does it parse a unit's feature catalog (anfs-1vgw0): the item a row's `<unit>#<slug>`
 names it asks the units' tool by their declaration (`rows:`, wim's `feature list --json`), the
-same way and as often.
+same way and as often; and so the units' decisions a ref may name (`decisions:`, wim's `decision
+list --json`) and the items with their states the vocabulary check reads the open ones of (`list:`,
+wim's `list --json`; anfs-l2a6f).
 `~/.local/lib/anfs/tools/dsm` is dsm's own; core's library is the only one tools share (anfs-860hm, Q5:
 commands only). Core's `tests/calls.sh` fails on a package that loads another's library.
 

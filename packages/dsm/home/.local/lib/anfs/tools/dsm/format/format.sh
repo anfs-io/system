@@ -221,7 +221,7 @@ _fmt_meaning() {
 
 # What a kind's tool answers to the command its declaration names, into REPLY ("" none: no type
 # of the store declares one, its tool is not here, or it failed): <decl> the register's array of
-# them (ANFS_KIND_TYPE, ANFS_KIND_ROWS), the first of the store's types (_rec_types) with one; run
+# them (ANFS_KIND_TYPE, ANFS_KIND_ROWS, ANFS_KIND_DECISIONS, ANFS_KIND_LIST), the first of the store's types (_rec_types) with one; run
 # in the source, once per store version, cached beside the index as <name>.json under the store's
 # version and the command (it moves with the store: its quire.yml, its catalogs)
 _fmt_ask() {
@@ -635,7 +635,7 @@ _fmt_rows() {
   else
     _fmt_ask ANFS_KIND_ROWS rows; json="$REPLY"
   fi
-  json=$(jq -c 'if type == "object" then .result else . end | select(type == "array")' <<< "$json" 2>/dev/null) || json=""
+  _fmt_json_list "$json"; json="$REPLY"
   [[ -n "$json" ]] || return 0
   FMT_ROWS=true
   while IFS=$'\t' read -r s i; do
@@ -643,6 +643,38 @@ _fmt_rows() {
     [[ "$i" != - ]] || i=""
     ROW_ITEM[$s]="$i"
   done < <(jq -r '.[] | [.slug // "", .item // ""] | @tsv' <<< "$json" 2>/dev/null)
+}
+
+# The store's items as the items' tool lists them (list:, wim's list --json: anfs-l2a6f), once:
+# LISTED (their ids, in its order), LIST_STATE[<id>] (its state as written). FMT_LISTED true when a
+# tool answered; none: the store chooses no item by its state. _DSM_ITEMS (tests): a file of the
+# answer instead (empty: none)
+_fmt_listed() {
+  [[ -z "${_FMT_LISTED_DONE:-}" ]] || return 0
+  _FMT_LISTED_DONE=1
+  declare -gA LIST_STATE=()
+  LISTED=() FMT_LISTED=false
+  local json="" id st
+  if [[ -n "${_DSM_ITEMS+x}" ]]; then
+    [[ -z "$_DSM_ITEMS" || ! -f "$_DSM_ITEMS" ]] || json=$(< "$_DSM_ITEMS")
+  else
+    _fmt_ask ANFS_KIND_LIST list; json="$REPLY"
+  fi
+  _fmt_json_list "$json"; json="$REPLY"
+  [[ -n "$json" ]] || return 0
+  FMT_LISTED=true
+  while IFS=$'\t' read -r id st; do
+    [[ -n "$id" ]] || continue
+    LISTED+=("$id") LIST_STATE[$id]="$st"
+  done < <(jq -r '.[] | [.id // "", .state // ""] | @tsv' <<< "$json" 2>/dev/null)
+}
+
+# A tool's answer as a JSON list, into REPLY: its result when it is an object, when that is a list
+# ("" else)
+_fmt_json_list() {
+  REPLY=""
+  [[ -n "$1" ]] || return 0
+  REPLY=$(jq -c 'if type == "object" then .result else . end | select(type == "array")' <<< "$1" 2>/dev/null) || REPLY=""
 }
 
 # A trailer's value as the key progress is counted under, into REPLY; 1 when it is none: an item's

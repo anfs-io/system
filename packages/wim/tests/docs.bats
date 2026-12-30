@@ -32,7 +32,7 @@ setup() {
   git -C "$HOME/docs" commit -qam sync
 }
 
-@test "decision list: every unit's D<n> (and a numbered list's), newest first; superseded ones said" {
+@test "decision list: every unit's D<n> (and a numbered list's), newest first; superseded ones said; dsm asks it of a ref" {
   run wim decision list
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "$(printf 'D2\t2026-12-10\taccepted\talpha\tPlain files')" ]
@@ -42,6 +42,14 @@ setup() {
   run wim decision list --json
   [ "$(jf "$output" 'map(select(.ref == "units/alpha.md#d2"))[0] | "\(.kind) \(.supersedes) \(.line)"')" = 'unit ["units/alpha.md#d1"] 18' ]
   [ "$(jf "$output" 'map(select(.ref == "units/alpha.md#d1"))[0].superseded_by | tojson')" = '["units/alpha.md#d2"]' ]
+  # dsm parses no unit's decisions: it asks wim (the units' decisions:, anfs-l2a6f) whether a
+  # document's ref is one
+  run dsm validate
+  [[ "$output" != *"decision_ids"* ]]
+  sed -i.bak 's|units/alpha.md#d2|units/alpha.md#d7|' standards/files.md && rm -f standards/files.md.bak
+  git commit -qam d7
+  run dsm validate
+  [[ "$output" == *$'standards/files.md\tref\tfail\tdecision_ids: units/alpha.md#d7 is no ADR or unit decision'* ]]
 }
 
 @test "show: a unit's documents, those naming it and its items' attachments; an item's" {

@@ -30,6 +30,8 @@ setup() {
   file docs/notes/idea.md "---\ntype: note\ntitle: An idea\ntags: [proposal]\n---\n\n# An idea\n"
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
+  # the units' decisions, as their tool answers (dsm reads none itself)
+  wim_stub
   cd "$HOME/docs"
 }
 

@@ -204,13 +204,19 @@ _gl_lint_vocabulary() {
   local -a files=()
   local -A skip=() show=()
   for g in "${GL_FILES[@]}"; do skip[$g]=1; done
-  # the items not closed (their state's category done or dropped: _fmt_meaning; every one when the
-  # store has no meaning here)
+  # the items not closed: those the items' tool lists (_fmt_listed: their states its) whose
+  # state's category is not done or dropped (_fmt_meaning); every item's file when no tool lists
+  # them (dsm reads no item's state: anfs-l2a6f)
   _fmt_meaning
-  for id in "${ITEMS[@]}"; do
-    case "${FMT_CAT[${I_STATE[$id]:-}]:-}" in done|dropped) continue ;; esac
-    files+=("$FMT_SRC/${I_FILE[$id]}")
-  done
+  _fmt_listed
+  if $FMT_LISTED; then
+    for id in "${LISTED[@]}"; do
+      case "${FMT_CAT[${LIST_STATE[$id]}]:-}" in done|dropped) continue ;; esac
+      if [[ -n "${I_FILE[$id]:-}" ]]; then files+=("$FMT_SRC/${I_FILE[$id]}"); fi
+    done
+  else
+    for id in "${ITEMS[@]}"; do files+=("$FMT_SRC/${I_FILE[$id]}"); done
+  fi
   for f in "${UNITS[@]}"; do files+=("$FMT_SRC/${U_FILE[$f]}"); done
   if $FMT_V21; then
     for f in "${DOCS[@]}"; do

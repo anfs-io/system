@@ -214,3 +214,28 @@ governed() {
 # A JSON field of <json>: <json> <jq filter>
 jf() { jq -r "$2" <<< "$1"; }
 
+
+# wim_stub: a wim first on PATH answering what dsm asks the kinds' tool (anfs-l2a6f): list --json
+# (each item's id and state, from the current store's items/*.md), decision list --json (each
+# unit's ### D<n>. as its ref, units/<unit>.md#d<n>); anything else, 64. The real wim is wim's
+# tests' (features.bats, commands.bats): dsm's own read the answers' shape only
+wim_stub() {
+  cat > "$BATS_TEST_TMPDIR/bin/wim" <<'SH'
+#!/usr/bin/env bash
+set -u
+case "$*" in
+  "list --json")
+    for f in items/*.md; do
+      [ -f "$f" ] || continue
+      yq --front-matter=extract -o json -I0 '{"id": .id, "state": .state}' "$f"
+    done | jq -s . ;;
+  "decision list --json")
+    for f in units/*.md; do
+      [ -f "$f" ] || continue
+      grep -oE '^### D[0-9]+\. ' "$f" | sed -E "s|^### D([0-9]+)\. |$f#d\1|"
+    done | jq -R . | jq -s 'map({ref: .})' ;;
+  *) exit 64 ;;
+esac
+SH
+  chmod +x "$BATS_TEST_TMPDIR/bin/wim"
+}

@@ -26,6 +26,8 @@ setup() {
   file kernel/docs/concepts/glossary.md "# Glossary\n\nThe words you meet.\n\n### Help\n\nThe documentation in the dashboard.\n\n- Avoid: Resource hub, resources page\n- See: [Sources](sources.md)\n"
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/kernel]\nprefix: acme\n"
+  # the open items and the units' decisions, as their tool answers (dsm reads neither itself)
+  wim_stub
   cd "$HOME/docs"
 }
 

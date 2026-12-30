@@ -526,7 +526,9 @@ Agents find standards by `dsm doc list --type standard`.
 - **[lint: enum]** `status` by type (2.9.2), or the project's words (`docs.status`); a status on a
   snapshot is a warning.
 - **[lint: ref]** `unit_id`, `item_ids`, `decision_ids`, `superseded_ids` and `superseded_by` resolve (errors):
-  a unit, an item (or an old name), a file of the source, a unit's `### D<n>.`.
+  a unit, an item (or an old name), a file of the source, a unit's `### D<n>.` (as the units' tool
+  gives them, `decisions:`, wim's `decision list --json`: the store engine parses no unit's
+  decisions; with no tool to ask, the unit's file existing is enough).
 - **[lint: frozen]** an accepted ADR's body (below its front matter, its Status, Date and Deciders
   lines aside) changed since it was accepted, counted from the commit that declared 2.1 (warning).
 - **[lint: superseded]** an ADR with `status: superseded` is named by some document's `superseded_ids`;
@@ -828,7 +830,9 @@ For <who reads it>: one or two lines.
 - **[lint: vocabulary]** a word either glossary avoids (whole words, any case, a plural `s`
   too), in an open item, a unit, a standard or a guide of the store, or a page of a consumers'
   docs (the directory its glossary is in, `docs/` for the default path): outside code, links,
-  quotes, quoted blocks and front matter. Done and dropped items are history, as for [retired].
+  quotes, quoted blocks and front matter. Done and dropped items are history, as for [retired]: the
+  items and their states are the items' tool's (`list:`, wim's `list --json`), their categories its
+  type's (2.4); with no tool to ask, every item is read.
   Its severity is `glossary.vocabulary` (2.6): `warning` by default, `info` (an `ok` row, listed
   by `dsm validate -a` and in `--json`, never an exit) or `off`.
 

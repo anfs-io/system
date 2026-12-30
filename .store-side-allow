@@ -4,15 +4,13 @@
 # Pay a debt, then delete its line (the check says which lines no longer match). Never add a line
 # without an item that says how it goes away. Empty once sagebrush (anfs-89xei) lands, the last.
 #
-# The units' decisions through wim (island, anfs-l2a6f)
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/docs.sh:units:place anfs-l2a6f # the units' ### D<n> decisions read from units/*.md
-#
 # What optic leaves (sagebrush, anfs-89xei): the store found by items/, the docs walk pruning
 # another kind's place by name, the format-3 migration's history read, the other tools' copies of
 # the id grammar, the loader's units (the feature catalog's parse gone: bangle, anfs-1vgw0); and
 # (optic, anfs-akuyt, 2026-12-30) the loader's second parse of items' fields, the index's units/
 # and its attachment walk, search's and the Q&A list's item fields, completion's open items, refs'
 # token check, the documents' unit_id (a field of the items' since unit_id became a link)
+packages/dsm/home/.local/lib/anfs/tools/dsm/format/docs.sh:units:place anfs-89xei # the documents' walk and attachments by units/, a unit decision's ref form (its decisions wim's since island, anfs-l2a6f)
 packages/dsm/home/.local/lib/anfs/tools/dsm/format/format.sh:items:place anfs-89xei # _fmt_load globs items/; a store told by its items/ dir
 packages/dsm/home/.local/lib/anfs/tools/dsm/format/format.sh:items:state anfs-89xei # _fmt_load's I_STATE, the alias rule and "active"
 packages/dsm/home/.local/lib/anfs/tools/dsm/format/format.sh:items:needs anfs-89xei # _fmt_load's I_NEEDS

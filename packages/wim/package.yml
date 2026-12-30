@@ -37,7 +37,8 @@ meta:
   # fields that hold ids (the index's links): every non-external association Quire's schema declares
   # (x-quire-association; quire's data.bats holds them equal); type: the command that gives a store's
   # item type (its states' categories), the store engine's route to an item's meaning (dsm asks it,
-  # never Quire: anfs-akuyt, padlock Q1 b)
+  # never Quire: anfs-akuyt, padlock Q1 b); list: the items with their states (wim list --json),
+  # what dsm chooses items by state from (the glossary's open items: anfs-l2a6f)
   kinds:
     - name: items
       class: record
@@ -50,11 +51,13 @@ meta:
       alias: {fields: [name]}
       links: [unit_id, blocked_by_ids]
       type: [item-type, show, --json]
+      list: [list, --json]
     # rows: the command that gives a store's catalog rows (wim feature list --json: each row's slug,
     # <unit>#<slug>, and its item), the store engine's route to what a row's ref names (dsm asks it,
-    # never parses a catalog: anfs-1vgw0)
+    # never parses a catalog: anfs-1vgw0); decisions: the units' decisions (each one's ref,
+    # units/<unit>.md#d<n>), what dsm checks a decision's ref by (anfs-l2a6f)
     - {name: units, class: record, noun: unit, files: ["units/*.md", "units/*/*.md"], store: dsm, place: "units/{name}.md", id: name,
-       rows: [feature, list, --json]}
+       rows: [feature, list, --json], decisions: [decision, list, --json]}
     - {name: logs, class: state, noun: log}
     - {name: features, class: state, noun: feature}
     - {name: graphs, class: state, noun: graph}
