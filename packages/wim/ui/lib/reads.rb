@@ -45,6 +45,43 @@ module WimUi
      figure.new(label: "Active", value: now.active, href: at.call("/items/stats"), note: "of #{now.open} open")]
   end
 
+  # The decisions proposed and not yet accepted in every project, the ADRs (dsm decision list) and
+  # the units' (wim decision list), read at once, the oldest first: [[project, row]] (row a Hash of
+  # string keys: id, title, unit, date, status, ref)
+  def proposed_decisions(plugin, projects)
+    calls = projects.flat_map { |project| decision_calls(project.repo) }
+    rows = plugin.read_all(*calls).each_slice(2).zip(projects).flat_map do |results, project|
+      results.flat_map { |result| ok_rows(result).map { [project, fields(it)] } }
+    end
+    proposed(rows)
+  end
+
+  # The proposed among [[project, row]], the oldest first
+  def proposed(rows) = rows.select { |_, row| row["status"] == "proposed" }.sort_by { |_, row| row["date"].to_s }
+
+  # A store's two logs of decisions: its ADRs (dsm's) and its units' (wim's)
+  def decision_calls(repo)
+    [->(anfs) { anfs.dsm.decision.list(store: repo) }, ->(anfs) { anfs.wim.decision.list(store: repo) }]
+  end
+
+  # A result's rows, none when it failed
+  def ok_rows(result) = result&.ok? ? Array(result.rows) : []
+
+  # A row as a Hash of string keys, whatever shape the SDK gives it
+  def fields(row) = row.respond_to?(:to_h) ? row.to_h.transform_keys(&:to_s) : {}
+
+  # The drafts made more than DRAFT_AGE days ago (wim list has no time a draft last moved: its
+  # creation), the oldest first: [[project, item]]
+  DRAFT_AGE = 7
+
+  def old_drafts(results, today: Date.today)
+    cutoff = (today - DRAFT_AGE).strftime("%Y%m%d").to_i
+    drafts = results.flat_map { |project, result| ok_rows(result).map { [project, it] } }.select do |_, item|
+      item.state == "draft" && date(item.created_at).between?(1, cutoff - 1)
+    end
+    drafts.sort_by { |_, item| date(item.created_at) }
+  end
+
   # The blocks' values, in order
   def concurrently(*blocks) = defined?(Anfs::Concurrent) ? Anfs::Concurrent.all(*blocks) : blocks.map(&:call)
 end

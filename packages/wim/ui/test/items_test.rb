@@ -1000,6 +1000,40 @@ class WimWaitingTest < WimItemsBase
     assert_equal([true, false, true], cards.map { it.include?("max-sm:hidden") })
   end
 
+  test "adds the decisions proposed, the drafts over a week old and a warning of jobs' overlap" do
+    fresh = fixture("list.json").map { it["id"] == "anfs-05xr" ? it.merge("created_at" => Time.now.iso8601) : it }
+    fixtures[["wim.item.list", { "store" => repo }]] = fresh
+    fixtures[["dsm.decision.list", { "store" => repo }]] =
+      [{ "id" => "ADR-0002", "title" => "Stores declare their rules", "status" => "proposed", "date" => "2026-12-20",
+         "unit" => nil, "ref" => "adr/0002.md" },
+       { "id" => "ADR-0001", "title" => "One index", "status" => "accepted", "date" => "2026-12-01" }]
+    fixtures[["wim.decision.list", { "store" => repo }]] =
+      [{ "id" => "D3", "title" => "Lanes by unit", "status" => "proposed", "date" => "2026-12-10", "unit" => "crm" }]
+    fixtures["agm.job.overlap"] = [{ "repo" => "kernel", "path" => "a.rb", "jobs" => %w[navy old], "items" => [] },
+                                   { "repo" => "kernel", "path" => "b.rb", "jobs" => %w[navy grammar], "items" => [] }]
+
+    get "/admin/items/waiting"
+
+    decisions = body[%r{<section class="items-waiting-decisions.*?</section>}m]
+    assert_has(decisions, "Decisions proposed", ">2<", "D3", "Lanes by unit", "crm · 2026-12-10", "ADR-0002",
+               'href="/admin/docs/decisions?status=proposed"')
+    refute_has(decisions, "One index")
+    assert_operator(decisions.index("D3"), :<, decisions.index("ADR-0002"))
+    drafts = body[%r{<section class="items-waiting-drafts.*?</section>}m]
+    assert_has(drafts, "Drafts over a week old", "anfs-0a2f", "anfs-dj40", 'href="/admin/items?state=draft"')
+    refute_has(drafts, "anfs-05xr", "anfs-skck")
+    assert_operator(drafts.index("anfs-0a2f"), :<, drafts.index("anfs-dj40"))
+    assert_has(body, "2 files are changed by two or more of 3 jobs", 'href="/admin/jobs"')
+  end
+
+  test "says nothing of decisions, drafts or overlap when there are none" do
+    fixtures[["wim.item.list", { "store" => repo }]] = fixture("list.json").reject { it["state"] == "draft" }
+
+    get "/admin/items/waiting"
+
+    refute_has(body, "items-waiting-decisions", "items-waiting-drafts", "items-overlap")
+  end
+
   test "says so when nothing waits, in one line each" do
     fixtures[["wim.item.list", { "store" => repo }]] = []
     fixtures[["agm.message.list", { "to" => "person" }]] = []

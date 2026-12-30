@@ -13,14 +13,20 @@ module Views
 
       # results: [[project, wim list's result]]; at: the phone's card (from 0); multi: several
       # projects (each card names its own); may_act: the viewer may answer; answered: each message's
-      # latest answer (Anfs::Jobs#latest: {id => job})
-      def initialize(results:, messages:, at: 0, multi: false, may_act: false, answered: {})
+      # latest answer (Anfs::Jobs#latest: {id => job}); decisions: the proposed ones
+      # (WimUi.proposed_decisions); drafts: the old ones (WimUi.old_drafts); overlap: agm job
+      # overlap's result (by name), the files two or more jobs change
+      def initialize(results:, messages:, at: 0, multi: false, may_act: false, answered: {}, decisions: [],
+                     drafts: [], overlap: nil)
         @results = results
         @messages = messages
         @at = at
         @multi = multi
         @may_act = may_act
         @answered = answered || {}
+        @decisions = decisions
+        @drafts = drafts
+        @overlap = overlap
       end
 
       def view_template
@@ -41,6 +47,7 @@ module Views
           stepper
           @waiting.each_with_index { |(project, item), index| card(project, item, index) }
         end
+        render WaitingMore.new(decisions: @decisions, drafts: @drafts, overlap: @overlap, multi: @multi)
         messages
       end
 
@@ -179,6 +186,69 @@ module Views
               job.output.last.to_s.empty? ? "#{job.title}: #{job.status}" : job.output.last
             end
           end
+        end
+      end
+    end
+
+    # What else waits on the person (elk step 7, 8): the decisions proposed (to accept or not), the
+    # drafts made over a week ago (to make ready or drop), and a warning when two jobs change the
+    # same files (agm job overlap: the later merges after the other). None of them: nothing said
+    class WaitingMore < Phlex::HTML
+      include Parts
+
+      SHOWN = 5
+
+      def initialize(decisions:, drafts:, overlap:, multi: false)
+        @decisions = decisions
+        @drafts = drafts
+        @overlap = Array(overlap&.ok? ? overlap.rows : [])
+        @multi = multi
+      end
+
+      def view_template
+        overlap if @overlap.any?
+        decisions if @decisions.any?
+        drafts if @drafts.any?
+      end
+
+      private
+
+      def overlap
+        jobs = @overlap.flat_map { WimUi.fields(it)["jobs"] }.uniq
+        p(class: "items-overlap mt-6 max-w-3xl rounded-md border-l-4 border-warning bg-muted px-3 py-2 text-sm") do
+          plain "#{@overlap.size} files are changed by two or more of #{jobs.size} jobs: " \
+                "they may conflict as they merge. "
+          a(href: "/admin/jobs") { "Jobs" }
+        end
+      end
+
+      def decisions
+        href = WimUi.at(paths, "/docs/decisions?status=proposed")
+        group("decisions", "Decisions proposed", href, @decisions) do |_, row|
+          span(class: "font-mono text-xs text-muted-foreground") { row["id"].to_s }
+          span(class: "min-w-0 flex-1 truncate") { row["title"].to_s }
+          span(class: "text-xs text-muted-foreground") { [row["unit"], row["date"]].compact.join(" · ") }
+        end
+      end
+
+      def drafts
+        group("drafts", "Drafts over a week old", WimUi.at(paths, "/items?state=draft"), @drafts) do |project, item|
+          span(class: "font-mono text-xs text-muted-foreground") { item.id }
+          a(href: paths.item_path(item.id, repo: project.repo), class: "min-w-0 flex-1 truncate") { item.title }
+          span(class: "text-xs tabular-nums text-muted-foreground") { "#{WimUi.age(item.created_at)} ago" }
+        end
+      end
+
+      def group(id, title, href, rows, &line)
+        section(class: "items-waiting-#{id} mt-6 max-w-3xl", aria_labelledby: "waiting-#{id}") do
+          h2(id: "waiting-#{id}", class: "flex items-baseline gap-2 text-base font-semibold") do
+            a(href:) { title }
+            span(class: "text-sm font-normal tabular-nums text-muted-foreground") { rows.size.to_s }
+          end
+          ul(class: "m-0 mt-2 flex list-none flex-col gap-1 p-0") do
+            rows.first(SHOWN).each { |row| li(class: "flex items-baseline gap-2 text-sm") { line.call(*row) } }
+          end
+          a(href:, class: "mt-1 block text-xs") { "and #{rows.size - SHOWN} more" } if rows.size > SHOWN
         end
       end
     end

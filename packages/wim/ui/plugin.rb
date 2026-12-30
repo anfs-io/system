@@ -138,12 +138,15 @@ Anfs::Plugin.define("items", label: "Items") do
     end
     r.get "waiting" do
       # the messages for the person, every space's (agm message ls --to person: agm's, by name)
-      messages = plugin.read("agm.message.list", to: "person")
+      messages, overlap = plugin.read_all(->(anfs) { anfs.call("agm.message.list", to: "person") },
+                                          ->(anfs) { anfs.call("agm.job.overlap") })
       # each message's latest answer, for a writer: running, or why it failed
       answered = may_act ? jobs.latest(plugin.key) : {}
-      page.call("Waiting on you", Views::Items::Waiting.new(results: WimUi.lists(plugin, projects), messages:,
-                                                            at: r.params["at"].to_i, multi: projects.size > 1,
-                                                            may_act:, answered:))
+      results = WimUi.lists(plugin, projects)
+      page.call("Waiting on you", Views::Items::Waiting.new(results:, messages:, at: r.params["at"].to_i,
+                                                            multi: projects.size > 1, may_act:, answered:,
+                                                            decisions: WimUi.proposed_decisions(plugin, projects),
+                                                            drafts: WimUi.old_drafts(results), overlap:))
     end
     # The item graph (elk Q1-Q6): every open item of the page's store, the recommended one first
     # (wim graph show --all), filtered by the list's filters over the models' items (?unit= its Unit
