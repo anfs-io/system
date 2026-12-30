@@ -1,0 +1,8 @@
+{
+  "id": "anfs-ekk2k",
+  "type": "reports",
+  "title": "Release notes",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/reports/anfs-ekk2k-release-notes-2026-12-29.md",
+  "url": "https://host.example.ts.net/anfs/technical/reports/anfs-ekk2k",
+  "body": "# Release notes\n\n**Window: 2026-12-23 21:27 → 2026-12-29 15:45 (+08)**\n\n## Done\n\n- [anfs-0326r](/items/anfs-0326r): An item's page and its questions scroll together\n\n## Dropped\n\n- None this window.\n\n## Findings\n\n- **untrailered** (minor): 5 commits with no Dsm-Item: trailer\n"
+}

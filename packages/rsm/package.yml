@@ -25,6 +25,8 @@ links: [.local/lib/anfs/tools/rsm/]
 meta:
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
+  # ui/ is its plugin for anfs/ui: a space's reports and each one whole (scholar, anfs-9w5zq)
+  ui: {plugin: ui}
   # rpc: true lets anfs rpc run rsm; which commands are reads is their verbs' (lib/anfs/verbs)
   rpc: true
   # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")
