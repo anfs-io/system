@@ -79,9 +79,9 @@ module Anfs
               list: {
                 method: "wsm.repo.list",
                 filters: %w[
-                  repository status url ahead space path dir name source source_dir
+                  repository status url ahead space path dir name source source_dir directories
                 ],
-                options: %w[sort columns limit after offset spec]
+                options: %w[instances sort columns limit after offset spec]
               },
               show: {
                 method: "wsm.repo.show",
@@ -95,9 +95,12 @@ module Anfs
               version: nil
 
         attributes(
-          :ahead, :dir, :name, :path, :repository, :source, :source_dir, :space, :status, :url,
-          :id
+          :ahead, :dir, :directories, :name, :path, :repository, :source, :source_dir, :space,
+          :status, :url, :id
         )
+
+        # Where a package's instances are, or where a write of them goes (wsm.repo.find)
+        def self.find_(**params, &) = client.call("wsm.repo.find", wire(params), &)
 
         # Clone the repositories installed spaces declare (wsm.repo.install)
         def install(**params, &)

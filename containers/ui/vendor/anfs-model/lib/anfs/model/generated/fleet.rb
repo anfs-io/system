@@ -7,7 +7,7 @@ module Anfs
   module Model
     # The fleet tool's records
     module Fleet
-      # A fleet's nodes: NODE OS ARCH HOST SINCE SOURCE (fleet node: its key node)
+      # A fleet's nodes: NODE OS ARCH HOST SINCE REPOSITORY (fleet node: its key node)
       class Node < ::Anfs::Model::Base
         model "fleet.node",
               key: :node,
@@ -28,10 +28,8 @@ module Anfs
           :arch, :host, :joined, :node, :os, :path, :source, :this, :organizations
         )
 
-        # Its nodes against their rules: those named, or every one (fleet.node.validate)
-        def validate(**params, &)
-          run_verb("fleet.node.validate", "node", [], params, &)
-        end
+        # A fleet's entries and its fleet.yml against their rules (fleet.node.validate)
+        def self.validate(**params, &) = client.call("fleet.node.validate", wire(params), &)
       end
 
       # The commits that touched its records, newest first (fleet git history: its key commit)

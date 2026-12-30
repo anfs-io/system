@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # the fleet tool: a fleet's nodes, and this machine's place in its fleet
       #
-      # The tool fleet (anfs/fleet). fleet: 5 methods, the groups node, config, git.
+      # The tool fleet (anfs/fleet). fleet: 6 methods, the groups node, config, git.
       class Fleet < ::Anfs::SDK::Tool
         # The fleet node commands
         def node
@@ -25,36 +25,42 @@ module Anfs
           @git ||= Git.new(@client)
         end
 
-        # The result of fleet.show: the object with the fields fleet (String, nil), node (String, nil), nodes
-        # (Numeric, nil), origin (String, nil), path (String, nil), source (String, nil).
+        # The result of fleet.show: the object with the fields fleet (String, nil), hub (String, nil), node
+        # (String, nil), nodes (Numeric, nil), origin (String, nil), path (String, nil), source (String, nil),
+        # tailnet (String, nil).
         ShowResult = ::Anfs::SDK::Result.define(
           fleet: nil,
+          hub: nil,
           node: nil,
           nodes: nil,
           origin: nil,
           path: nil,
-          source: nil
+          source: nil,
+          tailnet: nil
         )
 
         # Join this machine to its organisation's fleet, adopting its machine.yml
         #
-        # Write the node's entry, nodes/<node>/node.yml (its host name, OS,
-        # architecture and the day it joined), into one of the organisation's
-        # sources, move ~/.config/anfs/machine.yml into it as nodes/<node>/machine.yml
-        # and link it back. The source: the one that has the node's entry already,
-        # else --source, else ANFS_FLEET_SOURCE, else the organisation's default source
-        # (anfs). The organisation must be on this machine (anfs organization create)
-        # and the source cloned. A source whose repository is public is said, and
-        # asked first (-y). <node> defaults to the short host name. An entry already
-        # there wins: a local machine.yml that differs is kept as
-        # machine.yml.before-fleet (asked first; -y). A node in two of the
-        # organisation's sources is refused. Never pushes (anfs source push).
+        # Write the node's entry, fleet/nodes/<node>/node.yml (its host name, OS,
+        # architecture and the day it joined), into the fleet's repository, move
+        # ~/.config/anfs/machine.yml into it as fleet/nodes/<node>/machine.yml and
+        # link it back. The repository: the one that has the node's entry already,
+        # else --repository, else the one wsm finds (wsm repo find fleet --write:
+        # the nearest of the organisation's repositories holding instances that has
+        # fleet/, else its only one). The first join names it: --repository, a
+        # repository of the organisation with instances: true in its space.yml (wsm
+        # repo list --instances), or a space with one, installed on this machine
+        # (wsm install). A repository that is public is said, and asked
+        # first (-y). <node> defaults to this host's name on the bus (ANFS_HOST,
+        # else the short host name). An entry already there wins: a local
+        # machine.yml that differs is kept as machine.yml.before-fleet (asked
+        # first; -y). A node in two repositories is refused. Never pushes.
         #
         # Method fleet.join (fleet join). Grant: write. Package: anfs/fleet.
         # Experimental: it may change or go in any release.
         #
-        # @param source [String, Numeric] The organisation's source to write the entry into (default:
-        #   ANFS_FLEET_SOURCE, else anfs) (LABEL)
+        # @param repository [String, Numeric] The repository (or a space with one) that holds instances to
+        #   write the entry into (default: wsm repo find fleet --write) (ID)
         # @param dry_run [Boolean] Say what would be done
         # @param yes [Boolean] Write into a public repository, and keep a differing machine.yml aside, without
         #   asking
@@ -67,7 +73,7 @@ module Anfs
         #   is then {"exit" => 0}
         def join(
           organization:,
-          source: nil,
+          repository: nil,
           dry_run: nil,
           yes: nil,
           commit: nil,
@@ -75,7 +81,7 @@ module Anfs
           &
         )
           params = {
-            "source" => source,
+            "repository" => repository,
             "dry_run" => dry_run,
             "yes" => yes,
             "commit" => commit,
@@ -89,8 +95,8 @@ module Anfs
         #
         # The link ~/.config/anfs/machine.yml becomes a copy of the node's
         # machine.yml (its entry gone: the machine.yml.before-fleet join kept,
-        # else no organisations). The node's entry stays in its source: removing
-        # it is a change to that repository.
+        # else no organisations). The node's entry stays in the fleet's
+        # repository: removing it is a change to that repository.
         #
         # Method fleet.leave (fleet leave). Grant: write. Package: anfs/fleet.
         # Experimental: it may change or go in any release.
@@ -112,7 +118,7 @@ module Anfs
           _call("fleet.leave", params, &)
         end
 
-        # A fleet: its organisation, the source of this node's entry, this node
+        # A fleet: its organisation, repository, tailnet and hub, this node
         #
         # Method fleet.show (fleet show). Grant: read. Package: anfs/fleet.
         # Experimental: it may change or go in any release.
@@ -134,7 +140,7 @@ module Anfs
           _call("fleet.show", params, &)
         end
 
-        # The clone holding this node's entry
+        # The clone of the fleet's repository holding this node's entry
         #
         # Method fleet.path (fleet path). Grant: read. Package: anfs/fleet.
         # Experimental: it may change or go in any release.
@@ -171,6 +177,38 @@ module Anfs
             "yes" => yes
           }
           _call("fleet.cd", params, &)
+        end
+
+        # Bring the fleet's repository up to its upstream
+        #
+        # Fetch the fleet's repositories (each of the organisation's repositories
+        # that hold instances and have fleet/) and bring each up to its upstream,
+        # never dropping a commit: fast-forwarded, or commits of this machine's
+        # rebased onto it when that applies cleanly, else left as they are and
+        # named. One with uncommitted changes is refused. wsm clones a space's
+        # repositories and never pulls them; this does, for the fleet's.
+        #
+        # Method fleet.pull (fleet pull). Grant: write. Package: anfs/fleet.
+        # Experimental: it may change or go in any release.
+        #
+        # @param dry_run [Boolean] Print the plan: each repository and where it stands; fetch nothing
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param organization [String, Numeric] (the argument [organization]; organization)
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+        #   is then {"exit" => 0}
+        def pull(
+          dry_run: nil,
+          yes: nil,
+          organization: nil,
+          &
+        )
+          params = {
+            "dry_run" => dry_run,
+            "yes" => yes,
+            "organization" => organization
+          }
+          _call("fleet.pull", params, &)
         end
 
         # fleet node: 3 methods
@@ -219,7 +257,7 @@ module Anfs
             tool: nil
           )
 
-          # A fleet's nodes: NODE OS ARCH HOST SINCE SOURCE
+          # A fleet's nodes: NODE OS ARCH HOST SINCE REPOSITORY
           #
           # Method fleet.node.list (fleet node list; aliases: ls). Grant: read. Package: anfs/fleet.
           # Experimental: it may change or go in any release.
@@ -305,12 +343,13 @@ module Anfs
             _call("fleet.node.show", params, &)
           end
 
-          # Its nodes against their rules: those named, or every one
+          # A fleet's entries and its fleet.yml against their rules
           #
-          # Each node named (a name, <org>/<name>, or its directory: a path), or
-          # every one; --staged: those git's index changes, as staged (the hook
-          # runner's); --at: as a commit holds them (for the release gate). Static:
-          # no network, secrets or running services.
+          # Each organisation named, or this machine's fleet (none joined: every
+          # organisation on this machine whose repositories hold fleet/).
+          # Each node's node.yml and machine.yml (a map, its facts, one entry a
+          # node), and fleet.yml (tailnet, hub, defaults, rules; none is no error).
+          # Static: no network, secrets or running services.
           #
           # Method fleet.node.validate (fleet node validate). Grant: read. Package: anfs/fleet.
           # Experimental: it may change or go in any release.
@@ -338,7 +377,8 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param node [String, Numeric, Array<String, Numeric>] (the argument [node...]; node)
+          # @param organization [String, Numeric, Array<String, Numeric>] (the argument [organization...];
+          #   organization)
           # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
           # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -364,7 +404,7 @@ module Anfs
             limit: nil,
             after: nil,
             offset: nil,
-            node: nil,
+            organization: nil,
             &
           )
             params = {
@@ -388,7 +428,7 @@ module Anfs
               "limit" => limit,
               "after" => after,
               "offset" => offset,
-              "node" => node
+              "organization" => organization
             }
             _call("fleet.node.validate", params, &)
           end

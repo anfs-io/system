@@ -1385,9 +1385,9 @@ module Anfs
           # ShowResult::Commit: date (String, nil), sha (String, nil), subject (String, nil).
           #
           # ShowResult::Counts: blueprints (Numeric, nil), containers (Numeric, nil), images (Numeric, nil),
-          # isos (Numeric, nil), machines (Numeric, nil), nodes (Numeric, nil), packages (Numeric, nil), people
-          # (Numeric, nil), releases (Numeric, nil), reports (Numeric, nil), skills (Numeric, nil), spaces
-          # (Numeric, nil), stacks (Numeric, nil), targets (Numeric, nil).
+          # isos (Numeric, nil), machines (Numeric, nil), packages (Numeric, nil), people (Numeric, nil),
+          # releases (Numeric, nil), reports (Numeric, nil), skills (Numeric, nil), spaces (Numeric, nil),
+          # stacks (Numeric, nil), targets (Numeric, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             ahead: nil,
             behind: nil,
@@ -1405,7 +1405,6 @@ module Anfs
               images: nil,
               isos: nil,
               machines: nil,
-              nodes: nil,
               packages: nil,
               people: nil,
               releases: nil,

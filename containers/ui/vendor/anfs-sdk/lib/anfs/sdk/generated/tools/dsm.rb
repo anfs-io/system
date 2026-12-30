@@ -1780,8 +1780,9 @@ module Anfs
           #
           # A package's meta.dsm.view (its package.yml): its SQL over the index and the
           # view whose rows dsm record list --view <tool> gives (FROM), named for the
-          # package (anfs/wim's is wim). --json: tool, package, rows and file (the SQL's
-          # path).
+          # package (anfs/wim's is wim); its kinds: the same SQL's view of another kind,
+          # named <package>.<kind> (wim.units). --json: tool, package, rows and file
+          # (the SQL's path).
           #
           # Method dsm.view.list (dsm view list; aliases: ls). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.

@@ -6,7 +6,7 @@
 module Anfs
   module SDK
     module Tools
-      # tailscale: this machine joined to a tailnet, from config
+      # tailscale: this host's client, joined to a tailnet and served, from config
       #
       # The tool tsm (anfs/tsm). tsm: 0 methods, the groups node, serve, config, git, installation.
       class Tsm < ::Anfs::SDK::Tool
@@ -53,8 +53,8 @@ module Anfs
 
           # The result of tsm.node.show: the object with the fields cache (String, nil), config (String, nil),
           # daemon (String, nil), key_handoff (String, nil), key_handoff_forced (Boolean, nil), operator
-          # (String, nil), prereq_ack (String, nil), secrets (String, nil), secrets_config (String, nil),
-          # tailscale (String, nil), version (String, nil).
+          # (String, nil), secrets (String, nil), secrets_config (String, nil), tailscale (String, nil), version
+          # (String, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             cache: nil,
             config: nil,
@@ -62,21 +62,20 @@ module Anfs
             key_handoff: nil,
             key_handoff_forced: nil,
             operator: nil,
-            prereq_ack: nil,
             secrets: nil,
             secrets_config: nil,
             tailscale: nil,
             version: nil
           )
 
-          # Join this machine to the tailnet using ~/.config/tailscale/config.yml
+          # Join this host to the tailnet using ~/.config/tailscale/config.yml
           #
           # Method tsm.node.join (tsm join). Grant: terminal (it needs a person at a terminal: raises
           # NeedsTerminal). Package: anfs/tsm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Print what would run; touch nothing
-          # @param yes [Boolean] Do not ask, the prerequisite acknowledgement included
+          # @param yes [Boolean] Do not ask
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -200,7 +199,7 @@ module Anfs
             url: nil
           )
 
-          # Each URL this machine serves on the tailnet and the target it reaches
+          # Each URL this host serves on the tailnet and the target it reaches
           #
           # Method tsm.serve.list (tsm serve list; aliases: ls). Grant: read. Package: anfs/tsm.
           # Experimental: it may change or go in any release.
@@ -265,7 +264,12 @@ module Anfs
             _call("tsm.serve.list", params, &)
           end
 
-          # Serve what ~/.config/tailscale/serve.yml declares (tailnet only; adds and changes, never removes)
+          # Serve what ~/.config/tailscale/serve.yml declares (tailnet only)
+          #
+          # Sets what is declared and not served, or served another way; removes a
+          # serve tsm set that the file no longer declares (its record, in tsm's
+          # state); keeps any other serve as it is. An empty file removes every serve
+          # tsm set; no file changes nothing.
           #
           # Method tsm.serve.apply (tsm serve apply). Grant: terminal (it needs a person at a terminal: raises
           # NeedsTerminal). Package: anfs/tsm.

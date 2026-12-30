@@ -897,14 +897,16 @@ module Anfs
           end
         end
 
-        # wsm repo: 7 methods
+        # wsm repo: 8 methods
         class Repo < ::Anfs::SDK::Tool
-          # The result of wsm.repo.list: a row with the fields ahead (String, nil), dir (String, nil), name
-          # (String, nil), path (String, nil), repository (String, nil), source (String, nil), source_dir
-          # (String, nil), space (String, nil), status (String, nil), url (String, nil).
+          # The result of wsm.repo.list: a row with the fields ahead (String, nil), dir (String, nil),
+          # directories (Array<String>), name (String, nil), path (String, nil), repository (String, nil),
+          # source (String, nil), source_dir (String, nil), space (String, nil), status (String, nil), url
+          # (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             ahead: nil,
             dir: nil,
+            directories: :array,
             name: nil,
             path: nil,
             repository: nil,
@@ -912,6 +914,16 @@ module Anfs
             source_dir: nil,
             space: nil,
             status: nil,
+            url: nil
+          )
+
+          # The result of wsm.repo.find: a row with the fields by (String, nil), dir (String, nil), repository
+          # (String, nil), space (String, nil), url (String, nil).
+          FindResult = ::Anfs::SDK::Result.define(
+            by: nil,
+            dir: nil,
+            repository: nil,
+            space: nil,
             url: nil
           )
 
@@ -940,11 +952,14 @@ module Anfs
           # Each repository under SPEC, none: the active space's and those of the spaces below it
           # (the current directory's; outside every space, every one); --space SPACES
           # those spaces' in its place (a comma list; all: every space). Its URL is
-          # --json only (or --columns=repository,url).
+          # --json only (or --columns=repository,url). --instances: the repositories
+          # flagged instances: true alone, each with the instances' directories at its
+          # top (DIRECTORIES: the installed packages' meta.instances, looked at).
           #
           # Method wsm.repo.list (wsm repo list; aliases: ls). Grant: read. Package: anfs/wsm.
           # Experimental: it may change or go in any release.
           #
+          # @param instances [Boolean] The repositories that hold instances, and what each holds
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param repository [String, Array<String>] Only the rows whose repository matches: globs
           #   (--repository=GLOBS)
@@ -958,6 +973,8 @@ module Anfs
           # @param source [String, Array<String>] Only the rows whose source matches: globs (--source=GLOBS)
           # @param source_dir [String, Array<String>] Only the rows whose source_dir matches: globs
           #   (--source_dir=GLOBS)
+          # @param directories [String, Array<String>] Only the rows whose directories matches: globs
+          #   (--directories=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -971,6 +988,7 @@ module Anfs
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
+            instances: nil,
             yes: nil,
             repository: nil,
             status: nil,
@@ -982,6 +1000,7 @@ module Anfs
             name: nil,
             source: nil,
             source_dir: nil,
+            directories: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -991,6 +1010,7 @@ module Anfs
             &
           )
             params = {
+              "instances" => instances,
               "yes" => yes,
               "repository" => repository,
               "status" => status,
@@ -1002,6 +1022,7 @@ module Anfs
               "name" => name,
               "source" => source,
               "source_dir" => source_dir,
+              "directories" => directories,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -1010,6 +1031,77 @@ module Anfs
               "spec" => spec
             }
             _call("wsm.repo.list", params, &)
+          end
+
+          # Where a package's instances are, or where a write of them goes
+          #
+          # The flagged repositories (instances: true) installed here whose top has
+          # DIRECTORY (a package's, its package.yml meta.instances: fleet, deployments,
+          # people): every one of the organisation's, the union a read takes (--space S:
+          # S's subtree; none: the active space's organisation; outside every space,
+          # every organisation's), and the package's default holder (.anfs) when it has
+          # it. --write: the one a write goes to: the nearest up the space tree from S
+          # (none: the active space) that has it, else the organisation's only one,
+          # else the package's default holder, else none (the tool's --repository names
+          # one). BY says which: nearest, only, default, flagged. Two at one space are
+          # refused (wsm validate warns)
+          #
+          # Method wsm.repo.find (wsm repo find). Grant: read. Package: anfs/wsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param write [Boolean] The one repository a write goes to
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param repository [String, Array<String>] Only the rows whose repository matches: globs
+          #   (--repository=GLOBS)
+          # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
+          # @param by [String, Array<String>] Only the rows whose by matches: globs (--by=GLOBS)
+          # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
+          # @param url [String, Array<String>] Only the rows whose url matches: globs (--url=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param directory [String, Numeric] The instances' directory (fleet, deployments, people) (required;
+          #   the argument directory)
+          # @return [Array<FindResult>, Anfs::SDK::Page] a row each: the fields are FindResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def find(
+            directory:,
+            write: nil,
+            yes: nil,
+            repository: nil,
+            space: nil,
+            by: nil,
+            dir: nil,
+            url: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            &
+          )
+            params = {
+              "write" => write,
+              "yes" => yes,
+              "repository" => repository,
+              "space" => space,
+              "by" => by,
+              "dir" => dir,
+              "url" => url,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "directory" => directory
+            }
+            _call("wsm.repo.find", params, &)
           end
 
           # Clone the repositories installed spaces declare

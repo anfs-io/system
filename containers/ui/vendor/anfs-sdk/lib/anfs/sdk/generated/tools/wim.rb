@@ -8,8 +8,8 @@ module Anfs
     module Tools
       # the work item manager: a document store's items and units, their progress and graph
       #
-      # The tool wim (anfs/wim). wim: 2 methods, the groups item, feature, decision, graph, item_type,
-      # unit, log, git, config.
+      # The tool wim (anfs/wim). wim: 2 methods, the groups item, feature, decision, graph, stats,
+      # item_type, unit, log, git, config.
       class Wim < ::Anfs::SDK::Tool
         # The wim item commands
         def item
@@ -29,6 +29,11 @@ module Anfs
         # The wim graph commands
         def graph
           @graph ||= Graph.new(@client)
+        end
+
+        # The wim stats commands
+        def stats
+          @stats ||= Stats.new(@client)
         end
 
         # The wim item_type commands
@@ -1220,17 +1225,22 @@ module Anfs
         # wim graph: 1 method
         class Graph < ::Anfs::SDK::Tool
           # The result of wim.graph.show: a row with the fields blocked (Boolean, nil), blocked_by_ids
-          # (Array<String>), cycle (Boolean, nil), depth (Numeric, nil), id (String, nil), path (String, nil),
-          # priority (Numeric, nil), root (Boolean, nil), state (String, nil), store (String, nil), title
-          # (String, nil), unblocks_count (Numeric, nil), unit_id (String, nil), url (String, nil).
+          # (Array<String>), cycle (Boolean, nil), depth (Numeric, nil), id (String, nil), in_scope (Boolean,
+          # nil), path (String, nil), priority (Numeric, nil), ready_next_ids (Array<String>), reason (String,
+          # nil), recommended (Boolean, nil), root (Boolean, nil), state (String, nil), store (String, nil),
+          # title (String, nil), unblocks_count (Numeric, nil), unit_id (String, nil), url (String, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             blocked: nil,
             blocked_by_ids: :array,
             cycle: nil,
             depth: nil,
             id: nil,
+            in_scope: nil,
             path: nil,
             priority: nil,
+            ready_next_ids: :array,
+            reason: nil,
+            recommended: nil,
             root: nil,
             state: nil,
             store: nil,
@@ -1242,22 +1252,21 @@ module Anfs
 
           # The blocked-by graph as layers: ITEM DEPTH STATE UNBLOCKS TITLE
           #
-          # A row per item, by DEPTH (the open items before it: 0 can start, and a
-          # layer's items may run side by side), then by UNBLOCKS (the open items waiting
-          # on it, directly or through others; most first). ID: that item's graph both
-          # ways (what it waits on and what waits on it, through every edge), its closed
-          # items last with no depth; --unit: the unit's open items with an edge,
-          # and the open items they wait on (the list flag --unit chooses the graph, not
-          # its rows); neither: every open item with an edge.
-          # --format mermaid: the same as a Mermaid flowchart (an edge from what blocks
-          # to what it blocks; blocked items dashed, closed ones faded, another store's
-          # entry a node of its own). --json adds blocked_by_ids, blocked, cycle (in a
-          # loop of blocked_by_ids), unit_id, priority, root, path, url and store. No durations: no
-          # critical path is weighed.
+          # A row per item, by DEPTH (the open items before it: 0 can start), then by
+          # UNBLOCKS (the open items waiting on it, through others too; most first). ID:
+          # its graph both ways, its closed items last with no depth; --unit: the unit's
+          # open items with an edge and what they wait on (--unit chooses the graph, not
+          # its rows); neither: every open item with an edge; --all: every open item.
+          # Next: ID TITLE (why) ends the text: list --unblocked's head among the rows in
+          # scope. --format mermaid: a Mermaid flowchart (blocked dashed, closed faded).
+          # --json adds blocked_by_ids, blocked, cycle, unit_id, priority, root, path,
+          # url, store, ready_next_ids (the open items whose only open entry it is),
+          # in_scope, recommended and reason. No critical path is weighed.
           #
           # Method wim.graph.show (wim graph show). Grant: read. Package: anfs/wim.
           # Experimental: it may change or go in any release.
           #
+          # @param all [Boolean] Every open item, with an edge or none
           # @param format [String, Numeric] text (the default: the rows) or mermaid (form)
           # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
           # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
@@ -1279,6 +1288,13 @@ module Anfs
           # @param root [String, Array<String>] Only the rows whose root matches: globs (--root=GLOBS)
           # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
           # @param url [String, Array<String>] Only the rows whose url matches: globs (--url=GLOBS)
+          # @param ready_next_ids [String, Array<String>] Only the rows whose ready_next_ids matches: globs
+          #   (--ready_next_ids=GLOBS)
+          # @param in_scope [String, Array<String>] Only the rows whose in_scope matches: globs
+          #   (--in_scope=GLOBS)
+          # @param recommended [String, Array<String>] Only the rows whose recommended matches: globs
+          #   (--recommended=GLOBS)
+          # @param reason [String, Array<String>] Only the rows whose reason matches: globs (--reason=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -1292,6 +1308,7 @@ module Anfs
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def show(
+            all: nil,
             format: nil,
             source: nil,
             store: nil,
@@ -1310,6 +1327,10 @@ module Anfs
             root: nil,
             path: nil,
             url: nil,
+            ready_next_ids: nil,
+            in_scope: nil,
+            recommended: nil,
+            reason: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -1319,6 +1340,7 @@ module Anfs
             &
           )
             params = {
+              "all" => all,
               "format" => format,
               "source" => source,
               "store" => store,
@@ -1337,6 +1359,10 @@ module Anfs
               "root" => root,
               "path" => path,
               "url" => url,
+              "ready_next_ids" => ready_next_ids,
+              "in_scope" => in_scope,
+              "recommended" => recommended,
+              "reason" => reason,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -1345,6 +1371,175 @@ module Anfs
               "id_arg" => id_arg
             }
             _call("wim.graph.show", params, &)
+          end
+        end
+
+        # wim stats: 1 method
+        class Stats < ::Anfs::SDK::Tool
+          # The result of wim.stats.show: the object with the fields answer_time (Hash), created (Array<Hash>),
+          # done (Array<Hash>), dropped (Array<Hash>), lead_time (Hash), now (Hash), store (String, nil),
+          # unblockers (Array<Hash>), unit_id (String, nil), weeks (Array<Hash>), window (Hash), wip_age (Hash).
+          #
+          # ShowResult::AnswerTime: count (Integer), median_hours (Numeric, nil), p85_hours (Numeric, nil).
+          #
+          # ShowResult::CreatedItem: id (String), kind (String, nil), name (String, nil), state (String, nil),
+          # title (String), unit_id (String, nil).
+          #
+          # ShowResult::DoneItem: id (String), kind (String, nil), name (String, nil), state (String, nil),
+          # title (String), unit_id (String, nil).
+          #
+          # ShowResult::DroppedItem: id (String), kind (String, nil), name (String, nil), state (String, nil),
+          # title (String), unit_id (String, nil).
+          #
+          # ShowResult::LeadTime: buckets (Array<Hash>), count (Integer), median_days (Numeric, nil), p85_days
+          # (Numeric, nil), without_commits (Integer).
+          #
+          # ShowResult::LeadTime::BucketsItem: bucket (String), count (Integer).
+          #
+          # ShowResult::Now: active (Integer), blocked (Integer), open (Integer), questions (Integer), ready_now
+          # (Integer), states (Hash), waiting (Integer).
+          #
+          # ShowResult::UnblockersItem: id (String), ready_next_ids (Array<String>), state (String, nil), title
+          # (String), unblocks_count (Integer).
+          #
+          # ShowResult::WeeksItem: created (Integer), done (Integer), dropped (Integer), open (Integer), start
+          # (String), week (String).
+          #
+          # ShowResult::Window: days (Integer), since (String), until (String).
+          #
+          # ShowResult::WipAge: buckets (Array<Hash>), count (Integer), median_days (Numeric, nil), p85_days
+          # (Numeric, nil), without_commits (Integer).
+          #
+          # ShowResult::WipAge::BucketsItem: bucket (String), count (Integer).
+          ShowResult = ::Anfs::SDK::Result.define(
+            answer_time: ::Anfs::SDK::Result.one(
+              count: nil,
+              median_hours: nil,
+              p85_hours: nil
+            ),
+            created: ::Anfs::SDK::Result.many(
+              id: nil,
+              kind: nil,
+              name: nil,
+              state: nil,
+              title: nil,
+              unit_id: nil
+            ),
+            done: ::Anfs::SDK::Result.many(
+              id: nil,
+              kind: nil,
+              name: nil,
+              state: nil,
+              title: nil,
+              unit_id: nil
+            ),
+            dropped: ::Anfs::SDK::Result.many(
+              id: nil,
+              kind: nil,
+              name: nil,
+              state: nil,
+              title: nil,
+              unit_id: nil
+            ),
+            lead_time: ::Anfs::SDK::Result.one(
+              buckets: ::Anfs::SDK::Result.many(
+                bucket: nil,
+                count: nil
+              ),
+              count: nil,
+              median_days: nil,
+              p85_days: nil,
+              without_commits: nil
+            ),
+            now: ::Anfs::SDK::Result.one(
+              active: nil,
+              blocked: nil,
+              open: nil,
+              questions: nil,
+              ready_now: nil,
+              states: nil,
+              waiting: nil
+            ),
+            store: nil,
+            unblockers: ::Anfs::SDK::Result.many(
+              id: nil,
+              ready_next_ids: :array,
+              state: nil,
+              title: nil,
+              unblocks_count: nil
+            ),
+            unit_id: nil,
+            weeks: ::Anfs::SDK::Result.many(
+              created: nil,
+              done: nil,
+              dropped: nil,
+              open: nil,
+              start: nil,
+              week: nil
+            ),
+            window: ::Anfs::SDK::Result.one(
+              days: nil,
+              since: nil,
+              until: nil
+            ),
+            wip_age: ::Anfs::SDK::Result.one(
+              buckets: ::Anfs::SDK::Result.many(
+                bucket: nil,
+                count: nil
+              ),
+              count: nil,
+              median_days: nil,
+              p85_days: nil,
+              without_commits: nil
+            )
+          )
+
+          # What a store's items say now and over a window, counted once
+          #
+          # Now: open (a count per state), waiting on the person, open questions,
+          # blocked, ready now (list --unblocked's), active. Over the window (--since:
+          # <n>d, the n whole days to --until's, 14d by default; a date; an instant, as
+          # given; or all): its ISO weeks (created, done, dropped, open at the week's end),
+          # the items created, done and dropped, lead time (days from an item's first
+          # trailered commit to its close), work-in-progress age, answer time (hours),
+          # the top 10 unblockers. Created and closed are when a commit made them (dsm's
+          # record of each field's changes), done and dropped the states of those
+          # categories (wim item-type show). --unit: every figure over its items. rsm's
+          # activity reads it.
+          #
+          # Method wim.stats.show (wim stats show). Grant: read. Package: anfs/wim.
+          # Experimental: it may change or go in any release.
+          #
+          # @param unit [String, Numeric] Only the unit's items (unit)
+          # @param since [String, Numeric] The window's start: <n>d, a date, a time or all (default 14d) (when)
+          # @param until [String, Numeric] The window's end: a date or a time (default today) (when)
+          # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
+          # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            unit: nil,
+            since: nil,
+            until: nil,
+            source: nil,
+            store: nil,
+            space: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "unit" => unit,
+              "since" => since,
+              "until" => binding.local_variable_get(:until),
+              "source" => source,
+              "store" => store,
+              "space" => space,
+              "yes" => yes
+            }
+            _call("wim.stats.show", params, &)
           end
         end
 
