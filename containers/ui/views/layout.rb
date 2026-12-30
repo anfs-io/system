@@ -133,7 +133,7 @@ module Views
 
     # The bus as a dot (anfs-kygen: the line that said more is gone from the pages): its state and
     # since when as the dot's title (hover), and in a popover the dot opens (a click, a tap on a
-    # phone); in words only when it is down
+    # phone); in words only when it is down, or a job's preview (no dot: off the bus on purpose)
     def bus_dot
       return unless @bus
 
@@ -143,9 +143,13 @@ module Views
              class: "bus-dot inline-flex h-9 min-w-9 cursor-pointer items-center justify-center gap-1.5 rounded-md " \
                     "border-0 bg-transparent px-2 text-xs text-muted-foreground hover:bg-accent " \
                     "pointer-coarse:min-w-11") do
-        span(class: "inline-block size-2 rounded-full #{BusLine::TONES.fetch(@bus.state, "bg-ring animate-pulse")}",
-             aria_hidden: "true")
-        span(class: "font-medium text-destructive") { "Bus down" } if down
+        if @bus.state == :off
+          span(class: "bus-preview font-medium") { BusDot::WORDS[:off] }
+        else
+          span(class: "inline-block size-2 rounded-full #{BusLine::TONES.fetch(@bus.state, "bg-ring animate-pulse")}",
+               aria_hidden: "true")
+          span(class: "font-medium text-destructive") { "Bus down" } if down
+        end
       end
       bus_pop
     end
@@ -162,11 +166,15 @@ module Views
   # the viewer's time) and what it means for the lists
   module BusDot
     ID = "bus-pop"
-    WORDS = { connected: "Bus connected", unreachable: "Bus unreachable", broken: "Bus broken" }.freeze
+    WORDS = { connected: "Bus connected", unreachable: "Bus unreachable", broken: "Bus broken",
+              off: "Preview: not on the live bus" }.freeze
 
     def self.title(bus, now: Time.now)
       words = WORDS[bus.state]
       return "Bus connecting…" unless words
+
+      every = "lists are re-read every #{Anfs::RECONCILE / 60} minutes"
+      return "#{words} (the job #{bus.detail}): #{every}." if bus.state == :off
 
       since = bus.since ? " since #{Clock.text(bus.since.getutc, now.getutc, :day)}" : ""
       return "#{words}#{since} (#{bus.detail}): lists change as events come." if bus.state == :connected

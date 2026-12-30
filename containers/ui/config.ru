@@ -26,7 +26,11 @@ Anfs::ErrorReports.install(self, version: App.opts[:stale]&.started_version)
 
 # The bus is a dependency (container.yml depends:): unreachable or broken, the page says so and
 # the lists are only reconciled.
-bus = Anfs::Bus.new(config: Anfs::Bus::Config.from_env, status: App.opts[:bus_status])
+# A job's preview (ANFS_UI_PREVIEW, a job's sandbox) never joins it: its pages say so, not that it
+# is down, and the lists are only reconciled.
+preview = Anfs::BusStatus.preview
+App.opts[:bus_status].off(preview) if preview
+bus = Anfs::Bus.new(config: Anfs::Bus::Config.from_env, status: App.opts[:bus_status]) unless preview
 # An upgrade.* event: the settings plugin forgets what it read of the host's updates, its page and
 # the banner are drawn again (anfs-x3638)
 on_upgrade = lambda {

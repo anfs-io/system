@@ -3,11 +3,17 @@
 module Anfs
   # The bus's state for the pages: connecting, connected, unreachable (the bus is down: why, and
   # when the next try is), or broken (the reader's credentials are missing: anfs/nats is broken or
-  # half-installed). It logs one line per change of state and tells the hub ("bus").
+  # half-installed), or off (a job's preview, which never joins the bus: BusStatus.preview). It
+  # logs one line per change of state and tells the hub ("bus").
   class BusStatus
     State = Data.define(:state, :since, :detail, :retry_at) do
       def connected? = state == :connected
     end
+
+    # The job a preview of the ui is (packages/ui/README.md, "A job's ui"): ANFS_UI_PREVIEW=<job>,
+    # or a job's agm sandbox (ANFS_AGM_SANDBOX=<job>); nil, the live ui. A preview never joins the
+    # bus: the live ui's durable consumer is not a preview's to share (config.ru).
+    def self.preview(env = ENV) = [env["ANFS_UI_PREVIEW"], env["ANFS_AGM_SANDBOX"]].map(&:to_s).find { !it.empty? }
 
     def initialize(hub: nil, log: ->(line) { warn line })
       @hub = hub
@@ -28,6 +34,9 @@ module Anfs
     def unreachable(detail, retry_in) = change(:unreachable, detail, Time.now + retry_in)
 
     def broken(detail, retry_in) = change(:broken, detail, Time.now + retry_in)
+
+    # A job's preview: not on the bus, deliberately (detail: the job)
+    def off(job) = change(:off, job, nil)
 
     private
 

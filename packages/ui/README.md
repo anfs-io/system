@@ -55,6 +55,10 @@ _ANFS_UI_APP="$PWD/containers/ui" ANFS_UI_PORT=$((9292 + ANFS_JOB_NUMBER)) anfs-
 - The sandbox's homes start empty. No package is installed in them, so it loads no plugins, and its
   pages read the sandbox's homes. Its Restart is refused, like `anfs ui restart`. A job's own
   instances, with its data, come with tailor (anfs-f0rz0).
+- A job's ui never joins the bus (the live ui's durable consumer is not a preview's to share): in a
+  sandbox it knows it is one (`ANFS_AGM_SANDBOX`), outside one say so with `ANFS_UI_PREVIEW=<job>`.
+  Its top bar says "Preview: not on the live bus", never that the bus is down, and its lists are
+  re-read on their interval.
 - Outside a sandbox, give it a state of its own (`ANFS_UI_STATE_HOME=$(agm job path <job> scratch
   -p)/ui`). The live ui serves its stylesheet from its state (`tailwind.css`, read on each
   request), and a run there would build it again from the job's app.

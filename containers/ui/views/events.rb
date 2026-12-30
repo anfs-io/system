@@ -36,6 +36,7 @@ module Views
           clock(@bus.since)
           plain ": #{@bus.detail}. "
           plain "Lists are re-read every #{Anfs::RECONCILE / 60} minutes meanwhile."
+        when :off then preview
         when :unreachable
           strong(class: "tone-bad") { "Bus unreachable" }
           plain " since "
@@ -50,7 +51,16 @@ module Views
 
     private
 
+    # A job's preview: off the bus on purpose (BusStatus.preview)
+    def preview
+      strong { "Preview" }
+      plain " of the job #{@bus.detail}: not on the live bus, deliberately (the live ui's events are not " \
+            "a preview's). Lists are re-read every #{Anfs::RECONCILE / 60} minutes."
+    end
+
     def dot
+      return if @bus.state == :off
+
       span(class: "mr-1 inline-block size-2 shrink-0 rounded-full #{TONES.fetch(@bus.state, "bg-ring animate-pulse")}",
            aria_hidden: "true")
     end

@@ -453,6 +453,23 @@ class AppEventsPageTest < AppPagesTest
     refute_has body[%r{<main.*</main>}m], 'class="bus '
   end
 
+  test "a job's preview (ANFS_UI_PREVIEW, a job's sandbox) says so, neutral: no red dot, no Bus down, no retry" do
+    assert_equal("dill-phase-2a", Anfs::BusStatus.preview({ "ANFS_UI_PREVIEW" => "dill-phase-2a" }))
+    assert_equal("navy", Anfs::BusStatus.preview({ "ANFS_UI_PREVIEW" => "", "ANFS_AGM_SANDBOX" => "navy" }))
+    assert_nil(Anfs::BusStatus.preview({ "ANFS_BUS_URL" => "nats://127.0.0.1:1" })) # a dead port is no preview
+    bus.off("dill-phase-2a")
+
+    get "/admin/events"
+
+    body = last_response.body
+    dot = body[%r{<button[^>]*class="bus-dot.*?</button>}m]
+    assert_has dot, "Preview: not on the live bus", 'title="Preview: not on the live bus (the job dill-phase-2a)'
+    refute_has dot, "Bus down", "bg-destructive", "rounded-full"
+    pop = body[%r{<div id="bus-pop" popover.*?</div>}m]
+    assert_has pop, "Preview", "of the job dill-phase-2a: not on the live bus, deliberately", "every 5 minutes"
+    refute_has body, "next try", "tone-bad"
+  end
+
   test "shows the bus's state on the overview" do
     bus.connected("nats://host.containers.internal:47222")
 
