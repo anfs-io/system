@@ -1,9 +1,10 @@
 # The words a tool names a thing by, for people to say (dsm's FORMAT.md 2.4): plain, sayable
 # English, at most two syllables, no homophone of another word, nothing offensive, no tool's or
 # agent's name; none a word the asks answer with (yes, go, skip) nor a letter's or number's sound.
-# One a line; # a comment. wim create gives an active item one no active item has (dsm migrate
-# --to 2.6 gave those before); a package's tool may name its own things from it too (a tool reads
-# $_ANFS_LIB_DIR/words: core's library, the one every package may read)
+# One a line; # a comment. wim create gives an active item one no item has had (never reused; two
+# of them joined by -, then three, once all are had: anfs-wzp7s); a package's tool may name its own
+# things from it too (a tool reads $_ANFS_LIB_DIR/words: core's library, the one every package may
+# read)
 acorn
 acre
 agate

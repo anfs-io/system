@@ -32,9 +32,9 @@ meta:
   # log, the units' features and decisions (D<n>), the blocked-by graph.
   # place: where a new one goes; id: prefix (the store's prefix and a hash) or name (the name
   # given); alias: (the kinds register's key, a named exception: anfs-gzh5w) fields (the field its
-  # name is in, one word), unless: (the fields' values once it no longer holds its word), latest:
-  # (the field that orders those that no longer hold it); links: the fields that hold ids (the
-  # index's links)
+  # name is in: a word, or two or three joined by - once the words are spent), with no unless: or
+  # latest:, so an item holds its name for ever, closed too (never reused: anfs-wzp7s); links: the
+  # fields that hold ids (the index's links)
   kinds:
     - name: items
       class: record
@@ -44,7 +44,7 @@ meta:
       store: dsm
       place: "items/{id}-{slug}.md"
       id: prefix
-      alias: {fields: [name], unless: {state: [done, dropped]}, latest: closed_at}
+      alias: {fields: [name]}
       links: [blocked_by_ids]
     - {name: units, class: record, noun: unit, files: ["units/*.md", "units/*/*.md"], store: dsm, place: "units/{name}.md", id: name}
     - {name: logs, class: state, noun: log}

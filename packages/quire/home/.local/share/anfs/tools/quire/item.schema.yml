@@ -74,9 +74,9 @@ properties:
     type: array
     items: {type: string}
   name:
-    description: The one word it is said by, unique among the active items.
+    description: The word it is said by (two or three joined by - once the words are spent), one item's for ever, never reused.
     type: string
-    pattern: "^[a-z]+$"
+    pattern: "^[a-z]+(-[a-z]+){0,2}$"
   objective:
     description: Its objective, one sentence.
     type: string

@@ -240,13 +240,13 @@ _idx_map_key() {
 }
 
 # The record types dsm keeps (records.sh, from the kinds register) as the index keeps them, into
-# REPLY: a line each, its name, directory, glob, place, id rule, links and alias rule
+# REPLY: a line each, its name, directory, glob, place, id rule, links and name fields
 _idx_types_key() {
   local t
   _rec_types
   REPLY=""
   for t in "${REC_TYPES[@]}"; do
-    REPLY+="$t ${REC_DIR[$t]} ${REC_GLOB[$t]} ${REC_PLACE[$t]} ${REC_IDRULE[$t]} ${REC_LINKS[$t]} ${REC_ARULE[$t]}"$'\n'
+    REPLY+="$t ${REC_DIR[$t]} ${REC_GLOB[$t]} ${REC_PLACE[$t]} ${REC_IDRULE[$t]} ${REC_LINKS[$t]} ${REC_AFIELDS[$t]}"$'\n'
   done
 }
 

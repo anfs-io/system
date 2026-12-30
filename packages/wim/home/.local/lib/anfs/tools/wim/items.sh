@@ -679,10 +679,6 @@ _wim_cmd_show() {
     # an item: its values through the views (else every record, wim's load)
     [[ "$FOUND" == item ]] && _wim_load_views_one "$id" || _wim_load
     [[ -n "${I_FILE[$id]+x}" || -n "${U_FILE[$id]+x}" ]] || FOUND=""
-    # a word no active item has names the latest closed one: said (_wim_find's)
-    if [[ "$FOUND" == item && "$ref" != "$id" && "$ref" != */* ]] && ! _wim_active "$id"; then
-      anfs_note "$ref: $id, ${I_STATE[$id]:-closed}${I_CLOSED[$id]:+ on ${I_CLOSED[$id]:0:10}} (no active item has it)"
-    fi
   fi
   if [[ -z "${FOUND:-}" ]]; then
     json=""

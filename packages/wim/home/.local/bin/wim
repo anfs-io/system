@@ -94,8 +94,8 @@ the stores above too, nearest first, STORE after ID; --at: as a commit held them
   --table "ITEM:id NAME:name KIND:kind STATE:state PROGRESS:progress UNIT:unit_id TITLE:title :path :needs :needs_line :needs_at# :blocked_by_ids[] :blocks[] :created_at :closed_at :priority# :tags[] :repo_names[] :merged# :unmerged# :branches[] :commits[] :done_tasks_count# :tasks_count# :url :store :blocked? :depth# :unblocks_count# :version"
 cli_cmd "item show" "One item, unit or catalog row: its fields, what git says of it, its files
 
-REF is an id (anfs-7k3q), a name (falcon: an active item's,
-else the most recently closed one's, its id said), a path, a unit, or a row
+REF is an id (anfs-7k3q), a name (falcon: the one item that has it, open or
+closed, never reused), a path, a unit, or a row
 of a unit's feature catalog (crm#deal-outcome: its item, else the row); a
 document is dsm show's. --json: list's keys, then commit_log (each commit:
 sha, repo, subject, merged), files, documents (its typed attachments and the
@@ -255,15 +255,15 @@ cli_cmd "item create" "A new item with a fresh id: items/<id>-<slug>.md
 Prints its path, then its link in the anfs ui when ANFS_DSM_UI_URL is set
 (--json: id, path, url). Commit it with your paths (Dsm-Item: <id>), or --commit.
 An active item is given a name (FORMAT.md 2.4): a word of dsm's list no
-active item has, unless --name gives one; one another active item has (or an
-id, a unit's) is refused (73). Its research: dsm doc create --attach <id>." \
+item has had (two or three once they are spent), unless --name gives one; one
+another item has, open or closed (or an id, a unit's), is refused (73). Its research: dsm doc create --attach <id>." \
   --opt "--kind kind: plan, bug, idea (the default) or task" \
   --opt "--unit unit: The unit it belongs to" \
   --opt "--state state: draft (the default), ready, done or dropped" \
   --opt "--blocked-by ids: Items to be done first (comma-separated)" \
   --opt "--needs who: person: a step only the person can take" \
   --opt "--body file: Its Markdown under the title (- is stdin)" \
-  --opt "--name word: The word it is said by (a-z only)" \
+  --opt "--name word: The word it is said by (a-z; two or three joined by -)" \
   --opt "--field key=value...: priority repo_names tags created_at" \
   --opt "--commit: Commit it and its unit's list (Dsm-Item: <id>)" \
   --opt "-m --message text: The commit's subject (--commit)" \
@@ -293,10 +293,10 @@ space's repos names it yet. priority 0 (highest) to 4; unit_id a unit's id;
 blocked_by_ids item ids, comma-separated (each must be an item); needs person (a
 step only the person can take; its **Needs the person:** marker is the
 body's), empty when it is taken; tags comma-separated words; name the word
-it is said by (FORMAT.md 2.4: a-z only, none another active item has). An
-empty value, or -, takes the field out. A closed item made active again
-keeps its name unless an active item has it now: then it is given a new
-one. Its unit's list of items is rewritten (both units' when unit_id
+it is said by (FORMAT.md 2.4: a word of a-z, or two or three joined by -;
+none another item has, never reused). An empty value, or -, takes the field
+out. A closed item made active again keeps its name (one with none is given
+a word). Its unit's list of items is rewritten (both units' when unit_id
 changes).
 --if VERSION: refused (75), nothing written, when the item is no longer at
 the version it was read at (show's and list's version: its file's blob).

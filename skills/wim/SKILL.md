@@ -54,9 +54,9 @@ a unit by hand. Every command has `--help`.
   its own trailers with `--trailer` (once each: `--trailer "Co-Authored-By: ..."`), as on `wim
   create --commit` and `wim update`.
 - **Names**: every active item has one, a plain word given it (`falcon`: list's NAME, show's
-  Name; `name:` in its front matter, one word), unique among the active items and reused once an
-  item closes. It works wherever an id does (`wim show falcon`, `wim update falcon state=done`,
-  `dsm ask falcon`); a name no active item has names the most recently closed one, its id said. To
+  Name; `name:` in its front matter; two or three joined by `-` once the words are spent), its
+  item's for ever, closed too, never reused. It works wherever an id does (`wim show falcon`, `wim
+  update falcon state=done`, `dsm ask falcon`), open or closed. To
   the person, call an item by its name, the id beside it the first time (`falcon (anfs-w6ker)`),
   and address an ask `falcon Q3`. Links, `blocked_by_ids` and `Dsm-Item:` trailers keep the id. `wim
   update <id> name=<word>` sets it (FORMAT.md 2.4).

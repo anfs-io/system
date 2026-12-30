@@ -45,7 +45,7 @@ An item is a unit of work in a document store: a plan, a bug, an idea or a task.
 | `needs` | no | `person`: a step only the person can take |
 | `created_at`, `closed_at` | `created_at` SHOULD | when it was created, and when it became done or dropped |
 | `repo_names` | no | the repositories its commits are expected in |
-| `name` | SHOULD, an active item's | the one word it is said by, unique among the active items |
+| `name` | SHOULD, an active item's | the word it is said by (two or three joined by `-` once the words are spent), one item's for ever, never reused |
 | `objective` | no | its objective, one sentence |
 | `priority` | no | how soon, 0 the highest to 4 |
 | `refs` | no | the records it names, of any kind, in this store or another |
@@ -129,8 +129,7 @@ name no record of a store: plain values.
 - **The store engine's**: `path`, `sections`, `url`, `files`, `links_to`, the id's grammar, where a
   record's file is and how its front matter is written.
 - **Not yet**: units and their catalogs (FORMAT.md 2.2, 2.7), epics (crag, anfs-e1zqi: `epic_id`
-  comes with it), questions (2.10), references' resolving and attachments; names never reused
-  (walnut, anfs-wzp7s).
+  comes with it), questions (2.10), references' resolving and attachments.
 
 ## Associations: x-quire-association
 

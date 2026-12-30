@@ -127,8 +127,8 @@ _wim_set_value() {
   case "$field" in
     priority) [[ -z "$value" || "$value" =~ ^[0-4]$ ]] || cli_field_err priority invalid "priority: 0 (highest) to 4" ;;
     unit_id) [[ -z "$value" || "$value" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || cli_field_err unit_id invalid "unit_id: a unit's id" ;;
-    # FORMAT.md 2.4: one word, the letters a-z
-    name) [[ -z "$value" || "$value" =~ ^[a-z]+$ ]] || cli_field_err name invalid "name: '$value': one word, the letters a-z only" ;;
+    # FORMAT.md 2.4: a word of the letters a-z, or two or three joined by -
+    name) [[ -z "$value" || "$value" =~ $WM_NAME_RE ]] || cli_field_err name invalid "name: '$value': a word of the letters a-z, or two or three joined by -" ;;
     # FORMAT.md 2.6: needs is person, or nothing (the step taken)
     needs) [[ -z "$value" || "$value" == person ]] || cli_field_err needs invalid "needs: person, or empty to take it off" ;;
     blocked_by_ids|tags)
@@ -370,30 +370,24 @@ _wim_state_apply() {
   if [[ "$from" == done || "$from" == dropped ]] && _wim_in "$to" "draft ready"; then _wim_alias_reopen; fi
 }
 
-# The open item (W_ID) made active again (FORMAT.md 2.4): its name, when another active item has
-# taken it since (or it has none), given up for a new word (dsm's: W_REOPEN). Nothing when it
-# keeps its name
+# The open item (W_ID) made active again (FORMAT.md 2.4): it keeps its name (a name is never
+# reused, so no other item has it); one with none is given a word (dsm's: W_REOPEN)
 _wim_alias_reopen() {
-  local from="${I_ALIAS[$W_ID]}" lost=""
-  if [[ -n "$from" ]]; then
-    if [[ -n "${ALIAS[$from]:-}" && "${ALIAS[$from]}" != "$W_ID" ]] && _wim_active "${ALIAS[$from]}"; then lost="$from (${ALIAS[$from]}'s)"
-    else return 0
-    fi
-  fi
+  [[ -z "${I_ALIAS[$W_ID]}" ]] || return 0
   _wim_fm_set name 'name: ""'
-  W_REOPEN="$from$US$lost"
+  W_REOPEN="$US"
 }
 
 # The reopened item written once (not committed) so dsm gives it its new word, then the log line
 # and the change that say it
 _wim_alias_reopen_word() {
-  local from lost
-  IFS="$US" read -r from lost <<< "$W_REOPEN"
+  local from
+  IFS="$US" read -r from _ <<< "$W_REOPEN"
   _wim_write_item
   local text
   text=$(_wim_dsm record show "$W_ID" "${WM_SARGS[@]}" --text)
   _wim_lines_of "$text" || true
-  _wim_log_add "- name: ${from:-none} → $W_ALIAS${lost:+ ($lost: an active item has it)}"
+  _wim_log_add "- name: ${from:-none} → $W_ALIAS"
   _wim_changed name "$from" "$W_ALIAS"
 }
 
@@ -422,11 +416,12 @@ _wim_set_apply() {
     tags) from="${I_TAGS[$W_ID]}" ;;
     needs) from="${I_NEEDS[$W_ID]}" ;;
     name) from="${I_ALIAS[$W_ID]}" a="$value"
-      # FORMAT.md 2.4: an active item's is no other active item's, nor an id or a unit's
+      # FORMAT.md 2.4: an item's is no other item's, open or closed (never reused), nor an id or
+      # a unit's
       if [[ -n "$a" ]]; then
         if [[ -n "${I_FILE[$a]:-}${U_FILE[$a]:-}" ]]; then cli_field_err --exit "$EX_EXISTS" name taken "name $a: an item's or a unit's id"; fi
-        ! _wim_active "$W_ID" || [[ -z "${ALIAS[$a]:-}" || "${ALIAS[$a]}" == "$W_ID" ]] || ! _wim_active "${ALIAS[$a]}" ||
-          cli_field_err --exit "$EX_EXISTS" --next "wim show $a" name taken "name $a: ${ALIAS[$a]} has it already"
+        [[ -z "${ALIAS[$a]:-}" || "${ALIAS[$a]}" == "$W_ID" ]] ||
+          cli_field_err --exit "$EX_EXISTS" --next "wim show $a" name taken "name $a: ${ALIAS[$a]} has it already (a name is never reused)"
       fi ;;
   esac
   REPLY=""
@@ -623,13 +618,13 @@ _wim_cmd_create() {
   _wim_source "${CLI_OPT[source]:-}"
   _wim_load
   [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || cli_field_err --exit 1 --next "wim unit list" unit unknown "$unit: no such unit"
-  # a name is one active item's: one that another active item has (or an id, a unit's) is
-  # refused, naming it (a retry finds it); a closed item's is reused. A new item that is active
-  # gets a word of its own when it is given none (FORMAT.md 2.4: dsm's)
+  # a name is one item's, open or closed, never reused: one another item has (or an id, a
+  # unit's) is refused, naming it (a retry finds it). A new item that is active gets a word of its
+  # own when it is given none (FORMAT.md 2.4: dsm's)
   for a in $aliases; do
     REPLY=""
     if [[ -n "${I_FILE[$a]:-}${U_FILE[$a]:-}" ]]; then REPLY="$a"
-    elif [[ "$state" != done && "$state" != dropped && -n "${ALIAS[$a]:-}" ]] && _wim_active "${ALIAS[$a]}"; then REPLY="${ALIAS[$a]}"
+    elif [[ -n "${ALIAS[$a]:-}" ]]; then REPLY="${ALIAS[$a]}"
     fi
     [[ -z "$REPLY" ]] || cli_field_err --exit "$EX_EXISTS" --next "wim show $a" name taken "--name $a: $REPLY has it already"
   done
@@ -684,9 +679,9 @@ _wim_new_item_input() {
   # the body is Markdown under the title: no front matter of its own
   [[ "$text" != "---"$'\n'* ]] || cli_field_err body invalid "--body: the text under the title, not a document with front matter"
   while [[ "$text" == $'\n'* ]]; do text="${text#$'\n'}"; done
-  # --name: one word, the letters a-z (FORMAT.md 2.4)
+  # --name: a word of the letters a-z, or two or three joined by - (FORMAT.md 2.4)
   aliases="${CLI_OPT[name]:-}"
-  [[ -z "$aliases" || "$aliases" =~ ^[a-z]+$ ]] || cli_field_err name invalid "--name $aliases: one word, the letters a-z only"
+  [[ -z "$aliases" || "$aliases" =~ $WM_NAME_RE ]] || cli_field_err name invalid "--name $aliases: a word of the letters a-z, or two or three joined by -"
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     [[ "$line" == *=* ]] || cli_usage_err "--field $line: key=value"

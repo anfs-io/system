@@ -267,8 +267,8 @@ above too, nearest first; --at: as the store's commit rev held them." \
   --table "RECORD:id TYPE:type NAME:name TITLE:title :path :url :store :fields{} :markers{} :done_tasks_count# :tasks_count# :links{} :commit :blob :file :body :git{} :text :files[]"
 cli_cmd "record show" "One record or document: its fields, files, documents and refs
 
-REF is an id, a name (the record that holds it, else the latest that did,
-said), a path or <id>#<anchor>; a document's (an attachment's too)
+REF is an id, a name (the one record that has it: never reused), a path or
+<id>#<anchor>; a document's (an attachment's too)
 path (FORMAT.md 2.9) is the document (its fields, what names it; --front-
 matter: its front matter whole, as JSON). A record's --json: id,
 name, type, path, url, title, blob, commit, branches and
@@ -290,8 +290,8 @@ cli_cmd "record create" "A new record of a type dsm keeps, placed by its declara
 --from: its text whole (front matter and body: its tool's), type: its
 type's noun when given. dsm places it (the type's place:), gives its id
 (the store's prefix and a hash; a named type's: --name, else its front
-matter's id) and its name by the type's alias: rule (a record that holds a
-word and has none is given one: a word of core's list none holds), and
+matter's id) and its name by the type's alias: rule (an empty name field
+is given a word no record has, two or three once the words are spent), and
 writes generated: for an agent (ANFS_ACTOR). 73: its file is there, or a
 given name is held. Prints its path, then its link in the anfs ui; --json:
 id, type, name, path, url, commit." \
@@ -313,7 +313,7 @@ a key it lacks goes before generated:), KEY= takes it out; --from: its
 text whole (front matter and body, its id kept); --body-from: its body
 (below the front matter). --if BLOB: refused (75) when its file is no
 longer that blob (what was read is stale). Its name made right by its
-type's rule (a word another record holds now is given up for a new one).
+type's rule (one another record has refused, 73; an empty one given a word).
 Written, not committed: dsm record commit, or --commit. --json: id, type,
 name, path, blob, commit, changed." \
   --arg "ref" --arg "[assignment...]" \

@@ -207,28 +207,30 @@ ever fed to beads (or carried into Linear as an external id):
 `blocked_by_ids`; a name is for people: one plain English word an item is said by, out loud too ("on
 falcon, question 3, yes").
 
-- `name:` is one word, a string, lowercase letters only (`name: falcon`). An item has one name or
-  none; the names an item had before (format 1's `machines/09`, a catalog's row, a bug report's id)
+- `name:` is one word, a string, lowercase letters only (`name: falcon`); once every word of the list
+  is had, two of them joined by a dash (`quiet-otter`), then three. An item has one name or none; the names an item had before (format 1's `machines/09`, a catalog's row, a bug report's id)
   stay in git only.
 - **The word** is one of core's list (`lib/anfs/words`, beside core's libraries: common words of at most two
   syllables, easy to say and to hear, none a homophone of another, nothing offensive, none a word
   the asks are answered with, a letter's or a number's sound). `wim create` gives an active item
   one (a promoted catalog row too; `--name` gives it its own).
-- **Unique among the active items** (draft and ready), and reused once its item is closed: no
-  active item has another's, nor an item's id or a unit's (those are found first). A closed item
-  made active again (`wim update <id> state=ready`) keeps its name unless an active item has it
-  now; then it is given a new one, in its log.
+- **One item's, for ever** (anfs-wzp7s; it reversed "reused once its item is closed"): no item, open
+  or closed, has another's, nor an item's id or a unit's (those are found first). Closing an item
+  releases nothing; a closed item made active again (`wim update <id> state=ready`) keeps its name.
+  `wim create` gives a word no item of the document store has (a word a rename gives up,
+  `wim update <id> name=`, is the person's to give up; dsm reads no history for it).
 - **Taken wherever an id is**: `wim show falcon`, `update`, `log create`, `promote`, `dsm show`,
-  `dsm ask`, the ui's `/items/falcon`, the RPC. A name no active item has names the most recently
-  closed item that has it (its `closed_at`), its id said on stderr. Links, `blocked_by_ids` and
-  `Dsm-Item:` keep the id: `wim update <id> blocked_by_ids=falcon` writes the id.
+  `dsm ask`, the ui's `/items/falcon`, the RPC: the one item that has it, open or closed. Links,
+  `blocked_by_ids` and `Dsm-Item:` keep the id: `wim update <id> blocked_by_ids=falcon` writes the id.
 - Shown beside the id: `wim list`'s and `dsm list`'s NAME, `wim show`, `dsm show`, `--json`'s
   `name`, the ui's item page. `wim update <id> name=<word>` sets it.
 - The rule dsm follows is the record kind's declaration (its `package.yml`'s `alias:` key in the
-  kinds register: the fields that hold the name, when a record holds it, what orders those that
-  no longer do); the declaration's key keeps its name, only the item's field is renamed.
-- **[lint: name]**: a name is one word, letters a-z only; an active item's name another active
-  item has, or an item's or a unit's id (errors); an active item with no name (warning).
+  kinds register: the fields that hold the name); the declaration's key keeps its name, only the
+  item's field is renamed. dsm reads no other field for it: it gives a word when the tool writes
+  the field empty (`name: ""`, wim's for an active item), and never releases one.
+- **[lint: name]**: a name is a word of the letters a-z, or two or three joined by `-`; a name
+  another item has, open or closed, or an item's or a unit's id (errors); an active item with no
+  name (warning).
 
 ### 2.5 Logs
 
@@ -1063,6 +1065,11 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
 
 ## 11. Changes
 
+- **3.1**, 2026-12-30 (walnut anfs-wzp7s; padlock anfs-60e8g Q2, Q8): a name is its item's for
+  ever, open or closed, never reused (it was the active items' alone, reused once closed); once the
+  words are spent, two joined by `-`, then three. The kind's `alias:` declares only its fields (no
+  `unless:`, no `latest:`); dsm gives a word to an empty name field alone. A store's names two
+  items had were renamed by hand (`wim update <id> name=`); a store with none is unchanged.
 - **3.1**, 2026-12-30 (scholar anfs-9w5zq, cowboy anfs-stvz8): a report is no document: it is a
   record of rsm's kind `reports` (Quire's report type, `quire show report`), `reports/<id>-<slug>.md`,
   its id the store's (`dsm record create --type reports`), its fields rsm's, flat; the document

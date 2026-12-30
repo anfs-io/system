@@ -9,10 +9,8 @@
 #
 #   _rec_types              the types, once: REC_TYPES, REC_NOUN[t], REC_DIR[t] (where its records
 #                           are), REC_GLOB[t] (their file names), REC_PLACE[t], REC_IDRULE[t],
-#                           REC_AFIELDS[t] (the field holding its name: the first of the rule's),
-#                           REC_ARULE[t] (its alias: as JSON; _REC_JQ_HOLDS reads it), REC_AHOLD_SQL[t]
-#                           (whether a record holds its word, over records.front_matter), REC_ALATEST[t],
-#                           REC_LINKS[t]
+#                           REC_AFIELDS[t] (the field holding its name: the first of the rule's;
+#                           a name is its record's for ever, never released: anfs-wzp7s), REC_LINKS[t]
 #   _rec_type_of <path>     the type a path of the store is a record of, into REPLY; 1 none
 #   _rec_find <ref> [type]  a record by id, name or path, from the index: RF_TYPE RF_ID RF_PATH
 #                           (relative) RF_TITLE RF_BLOB; 1 none
@@ -45,8 +43,8 @@ _rec_types() {
   REC_TYPES=()
   # the register in this shell (the list below is read in a subshell)
   anfs_kinds_load
-  declare -gA REC_NOUN=() REC_DIR=() REC_GLOB=() REC_PLACE=() REC_IDRULE=() REC_AFIELDS=() REC_ARULE=()
-  declare -gA REC_AHOLD_SQL=() REC_ALATEST=() REC_LINKS=() REC_OF_NOUN=()
+  declare -gA REC_NOUN=() REC_DIR=() REC_GLOB=() REC_PLACE=() REC_IDRULE=() REC_AFIELDS=()
+  declare -gA REC_LINKS=() REC_OF_NOUN=()
   while IFS= read -r t; do
     [[ -n "$t" && -n "${ANFS_KIND_PLACE[$t]:-}" ]] || continue
     # its records' files: the first glob of files: (the others are its attachments' and
@@ -58,26 +56,15 @@ _rec_types() {
     REC_DIR[$t]="${g%/*}" REC_GLOB[$t]="${g##*/}"
     REC_PLACE[$t]="${ANFS_KIND_PLACE[$t]}" REC_IDRULE[$t]="${ANFS_KIND_ID[$t]:-name}"
     REC_LINKS[$t]="${ANFS_KIND_LINKS[$t]:-}"
-    # its aliases' rule: the fields that hold them, while a record holds its word (while: the
-    # values it holds it with, unless: those it no longer does), what orders those that do not
-    # (the latest wins a word none holds)
+    # its names' fields (alias:'s fields): a record's word is its own for ever, open or closed;
+    # nothing here knows a field's value (FORMAT.md 2.4, anfs-wzp7s)
     json='{}'
     [[ -z "${ANFS_KIND_ALIAS[$t]:-}" ]] || json=$(printf '%s' "${ANFS_KIND_ALIAS[$t]}" | base64 -d 2>/dev/null) || json='{}'
     [[ "$json" == "{"* ]] || json='{}'
-    REC_ARULE[$t]="$json"
-    a=$(jq -r '
-      def sql: to_entries | map("COALESCE(CAST(json_extract(front_matter, \(("$." + .key) | tojson)) AS TEXT), \u0027\u0027) IN (\(.value | map(tostring | "\u0027" + gsub("\u0027"; "\u0027\u0027") + "\u0027") | join(", ")))") | join(" AND ");
-      [((.fields // []) | join(" ")), (.latest // ""),
-       (if .while then (.while | sql) elif .unless then "NOT (" + (.unless | sql) + ")" else "1" end)] | join("\u001f")' <<< "$json" 2>/dev/null) || a=""
-    local f latest sql
-    IFS=$'\x1f' read -r f latest sql <<< "$a"
-    REC_AFIELDS[$t]="$f" REC_ALATEST[$t]="$latest" REC_AHOLD_SQL[$t]="${sql:-1}"
+    a=$(jq -r '(.fields // []) | join(" ")' <<< "$json" 2>/dev/null) || a=""
+    REC_AFIELDS[$t]="$a"
   done < <(anfs_kinds_stored dsm)
 }
-
-# jq: whether fields $f hold their record's word under rule $r (a type's alias:)
-_REC_JQ_HOLDS='def holds($r; $f): def has_one: .key as $k | .value | map(tostring) | index([($f[$k] // "") | tostring]) != null;
-  if $r.while then all($r.while | to_entries[]; has_one) elif $r.unless then (any($r.unless | to_entries[]; has_one) | not) else true end;'
 
 # The type <path> (relative to the store) is a record of, into REPLY: a file of one of its
 # directory whose name matches its glob and has no dot in its stem (one with a dot is an
@@ -214,13 +201,12 @@ _idx_records_script() {
 # --- Finding a record ---------------------------------------------------------------------------
 
 # The record <ref> names in the source's index (brought current), of type <type> when given: an
-# id; a path (relative to the store, or absolute in it; an attachment's: its record); an alias
-# (FORMAT.md 2.4: the record that holds it now, else the latest of those that held it, said on
-# stderr); <id>#<anchor> (a place in it: its record). Into RF_TYPE RF_ID RF_PATH (relative)
-# RF_TITLE RF_BLOB RF_HOLDS (true, false: whether it holds its word); 1 when none
+# id; a path (relative to the store, or absolute in it; an attachment's: its record); a name
+# (FORMAT.md 2.4: the one record that has it, never reused); <id>#<anchor> (a place in it: its
+# record). Into RF_TYPE RF_ID RF_PATH (relative) RF_TITLE RF_BLOB; 1 when none
 _rec_find() {
   local ref="$1" want="${2:-}" t rel="" cond row tsel="1"
-  RF_TYPE="" RF_ID="" RF_PATH="" RF_TITLE="" RF_BLOB="" RF_HOLDS=""
+  RF_TYPE="" RF_ID="" RF_PATH="" RF_TITLE="" RF_BLOB=""
   [[ -n "$ref" ]] || return 1
   _rec_types
   _index_lib
@@ -232,16 +218,6 @@ _rec_find() {
     [[ "$rel" != /* ]] || { anfs_canon_reply "$rel"; rel="${REPLY#"$FMT_SRC"/}"; }
     rel="${rel#./}"
   fi
-  # whether each type's record holds its word, as SQL over fields
-  local hold="CASE type"
-  for t in "${REC_TYPES[@]}"; do _idx_q "$t"; hold+=" WHEN $REPLY THEN (${REC_AHOLD_SQL[$t]})"; done
-  hold+=" ELSE 1 END"
-  local latest="CASE type"
-  for t in "${REC_TYPES[@]}"; do
-    [[ -n "${REC_ALATEST[$t]}" ]] || continue
-    _idx_q "$t"; latest+=" WHEN $REPLY THEN CAST(json_extract(front_matter, '\$.${REC_ALATEST[$t]}') AS TEXT)"
-  done
-  latest+=" ELSE '' END"
   local q
   _idx_q "$ref"; q="$REPLY"
   local base="${ref%%#*}" qb qr qa="" qd=""
@@ -260,31 +236,24 @@ _rec_find() {
   _idx_q "$att"; qa="$REPLY"
   _idx_q "$ad"; qd="$REPLY"
   # an id first, then a path (an attachment's: the record whose id its name starts with, in its
-  # directory), then a name (the holder, else the latest), then <id>#<anchor>'s id or name
+  # directory), then a name, then <id>#<anchor>'s id or name
   row=$(_idx_sql -noheader -list -separator "$US" -nullvalue '' "
-    WITH r AS (SELECT path, type, id, title, blob_sha, ($hold) AS holds, ($latest) AS latest, name FROM records WHERE $tsel)
-    SELECT type, id, path, title, blob_sha, holds FROM (
+    WITH r AS (SELECT path, type, id, title, blob_sha, name FROM records WHERE $tsel)
+    SELECT type, id, path, title, blob_sha FROM (
       SELECT 1 AS o, r.*, '' AS k FROM r WHERE id = $q
       UNION ALL SELECT 2, r.*, '' FROM r WHERE $qr <> '' AND path = $qr
       UNION ALL SELECT 3, r.*, '' FROM r WHERE $qa <> '' AND id = $qa AND path GLOB $qd || '/*'
       UNION ALL SELECT 4, r.*, '' FROM r WHERE r.name = $q
       UNION ALL SELECT 5, r.*, '' FROM r WHERE $qb <> $q AND id = $qb
       UNION ALL SELECT 6, r.*, '' FROM r WHERE $qb <> $q AND r.name = $qb
-    ) ORDER BY o, holds DESC, latest DESC, path DESC LIMIT 1;" 2>/dev/null) || return 1
+    ) ORDER BY o, path DESC LIMIT 1;" 2>/dev/null) || return 1
   [[ -n "$row" ]] || return 1
-  IFS="$US" read -r RF_TYPE RF_ID RF_PATH RF_TITLE RF_BLOB RF_HOLDS <<< "$row"
-  [[ "$RF_HOLDS" == 1 ]] && RF_HOLDS=true || RF_HOLDS=false
-  # a name no record holds now: the latest one's, said
-  if [[ "$ref" != "$RF_ID" && "$RF_HOLDS" == false && "$ref" != */* && "$ref" != "${FMT_ALIAS_SAID:-}" ]] &&
-     [[ "${ref%%#*}" != "$RF_ID" ]]; then
-    FMT_ALIAS_SAID="$ref"
-    anfs_note "$ref: $RF_ID (no record holds it now)"
-  fi
+  IFS="$US" read -r RF_TYPE RF_ID RF_PATH RF_TITLE RF_BLOB <<< "$row"
   return 0
 }
 
-# Whether <word> is held now by a record of type <type> other than <id> (or names a record: an
-# id), into REPLY (what has it); 1 when it is free
+# Whether <word> is had by a record of type <type> other than <id>, open or closed (a name is never
+# reused), or names a record (an id), into REPLY (what has it); 1 when it is free
 _rec_alias_taken() {
   local w="$1" t="$2" id="${3:-}" q qi
   REPLY=""
@@ -293,34 +262,62 @@ _rec_alias_taken() {
   _idx_q "$t"
   REPLY=$(_idx_sql -noheader -list "
     SELECT id FROM records WHERE id = $q AND id <> $qi
-    UNION ALL SELECT r.id FROM records r WHERE r.type = $REPLY AND r.name = $q AND r.id <> $qi AND (${REC_AHOLD_SQL[$t]})
+    UNION ALL SELECT r.id FROM records r WHERE r.type = $REPLY AND r.name = $q AND r.id <> $qi
     LIMIT 1;" 2>/dev/null) || REPLY=""
   [[ -n "$REPLY" ]]
 }
 
-# A word no record of type <type> holds (_fmt_new_alias's list and rule) into REPLY; <taken>:
-# more not to give
+# A name no record of type <type> holds into REPLY (FORMAT.md 2.4): a word of core's list
+# (lib/anfs/words; _DSM_ALIAS_WORDS a test's), else, once every word is held, two of them joined by
+# a dash (quiet-otter), then three; tried at random first, then in order. <taken>: more not to
+# give. _DSM_ALIAS_TRY: the names tried first (tests)
 _rec_new_alias() {
-  local t="$1" taken=" ${2:-} " w tries=0 n
+  local t="$1" taken=" ${2:-} " w tries=0 n i j k list="${_DSM_ALIAS_WORDS:-$_ANFS_LIB_DIR/words}"
   local -a tried=()
-  if [[ -z "${FMT_WORDS_READ:-}" ]]; then
-    [[ -f "$_ANFS_LIB_DIR/words" ]] || anfs_fail 1 "$_ANFS_LIB_DIR/words: core's word list is missing: upgrade anfs"
-    mapfile -t FMT_WORDS < <(grep -v '^#' "$_ANFS_LIB_DIR/words")
-    FMT_WORDS_READ=1
+  if [[ "${FMT_WORDS_READ:-}" != "$list" ]]; then
+    [[ -f "$list" ]] || anfs_fail 1 "$list: core's word list is missing: upgrade anfs"
+    mapfile -t FMT_WORDS < <(grep -v '^#' "$list" | grep -E '^[a-z]+$')
+    FMT_WORDS_READ="$list"
   fi
   n=${#FMT_WORDS[@]}
+  (( n > 0 )) || anfs_fail 1 "$list: no words"
   read -ra tried <<< "${_DSM_ALIAS_TRY:-}"
-  while (( tries < ${#tried[@]} + 100 )); do
-    if (( tries < ${#tried[@]} )); then w="${tried[$tries]}"; else w="${FMT_WORDS[SRANDOM % n]}"; fi
+  _rec_alias_try() {
+    [[ "$taken" != *" $1 "* ]] || return 1
+    _rec_alias_taken "$1" "$t" && return 1
+    REPLY="$1"
+  }
+  for w in "${tried[@]}"; do _rec_alias_try "$w" && return 0; done
+  # one word: at random, then every one; the words held are read once for the rest
+  while (( tries < 100 )); do
     tries=$(( tries + 1 ))
-    [[ "$taken" != *" $w "* ]] || continue
-    _rec_alias_taken "$w" "$t" || { REPLY="$w"; return 0; }
+    _rec_alias_try "${FMT_WORDS[SRANDOM % n]}" && return 0
   done
-  for w in "${FMT_WORDS[@]}"; do
-    [[ "$taken" != *" $w "* ]] || continue
-    _rec_alias_taken "$w" "$t" || { REPLY="$w"; return 0; }
+  local -A held=()
+  local q
+  _idx_q "$t"; q="$REPLY"
+  while IFS= read -r w; do [[ -z "$w" ]] || held[$w]=1; done < <(_idx_sql -noheader -list \
+    "SELECT name FROM records WHERE type = $q AND COALESCE(name, '') <> '' UNION SELECT id FROM records;" 2>/dev/null)
+  _rec_alias_free() { [[ -z "${held[$1]:-}" && "$taken" != *" $1 "* ]] && REPLY="$1"; }
+  for w in "${FMT_WORDS[@]}"; do _rec_alias_free "$w" && return 0; done
+  # two words, then three: at random (most are free), then in order
+  for k in 2 3; do
+    for (( tries = 0; tries < 200; tries++ )); do
+      w="${FMT_WORDS[SRANDOM % n]}-${FMT_WORDS[SRANDOM % n]}"
+      (( k == 2 )) || w+="-${FMT_WORDS[SRANDOM % n]}"
+      _rec_alias_free "$w" && return 0
+    done
+    for (( i = 0; i < n; i++ )); do
+      for (( j = 0; j < n; j++ )); do
+        if (( k == 2 )); then
+          _rec_alias_free "${FMT_WORDS[i]}-${FMT_WORDS[j]}" && return 0
+        else
+          for w in "${FMT_WORDS[@]}"; do _rec_alias_free "${FMT_WORDS[i]}-${FMT_WORDS[j]}-$w" && return 0; done
+        fi
+      done
+    done
   done
-  anfs_fail 1 "no free name: each of the $n words is held"
+  anfs_fail 1 "no free name: every word of $n, and every two and three of them, is held"
 }
 
 # --- Writing a record's text --------------------------------------------------------------------
@@ -374,36 +371,27 @@ _rec_fm_aliases() {
   REPLY=$(jq -r --arg f "$f" '.[$f] | if . == null then empty elif type == "array" then (.[0] // empty) | tostring else tostring end' <<< "$REC_FM")
 }
 
-# Whether the front matter REC_FM holds its record's word under type <type>'s rule
-_rec_fm_holds() {
-  [[ "$(jq -r --argjson r "${REC_ARULE[$1]}" "$_REC_JQ_HOLDS"' holds($r; .)' <<< "$REC_FM" 2>/dev/null)" == true ]]
-}
-
-# The name of a record being written (REC_FM; FL its lines) made right by its type's rule
-# (FORMAT.md 2.4): a word another record holds is refused (73) when <given> names it, else it is
-# given up for a new one; a record that holds a word and has none is given one, in its name field.
-# REC_WORD: the word it is said by ("" none)
+# The name of a record being written (REC_FM; FL its lines) made right (FORMAT.md 2.4: a name is
+# its record's for ever, open or closed, never reused): one another record has, or a record's id,
+# refused (73) when <given> is it (a name the write sets), else left for [lint: name] to say; the
+# name field there and empty (`name: ""`: its tool asks for one) given a word none has. The engine
+# reads no other field to decide it. REC_WORD: the word it is said by ("" none)
 _rec_aliases_fix() {
-  local t="$1" id="$2" given="${3:-}" a w="" first="${REC_AFIELDS[$1]%% *}" changed=false
+  local t="$1" id="$2" given="${3:-}" a first="${REC_AFIELDS[$1]%% *}"
   REC_WORD=""
   [[ -n "$first" ]] || return 0
   _rec_fm_aliases "$t"; a="$REPLY"
-  if _rec_fm_holds "$t"; then
-    if [[ -n "$a" ]] && _rec_alias_taken "$a" "$t" "$id"; then
-      [[ "$a" != "$given" ]] || anfs_fail_next "$EX_EXISTS" "dsm show $a" "name $a: $REPLY has it already"
-      # a word held by another now (a record made active again): given up for a new one
-      a="" changed=true
+  if [[ -n "$a" ]]; then
+    if _rec_alias_taken "$a" "$t" "$id" && [[ "$a" == "$given" ]]; then
+      anfs_fail_next "$EX_EXISTS" "dsm show $a" "name $a: $REPLY has it already (a name is never reused)"
     fi
-    if [[ -z "$a" ]]; then _rec_new_alias "$t"; a="$REPLY" changed=true; fi
-    w="$a"
-  elif [[ -n "$a" ]]; then
-    ! _idx_sql -noheader -list "SELECT 1 FROM records WHERE id = '${a//\'/\'\'}' AND id <> '${id//\'/\'\'}' LIMIT 1;" 2>/dev/null | grep -q 1 ||
-      anfs_fail_next "$EX_EXISTS" "dsm show $a" "name $a: a record's id"
-    w="$a"
+    REC_WORD="$a"
+    return 0
   fi
-  REC_WORD="$w"
-  $changed || return 0
-  _rec_fm_set "$first" "$w"
+  jq -e --arg f "$first" 'has($f)' <<< "$REC_FM" >/dev/null 2>&1 || return 0
+  _rec_new_alias "$t"
+  REC_WORD="$REPLY"
+  _rec_fm_set "$first" "$REPLY"
 }
 
 # --- dsm record create ----------------------------------------------------------------------------
@@ -611,8 +599,12 @@ _rec_cmd_update() {
     [[ -z "$v" || "$v" =~ ^[\[\{\"\'] ]] || v=$(_fmt_yaml_scalar "$v")
     _rec_fm_set "$k" "$v"
   done
+  # the name it had: one the write changes is given (refused when another has it)
+  local was="" given=""
+  if _rec_fm_of "$before"; then _rec_fm_aliases "$t"; was="$REPLY"; fi
   _rec_fm_of "$(printf '%s\n' "${FL[@]}")" || anfs_fail 65 "$id: its front matter would not be YAML"
-  _rec_aliases_fix "$t" "$id" ""
+  _rec_fm_aliases "$t"; [[ "$REPLY" == "$was" ]] || given="$REPLY"
+  _rec_aliases_fix "$t" "$id" "$given"
   _rec_write_text "$file" "$before" "$(printf '%s\n' "${FL[@]}")"
 }
 

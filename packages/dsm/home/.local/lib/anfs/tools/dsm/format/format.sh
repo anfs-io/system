@@ -107,7 +107,7 @@ _fmt_require_3() {
 #   ITEMS (ids, by file), I_FILE[id] (relative to the source) I_DOC[id] I_TITLE I_KIND I_STATE
 #   I_UNIT I_BLOCKED_BY (space-separated) I_NEEDS I_NAME (its name: one word) I_CREATED I_CLOSED
 #   I_PRIORITY I_TAGS I_REPOS (space-separated)
-#   ALIAS[name]=id (the item a name finds: an active item's, else the most recently closed one's); I_DUP: "<file> <id>" of files whose id another file has
+#   ALIAS[name]=id (the item a name finds: the one item that has it, never reused); I_DUP: "<file> <id>" of files whose id another file has
 #   FMT_MAIN_ITEMS FMT_MAIN_UNITS: the main files read (relative), FMT_NODOC: those with no front
 #   matter, FMT_OPEN: those whose front matter never closes
 # A file's id is its front matter's, else its name's.
@@ -184,39 +184,24 @@ _fmt_load_read() {
   done
 }
 
-# Alias <name> of item <id> into ALIAS (FORMAT.md 2.4: unique among the active items, reused once
-# its item is closed): it names the active item that has it, else the most recently closed one
-# (its closed: date; the later file of two closed the same day)
+# Alias <name> of item <id> into ALIAS (FORMAT.md 2.4: a name is one item's, open or closed, never
+# reused): the first file read that has it (two that do are [lint: name]'s error)
 _fmt_alias_claim() {
-  local name="$1" id="$2" h="${ALIAS[$1]:-}"
-  if [[ -n "$h" ]]; then
-    if _fmt_active "$h"; then _fmt_active "$id" || return 0
-    elif ! _fmt_active "$id" && [[ "${I_CLOSED[$id]:-}" < "${I_CLOSED[$h]:-}" ]]; then return 0
-    fi
-  fi
-  ALIAS[$name]="$id"
+  [[ -n "${ALIAS[$1]:-}" ]] || ALIAS[$1]="$2"
 }
 
 # Whether item <id> is active: draft or ready (not done or dropped)
 _fmt_active() { [[ "${I_STATE[$1]:-}" != done && "${I_STATE[$1]:-}" != dropped ]]; }
 
 # The item or unit <ref> names, into REPLY (the id) and FOUND (item or unit); 1 when none. A ref
-# is an id, an alias (falcon, machines/09, crm#deal-outcome: an active item's, else the most
-# recently closed one's, said on stderr), a unit's id, a catalog's row
+# is an id, an alias (falcon: the one item that has it), a unit's id, a catalog's row
 # (<unit>#<slug>: its item, or FOUND row and REPLY the row's index), or a path to an item's file
 # (or to an attachment of it)
 _fmt_find() {
   local ref="$1" base id
   FOUND="" REPLY=""
   if [[ -n "${I_FILE[$ref]:-}" ]]; then REPLY="$ref" FOUND=item; return 0; fi
-  if [[ -n "${ALIAS[$ref]:-}" ]]; then
-    REPLY="${ALIAS[$ref]}" FOUND=item
-    if ! _fmt_active "$REPLY" && [[ "$ref" != "${FMT_ALIAS_SAID:-}" ]]; then
-      FMT_ALIAS_SAID="$ref"
-      anfs_note "$ref: $REPLY, ${I_STATE[$REPLY]:-closed}${I_CLOSED[$REPLY]:+ on ${I_CLOSED[$REPLY]:0:10}} (no active item has it)"
-    fi
-    return 0
-  fi
+  if [[ -n "${ALIAS[$ref]:-}" ]]; then REPLY="${ALIAS[$ref]}" FOUND=item; return 0; fi
   if [[ -n "${U_FILE[$ref]:-}" ]]; then REPLY="$ref" FOUND=unit; return 0; fi
   # a catalog's row, <unit>#<slug>: its item when it names one, else the row (FOUND row, REPLY
   # its index)
@@ -1083,22 +1068,20 @@ _fmt_lint_reserved() {
   done < <(git -C "$FMT_SRC" ls-files -- 'index.md' '*/index.md' 'log.md' '*/log.md' 2>/dev/null)
 }
 
-# The items' names (FORMAT.md 2.4), [lint: name]: each one word of letters a-z; one an active item
-# has is no other active item's, nor an item's id or a unit's (they are found first); every active
-# item has one (a warning)
+# The items' names (FORMAT.md 2.4), [lint: name]: each a word of letters a-z, or two or three joined
+# by a dash; one item's, open or closed (never reused), and no item's id or unit's (they are found
+# first); every active item has one (a warning)
 _fmt_lint_aliases() {
   local id rel a
   local -A seen=()
   for id in "${ITEMS[@]}"; do
     rel="${I_FILE[$id]}" a="${I_NAME[$id]}"
     if [[ -n "$a" ]]; then
-      [[ "$a" =~ ^[a-z]+$ ]] || _lint "$rel" 1 name error "name $a: one word, the letters a-z only"
-      if _fmt_active "$id"; then
-        if [[ -n "${I_FILE[$a]:-}" ]]; then _lint "$rel" 1 name error "name $a is an item's id: the item is found by it"
-        elif [[ -n "${U_FILE[$a]:-}" ]]; then _lint "$rel" 1 name error "name $a is a unit's id: give the item another (wim set $id name=...)"
-        elif [[ -n "${seen[$a]:-}" ]]; then _lint "$rel" 1 name error "name $a is ${seen[$a]}'s too: a name is one active item's (wim set $id name=...)"
-        else seen[$a]="$id"
-        fi
+      [[ "$a" =~ ^[a-z]+(-[a-z]+){0,2}$ ]] || _lint "$rel" 1 name error "name $a: a word of the letters a-z, or two or three joined by -"
+      if [[ -n "${I_FILE[$a]:-}" ]]; then _lint "$rel" 1 name error "name $a is an item's id: the item is found by it"
+      elif [[ -n "${U_FILE[$a]:-}" ]]; then _lint "$rel" 1 name error "name $a is a unit's id: give the item another (wim set $id name=...)"
+      elif [[ -n "${seen[$a]:-}" ]]; then _lint "$rel" 1 name error "name $a is ${seen[$a]}'s too: a name is one item's, never reused (wim set $id name=...)"
+      else seen[$a]="$id"
       fi
     elif _fmt_active "$id"; then
       _lint "$rel" 1 name warning "no name: an active item has a word it is said by (wim set $id name=<word>)"

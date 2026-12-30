@@ -281,8 +281,8 @@ act on a state's category, never on its name.
 
 ### name
 
-One plain word an open item is called by (`falcon`), easy to say out loud: you can use it
-wherever you would use the item's id, and it passes to another item once this one is closed.
+One plain word an item is called by (`falcon`), easy to say out loud: you can use it wherever you
+would use the item's id, and it stays that item's, closed too, never given to another.
 
 - Avoid: alias, nickname, aka; a command's other name (that is its short form)
 - See: [Keep your work in a document store](../guides/dsm.md)
