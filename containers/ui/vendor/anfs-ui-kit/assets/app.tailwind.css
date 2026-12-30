@@ -298,7 +298,8 @@
   .chart-swatch { display: inline-block; width: 9px; height: 9px; border-radius: 2px; background: var(--ink-3); }
   .chart-swatch[data-swatch="line"] { width: 12px; height: 2px; border-radius: 1px; background: var(--ink-2); }
   .chart-body { min-width: 0; }
-  .chart-body > svg { display: block; width: 100%; height: auto; overflow: visible; }
+  /* as wide as its panel, never taller than a panel's chart: a few weeks' trend stays its size, at the left */
+  .chart-body > svg { display: block; width: 100%; height: auto; max-height: 15rem; overflow: visible; }
   .chart-data > summary { display: inline-flex; cursor: pointer; font: 11px/1.6 var(--type-mono); color: var(--ink-2);
     border: 1px solid var(--line); border-radius: var(--radius-chip); padding: 0 8px; list-style: none; }
   .chart-data > summary::-webkit-details-marker { display: none; }

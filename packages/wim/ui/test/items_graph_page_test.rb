@@ -124,19 +124,32 @@ end
 
 # /items/stats
 class WimStatsPageTest < WimPagesBase
-  test "shows the figures now, each a link to the list where a filter says it, the weeks, the times" do
+  test "Pulse: the tiles now, each a link to the list filtered; the window's figures, the states' bar, the weeks" do
     get "/anfs-dev/items/stats"
 
     assert_predicate(last_response, :ok?)
     assert_includes(reads, ["wim.stats.show", { "store" => repo }])
     now = body[%r{<section class="items-stats-now.*?</section>}m]
-    assert_has(now, 'data-figure="open"', 'href="/anfs-dev/items"', 'href="/anfs-dev/items?state=draft"',
-               'href="/anfs-dev/items?needs=person"', 'href="/anfs-dev/items?blocked=yes"')
-    assert_has(body, "2026-12-17 to 2026-12-30 (14 days)", 'data-week="2026-W52"', "Lead time (days)",
-               "Answer time (hours)", 'title="0 done without a commit"', "unblocks 3, 3 ready next")
+    assert_has(now, 'data-figure="open"', 'href="/anfs-dev/items"', 'href="/anfs-dev/items?state=ready"',
+               'href="/anfs-dev/items?needs=person"', 'href="/anfs-dev/items?blocked=yes"', "1 questions open")
+    assert_has(body, "2026-12-17 to 2026-12-30 (14 days)", 'data-view="pulse"', "Throughput and open scope",
+               '<svg class="chart-trend"', '<svg class="chart-spark"', "chart-stack", "<td>2026-W52</td>")
+    period = body[%r{<section class="items-stats-period.*?</section>}m]
+    assert_has(period, 'data-figure="created"', "0.3/wk", "Ready ", "4 · 67%")
+    assert_has(body, 'href="/anfs-dev/items/stats?view=bottlenecks"', 'href="/anfs-dev/items/stats?since=30d"',
+               'aria-current="page"')
+    refute_has(body, "items-stats-times")
+  end
+
+  test "Bottlenecks: what unblocks most with its bar, what waits on the person, the histograms, the times" do
+    get "/anfs-dev/items/stats", view: "bottlenecks"
+
+    assert_has(body, 'data-view="bottlenecks"', "Unblock the most", "unblocks 3, 3 ready next",
+               "Waiting on human input", '<svg class="chart-histogram"', "Lead time (days)", "Answer time (hours)",
+               'title="0 done without a commit"', 'href="/anfs-dev/items/waiting"')
     times = body[%r{<section class="items-stats-times.*?</section>}m]
     assert_equal(%w[1 1 1 3 3 1 30 30 1], times.scan(%r{<td class="[^"]*tabular-nums[^"]*">([^<]*)</td>}).flatten)
-    assert_has(body, 'href="/anfs-dev/items/stats?since=30d"', 'aria-current="page"')
+    assert_has(body, 'href="/anfs-dev/items/stats?since=30d&view=bottlenecks"')
   end
 
   test "takes a window from ?since=, and nothing else" do

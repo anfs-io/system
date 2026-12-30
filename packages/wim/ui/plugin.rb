@@ -70,6 +70,7 @@ Anfs::Plugin.define("items", label: "Items") do
   # the graph (?unit=) and the statistics (?since=, ?unit=): the page's store's, at its place
   path(:graph) { |**query| WimUi.at(self, WimUi.with_query("/items/graph", query)) }
   path(:stats) { |**query| WimUi.at(self, WimUi.with_query("/items/stats", query)) }
+  path(:waiting) { WimUi.at(self, "/items/waiting") }
   path(:item) { |id, repo: nil| WimUi.carry(self, "/items/#{id}", repo, id:) }
   path(:answers) { |id, repo: nil| WimUi.carry(self, "/items/#{id}/answers", repo, id:) }
   path(:unit) { |unit, repo: nil| WimUi.carry(self, "/units/#{unit}", repo) }
@@ -154,7 +155,7 @@ Anfs::Plugin.define("items", label: "Items") do
       unit = WimUi.unit_param(r.params["unit"])
       since = WimUi.since_param(r.params["since"])
       result = plugin.read { it.wim.stats.show(since:, unit:, store: project.repo) } if project && !admin
-      page.call("Stats", Views::Items::Stats.new(result:, since:, unit:, admin:))
+      page.call("Stats", Views::Items::Stats.new(result:, since:, unit:, admin:, view: r.params["view"]))
     end
     # A message's answer from its button: agm message answer <id> <answer>, as a job
     r.post("waiting/messages", :message_id, "answers") { |id| plugin_act("message", id) }

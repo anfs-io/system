@@ -129,7 +129,8 @@ module Views
 
         width = GUTTER + (@weeks.size * SLOT) + 6
         height = LINE_TOP + LINE + 20
-        svg(class: "chart-trend", viewBox: "0 0 #{width} #{height}", role: "img", aria_label: summary) do |s|
+        svg(class: "chart-trend", viewBox: "0 0 #{width} #{height}", preserveAspectRatio: "xMinYMin meet", role: "img",
+            aria_label: summary) do |s|
           bars(s)
           line(s)
           ticks(s)
