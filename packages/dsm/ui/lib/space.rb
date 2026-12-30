@@ -31,7 +31,14 @@ module DsmUi
 
     # The store show of the space and every store (DsmUi.projects), at once
     def detail_and_stores(plugin, id)
-      DsmUi.concurrently(-> { plugin.read { it.dsm.store.show(space: id) } }, -> { DsmUi.projects(plugin).first })
+      DsmUi.concurrently(-> { store_show(plugin, id) }, -> { DsmUi.projects(plugin).first })
+    end
+
+    # The space's store show, kept as a read is and its failure too: a space with no docs store (an
+    # organisation's root, often) is said so by dsm in about 3 s, and every page showing the space
+    # asked again (the organisation's Home, 3.5 s a load; dill anfs-l3ntf)
+    def store_show(plugin, id)
+      plugin.cached([:store_show, id], Anfs::ReadCache::READ_TTL) { plugin.read { it.dsm.store.show(space: id) } }
     end
 
     # The store the space reads (store show's source.id), and whose it is: own, else its space's

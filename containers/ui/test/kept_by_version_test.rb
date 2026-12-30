@@ -75,4 +75,10 @@ class KeptByVersionTest < UiTest
     assert_equal(3, asked(rpc, "wim.count"))
     assert_equal(2, asked(rpc, "rpc.discover"))
   end
+
+  test "serves what it read for as long as the ui runs, as the ui-kit's ReadCache does (dill anfs-l3ntf)" do
+    cache = Anfs::KeptByVersion.new(methods: [])
+    assert_kind_of(Anfs::ReadCache, cache)
+    assert_equal(Anfs::ReadCache::STALE_TTL, cache.stale_ttl)
+  end
 end

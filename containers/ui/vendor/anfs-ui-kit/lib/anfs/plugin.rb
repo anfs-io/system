@@ -191,9 +191,8 @@ module Anfs
     # Where a job started from it goes back to
     def home = navs.first&.path || "/#{name}"
 
-    private
-
-    # The block's value, kept ttl seconds under key (Anfs::ReadCache#cached)
+    # The block's value, kept ttl seconds under key (Anfs::ReadCache#cached): a plugin's own value,
+    # or a read whose failure is to be kept too (a store show that says a space has none)
     def cached(key, ttl, keep: ReadCache::ALWAYS, &) = @cache.cached(key, ttl, keep:, &)
   end
 

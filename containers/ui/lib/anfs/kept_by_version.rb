@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 module Anfs
-  # The ui's read cache (the SDK's Anfs::SDK::Cache: kept TTL seconds, served stale up to
-  # STALE_TTL while read again) for every read but those anfsd keeps by the versions of the stores
+  # The ui's read cache (the ui-kit's Anfs::ReadCache: kept TTL seconds, served stale while the ui
+  # runs and read again behind the page) for every read but those anfsd keeps by the versions of the stores
   # they name (keel, anfs-klmu0; lifeboat Q4, keel Q7): a method that says "x-anfs-cache": "store"
   # in rpc.discover (`cli_cmd --cache store`: wim count, wim graph show, wim unit list|show, dsm
   # count, dsm question list, dsm record list|show, ...) is asked every time, since anfsd answers
@@ -13,7 +13,7 @@ module Anfs
   # a pipe to `anfs rpc` nothing keeps them, and every read stays kept here as before.
   #
   #   Anfs::KeptByVersion.install(rpc)        # its client's cache, before the first read
-  class KeptByVersion < SDK::Cache
+  class KeptByVersion < ReadCache
     # How long a failed read of which methods they are is kept before it is asked again
     RETRY = 60
 

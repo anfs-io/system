@@ -31,11 +31,14 @@ class WimSpaceBase < PluginTest
     }
   end
 
+  def reads = (@reads ||= [])
+
   def section = last_response.body[%r{<section [^>]*data-plugin-section="work".*?</section>}m]
 
   def setup
     super
     plugin_app(dir) do |method, params|
+      reads << [method, params]
       fixtures.fetch(params.empty? ? method : [method, params]) do
         { "exit" => 1, "error" => "no fixture for #{method} #{params}" }
       end
@@ -62,6 +65,12 @@ class WimSpaceSectionTest < WimSpaceBase
     get "/admin/spaces/anfs-dev/orig"
 
     assert_has(section, ">Open items<", 'href="/admin/items"')
+  end
+
+  test "asks dsm once that a space has no docs store, however often its page is shown" do
+    2.times { get "/admin/spaces/lone" }
+
+    assert_equal(1, reads.count { it == ["dsm.store.show", { "space" => "lone" }] })
   end
 
   test "adds nothing for a space with no docs store" do
