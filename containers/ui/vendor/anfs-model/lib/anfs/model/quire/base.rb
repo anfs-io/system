@@ -142,8 +142,11 @@ module Anfs
           name = name.to_s
           return public_send(name) unless self.class.field_names.include?(name)
 
-          # a field not read is not changed: nothing to validate, and no call
-          unread?(name) ? nil : self[name]
+          # a field not read is not changed: nothing to validate, and no call; but one the store's
+          # model validates (its quire.yml's validates: presence of a field never read) is read
+          return nil if unread?(name) && !self.class.kind.validates.key?(name)
+
+          self[name]
         end
 
         def key = self[self.class.kind.key]

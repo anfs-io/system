@@ -73,6 +73,7 @@ module Anfs
           klass.define_method(:schema_types) { SchemaCheck.types(self) }
           klass.define_method(:schema_references) { SchemaCheck.references(self) }
           klass.validate :schema_types, :schema_references
+          kind.validates.each { |name, rule| StoreValidations.define(klass, kind, kind.field(name), rule) }
         end
 
         def field_validations(klass, field)
@@ -147,6 +148,71 @@ module Anfs
         end
       end
 
+      # The store's model (crag Q15: its quire.yml's item.validates, read from the store's item
+      # type) as ActiveModel's validations, Rails' errors on the field: presence, inclusion, format
+      # and length, each on the kinds that have the field (x-quire-kinds) and while if: or unless:
+      # holds (the state's category). A list's entries are checked each, as the tool checks them
+      module StoreValidations
+        module_function
+
+        def define(klass, kind, field, rule)
+          cond = condition(kind, field, rule)
+          klass.validates field.name, presence: true, if: cond if rule["presence"]
+          return unless rule.key?("inclusion") || rule.key?("format") || rule.key?("length")
+
+          if field.many?
+            klass.validates_each(field.name, if: cond) do |record, name, value|
+              Array(value).each { entry_errors(record, name, it, options(field, rule)) }
+            end
+          else
+            klass.validates field.name, **options(field, rule), allow_blank: true, if: cond
+          end
+        end
+
+        # Whether a record is one the rule is for: its kind has the field, its state's category
+        def condition(kind, field, rule)
+          want = rule["if"]
+          not_want = rule["unless"]
+          lambda do |record|
+            category = kind.category(record.state)
+            field.on?(record.kind) && (want.nil? || category == want) && (not_want.nil? || category != not_want)
+          end
+        end
+
+        def options(field, rule)
+          out = {}
+          out[:inclusion] = { in: values(field, rule["inclusion"]) } if rule["inclusion"]
+          out[:format] = { with: Regexp.new(rule["format"]), multiline: true } if rule["format"]
+          length = rule.fetch("length", {}).to_h.transform_keys(&:to_sym).slice(:maximum, :minimum)
+          out[:length] = length if length.present?
+          out
+        end
+
+        # inclusion's values as the field's type reads them (an integer's 1 for "1")
+        def values(field, list)
+          type = field.many? ? field.item_type : field.type
+          return list.map { Integer(it.to_s, 10) rescue it } if type == "integer" # rubocop:disable Style/RescueModifier
+
+          list.map(&:to_s)
+        end
+
+        # One entry of a list against the rules (opts: options'), each error once, as Rails says it
+        def entry_errors(record, name, value, opts)
+          add(record, name, :inclusion, value: value) if opts[:inclusion] && !opts[:inclusion][:in].include?(value)
+          add(record, name, :invalid, value: value) if opts[:format] && !value.to_s.match?(opts[:format][:with])
+          length_errors(record, name, value.to_s.size, opts[:length] || {})
+        end
+
+        def length_errors(record, name, size, length)
+          add(record, name, :too_long, count: length[:maximum]) if length[:maximum] && size > length[:maximum]
+          add(record, name, :too_short, count: length[:minimum]) if length[:minimum] && size < length[:minimum]
+        end
+
+        def add(record, name, type, **)
+          record.errors.add(name, type, **) unless record.errors.added?(name, type, **)
+        end
+      end
+
       # The checks a schema implies beyond ActiveModel's validators: each value's JSON type, before
       # any cast; the associations that must resolve in their store
       module SchemaCheck
@@ -159,8 +225,19 @@ module Anfs
             next if record.unread?(f.name)
 
             raw = f.association&.external? ? record.disk_value(f.name) : record.raw(f.name)
-            type_errors(record, f, raw) unless raw.nil?
+            next if raw.nil?
+
+            type_errors(record, f, raw)
+            kind_errors(record, f)
           end
+        end
+
+        # A field set on a kind that has it not (x-quire-kinds: an epic has no epic_id)
+        def kind_errors(record, field)
+          return if !record.respond_to?(:kind) || field.on?(record.kind)
+
+          record.errors.add(field.name, "is no field of kind #{record.kind} (the kinds that have it: " \
+                                        "#{field.kinds.join(", ")})")
         end
 
         def type_errors(record, field, raw)
@@ -247,11 +324,48 @@ module Anfs
             local = Array(record[reflection.field]).grep(String)
             next if local.empty?
 
+            next kind_references(record, reflection, local) if reflection.association.kinded?
+
             (local - reflection.found_keys(record.store_id, local)).each do |missing|
               record.errors.add(reflection.field,
                                 "names #{missing}, which is not a #{reflection.association.kind} in this store")
             end
           end
+        end
+
+        # An association to a kind (kind: epic, same_kind: its own): each target found, of that kind,
+        # and a same-kind chain never back to the record (one read a step, while the chain goes on)
+        def kind_references(record, reflection, local)
+          found = reflection.klass.in(record.store_id).where(reflection.klass.kind.key => local).to_a
+          found = found.to_h { [it.key, it] }
+          local.each do |id|
+            why = kind_reference_error(record, reflection, id, found[id])
+            record.errors.add(reflection.field, why) if why
+          end
+        end
+
+        def kind_reference_error(record, reflection, id, target)
+          a = reflection.association
+          want = a.same_kind? ? record.kind : a.target_kind
+          return "names #{id}, which is not a #{a.kind} in this store" if target.nil?
+          return "names #{id}, of kind #{target.kind}, not #{want}" if target.kind != want
+          return "names the record itself" if id == record.key
+          return unless a.same_kind? && !a.many? && cycle?(record, reflection, target)
+
+          "names #{id}, whose #{a.field} leads back to #{record.key}: a cycle"
+        end
+
+        def cycle?(record, reflection, target)
+          seen = []
+          node = target
+          while node && !seen.include?(node.key)
+            return true if node.key == record.key
+
+            seen << node.key
+            next_id = node[reflection.field]
+            node = next_id && reflection.klass.in(record.store_id).find_by(reflection.klass.kind.key => next_id)
+          end
+          false
         end
       end
     end

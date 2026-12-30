@@ -202,12 +202,13 @@ module Anfs
         class Item < ::Anfs::SDK::Tool
           # The result of wim.item.list: a row with the fields blocked (Boolean, nil), blocked_by_ids
           # (Array<String>), blocks (Array<String>), branches (Array<String>), closed_at (String, nil), commits
-          # (Array<String>), created_at (String, nil), depth (Numeric, nil), done_tasks_count (Numeric, nil), id
-          # (String, nil), kind (String, nil), merged (Numeric, nil), name (String, nil), needs (String, nil),
-          # needs_at (Numeric, nil), needs_line (String, nil), path (String, nil), priority (Numeric, nil),
-          # progress (String, nil), repo_names (Array<String>), state (String, nil), store (String, nil), tags
-          # (Array<String>), tasks_count (Numeric, nil), title (String, nil), unblocks_count (Numeric, nil),
-          # unit_id (String, nil), unmerged (Numeric, nil), url (String, nil), version (String, nil).
+          # (Array<String>), created_at (String, nil), depth (Numeric, nil), done_tasks_count (Numeric, nil),
+          # epic_id (String, nil), id (String, nil), kind (String, nil), merged (Numeric, nil), name (String,
+          # nil), needs (String, nil), needs_at (Numeric, nil), needs_line (String, nil), parent_id (String,
+          # nil), path (String, nil), priority (Numeric, nil), progress (String, nil), repo_names
+          # (Array<String>), state (String, nil), store (String, nil), tags (Array<String>), tasks_count
+          # (Numeric, nil), title (String, nil), unblocks_count (Numeric, nil), unit_id (String, nil), unmerged
+          # (Numeric, nil), url (String, nil), version (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             blocked: nil,
             blocked_by_ids: :array,
@@ -218,6 +219,7 @@ module Anfs
             created_at: nil,
             depth: nil,
             done_tasks_count: nil,
+            epic_id: nil,
             id: nil,
             kind: nil,
             merged: nil,
@@ -225,6 +227,7 @@ module Anfs
             needs: nil,
             needs_at: nil,
             needs_line: nil,
+            parent_id: nil,
             path: nil,
             priority: nil,
             progress: nil,
@@ -243,19 +246,20 @@ module Anfs
 
           # The result of wim.item.show: the object with the fields attached_to (String, nil), backlinks
           # (Array<Hash>), blocked (Boolean, nil), blocked_by_ids (Array<String>), blocks (Array<String>), body
-          # (String, nil), branches (Array<String>), catalog (String, nil), closed_at (String, nil), commit_log
-          # (Array<Hash>), commits (Array<String>), created_at (String, nil), decision_ids (Array<String>),
-          # decision_makers (String, nil), depth (Numeric, nil), description (String, nil), documents
-          # (Array<Hash>), done_tasks_count (Numeric, nil), features (Array<Hash>), fields (Hash), files
-          # (Array<String>), frozen (Boolean, nil), generated (String, nil), id (String, nil), items
-          # (Array<String>), justifies (Array<String>), kind (String, nil), linked_from (Array<String>),
-          # links_to (Array<String>), merged (Numeric, nil), name (String, nil), needs (String, nil), needs_at
-          # (Numeric, nil), needs_line (String, nil), path (String, nil), priority (Numeric, nil), progress
-          # (String, nil), refs (Array<Hash>), repo_names (Array<String>), sections (Hash), state (String, nil),
-          # status (String, nil), superseded_by (Array<String>), superseded_ids (Array<String>), tags
-          # (Array<String>), tasks_count (Numeric, nil), title (String, nil), type (String, nil), unblocks_count
-          # (Numeric, nil), unit_id (String, nil), unmerged (Numeric, nil), updated (String, nil), url (String,
-          # nil), verified (String, nil), version (String, nil).
+          # (String, nil), branches (Array<String>), catalog (String, nil), children (Array<String>), closed_at
+          # (String, nil), commit_log (Array<Hash>), commits (Array<String>), created_at (String, nil),
+          # decision_ids (Array<String>), decision_makers (String, nil), depth (Numeric, nil), description
+          # (String, nil), documents (Array<Hash>), done_tasks_count (Numeric, nil), epic_id (String, nil),
+          # features (Array<Hash>), fields (Hash), files (Array<String>), frozen (Boolean, nil), generated
+          # (String, nil), id (String, nil), items (Array<String>), justifies (Array<String>), kind (String,
+          # nil), linked_from (Array<String>), links_to (Array<String>), merged (Numeric, nil), name (String,
+          # nil), needs (String, nil), needs_at (Numeric, nil), needs_line (String, nil), parent_id (String,
+          # nil), path (String, nil), priority (Numeric, nil), progress (String, nil), refs (Array<Hash>),
+          # repo_names (Array<String>), sections (Hash), state (String, nil), status (String, nil),
+          # superseded_by (Array<String>), superseded_ids (Array<String>), tags (Array<String>), tasks_count
+          # (Numeric, nil), title (String, nil), type (String, nil), unblocks_count (Numeric, nil), unit_id
+          # (String, nil), unmerged (Numeric, nil), updated (String, nil), url (String, nil), verified (String,
+          # nil), version (String, nil).
           #
           # ShowResult::BacklinksItem: id (String, nil), path (String, nil), repo (String, nil), state (String,
           # nil), store (String, nil), store_id (String, nil), title (String, nil), type (String, nil), url
@@ -271,11 +275,11 @@ module Anfs
           # ShowResult::FeaturesItem: feature (String, nil), item (String, nil), priority (String, nil),
           # progress (String, nil), slug (String, nil), state (String, nil).
           #
-          # ShowResult::Fields: blocked_by_ids (Array<String>), closed_at (String), created_at (String),
-          # external_blocked_by (Array<Hash>), generated (Hash), id (String), kind (String), name (String),
-          # needs (Object), objective (String), priority (Integer), refs (Array<Hash, String>), repo_names
-          # (Array<String>), state (String), status (String), tags (Array<String>), title (String), type
-          # (String), unit_id (String), verified (Array<Hash>).
+          # ShowResult::Fields: blocked_by_ids (Array<String>), closed_at (String), created_at (String), epic_id
+          # (String), external_blocked_by (Array<Hash>), generated (Hash), id (String), kind (String), name
+          # (String), needs (Object), objective (String), parent_id (String), priority (Integer), refs
+          # (Array<Hash, String>), repo_names (Array<String>), state (String), status (String), tags
+          # (Array<String>), title (String), type (String), unit_id (String), verified (Array<Hash>).
           #
           # ShowResult::Fields::ExternalBlockedByItem: record_id (String), store_id (String).
           #
@@ -306,6 +310,7 @@ module Anfs
             body: nil,
             branches: :array,
             catalog: nil,
+            children: :array,
             closed_at: nil,
             commit_log: ::Anfs::SDK::Result.many(
               merged: nil,
@@ -330,6 +335,7 @@ module Anfs
               type: nil
             ),
             done_tasks_count: nil,
+            epic_id: nil,
             features: ::Anfs::SDK::Result.many(
               feature: nil,
               item: nil,
@@ -342,6 +348,7 @@ module Anfs
               blocked_by_ids: :array,
               closed_at: nil,
               created_at: nil,
+              epic_id: nil,
               external_blocked_by: ::Anfs::SDK::Result.many(
                 record_id: nil,
                 store_id: nil
@@ -355,6 +362,7 @@ module Anfs
               name: nil,
               needs: nil,
               objective: nil,
+              parent_id: nil,
               priority: nil,
               refs: :array,
               repo_names: :array,
@@ -383,6 +391,7 @@ module Anfs
             needs: nil,
             needs_at: nil,
             needs_line: nil,
+            parent_id: nil,
             path: nil,
             priority: nil,
             progress: nil,
@@ -443,7 +452,8 @@ module Anfs
           # repo_names:, else its space's tree): active (a branch named for it, or its Dsm-Item
           # commits not merged), merged (all on a default branch), - (nothing). Filter by any
           # key, a comma list each: --state ready,draft --needs person --unit dsm (unit_id);
-          # --sort=priority, --columns. --json has every key (blocked, depth, unblocks_count
+          # --epic_id falcon (an epic's id or name: its items; --columns=...,epic_id
+          # shows it); --sort=priority, --columns. --json has every key (blocked, depth, unblocks_count
           # derived from blocked_by_ids and blocks its inverse, FORMAT.md 7.1; url its page in the anfs ui;
           # version its file's blob, what update --if takes). --up:
           # the stores above too, nearest first, STORE after ID; --at: as a commit held them.
@@ -500,6 +510,9 @@ module Anfs
           # @param unblocks_count [String, Array<String>] Only the rows whose unblocks_count matches: globs
           #   (--unblocks_count=GLOBS)
           # @param version [String, Array<String>] Only the rows whose version matches: globs (--version=GLOBS)
+          # @param epic_id [String, Array<String>] Only the rows whose epic_id matches: globs (--epic_id=GLOBS)
+          # @param parent_id [String, Array<String>] Only the rows whose parent_id matches: globs
+          #   (--parent_id=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -549,6 +562,8 @@ module Anfs
             depth: nil,
             unblocks_count: nil,
             version: nil,
+            epic_id: nil,
+            parent_id: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -594,6 +609,8 @@ module Anfs
               "depth" => depth,
               "unblocks_count" => unblocks_count,
               "version" => version,
+              "epic_id" => epic_id,
+              "parent_id" => parent_id,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -620,7 +637,10 @@ module Anfs
           # only that. An id of another store on the machine
           # (by its prefix, or <store id>:<id>) is read from that store. refs: what it
           # names, backlinks: what names it (dsm record show's, FORMAT.md 2.11).
-          # version: an item's file's blob, what update --if takes.
+          # version: an item's file's blob, what update --if takes. An item's epic_id
+          # and parent_id are its epic and parent (Epic:, Parent: with their names and
+          # titles); an epic's items are those naming it in epic_id, an item's children
+          # those naming it in parent_id.
           #
           # Method wim.item.show (wim show). Grant: read. Package: anfs/wim.
           # Experimental: it may change or go in any release.
@@ -660,21 +680,23 @@ module Anfs
           # (--json: id, path, url). Commit it with your paths (Dsm-Item: <id>), or --commit.
           # An active item is given a name (FORMAT.md 2.4): a word of dsm's list no
           # item has had (two or three once they are spent), unless --name gives one; one
-          # another item has, open or closed (or an id, a unit's), is refused (73). Its research: dsm doc create
-          # --attach <id>.
+          # another item has, open or closed (or an id, a unit's), is refused (73). An epic
+          # (--kind epic) crosses units: its items name it, --field epic_id=<epic>. What
+          # the store's quire.yml validates is refused (1, naming the field). Its
+          # research: dsm doc create --attach <id>.
           #
           # Method wim.item.create (wim create; aliases: new). Grant: write. Package: anfs/wim.
           # Experimental: it may change or go in any release.
           #
-          # @param kind [String, Numeric] plan, bug, idea (the default) or task (kind)
+          # @param kind [String, Numeric] plan, bug, idea (the default), task or epic (kind)
           # @param unit [String, Numeric] The unit it belongs to (unit)
           # @param state [String, Numeric] One of the store's (draft, the default) (state)
           # @param blocked_by [String, Numeric] Items to be done first (comma-separated) (ids)
           # @param needs [String, Numeric] person: a step only the person can take (who)
           # @param body [String, Numeric] Its Markdown under the title (- is stdin) (file)
           # @param name [String, Numeric] The word it is said by (a-z; two or three joined by -) (word)
-          # @param field [String, Numeric, Array<String, Numeric>] priority repo_names tags created_at
-          #   (key=value; repeatable)
+          # @param field [String, Numeric, Array<String, Numeric>] priority repo_names tags created_at epic_id
+          #   parent_id (key=value; repeatable)
           # @param commit [Boolean] Commit it and its unit's list (Dsm-Item: <id>)
           # @param message [String, Numeric] The commit's subject (--commit) (text)
           # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (--commit)
@@ -740,8 +762,11 @@ module Anfs
           # step only the person can take; its **Needs the person:** marker is the
           # body's), empty when it is taken; tags comma-separated words; name the word
           # it is said by (FORMAT.md 2.4: a word of a-z, or two or three joined by -;
-          # none another item has, never reused). An empty value, or -, takes the field
-          # out. A closed item made active again keeps its name (one with none is given
+          # none another item has, never reused); epic_id an epic (an item of kind epic,
+          # by its id or name; not on an epic); parent_id an item of its own kind (a
+          # child epic's epic; never a cycle). An empty value, or -, takes the field
+          # out. What the store's quire.yml validates (item.validates) is refused (1,
+          # naming the field). A closed item made active again keeps its name (one with none is given
           # a word). Its unit's list of items is rewritten (both units' when unit_id
           # changes).
           # --if VERSION: refused (75), nothing written, when the item is no longer at

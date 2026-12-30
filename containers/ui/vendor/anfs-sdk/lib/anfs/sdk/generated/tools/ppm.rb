@@ -54,15 +54,16 @@ module Anfs
         # ppm package: 10 methods
         class Package < ::Anfs::SDK::Tool
           # The result of ppm.package.list: a row with the fields by (Array<String>), categories
-          # (Array<String>), description (String, nil), dir (String, nil), latest (String, nil), package
-          # (String, nil), status (String, nil), title (String, nil), value (String, nil), version (String,
-          # nil).
+          # (Array<String>), description (String, nil), dir (String, nil), latest (String, nil), meta (Hash,
+          # nil), package (String, nil), status (String, nil), title (String, nil), value (String, nil), version
+          # (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             by: :array,
             categories: :array,
             description: nil,
             dir: nil,
             latest: nil,
+            meta: nil,
             package: nil,
             status: nil,
             title: nil,

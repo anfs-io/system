@@ -16,15 +16,20 @@ module Anfs
       # what the models need.
       class Schema
         # x-quire-association's keys. polymorphic (refs: local ids and pairs of any kind) is read
-        # and builds no association yet: a polymorphic association is a case of its own
-        KEYS = %w[class_name inverse_of name external polymorphic].freeze
+        # and builds no association yet: a polymorphic association is a case of its own. kind and
+        # same_kind are Quire's for a type's kinds (STI's role): the target is of that kind
+        # (epic_id's epic), or of the record's own (parent_id), its chain never back to it
+        KEYS = %w[class_name inverse_of name external polymorphic kind same_kind].freeze
+
+        # A store's validates rules (QUIRE.md, "A store's model")
+        RULES = %w[presence inclusion format length if unless].freeze
 
         # A field's x-quire-association. class_name the target kind, inverse_of the inverse's name
         # on it, name the association's only when it is not the field's Rails name (unit_id gives
         # unit), external a field of {store_id, record_id} entries into other stores. The macro is
         # never declared: it is the field's shape
         Association = Struct.new(:field, :owner, :class_name, :many, :external, :declared_name, :inverse_of,
-                                 keyword_init: true) do
+                                 :target_kind, :same_kind, keyword_init: true) do
           def name
             return declared_name.to_s if declared_name
             return field.to_s if external
@@ -38,22 +43,32 @@ module Anfs
           def kind = class_name
           def external? = external
           def many? = many
+          def same_kind? = same_kind == true
+
+          # Whether the target's kind is checked (kind: or same_kind:)
+          def kinded? = !target_kind.nil? || same_kind?
 
           # one id: belongs_to; a list of ids: has many by ids
           def macro = many ? :has_many_by_ids : :belongs_to
         end
 
+        # kinds: x-quire-kinds, the kinds of the type that have the field (nil: every kind)
         Field = Struct.new(:name, :type, :item_type, :enum, :const, :pattern, :format, :minimum, :maximum,
-                           :min_length, :max_length, :items, :one_of, :association, keyword_init: true) do
+                           :min_length, :max_length, :items, :one_of, :association, :kinds, keyword_init: true) do
           def many? = type == "array"
+          def on?(kind) = kinds.nil? || kinds.include?(kind.to_s)
           def date? = format == "date"
           def instant? = format == "date-time"
         end
 
         # A kind of record the schema describes: its name (item), plural (items), key (id),
-        # fields, required ones, and the type's lists (kinds, states)
-        Kind = Struct.new(:name, :plural, :key, :fields, :required, :kinds, :states, keyword_init: true) do
+        # fields, required ones, the type's lists (kinds, states), each state's category, and the
+        # store's model over it (validates: its quire.yml's item.validates, as the tool applies
+        # it: {field => {presence, inclusion, format, length, if, unless}}; crag Q15)
+        Kind = Struct.new(:name, :plural, :key, :fields, :required, :kinds, :states, :categories, :validates,
+                          keyword_init: true) do
           def field(name) = fields[name.to_s]
+          def category(state) = categories[state.to_s]
           def associations = fields.values.filter_map(&:association)
           def key_order = fields.keys
           def discriminator = fields["type"]&.const
@@ -101,9 +116,12 @@ module Anfs
           doc = doc_of(type)
           @defs = doc.fetch("$defs", {})
           fields = doc.fetch("properties").to_h { |field, prop| [field, build_field(name, field, prop)] }
+          states = Array(type["states"]).map { it.is_a?(Hash) ? it.transform_keys(&:to_s) : { "name" => it } }
           Kind.new(name: name, plural: name.pluralize, key: "id", fields: fields,
                    required: doc.fetch("required", []), kinds: Array(type["kinds"]),
-                   states: Array(type["states"]).map { it.is_a?(Hash) ? it["name"] || it[:name] : it }.compact)
+                   states: states.filter_map { it["name"] },
+                   categories: states.to_h { [it["name"].to_s, it["category"]] }.compact,
+                   validates: validates_of(name, fields, type["validates"]))
         end
 
         def build_field(owner, name, prop)
@@ -116,7 +134,22 @@ module Anfs
                     format: prop["format"], minimum: prop["minimum"], maximum: prop["maximum"],
                     min_length: prop["minLength"], max_length: prop["maxLength"], items: items,
                     one_of: prop["oneOf"]&.map { deep_resolve(it) },
-                    association: decl && association(owner, name, prop, decl))
+                    association: decl && association(owner, name, prop, decl),
+                    kinds: prop["x-quire-kinds"]&.map(&:to_s))
+        end
+
+        # The store's validates (its quire.yml's, the tool's type gives it checked): each a field of
+        # the schema's, its rules Quire's (QUIRE.md, "A store's model", RULES); another is the tool's bug
+        def validates_of(owner, fields, decl)
+          (decl || {}).to_h do |name, rule|
+            rule = rule.to_h.transform_keys(&:to_s)
+            raise ArgumentError, "#{owner}.validates: #{name} is no field of its schema" unless fields.key?(name.to_s)
+
+            unknown = rule.keys - RULES
+            raise ArgumentError, "#{owner}.validates.#{name}: #{unknown.join(", ")}: not a rule" if unknown.any?
+
+            [name.to_s, rule]
+          end
         end
 
         # A const, or the type's one value (type: enum [item])
@@ -136,7 +169,8 @@ module Anfs
 
           Association.new(field: field, owner: owner, class_name: decl.fetch("class_name"),
                           many: prop["type"] == "array", external: decl.fetch("external", false),
-                          declared_name: decl["name"], inverse_of: decl["inverse_of"])
+                          declared_name: decl["name"], inverse_of: decl["inverse_of"],
+                          target_kind: decl["kind"], same_kind: decl.fetch("same_kind", false))
         end
 
         # JSON Schema's ^ and $ as Ruby's whole-string anchors

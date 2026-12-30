@@ -32,7 +32,7 @@ module Anfs
               version: :version
 
         attributes(
-          :by, :categories, :description, :dir, :latest, :package, :status, :title, :value,
+          :by, :categories, :description, :dir, :latest, :meta, :package, :status, :title, :value,
           :version, :brew, :cask, :config_only, :dependencies, :files, :installed_version, :kinds,
           :manifest_errors, :placed, :platforms, :questions, :scripts, :source_version, :stowed,
           :system, :upgraded

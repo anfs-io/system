@@ -14,7 +14,7 @@ module Anfs
               key: :skill,
               list: {
                 method: "psm.skill.list",
-                filters: %w[skill status how by name path asked ref],
+                filters: %w[skill status how by name path asked ref meta],
                 options: %w[all sort columns limit after offset pattern]
               },
               show: {
@@ -31,7 +31,7 @@ module Anfs
               version: nil
 
         attributes(
-          :asked, :by, :how, :name, :path, :ref, :skill, :status, :kind, :links, :requires,
+          :asked, :by, :how, :meta, :name, :path, :ref, :skill, :status, :kind, :links, :requires,
           :skill_md
         )
 
