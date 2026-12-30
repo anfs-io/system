@@ -1,0 +1,302 @@
+{
+  "store": "acme",
+  "unit_id": null,
+  "window": {
+    "since": "2026-10-02",
+    "until": "2026-12-30",
+    "days": 90
+  },
+  "now": {
+    "open": 6,
+    "states": {
+      "ready": 4,
+      "draft": 2
+    },
+    "waiting": 1,
+    "questions": 1,
+    "blocked": 3,
+    "ready_now": 2,
+    "active": 1
+  },
+  "weeks": [
+    {
+      "week": "2026-W40",
+      "start": "2026-09-28",
+      "created": 0,
+      "done": 0,
+      "dropped": 0,
+      "open": 0
+    },
+    {
+      "week": "2026-W41",
+      "start": "2026-10-05",
+      "created": 0,
+      "done": 0,
+      "dropped": 0,
+      "open": 0
+    },
+    {
+      "week": "2026-W42",
+      "start": "2026-10-12",
+      "created": 0,
+      "done": 0,
+      "dropped": 0,
+      "open": 0
+    },
+    {
+      "week": "2026-W43",
+      "start": "2026-10-19",
+      "created": 0,
+      "done": 0,
+      "dropped": 0,
+      "open": 0
+    },
+    {
+      "week": "2026-W44",
+      "start": "2026-10-26",
+      "created": 0,
+      "done": 0,
+      "dropped": 0,
+      "open": 0
+    },
+    {
+      "week": "2026-W45",
+      "start": "2026-11-02",
+      "created": 0,
+      "done": 0,
+      "dropped": 0,
+      "open": 0
+    },
+    {
+      "week": "2026-W46",
+      "start": "2026-11-09",
+      "created": 0,
+      "done": 0,
+      "dropped": 0,
+      "open": 0
+    },
+    {
+      "week": "2026-W47",
+      "start": "2026-11-16",
+      "created": 0,
+      "done": 0,
+      "dropped": 0,
+      "open": 0
+    },
+    {
+      "week": "2026-W48",
+      "start": "2026-11-23",
+      "created": 0,
+      "done": 0,
+      "dropped": 0,
+      "open": 0
+    },
+    {
+      "week": "2026-W49",
+      "start": "2026-11-30",
+      "created": 4,
+      "done": 0,
+      "dropped": 0,
+      "open": 4
+    },
+    {
+      "week": "2026-W50",
+      "start": "2026-12-07",
+      "created": 0,
+      "done": 0,
+      "dropped": 0,
+      "open": 4
+    },
+    {
+      "week": "2026-W51",
+      "start": "2026-12-14",
+      "created": 2,
+      "done": 0,
+      "dropped": 0,
+      "open": 6
+    },
+    {
+      "week": "2026-W52",
+      "start": "2026-12-21",
+      "created": 0,
+      "done": 1,
+      "dropped": 1,
+      "open": 4
+    },
+    {
+      "week": "2026-W53",
+      "start": "2026-12-28",
+      "created": 2,
+      "done": 0,
+      "dropped": 0,
+      "open": 6
+    }
+  ],
+  "created": [
+    {
+      "id": "acme-a1a1",
+      "title": "Item acme-a1a1",
+      "kind": "task",
+      "state": "ready",
+      "unit_id": "alpha",
+      "name": null
+    },
+    {
+      "id": "acme-a2a2",
+      "title": "Item acme-a2a2",
+      "kind": "task",
+      "state": "draft",
+      "unit_id": "alpha",
+      "name": null
+    },
+    {
+      "id": "acme-a3a3",
+      "title": "Item acme-a3a3",
+      "kind": "task",
+      "state": "done",
+      "unit_id": "beta",
+      "name": null
+    },
+    {
+      "id": "acme-b1b1",
+      "title": "Item acme-b1b1",
+      "kind": "task",
+      "state": "dropped",
+      "unit_id": "alpha",
+      "name": null
+    },
+    {
+      "id": "acme-a4a4",
+      "title": "Item acme-a4a4",
+      "kind": "task",
+      "state": "draft",
+      "unit_id": "beta",
+      "name": null
+    },
+    {
+      "id": "acme-a5a5",
+      "title": "Item acme-a5a5",
+      "kind": "task",
+      "state": "ready",
+      "unit_id": "alpha",
+      "name": null
+    },
+    {
+      "id": "acme-a6a6",
+      "title": "Item acme-a6a6",
+      "kind": "task",
+      "state": "ready",
+      "unit_id": "alpha",
+      "name": null
+    },
+    {
+      "id": "acme-a7a7",
+      "title": "Item acme-a7a7",
+      "kind": "task",
+      "state": "ready",
+      "unit_id": "alpha",
+      "name": null
+    }
+  ],
+  "done": [
+    {
+      "id": "acme-a3a3",
+      "title": "Item acme-a3a3",
+      "kind": "task",
+      "state": "done",
+      "unit_id": "beta",
+      "name": null
+    }
+  ],
+  "dropped": [
+    {
+      "id": "acme-b1b1",
+      "title": "Item acme-b1b1",
+      "kind": "task",
+      "state": "dropped",
+      "unit_id": "alpha",
+      "name": null
+    }
+  ],
+  "lead_time": {
+    "count": 1,
+    "without_commits": 0,
+    "median_days": 1,
+    "p85_days": 1,
+    "buckets": [
+      {
+        "bucket": "<1d",
+        "count": 0
+      },
+      {
+        "bucket": "1-3d",
+        "count": 1
+      },
+      {
+        "bucket": "4-7d",
+        "count": 0
+      },
+      {
+        "bucket": "8-14d",
+        "count": 0
+      },
+      {
+        "bucket": "15-30d",
+        "count": 0
+      },
+      {
+        "bucket": "30d+",
+        "count": 0
+      }
+    ]
+  },
+  "wip_age": {
+    "count": 1,
+    "median_days": 3,
+    "p85_days": 3,
+    "buckets": [
+      {
+        "bucket": "<1d",
+        "count": 0
+      },
+      {
+        "bucket": "1-3d",
+        "count": 1
+      },
+      {
+        "bucket": "4-7d",
+        "count": 0
+      },
+      {
+        "bucket": "8-14d",
+        "count": 0
+      },
+      {
+        "bucket": "15-30d",
+        "count": 0
+      },
+      {
+        "bucket": "30d+",
+        "count": 0
+      }
+    ]
+  },
+  "answer_time": {
+    "count": 1,
+    "median_hours": 30,
+    "p85_hours": 30
+  },
+  "unblockers": [
+    {
+      "id": "acme-a1a1",
+      "title": "Item acme-a1a1",
+      "state": "ready",
+      "unblocks_count": 3,
+      "ready_next_ids": [
+        "acme-a2a2",
+        "acme-a6a6",
+        "acme-a7a7"
+      ]
+    }
+  ]
+}

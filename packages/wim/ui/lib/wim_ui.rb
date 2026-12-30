@@ -14,6 +14,8 @@ module WimUi
   ID = /\A#{ID_PATTERN}\z/
   # A unit's id (units/<unit>.md): matcher :unit
   UNIT_PATTERN = "[A-Za-z0-9_][A-Za-z0-9_.-]*"
+  # A window wim stats show takes from a page's ?since=: <n>d, a date or all (anything else: none)
+  SINCE = /\A(\d{1,4}d|\d{4}-\d{2}-\d{2}|all)\z/
   # The writes PATCH /items/:id takes, each one param (state=done, priority=2): the plugin's actions
   WRITES = %w[state priority].freeze
   # A wsm repository id: <space>/<path>, as dsm --store takes it (a write's, which the route names)
@@ -148,6 +150,12 @@ module WimUi
 
     item.state
   end
+
+  # A page's ?unit=: a unit's id, else none
+  def unit_param(value) = (value.to_s if value.to_s.match?(/\A#{UNIT_PATTERN}\z/))
+
+  # A page's ?since=: a window wim stats show takes, else none (its default, 14d)
+  def since_param(value) = (value.to_s if SINCE.match?(value.to_s))
 
   def board(items) = COLUMNS.keys.to_h { |col| [col, sort(items.select { column(it) == col })] }
 

@@ -1,0 +1,49 @@
+[
+  {
+    "id": "acme-a1a1",
+    "depth": 0,
+    "state": "ready",
+    "unblocks_count": 4,
+    "title": "Item acme-a1a1",
+    "blocked_by_ids": [],
+    "blocked": false,
+    "cycle": false,
+    "unit_id": "alpha",
+    "priority": 1,
+    "root": false,
+    "path": "/home/me/docs/items/acme-a1a1-x.md",
+    "url": null,
+    "store": "acme",
+    "ready_next_ids": [
+      "acme-a2a2",
+      "acme-a6a6",
+      "acme-a7a7",
+      "acme-g1g1"
+    ],
+    "in_scope": false,
+    "recommended": false,
+    "reason": null
+  },
+  {
+    "id": "acme-g1g1",
+    "depth": 1,
+    "state": "draft",
+    "unblocks_count": 0,
+    "title": "Item acme-g1g1",
+    "blocked_by_ids": [
+      "acme-a1a1"
+    ],
+    "blocked": true,
+    "cycle": false,
+    "unit_id": "gamma",
+    "priority": null,
+    "root": false,
+    "path": "/home/me/docs/items/acme-g1g1-x.md",
+    "url": null,
+    "store": "acme",
+    "ready_next_ids": [],
+    "in_scope": true,
+    "recommended": false,
+    "reason": null
+  }
+]

@@ -153,6 +153,9 @@ params: `core/containers/ui/bin/plugin-test packages/wim/ui`.
   `--json` keys `ready_next_ids`, `in_scope`, `recommended`, `reason` (its text ends with `Next:`);
   `wim stats show` (kind `stats`), what a store's items say now and over a window, from dsm's
   `record_changes`; its rows printed with no subshell each.
+- **0.53.0-dev.1**, 2026-12-30 (anfs-s8q3a, anfs-m8uj0): wim's ui plugin holds no part of Quire:
+  its states, closed states and priorities are each store's item type's (`WimUi::Workflow`);
+  `/items/graph` and `/items/stats`, the plain pages, Graph and Stats under Items in the rail.
 
 - **0.53.0-dev.1**, 2026-12-29 (anfs-2zt2u): blocked by, one word for the relation (FORMAT 3.1):
   `after_ids` is `blocked_by_ids` (`wim update <id> blocked_by_ids=`, `wim create --blocked-by`,

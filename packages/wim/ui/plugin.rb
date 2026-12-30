@@ -41,6 +41,9 @@ require_relative "lib/wim_ui"
 Anfs::Plugin.define("items", label: "Items") do
   nav "Items", "/items", section: :work, icon: :work do
     nav "Board", "/items/board"
+    # the item graph and the store's statistics (elk, anfs-m8uj0, Q17: beside Board, no tab yet)
+    nav "Graph", "/items/graph"
+    nav "Stats", "/items/stats"
     nav "Waiting on you", "/items/waiting", count: -> { WimUi::Counts.total(self, "waiting") }
   end
 
@@ -64,6 +67,9 @@ Anfs::Plugin.define("items", label: "Items") do
   # names its store by its prefix
   path(:items) { |repo: nil, **query| WimUi.carry(self, WimUi.with_query("/items", query), repo) }
   path(:board) { |repo: nil, **query| WimUi.carry(self, WimUi.with_query("/items/board", query), repo) }
+  # the graph (?unit=) and the statistics (?since=, ?unit=): the page's store's, at its place
+  path(:graph) { |**query| WimUi.at(self, WimUi.with_query("/items/graph", query)) }
+  path(:stats) { |**query| WimUi.at(self, WimUi.with_query("/items/stats", query)) }
   path(:item) { |id, repo: nil| WimUi.carry(self, "/items/#{id}", repo, id:) }
   path(:answers) { |id, repo: nil| WimUi.carry(self, "/items/#{id}/answers", repo, id:) }
   path(:unit) { |unit, repo: nil| WimUi.carry(self, "/units/#{unit}", repo) }
@@ -123,6 +129,20 @@ Anfs::Plugin.define("items", label: "Items") do
       page.call("Waiting on you", Views::Items::Waiting.new(results: WimUi.lists(plugin, projects), messages:,
                                                             at: r.params["at"].to_i, multi: projects.size > 1,
                                                             may_act:, answered:))
+    end
+    # The item graph (elk Q1-Q3): every open item of the page's store (?unit=: the unit's, and what
+    # they wait on), the recommended one first (wim graph show --all); Admin's is no store's
+    r.get "graph" do
+      unit = WimUi.unit_param(r.params["unit"])
+      result = plugin.read { it.wim.graph.show(all: true, unit_id: unit, store: project.repo) } if project && !admin
+      page.call("Graph", Views::Items::GraphPage.new(result:, unit:, admin:))
+    end
+    # The store's statistics (elk Q8, Q15): wim stats show over ?since= (14d by default), ?unit=
+    r.get "stats" do
+      unit = WimUi.unit_param(r.params["unit"])
+      since = WimUi.since_param(r.params["since"])
+      result = plugin.read { it.wim.stats.show(since:, unit:, store: project.repo) } if project && !admin
+      page.call("Stats", Views::Items::Stats.new(result:, since:, unit:, admin:))
     end
     # A message's answer from its button: agm message answer <id> <answer>, as a job
     r.post("waiting/messages", :message_id, "answers") { |id| plugin_act("message", id) }
