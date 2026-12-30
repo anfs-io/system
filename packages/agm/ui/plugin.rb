@@ -4,7 +4,7 @@
 # and guard on its page. Read only through the toolkit API, with the Ruby SDK's typed methods
 # (plugin.read { it.agm.harness.list }; agm's package.yml opens it, meta: {rpc: true}):
 # agm.harness.list, agm.harness.show, agm.installation.validate, agm.hook.list and agm.guard.show (a
-# space's Hooks section), agm.job.list and agm.job.show (Jobs), all --grant read. It writes
+# space's Hooks section), agm.job.list, agm.job.overlap and agm.job.show (Jobs), all --grant read. It writes
 # nothing; what needs a terminal (agm skip) is shown as the command to run, never called.
 #
 # Every path is AgmUi::Paths' (lib/paths.rb), the matcher and named paths below its only users,
@@ -44,9 +44,11 @@ Anfs::Plugin.define("harnesses", label: "Harnesses") do
   # This host's jobs (agm job list; one: agm job show)
   branch("jobs") do |r|
     r.is do
-      result = plugin.read { it.agm.job.list }
+      # by its name: the SDK's typed agm.job.overlap comes with its next build
+      result, overlap = plugin.read_all(->(anfs) { anfs.agm.job.list }, ->(anfs) { anfs.call("agm.job.overlap") })
       filters = AgmUi::JobFilters.parse(r.query_string, AgmUi.rows(result, AgmUi::Job))
-      plugin_page("Jobs", Views::Jobs::List.new(result:, filters:, params: r.GET))
+      plugin_page("Jobs", Views::Jobs::List.new(result:, filters:, params: r.GET,
+                                                overlap: AgmUi.rows(overlap, AgmUi::Overlap)))
     end
     r.get :job_name do |name|
       result = plugin.read { it.agm.job.show(job: name) }

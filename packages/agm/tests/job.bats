@@ -406,6 +406,35 @@ docs_space() {
   [ "$(paste -sd' ' - <<< "$output")" = "m a d c" ]
 }
 
+@test "overlap: a file two jobs change, committed or not, with their items; a merged job's and one job's are no row" {
+  job new a kernel extensions >/dev/null
+  job new b kernel >/dev/null
+  job new c kernel extensions >/dev/null
+  job new m kernel >/dev/null
+  yq -i '.item = "anfs-aaaaa"' "$(jd a)/.job.yml"
+  commit "$(jd a)/kernel" shared
+  commit "$(jd a)/kernel" only-a
+  echo x >> "$(jd b)/kernel/shared"                 # uncommitted, beside a's commit
+  echo x > "$(jd c)/kernel/new-file"                 # a new file: untracked
+  echo y > "$(jd b)/kernel/new-file"
+  commit "$(jd a)/extensions" ext
+  commit "$(jd c)/extensions" ext
+  commit "$(jd m)/kernel" shared
+  git -C "$CORE_SRC" merge -q --no-edit m             # m is merged: it changes nothing now
+  run job overlap
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 3 ]
+  [ "${lines[0]}" = "extensions"$'\t'"ext"$'\t'"a c"$'\t'"anfs-aaaaa" ]
+  [ "${lines[1]}" = "kernel"$'\t'"new-file"$'\t'"b c"$'\t'"-" ]      # no item: the table's -
+  [ "${lines[2]}" = "kernel"$'\t'"shared"$'\t'"a b"$'\t'"anfs-aaaaa" ]
+  run env -u _ANFS_TABLE "$AGM" --json job overlap
+  [ "$status" -eq 0 ]
+  [ "$(printf '%s' "$output" | yq -p json -r '.[] | select(.path == "shared") | .jobs | join(",")')" = "a,b" ]
+  [ "$(printf '%s' "$output" | yq -p json -r '.[0] | keys | sort | join(" ")')" = "items jobs path repo" ]
+  run job overlap --repo=kernel
+  [ "$(cut -f2 <<< "$output" | paste -sd' ' -)" = "new-file shared" ]
+}
+
 @test "remove: refuses dirty and unmerged; removes a merged job's worktrees, branches and directory" {
   job new d kernel >/dev/null
   echo x > "$(jd d)/kernel/new-file"

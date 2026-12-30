@@ -102,6 +102,14 @@ cli_cmd "job list" "Every job: its branch, repos, status and number
 
 A job's status is the worst of its repos': missing, dirty, ahead N, clean, merged" \
   --table "JOB:job BRANCH:branch REPOS:repos[] STATUS:status NUMBER:number ITEM:item"
+cli_cmd "job overlap" "The files two or more jobs change: the work that may conflict when they merge
+
+Each job's changes in each repo: its branch's commits since it left main and
+its worktree's uncommitted ones. A row a file that two or more jobs change, the
+jobs and their items; a merged job changes nothing. Read before starting work
+beside a job, or before merging one: a file in a row merges after the other." \
+  --table "REPO:repo PATH:path JOBS:jobs[] ITEMS:items[]" \
+  --example "agm job overlap" --example "agm job overlap --repo=kernel"
 cli_cmd "job show" "One job: its repos' worktrees and branches, its number and variables
 
 Each repo: its worktree, branch, commits ahead of main and whether it is dirty." --arg "job" \
@@ -891,6 +899,45 @@ cmd_job_list() {
       anfs_row "$job" "$(yq -r '.branch' "$f")" "$repos" "$REPLY" "$(yq -r '.number' "$f")" "$(yq -r '.item // ""' "$f")"
     done < <(_aj_job_files)
   } | anfs_table
+}
+
+cmd_job_overlap() {
+  local f job item name origin base main
+  _aj_require_yq
+  {
+    while IFS= read -r f; do
+      job=$(basename "$(dirname "$f")")
+      item=$(yq -r '.item // ""' "$f")
+      while IFS=$'\t' read -r name origin base main; do
+        [[ -n "$name" ]] || continue
+        _aj_job_changes "$(dirname "$f")/$name" "$origin" "$main" "$job" |
+          while IFS= read -r path; do printf '%s\t%s\t%s\t%s\n' "$name" "$path" "$job" "$item"; done
+      done < <(_aj_job_repos "$job")
+    done < <(_aj_job_files)
+  } | LC_ALL=C sort -u | awk -F'\t' -v OFS='\t' '
+    { key = $1 FS $2
+      if (!(key in jobs)) { order[++n] = key; jobs[key] = $3; items[key] = $4; count[key] = 1 }
+      else { jobs[key] = jobs[key] " " $3; count[key]++
+             if ($4 != "" && (" " items[key] " ") !~ (" " $4 " ")) items[key] = (items[key] == "" ? $4 : items[key] " " $4) } }
+    END { for (i = 1; i <= n; i++) { k = order[i]; if (count[k] > 1) { split(k, rp, FS); print rp[1], rp[2], jobs[k], items[k] } } }' |
+    while IFS=$'\t' read -r name path jobs item; do
+      anfs_row "$name" "$path" "$jobs" "$item"
+    done | anfs_table
+}
+
+# The files a job changes in one repo, a line each: its branch's commits since it left main (the
+# branch, or its worktree's HEAD when it is on another), and its worktree's uncommitted changes
+# and new files. Usage: _aj_job_changes <worktree> <origin> <main> <job>
+_aj_job_changes() {
+  local wt="$1" origin="$2" main="$3" job="$4" tip=""
+  if git -C "$origin" show-ref --verify -q "refs/heads/$job"; then tip="refs/heads/$job"
+  elif [[ -e "$wt/.git" ]]; then tip=$(git -C "$wt" rev-parse HEAD 2>/dev/null)
+  fi
+  [[ -z "$tip" ]] || git -C "$origin" diff --name-only "$main...$tip" -- 2>/dev/null
+  [[ -e "$wt/.git" ]] || return 0
+  git -C "$wt" diff --name-only HEAD -- 2>/dev/null
+  git -C "$wt" ls-files --others --exclude-standard 2>/dev/null
+  return 0
 }
 
 cmd_job_show() {

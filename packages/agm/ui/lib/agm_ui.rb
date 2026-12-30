@@ -27,6 +27,11 @@ module AgmUi
     def repo_names = Array(repos).map(&:to_s)
   end
 
+  # A file two or more jobs change (agm job overlap): its repo, its path, the jobs, their items
+  Overlap = Data.define(:repo, :path, :jobs, :items) do
+    def job_names = Array(jobs).map(&:to_s)
+  end
+
   # Each status's tone (Views::Badge: good, warn, bad, mute), the one language every page uses:
   # a harness's, a drift row's, a hook's (off) and the guard's level
   TONES = {
@@ -37,6 +42,9 @@ module AgmUi
   }.freeze
 
   module_function
+
+  # Overlap's rows by the jobs that share them, the most files first: [[jobs, [Overlap]]]
+  def overlap_groups(rows) = rows.group_by(&:job_names).sort_by { |jobs, files| [-files.size, jobs] }
 
   def tone(status) = TONES.fetch(status.to_s.sub(/ \(.*\z/, "").sub(/:.*\z/, "").sub(/ \d+\z/, ""), :mute)
 

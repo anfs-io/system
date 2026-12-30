@@ -165,6 +165,8 @@ agm worktree remove <repo...> [--job <job>] [-f]
                                             merged (-f: its work lost, asked first)
 agm job list                                JOB BRANCH REPOS STATUS NUMBER ITEM (keys: job, branch,
                                             repos[], status, number, item)
+agm job overlap                             REPO PATH JOBS ITEMS: a file two or more jobs change
+                                            (committed or not), the work that may conflict
 agm job show <job>                          its item; each repo: path, branch, ahead of main,
                                             dirty; the env
 agm job update [-n] <job> name=<new> item=<id>

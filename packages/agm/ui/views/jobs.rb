@@ -15,10 +15,11 @@ module Views
     class List < Phlex::HTML
       include Harnesses::Parts
 
-      def initialize(result:, filters:, params: {})
+      def initialize(result:, filters:, params: {}, overlap: [])
         @result = result
         @filters = filters
         @params = params
+        @overlap = overlap
       end
 
       def view_template
@@ -29,6 +30,56 @@ module Views
           result: @result, filters: @filters, frame: FRAME, sidebar:, noun: "jobs", title: "Jobs",
           table: ->(filters, side) { JobTable.new(filters:, sidebar: side, params: @params) }
         )
+        render Overlap.new(rows: @overlap)
+      end
+    end
+
+    # The files two or more jobs change (agm job overlap), by the jobs that share them: the work that
+    # may conflict when they merge (the later merges after the other). None: nothing is said
+    class Overlap < Phlex::HTML
+      include Harnesses::Parts
+
+      SHOWN = 8
+
+      def initialize(rows:)
+        @rows = rows
+      end
+
+      def view_template
+        return if @rows.empty?
+
+        section(class: "jobs-overlap mt-8", aria_label: "Overlap") do
+          h2(class: "m-0 mb-1 flex items-baseline gap-2 text-sm font-semibold") do
+            plain "Overlap"
+            span(class: "font-normal tabular-nums #{Harnesses::TERM}") { "#{@rows.size} files two or more jobs change" }
+          end
+          p(class: "m-0 mb-3 text-xs #{Harnesses::TERM}") { "What may conflict when they merge: agm job overlap" }
+          table(class: "w-full text-sm") { AgmUi.overlap_groups(@rows).each { group(*it) } }
+        end
+      end
+
+      private
+
+      def group(jobs, files)
+        tr(class: "jobs-overlap-row #{Harnesses::ROW}", data: { jobs: jobs.join(" ") }) do
+          td(class: "#{Harnesses::CELL} w-72") { job_links(jobs) }
+          td(class: "#{Harnesses::CELL} w-24 tabular-nums text-warning") { count(files) }
+          td(class: "#{Harnesses::CELL} min-w-0 font-mono text-xs #{Harnesses::TERM}") { file_lines(files) }
+        end
+      end
+
+      def count(files) = files.one? ? "1 file" : "#{files.size} files"
+
+      def job_links(jobs)
+        jobs.each_with_index do |job, i|
+          plain ", " if i.positive?
+          a(href: paths.job_path(job), class: "font-medium") { job }
+        end
+      end
+
+      def file_lines(files)
+        files.first(SHOWN).each { |file| div(class: "truncate") { "#{file.repo}/#{file.path}" } }
+        div { "and #{files.size - SHOWN} more" } if files.size > SHOWN
       end
     end
 

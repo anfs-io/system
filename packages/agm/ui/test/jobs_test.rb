@@ -12,6 +12,7 @@ class AgmJobsTest < PluginTest
   def fixtures
     @fixtures ||= {
       "agm.job.list" => fixture("job-list.json"),
+      "agm.job.overlap" => fixture("job-overlap.json"),
       ["agm.job.show", { "job" => "navy" }] => fixture("job-show-navy.json")
     }
   end
@@ -35,6 +36,23 @@ class AgmJobsTest < PluginTest
     assert_predicate last_response, :ok?
     assert_equal %w[grammar navy old], rows
     assert_has body, "3 jobs", "ahead 5", "kernel, anfs, sdk", 'href="/admin/jobs/navy"'
+  end
+
+  test "the overlap: the files two or more jobs change, by the jobs sharing them, the most first (agm job overlap)" do
+    get "/admin/jobs"
+
+    overlap = body[%r{<section class="jobs-overlap.*?</section>}m]
+    refute_nil overlap
+    assert_has overlap, "3 files two or more jobs change", "2 files", "1 file", "kernel/distro/lib/anfs/cli.sh",
+               'href="/admin/jobs/navy"', 'href="/admin/jobs/old"'
+    assert_equal ["navy grammar", "grammar old"], overlap.scan(/data-jobs="([^"]+)"/).flatten
+  end
+
+  test "no overlap: nothing said" do
+    fixtures["agm.job.overlap"] = []
+    get "/admin/jobs"
+
+    refute_has body, "jobs-overlap"
   end
 
   test "the filters: a status's word (ahead), a repo, the search; a sort by number" do

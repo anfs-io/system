@@ -1,0 +1,31 @@
+[
+  {
+    "repo": "kernel",
+    "path": "AGENTS.md",
+    "jobs": [
+      "navy",
+      "grammar"
+    ],
+    "items": [
+      "anfs-aaaaa"
+    ]
+  },
+  {
+    "repo": "kernel",
+    "path": "distro/lib/anfs/cli.sh",
+    "jobs": [
+      "navy",
+      "grammar"
+    ],
+    "items": []
+  },
+  {
+    "repo": "sdk",
+    "path": "README.md",
+    "jobs": [
+      "grammar",
+      "old"
+    ],
+    "items": []
+  }
+]
