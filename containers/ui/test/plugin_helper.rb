@@ -53,12 +53,11 @@ class PluginTest < UiTest
 
   # The app with the plugin in dir loaded; its reads are the block's answers
   def plugin_app(dir, &answer)
-    # the block's answer is the data; one with an exit (a failed run: "exit", "error") is the error,
-    # with "code" the API's error of that code (-32601: the method is not there)
+    # the block's answer is the data; one with an exit (a failed run: "exit", "error") is the error
     @plugin_tools = FakeTools.new do |method, params|
       data = answer.call(method, params)
       failed = data.is_a?(Hash) && data.key?("exit")
-      failed ? FakeTools.failure(data["error"].to_s, exit: data["exit"], command: method.split("."), code: data["code"]) : data
+      failed ? FakeTools.failure(data["error"].to_s, exit: data["exit"], command: method.split(".")) : data
     end
     # what anfsd keeps by store version is never kept by the ui (Anfs::KeptByVersion), as on a ui
     # whose API is anfsd's socket
