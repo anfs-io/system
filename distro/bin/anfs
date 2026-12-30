@@ -3195,7 +3195,15 @@ cmd_rpc() {
   command -v yq >/dev/null 2>&1 || { echo "anfs: yq is required" >&2; exit 69; }
   export ANFS_RPC=1
   ! declare -F anfs_rpc_no_space >/dev/null || anfs_rpc_no_space
-  RPC_TMP=$(mktemp -d "${TMPDIR:-/tmp}/anfs-rpc.XXXXXX")
+  # A call's files (its request, its run's output: secrets too, a bind's or an exec's) are this
+  # process's alone (0700, named for its pid) and gone when the request is answered, and the
+  # directory when it ends: on EOF, an error, a signal (anfsd's TERM). What a KILL leaves, anfsd
+  # sweeps at its start (a dead pid's anfs-rpc.<pid>.*: runtime's rpc.Sweep)
+  RPC_TMP=$(mktemp -d "${TMPDIR:-/tmp}/anfs-rpc.$$.XXXXXX")
+  anfs_on_exit '_rpc_tmp_gone'
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
   local line first=true token
   while IFS= read -r line || [[ -n "$line" ]]; do
     [[ -n "${line//[[:space:]]/}" ]] || continue
@@ -3208,7 +3216,6 @@ cmd_rpc() {
         if [[ -z "$token" ]] || ! RPC_GRANT=$(anfs_rpc_token_grant "$token" 2>/dev/null); then
           RPC_ID=null
           _rpc_error $RPC_E_UNAUTHORIZED "unauthorized: the first line is {\"token\":\"...\"}"
-          rm -rf "$RPC_TMP"
           return 1
         fi
         continue
@@ -3216,8 +3223,19 @@ cmd_rpc() {
       [[ -z "$token" ]] || continue
     fi
     _rpc_request "$line"
+    _rpc_tmp_clear
   done
-  rm -rf "$RPC_TMP"
+}
+
+# What a request left in RPC_TMP (its req, its run's out and err, a detach's lists), removed
+_rpc_tmp_clear() {
+  [[ -n "${RPC_TMP:-}" && -d "$RPC_TMP" ]] || return 0
+  find "$RPC_TMP" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null || true
+}
+
+# RPC_TMP removed (the EXIT trap)
+_rpc_tmp_gone() {
+  [[ -z "${RPC_TMP:-}" ]] || rm -rf -- "$RPC_TMP" 2>/dev/null || true
 }
 
 _anfs_forward "$@"

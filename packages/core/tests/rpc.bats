@@ -297,6 +297,33 @@ gone() {
   done
 }
 
+@test "a call's files (its output: secrets too) are gone once answered, its directory when anfs rpc ends: EOF, a failure, a timeout, a TERM" {
+  export TMPDIR="$BATS_TEST_TMPDIR/tmp"
+  mkdir -p "$TMPDIR"
+  run rpc <<<"$(req ppm.list)"
+  [ "$status" -eq 0 ] && [ -z "$(ls -A "$TMPDIR")" ]
+  run rpc --grant write <<<"$(req ppm.fail)"
+  [[ "$output" == *'"code":3'* ]] && [ -z "$(ls -A "$TMPDIR")" ]
+  ANFS_RPC_TIMEOUT=1 run rpc --grant write <<<"$(req ppm.hang)"
+  [[ "$output" == *'"code":124'* ]] && [ -z "$(ls -A "$TMPDIR")" ]
+  run rpc <<<"$(req ppm.list '{"timeout":0}')"
+  [ -z "$(ls -A "$TMPDIR")" ]
+  # a connection that stays: its directory (0700, named for its pid) holds nothing between requests
+  mkfifo "$BATS_TEST_TMPDIR/in"
+  "$ANFS" rpc --grant write < "$BATS_TEST_TMPDIR/in" > "$BATS_TEST_TMPDIR/out" 2>/dev/null &
+  local pid=$! i d
+  exec 5>"$BATS_TEST_TMPDIR/in"
+  req ppm.noisy >&5
+  for i in $(seq 100); do [[ -s "$BATS_TEST_TMPDIR/out" ]] && break; sleep 0.1; done
+  d=$(ls -d "$TMPDIR"/anfs-rpc.$pid.*)
+  [ -d "$d" ] && [ -z "$(ls -A "$d")" ]
+  [ "$(stat -f %Lp "$d" 2>/dev/null || stat -c %a "$d")" = 700 ]
+  kill -TERM "$pid"
+  wait "$pid" || true
+  exec 5>&-
+  [ -z "$(ls -A "$TMPDIR")" ]
+}
+
 @test "an unknown method, an rpc.* one, a bad name: method not found, and the next is responded to" {
   run rpc <<EOF
 $(req watch)
