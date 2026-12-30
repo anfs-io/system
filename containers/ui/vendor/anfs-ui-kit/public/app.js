@@ -9,11 +9,13 @@ import DismissController from "./controllers/dismiss_controller.js"
 import FacetsController from "./controllers/facets_controller.js"
 import FilterController from "./controllers/filter_controller.js"
 import FilterSidebarController from "./controllers/filter_sidebar_controller.js"
+import GraphController from "./controllers/graph_controller.js"
 import HelpController from "./controllers/help_controller.js"
 import HistoryController from "./controllers/history_controller.js"
 import KeysController from "./controllers/keys_controller.js"
 import LinkStatusController from "./controllers/link_status_controller.js"
 import LocalTimeController from "./controllers/local_time_controller.js"
+import PeekController from "./controllers/peek_controller.js"
 import PushController from "./controllers/push_controller.js"
 import BannerController from "./controllers/banner_controller.js"
 import RailController from "./controllers/rail_controller.js"
@@ -40,11 +42,13 @@ application.register("dismiss", DismissController)
 application.register("facets", FacetsController)
 application.register("filter", FilterController)
 application.register("filter-sidebar", FilterSidebarController)
+application.register("graph", GraphController)
 application.register("help", HelpController)
 application.register("history", HistoryController)
 application.register("keys", KeysController)
 application.register("link-status", LinkStatusController)
 application.register("local-time", LocalTimeController)
+application.register("peek", PeekController)
 application.register("push", PushController)
 application.register("banner", BannerController)
 application.register("rail", RailController)

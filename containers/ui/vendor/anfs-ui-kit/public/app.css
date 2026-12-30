@@ -1,43 +1,10 @@
 :root {
   color-scheme: light dark;
-  /* The design tokens (anfs-0ha10, styling step 1): anfs-console's (partitia-ui's: shadcn's neutral
-     theme, light and dark, --warning and --success darkened to read at 4.5:1 on white), each
-     light-dark() so they follow the system's scheme, or the toggle's .dark or .light (color-scheme,
-     app.tailwind.css). shadcn's names, but for two app.css already uses for something else: its
-     --muted (a background) is --muted-surface here, its --accent (a hover background)
-     --accent-surface. app.tailwind.css maps ruby_ui's colours onto them. */
-  --background: light-dark(oklch(1 0 0), oklch(0.145 0 0));
-  --foreground: light-dark(oklch(0.145 0 0), oklch(0.985 0 0));
-  --card: light-dark(oklch(1 0 0), oklch(0.178 0 0));
-  --card-foreground: light-dark(oklch(0.145 0 0), oklch(0.985 0 0));
-  --popover: light-dark(oklch(1 0 0), oklch(0.205 0 0));
-  --popover-foreground: light-dark(oklch(0.145 0 0), oklch(0.985 0 0));
-  --primary: light-dark(oklch(0.205 0 0), oklch(0.985 0 0));
-  --primary-foreground: light-dark(oklch(0.985 0 0), oklch(0.205 0 0));
-  --secondary: light-dark(oklch(0.97 0 0), oklch(0.269 0 0));
-  --secondary-foreground: light-dark(oklch(0.205 0 0), oklch(0.985 0 0));
-  --muted-surface: light-dark(oklch(0.97 0 0), oklch(0.269 0 0));
-  /* 4.7:1 on --background, 4.5:1 on --muted-surface (light); 7.6:1 dark */
-  --muted-foreground: light-dark(oklch(0.53 0 0), oklch(0.708 0 0));
-  --accent-surface: light-dark(oklch(0.97 0 0), oklch(0.269 0 0));
-  --accent-foreground: light-dark(oklch(0.205 0 0), oklch(0.985 0 0));
-  --destructive: light-dark(oklch(0.577 0.245 27.325), oklch(0.637 0.237 25.331));
-  --destructive-foreground: light-dark(oklch(1 0 0), oklch(0.145 0 0));
-  --border: light-dark(oklch(0.922 0 0), oklch(0.269 0 0));
-  --input: light-dark(oklch(0.922 0 0), oklch(0.269 0 0));
-  --ring: light-dark(oklch(0.708 0 0), oklch(0.556 0 0));
-  --radius: 0.625rem;
-  --sidebar: light-dark(oklch(0.985 0 0), oklch(0.178 0 0));
-  --sidebar-foreground: light-dark(oklch(0.145 0 0), oklch(0.985 0 0));
-  --sidebar-primary: light-dark(oklch(0.205 0 0), oklch(0.488 0.243 264.376));
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: light-dark(oklch(0.94 0 0), oklch(0.269 0 0));
-  --sidebar-accent-foreground: light-dark(oklch(0.205 0 0), oklch(0.985 0 0));
-  --sidebar-border: light-dark(oklch(0.922 0 0), oklch(0.269 0 0));
-  --warning: light-dark(oklch(0.58 0.15 60), oklch(0.8 0.15 75));
-  --warning-foreground: light-dark(oklch(1 0 0), oklch(0.2 0 0));
-  --success: light-dark(oklch(0.55 0.14 150), oklch(0.75 0.15 150));
-  --success-foreground: light-dark(oklch(1 0 0), oklch(0.2 0 0));
+  /* The design tokens are public/tokens.css's (bin/tokens from design/tokens/: DTCG, the source of
+     truth; anfs-1fws Q8), imported before this file: shadcn's names, each light-dark() so it follows
+     the system's scheme or the toggle's .dark or .light (color-scheme, app.tailwind.css), but for two
+     this file uses for something else: its --muted (a background) is --muted-surface there, its
+     --accent (a hover background) --accent-surface. app.tailwind.css maps ruby_ui's colours onto them. */
 
   /* app.css's own names, the pages it still styles: aliases of the tokens, so they take the look */
   --bg: var(--muted-surface);
@@ -48,8 +15,6 @@
   --good: var(--success);
   --warn: var(--warning);
   --bad: var(--destructive);
-  /* a bar's neutral segment: 3:1 against the surface (WCAG 1.4.11) */
-  --mute: light-dark(oklch(0.62 0 0), oklch(0.5 0 0));
   /* the one accent (anfs-xhlj 16): selection, focus, links in text, the current place; never a status */
   --accent: var(--primary);
   --accent-soft: var(--sidebar-accent);

@@ -142,7 +142,7 @@ class Roda
         end
 
         # The Tailwind CSS bin/tailwind built (Anfs::Styles: at start, and on change in development),
-        # and styles.css with its @import of app.css at app.css's versioned URL (anfs-5w57c)
+        # and styles.css with its @imports of tokens.css and app.css at their versioned URLs (anfs-5w57c)
         def styles(route)
           route.get "tailwind.css" do
             next unless (file = Anfs::Styles.file)
@@ -154,8 +154,10 @@ class Roda
           route.get "styles.css" do
             response["content-type"] = "text/css; charset=utf-8"
             response["cache-control"] = "no-cache"
-            File.read(Anfs::Assets.file("/styles.css", Anfs::Assets.default_roots))
-                .sub('url("/app.css")', %(url("#{Anfs::Assets.path("/app.css")}")))
+            css = File.read(Anfs::Assets.file("/styles.css", Anfs::Assets.default_roots))
+            Anfs::UIKit::STYLE_IMPORTS.reduce(css) do |text, url|
+              text.sub(%(url("#{url}")), %(url("#{Anfs::Assets.path(url)}")))
+            end
           end
         end
 

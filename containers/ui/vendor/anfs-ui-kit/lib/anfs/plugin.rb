@@ -78,7 +78,8 @@ module Anfs
     # What a plugin may not be called: the toolkit's own paths (and every kind's, checked at load);
     # an app adds its own (Plugins.reserved: anfs's ui /admin/events, /<org>/spaces) and the words
     # its names list holds (Plugins.names: anfs's ui the kernel's reserved-names)
-    RESERVED = %w[app.js app.css styles.css tailwind.css favicon.svg updates restart plugins commands up].freeze
+    RESERVED = %w[app.js app.css styles.css tokens.css tailwind.css favicon.svg
+                  updates restart plugins commands up].freeze
     NAME = /\A[a-z][a-z0-9-]*\z/
     # How long a read's result is kept: a page's reads are not repeated per keystroke. A job's end
     # clears them. Past its time and within STALE_TTL, the result kept is still served and a new one

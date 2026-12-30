@@ -17,7 +17,10 @@ not confirmed by the person).
 | The lister: the store kept current through the toolkit API alone, no bus (`Anfs::Lister`) | `lib/anfs/lister.rb` |
 | The RPC client: `Anfs::RPC` on the Ruby SDK (`../ruby`), its reads through the client's cache (the SDK's `Anfs::SDK::Cache`; `rpc.models`, the client anfs-model reads through) | `lib/anfs/rpc.rb`, `lib/anfs/read_cache.rb` |
 | List and show page parts: facets, the filter sidebar, sortable tables, the pager, crumbs, markdown, panels, row actions, jobs | `lib/anfs/{facets,sort,pager,store,jobs}.rb`, `lib/views/*` |
+| The item graph (elk, anfs-m8uj0): `Anfs::GraphLayout` (where the cards and edges go: Backlog.md's `layoutFlow` ported, below), `Views::GraphMap` (the cards over the edges in one SVG, the independent and the unresolved, the selection's bar; a stacked list under 38rem of its own width) and the `graph` controller (the selection, the lit path, `?at=`) | `lib/anfs/graph_layout.rb`, `lib/views/graph_map.rb`, `public/graph.js`, `public/controllers/graph_controller.js` |
+| The peek: `Views::Peek`, a native dialog holding a Turbo frame of a record's page, opened by a `data-peek` link or the page's `?item=` (the `peek` controller); `Views::Segmented` (a page's views as links), `Views::Empty` (an empty state and its next step, ListTable's "nothing matches") | `lib/views/peek.rb`, `lib/views/segmented.rb`, `lib/views/empty.rb`, `public/controllers/peek_controller.js` |
 | The layout: `Views::Shell` (top bar, tab bar, rail, keys help, theme) and its hooks; the rail (`Views::Rail`, `Rail::Menu`) and the plugins' nav (`Views::PluginNav`) | `lib/views/shell.rb`, `lib/views/rail.rb`, `lib/views/plugin_nav.rb` |
+| The design tokens, the source of truth (anfs-1fws Q8): DTCG 2025.10 files, a base set and a theme modifier (light, dark), built by `bin/tokens` into `public/tokens.css` (each colour `light-dark()`; `--check` says whether it is current); elk Q9's roles beside shadcn's names (`--paper`, `--ink-2`, `--ink-3`, `--line-soft`, `--you`, `--you-surface`, `--accent-strong`), the radii (panel, control, chip), motion by kind, the mono face; `.caption` and `.chip` | `design/tokens/`, `lib/anfs/tokens.rb`, `bin/tokens` |
 | The theme and the scripts: Tailwind's entry, app.css, the Stimulus controllers, Turbo, the vendored libraries | `assets/app.tailwind.css`, `public/` |
 | The installed web app (anfs-k8nhl): the badge (`badge_count` on the icon), the reload when another process serves the app (`Anfs::UIKit.boot`, `Views::Served`, sent by the page updates on connect), the service worker (the assets by content, the offline page, push notifications), "Notify me here" (the push controller) | `public/pwa.js`, `public/sw.js`, `public/offline.*`, `public/controllers/{badge,reload,push}_controller.js` |
 | Health and telemetry: the request log, OpenTelemetry traces and logs, GlitchTip's errors, the Telemetry page | `lib/anfs/telemetry*.rb`, `lib/anfs/error_reports.rb`, `lib/views/telemetry.rb` |
@@ -109,6 +112,13 @@ end
 The apps vendor it, as they vendor the SDK (no gem install, no image rebuild):
 `containers/ui/bin/vendor-ui-kit ~/spaces/anfs/sdk [<ref>|--worktree]`, which writes
 `vendor/anfs-ui-kit/VENDORED`. `anfs-ui-kit.gemspec` is there for a bundler install later.
+
+## What came from where
+
+- `lib/anfs/graph_layout.rb` is a port of Backlog.md 2.1.1's `layoutFlow` (`src/web/lib/flow-layout.ts`),
+  MIT, "Copyright (c) 2025 Backlog.md": its notice is in the file's header. The item graph's, the
+  peek's and the tokens' designs (their layout, spacing, colour roles, motion) are lifted from
+  Backlog.md's web ui as designs, not code (elk, anfs-m8uj0, its research 8).
 
 ## Tests
 

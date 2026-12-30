@@ -4,6 +4,8 @@
    (button, table, th). Without a built Tailwind the pages keep app.css. A plugin's plugin.css
    stays outside the layers: it wins over both. */
 @layer app, theme, base, components, utilities;
+/* The design tokens (bin/tokens from design/tokens/, DTCG: the source of truth), then app.css */
+@import url("/tokens.css") layer(app);
 @import url("/app.css") layer(app);
 
 /* A border has the page's line colour unless a rule says otherwise (ruby_ui's components draw

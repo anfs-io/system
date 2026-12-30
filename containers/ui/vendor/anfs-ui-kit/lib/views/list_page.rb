@@ -210,17 +210,26 @@ module Views
                             class: "#{@name}-sort mb-2 block sm:hidden #{@sort_class}".strip)
     end
 
-    # The arrow too, when beside a sidebar: a folded sidebar comes back from here
+    # The arrow too, when beside a sidebar: a folded sidebar comes back from here. An Empty (what is
+    # empty, what to do next, its action: Clear the filters when a filter is set)
     def nothing
       folding do
-        p(class: "muted #{@name}-none") do
-          plain none_text
-          a(href: @filters.cleared(@path), data: @link) { "Clear the filters" } if @filters.any?
+        filtered = @filters.any?
+        render Empty.new(title: none_text.strip, compact: true, class: "#{@name}-none",
+                         description: (filtered ? "A filter hides the rest." : none_hint)) do
+          next unless filtered
+
+          a(href: @filters.cleared(@path), data: @link, class: "text-sm font-medium underline underline-offset-4") do
+            "Clear the filters"
+          end
         end
       end
     end
 
     def none_text = "No #{@noun.delete_suffix("s")} matches. "
+
+    # What to do when nothing is there and no filter is set (a subclass's: the command that adds one)
+    def none_hint = nil
 
     # The sidebar's arrow (Views::FilterFold) at the top-left corner of what the block draws
     def folding(&)

@@ -96,7 +96,8 @@ class ListPageTest < UiTest
   test "says nothing matches, with Clear and the fold arrow" do
     page = html("q=zzz")
 
-    assert_has page, 'class="muted skills-none"', "No skill matches. ", 'class="filter-fold-line'
+    assert_has page, 'data-slot="empty"', " skills-none\"", "No skill matches.", "A filter hides the rest.",
+               "Clear the filters", 'class="filter-fold-line'
     refute_has page, "<table"
   end
 
