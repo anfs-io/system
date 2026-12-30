@@ -46,7 +46,7 @@ anfs manages itself as a package, so it updates like anything else it installs.
 | What's new | [What's new in 0.50](docs/releases/0-50.md) |
 | Architecture | [Overview](docs/architecture/overview.md) · [Signals, events and work](docs/architecture/signals-events-work.md) |
 | Concepts | [Sources and the catalog](docs/concepts/sources-and-the-catalog.md) · [Spaces](docs/concepts/spaces.md) · [Events](docs/concepts/events.md) |
-| Guides | [A new machine, from nothing to yours](docs/guides/new-machine.md) · [Run services on your machine](docs/guides/services.md) · [An image of your own](docs/guides/images-and-machines.md) · [Ship your organisation's setup as one repo](docs/guides/source-for-an-organization.md) · [A home lab, or a cluster you have](docs/guides/home-lab.md) · [Keep your work in a document store](docs/guides/dsm.md) · [Set up your agents to follow your work](docs/guides/agents.md) · [Grafana on your tailnet](docs/guides/grafana-on-the-tailnet.md) |
+| Guides | [A new machine, from nothing to yours](docs/guides/new-machine.md) · [Run services on your machine](docs/guides/services.md) · [An image of your own](docs/guides/images-and-machines.md) · [Ship your organisation's setup as one repo](docs/guides/source-for-an-organization.md) · [A home lab, or a cluster you have](https://github.com/rws-io/anfs-extensions/blob/main/docs/home-lab.md) (rws's) · [Keep your work in a document store](docs/guides/dsm.md) · [Set up your agents to follow your work](docs/guides/agents.md) · [Grafana on your tailnet](docs/guides/grafana-on-the-tailnet.md) |
 | Reference | [Every tool's README](docs/reference/README.md) |
 
 ## Quick Start

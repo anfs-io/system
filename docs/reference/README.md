@@ -96,7 +96,8 @@ outside projects declares `anfs-ui-page` or `project-eval` in its `space.yml`).
 [pdt](https://github.com/anfs-io/anfs-extensions/blob/main/docs/pdt.md),
 [utils](https://github.com/anfs-io/anfs-extensions/blob/main/docs/utils.md). `ppm show <package>` explains
 any package, README or not. Other organisations publish theirs from their own `<GitHub owner>/anfs-extensions`
-(`anfs source create <org>/extensions anfs-extensions`): Roteoh's gam
+(`anfs source create <org>/extensions anfs-extensions`): rws's cim and pikvm, with the cim-lab stack
+and the home-lab guide ([rws-io/anfs-extensions](https://github.com/rws-io/anfs-extensions)), Roteoh's gam
 ([roteoh/anfs-extensions](https://github.com/roteoh/anfs-extensions)), LGAT's solana, txtx, surfpool
 and the solana-dev image ([lgat-io/anfs-extensions](https://github.com/lgat-io/anfs-extensions)). The packages
 with a README:
@@ -106,7 +107,6 @@ with a README:
 | [`1password`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/1password/README.md) | 1Password plumbing: the CLI, vsm's plugin, the ssh agent and token forwarding |
 | [`bitwarden`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/bitwarden/README.md) | Bitwarden plumbing: the bw CLI, vsm's plugin, unlock and its session agent |
 | [`claude`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/claude/README.md) | Claude Code (mise) and anfs's coordinator hooks |
-| [`cloud-infrastructure-manager`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/cloud-infrastructure-manager/README.md) | A site's cloud, from its metal to its services, converged in layers (cim) |
 | [`firstmate`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/firstmate/README.md) | Firstmate, a harness that runs and supervises crewmates, on herdr |
 | [`fnox`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/fnox/README.md) | fnox, for secrets resolved per directory (1Password and others) |
 | [`git`](https://github.com/anfs-io/anfs-extensions/blob/main/packages/git/README.md) | git and gh, your git identity and GitHub account (git-account) |
@@ -147,7 +147,7 @@ with a README:
 | [`router`](https://github.com/anfs-io/anfs-extensions/blob/main/images/router/README.md) | debian-13 as a router (nftables, keepalived, FRR, dnsmasq, WireGuard), unconfigured |
 | [`truenas`](https://github.com/anfs-io/anfs-extensions/blob/main/images/truenas/README.md) | TrueNAS 27 installed through its installer's API; the lab's NAS, amd64 |
 
-Stack's stacks: `cim-lab` (a lab host); the agents and the dashboard are core's `agents` and
+Stack's stacks: `telemetry` (Grafana and GlitchTip beside the uis); the lab host's, `cim-lab`, is rws's (`rws/cim-lab`); the agents and the dashboard are core's `agents` and
 `ui` stacks. `stm show <stack>` lists what one installs. Stack's skills
 are in [skills/](https://github.com/anfs-io/anfs-extensions/tree/main/skills): `bug-fix` (a space's
 coordinator fixing a bug report through a subagent in a job), `domain-modeling`, `pim-blueprints`,

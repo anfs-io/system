@@ -64,7 +64,7 @@ do.
 - [Just the package manager, for your own machines](guides/core-alone.md): you want anfs's
   package manager and your own config on your machines, and none of the agents or the fleet:
   `install.sh --core`, and what to add later if you change your mind.
-- [A home lab, or a cluster you have](guides/home-lab.md): you have a few machines, or one big
+- [A home lab, or a cluster you have](https://github.com/rws-io/anfs-extensions/blob/main/docs/home-lab.md) (rws's guide, with cim): you have a few machines, or one big
   one, and want to run your own private cloud on them: your applications on your own hardware,
   set up from a blank machine to a working site, all of it written down so you can rebuild it.
 - [Run services on your machine](guides/services.md): your app needs a database and a cache,
