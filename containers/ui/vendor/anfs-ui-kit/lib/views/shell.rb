@@ -92,6 +92,7 @@ module Views
             render @content
           end
           tab_bar
+          render Jump.new(search:)
           render KeysHelp.new
           render Served.new(Anfs::UIKit.boot)
           updates_source if @updates

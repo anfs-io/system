@@ -106,6 +106,71 @@ module Views
       end
     end
 
+    # Search or jump to's answer (the ui-kit's Views::Jump; elk Q12): its frame, what dsm found by
+    # kind in KINDS' order, SHOWN of each, every row a link to its page (one without a page is left
+    # out), then All results, the search page for the words; nothing found says so
+    class Jump < Phlex::HTML
+      include Parts
+
+      register_element :turbo_frame
+
+      KINDS = { "item" => "Items", "unit" => "Units", "doc" => "Documents", "qa" => "Questions" }.freeze
+      SHOWN = 5
+
+      def initialize(rows:, query:, result: nil, all: SearchSidebar::PATH)
+        @rows = rows
+        @query = query
+        @result = result
+        @all = all
+      end
+
+      def view_template
+        turbo_frame(id: Views::Jump::FRAME) do
+          next p(class: "jump-hint") { @result.error.to_s } if @result && !@result.ok?
+
+          groups.each { |kind, rows| group(KINDS.fetch(kind), rows) }
+          p(class: "jump-hint") { "Nothing matches “#{@query}”." } if groups.empty?
+          all_results
+        end
+      end
+
+      private
+
+      def groups
+        @groups ||= KINDS.keys.filter_map do |kind|
+          rows = @rows.select { it.type.to_s == kind }
+                      .filter_map { |row| (href = DsmUi.result_href(paths, row)) && [row, href] }
+          [kind, rows.first(SHOWN)] if rows.any?
+        end
+      end
+
+      def group(label, rows)
+        div(class: "jump-group") do
+          p(class: "caption") { label }
+          ul do
+            rows.each do |row, href|
+              li do
+                a(href:, class: "jump-row", data: { jump_row: "" }) do
+                  span(class: "jump-ref") { row.ref.to_s.sub("#", " ") }
+                  span(class: "jump-title") { row.title.to_s }
+                end
+              end
+            end
+          end
+        end
+      end
+
+      def all_results
+        return if @query.empty?
+
+        div(class: "jump-group") do
+          a(href: "#{@all}?q=#{ERB::Util.url_encode(@query)}", class: "jump-row jump-all", data: { jump_row: "" }) do
+            "All results for “#{@query}”"
+          end
+        end
+      end
+    end
+
     # The search page's frame: the Documents pages' tabs, the store, the list beside its filters
     # (anfs/ui's Views::ListPage: the header, with the count and Clear after the tabs); one Turbo
     # frame, which the sidebar's form and links reload, so the URL is the view

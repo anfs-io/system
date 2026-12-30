@@ -147,6 +147,12 @@ Anfs::Plugin.define("docs", label: "Docs store") do
       rows = result&.ok? ? DsmUi.with_repos(Array(DsmUi.page_rows(result.rows)), project, projects) : []
       # each store's search reads the stores above it too: a row once
       rows = rows.uniq { [it.type, it.ref, it.repo] } if admin
+      # Search or jump to's frame (the ui-kit's Views::Jump, ⌘K): the results by kind, a few each
+      if env["HTTP_TURBO_FRAME"] == Views::Jump::FRAME
+        next Views::Docs::Jump.new(rows:, query: words.join(" "), result:,
+                                   all: DsmUi.at(self, Views::Docs::SearchSidebar::PATH))
+      end
+
       filters = DsmUi::SearchFilters.parse(r.query_string, rows)
       sidebar = Views::Docs::SearchSidebar.new(filters:, path: DsmUi.at(self, Views::Docs::SearchSidebar::PATH))
       plugin_page("Search", Views::Docs::SearchPage.new(

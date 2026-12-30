@@ -328,3 +328,38 @@
   .chart-tick-y { text-anchor: end; }
   .chart-value { fill: var(--ink-2); }
 }
+
+/* Search or jump to (Views::Jump; elk Q12): a dialog near the top, over a veil, with the dialog's
+   motion; its field, then the page's commands and the results by kind, the chosen row lit */
+@layer components {
+  dialog.jump { inset: 12vh 0 auto; width: min(40rem, calc(100vw - 2rem)); max-height: 70dvh; margin: 0 auto;
+    padding: 0; color: var(--foreground); background: var(--card); border: 1px solid var(--border);
+    border-radius: var(--radius-panel); box-shadow: 0 25px 50px -12px rgb(0 0 0 / 0.25); overflow: hidden;
+    opacity: 0; scale: 0.98; transition: opacity var(--motion-dialog-out) var(--motion-ease-exit),
+      scale var(--motion-dialog-out) var(--motion-ease-exit), overlay var(--motion-dialog-out) allow-discrete,
+      display var(--motion-dialog-out) allow-discrete; }
+  dialog.jump[open] { display: flex; flex-direction: column; opacity: 1; scale: 1;
+    transition-duration: var(--motion-dialog-in); transition-timing-function: var(--motion-ease-enter); }
+  @starting-style { dialog.jump[open] { opacity: 0; scale: 0.98; } }
+  dialog.jump::backdrop { background: rgb(0 0 0 / 0.12); }
+  :root.dark dialog.jump::backdrop { background: rgb(0 0 0 / 0.45); }
+  .jump-form { display: flex; flex: none; align-items: center; gap: 8px; padding: 10px 14px;
+    border-bottom: 1px solid var(--line-soft); }
+  .jump-form input { flex: 1; min-width: 0; height: 32px; font-size: 15px; color: var(--foreground);
+    background: none; border: 0; outline: none; }
+  .jump-form input::-webkit-search-cancel-button { display: none; }
+  .jump-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px; }
+  .jump-group { padding: 4px 0; }
+  .jump-group > .caption { margin: 0; padding: 4px 8px; }
+  .jump-group ul { margin: 0; padding: 0; list-style: none; }
+  .jump-row { display: flex; width: 100%; min-width: 0; align-items: baseline; gap: 10px; padding: 7px 8px;
+    font-size: 14px; text-align: left; color: var(--foreground); background: none; border: 0;
+    border-radius: var(--radius-control); cursor: pointer; text-decoration: none; }
+  .jump-row:hover, .jump-row[aria-selected="true"] { background: var(--accent-surface); text-decoration: none; }
+  .jump-row[aria-selected="true"] { box-shadow: inset 2px 0 0 var(--accent-strong); }
+  .jump-ref { flex: none; min-width: 6.5rem; font: 12px var(--type-mono); color: var(--ink-3); }
+  .jump-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .jump-all { color: var(--accent-strong); }
+  .jump-hint { margin: 0; padding: 8px; font-size: 12px; color: var(--ink-3); }
+  #jump:not(:empty) ~ .jump-hint { display: none; }
+}

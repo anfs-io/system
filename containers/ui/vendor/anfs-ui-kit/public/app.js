@@ -15,6 +15,7 @@ import HistoryController from "./controllers/history_controller.js"
 import KeysController from "./controllers/keys_controller.js"
 import LinkStatusController from "./controllers/link_status_controller.js"
 import LocalTimeController from "./controllers/local_time_controller.js"
+import JumpController from "./controllers/jump_controller.js"
 import PeekController from "./controllers/peek_controller.js"
 import PushController from "./controllers/push_controller.js"
 import BannerController from "./controllers/banner_controller.js"
@@ -48,6 +49,7 @@ application.register("history", HistoryController)
 application.register("keys", KeysController)
 application.register("link-status", LinkStatusController)
 application.register("local-time", LocalTimeController)
+application.register("jump", JumpController)
 application.register("peek", PeekController)
 application.register("push", PushController)
 application.register("banner", BannerController)

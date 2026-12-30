@@ -316,7 +316,8 @@ module Views
             command("Copy the branch name", type: "button", data: { action: "items--items#copyBranch" })
             command("Open", type: "button", data: { action: "items--items#open" })
             TABS.each do |label, href|
-              li { a(href: tab(href), data: { items__palette_target: "command" }) { "Go to #{label}" } }
+              go = "Go to #{label}"
+              li { a(href: tab(href), data: { items__palette_target: "command", jump_command: go }) { go } }
             end
           end
         end
@@ -327,9 +328,11 @@ module Views
         command(label, form:, name:, value:, disabled: true, data: { items__items_target: "write" })
       end
 
+      # Each also Search or jump to's (the ui-kit's Views::Jump: data-jump-command, its first group
+      # while a row is selected)
       def command(label, type: "submit", data: {}, **)
         li do
-          button(type:, data: { items__palette_target: "command", **data }, **) { label }
+          button(type:, data: { items__palette_target: "command", jump_command: label, **data }, **) { label }
         end
       end
     end

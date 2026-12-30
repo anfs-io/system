@@ -60,6 +60,19 @@ class DsmSearchTest < PluginTest
     refute_includes(reads.map(&:first), "dsm.search")
   end
 
+  test "answers Search or jump to's frame: the results by kind, each a link, then All results (elk Q12)" do
+    header "Turbo-Frame", "jump"
+    get "/admin/docs/search", q: "ui"
+
+    assert_match(/\A<turbo-frame id="jump">/, body)
+    refute_has(body, "<html", "search-row")
+    assert_equal(%w[Items Documents Questions], body.scan(%r{<p class="caption">([^<]+)</p>}).flatten)
+    assert_has(body, '<a href="/admin/items/anfs-skck" class="jump-row" data-jump-row="">',
+               '<a href="/admin/docs/notes/ui.md" class="jump-row"', 'href="/admin/items/anfs-skck#qa-Q1"',
+               '<a href="/admin/docs/search?q=ui" class="jump-row jump-all" data-jump-row="">All results for “ui”</a>')
+    refute_has(body, "core@abc1234") # a commit has no page
+  end
+
   test "lists what dsm found, in its order, each linked to its page, what matched marked, the text escaped" do
     get "/admin/docs/search", q: "ui"
 
