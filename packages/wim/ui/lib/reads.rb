@@ -82,6 +82,14 @@ module WimUi
     drafts.sort_by { |_, item| date(item.created_at) }
   end
 
+  # agm job overlap's result (by name: the SDK has no typed agm.job.overlap yet, and a read it does
+  # not know is never kept by the client), kept READ_TTL here; a failure is asked again
+  def overlap(plugin)
+    plugin.cached([:overlap], Anfs::ReadCache::READ_TTL, keep: ->(result) { result&.ok? }) do
+      plugin.read("agm.job.overlap")
+    end
+  end
+
   # The blocks' values, in order
   def concurrently(*blocks) = defined?(Anfs::Concurrent) ? Anfs::Concurrent.all(*blocks) : blocks.map(&:call)
 end

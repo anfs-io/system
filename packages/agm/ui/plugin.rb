@@ -44,8 +44,7 @@ Anfs::Plugin.define("harnesses", label: "Harnesses") do
   # This host's jobs (agm job list; one: agm job show)
   branch("jobs") do |r|
     r.is do
-      # by its name: the SDK's typed agm.job.overlap comes with its next build
-      result, overlap = plugin.read_all(->(anfs) { anfs.agm.job.list }, ->(anfs) { anfs.call("agm.job.overlap") })
+      result, overlap = AgmUi.concurrently(-> { plugin.read { it.agm.job.list } }, -> { AgmUi.overlap(plugin) })
       filters = AgmUi::JobFilters.parse(r.query_string, AgmUi.rows(result, AgmUi::Job))
       plugin_page("Jobs", Views::Jobs::List.new(result:, filters:, params: r.GET,
                                                 overlap: AgmUi.rows(overlap, AgmUi::Overlap)))

@@ -142,7 +142,7 @@ Anfs::Plugin.define("items", label: "Items") do
       # slowest (each some seconds cold), not their sum
       results, messages, overlap, decisions = WimUi.concurrently(
         -> { WimUi.lists(plugin, projects) }, -> { plugin.read("agm.message.list", to: "person") },
-        -> { plugin.read("agm.job.overlap") }, -> { WimUi.proposed_decisions(plugin, projects) }
+        -> { WimUi.overlap(plugin) }, -> { WimUi.proposed_decisions(plugin, projects) }
       )
       # each message's latest answer, for a writer: running, or why it failed
       answered = may_act ? jobs.latest(plugin.key) : {}

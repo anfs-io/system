@@ -43,6 +43,18 @@ module AgmUi
 
   module_function
 
+  # agm job overlap's result, by its name (the SDK's typed agm.job.overlap comes with its next
+  # build; a read the SDK does not know is never kept by the client), kept READ_TTL here; a failure
+  # is asked again
+  def overlap(plugin)
+    plugin.cached([:overlap], Anfs::ReadCache::READ_TTL, keep: ->(result) { result&.ok? }) do
+      plugin.read("agm.job.overlap")
+    end
+  end
+
+  # The blocks' values, at once where the ui can
+  def concurrently(*blocks) = defined?(Anfs::Concurrent) ? Anfs::Concurrent.all(*blocks) : blocks.map(&:call)
+
   # Overlap's rows by the jobs that share them, the most files first: [[jobs, [Overlap]]]
   def overlap_groups(rows) = rows.group_by(&:job_names).sort_by { |jobs, files| [-files.size, jobs] }
 
