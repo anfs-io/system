@@ -217,6 +217,7 @@ Anfs::Plugin.define("docs", label: "Docs store") do
     r.get :record_id do |id|
       project = DsmUi.admin_store(self, projects, id) if admin
       next unless DsmUi.ref?(id, project&.repo) # a segment the store's rules say is no id: 404
+
       result = project && plugin.read { it.dsm.notice.show(id:, store: project.repo) }
       plugin_page(id, Views::Register::Notice.new(result:, id:, may_act: may_act?))
     end
