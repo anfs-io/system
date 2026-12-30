@@ -267,19 +267,23 @@ _rec_alias_taken() {
   [[ -n "$REPLY" ]]
 }
 
-# A name no record of type <type> holds into REPLY (FORMAT.md 2.4): a word of core's list
-# (lib/anfs/words; _DSM_ALIAS_WORDS a test's), else, once every word is held, two of them joined by
+# A name no record of type <type> holds into REPLY (FORMAT.md 2.4): a word of the list --words
+# names (the tool's: a store's own, its quire.yml's words: egret), else core's (lib/anfs/words;
+# _DSM_ALIAS_WORDS a test's), else, once every word is held, two of them joined by
 # a dash (quiet-otter), then three; tried at random first, then in order. <taken>: more not to
 # give. _DSM_ALIAS_TRY: the names tried first (tests)
 _rec_new_alias() {
-  local t="$1" taken=" ${2:-} " w tries=0 n i j k list="${_DSM_ALIAS_WORDS:-$_ANFS_LIB_DIR/words}"
+  local t="$1" taken=" ${2:-} " w tries=0 n i j k list="${CLI_OPT[words]:-${_DSM_ALIAS_WORDS:-$_ANFS_LIB_DIR/words}}"
   local -a tried=()
   if [[ "${FMT_WORDS_READ:-}" != "$list" ]]; then
-    [[ -f "$list" ]] || anfs_fail 1 "$list: core's word list is missing: upgrade anfs"
+    if [[ -n "${CLI_OPT[words]:-}" ]]; then [[ -f "$list" ]] || anfs_fail 1 "--words $(anfs_display "$list"): no such file"
+    else [[ -f "$list" ]] || anfs_fail 1 "$list: core's word list is missing: upgrade anfs"
+    fi
     mapfile -t FMT_WORDS < <(grep -v '^#' "$list" | grep -E '^[a-z]+$')
     FMT_WORDS_READ="$list"
   fi
   n=${#FMT_WORDS[@]}
+  (( n > 0 )) || anfs_fail 1 "$(anfs_display "$list"): no word in it (one a line, the letters a-z)"
   (( n > 0 )) || anfs_fail 1 "$list: no words"
   read -ra tried <<< "${_DSM_ALIAS_TRY:-}"
   _rec_alias_try() {

@@ -131,11 +131,11 @@ no_quire() {
     '{"type":"object","additionalProperties":true}' ]
 }
 
-@test "wim item-type show: quire's item type passed through (a stub's as it is); text by detail.sh; a store" {
+@test "wim item-type show: quire's item type passed through (a stub's, its moves added: none, any); text by detail.sh; a store" {
   stub_quire
   run --separate-stderr wim item-type show --json
   [ "$status" -eq 0 ]
-  [ "$(jq -cS . <<< "$output")" = "$(jq -cS . "$STUB/item.json")" ]
+  [ "$(jq -cS . <<< "$output")" = "$(jq -cS '. + {moves: {}}' "$STUB/item.json")" ]
   [ "$(jq -r '.schema.properties.blocked_by_ids["x-quire-association"].inverse_of' <<< "$output")" = blocks ]
   run --separate-stderr wim item-type show
   [ "$status" -eq 0 ]

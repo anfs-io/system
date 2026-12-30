@@ -132,7 +132,7 @@ SELECT 'J', json_object(
     'waiting', (SELECT count(*) FROM st_i WHERE category NOT IN ('done', 'dropped') AND instr(' ' || needs || ' ', ' person ') > 0),
     'questions', (SELECT count(*) FROM questions q JOIN st_i i ON i.id = q.record_id WHERE q.state = 'open' AND i.category NOT IN ('done', 'dropped')),
     'blocked', (SELECT count(*) FROM st_i WHERE category NOT IN ('done', 'dropped') AND blocked = 'true'),
-    'ready_now', (SELECT count(*) FROM st_i WHERE state = 'ready' AND blocked = 'false'),
+    'ready_now', (SELECT count(*) FROM st_i WHERE state = (SELECT state FROM wim_queue) AND blocked = 'false'),
     'active', (SELECT count(*) FROM st_i WHERE category NOT IN ('done', 'dropped') AND progress = 'active')),
   'weeks', (SELECT json_group_array(json_object('week', week, 'start', d,
       'created', (SELECT count(*) FROM st_i WHERE created_ts >= a AND created_ts < b),

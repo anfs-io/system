@@ -71,7 +71,7 @@ function depthof(x,   j, p, d, best) {
   return best
 }
 END {
-  for (k = 1; k <= n; k++) { x = ids[k]; open[x] = (st[x] != "done" && st[x] != "dropped") }
+  for (k = 1; k <= n; k++) { x = ids[k]; open[x] = (index(CLOSED, " " st[x] " ") == 0) }
   for (k = 1; k <= n; k++) {
     x = ids[k]; m = split(af[x], a, " "); by = ""; np[x] = 0; xd[x] = 0; ne[x] = 0
     delete got
@@ -131,6 +131,8 @@ _gr_derive() {
   declare -gA DV_BLOCKED=() DV_BY=() DV_DEPTH=() DV_UNBLOCKS=() DV_CYCLE=() GR_WHY=() GR_EXT=()
   local -A rew=()
   GR_CYCLES=()
+  # open and closed by the state's category (the store's: _wim_quire)
+  _wim_quire
   # each entry that is not one of the store's ids, once (GR_UNK, _wim_load's): another store's
   # item, or this store's qualified (rewritten to its id: R lines), else never satisfied;
   # resolved by dsm, all at once (dsm record resolve)
@@ -149,7 +151,7 @@ _gr_derive() {
     printf "%s" "$GR_FEED"
   } > "${TMPDIR:-/tmp}/wim-graph.$$"
   local script
-  script=$(LC_ALL=C awk -v US="$US" -v ONLY="$only" "$_GR_AWK" "${TMPDIR:-/tmp}/wim-graph.$$") || anfs_fail 1 "the blocked-by graph could not be derived"
+  script=$(LC_ALL=C awk -v US="$US" -v ONLY="$only" -v CLOSED=" $WM_CLOSED " "$_GR_AWK" "${TMPDIR:-/tmp}/wim-graph.$$") || anfs_fail 1 "the blocked-by graph could not be derived"
   rm -f "${TMPDIR:-/tmp}/wim-graph.$$"
   # GR_WHY's own entries are the awk's; another store's (_gr_ext's) are kept
   local -A whyx=()
@@ -215,7 +217,7 @@ _gr_lint() {
     _lint "$rel" 1 cycle error "blocked_by_ids: a cycle: ${c// / → } → ${ids[0]} (each blocked by the next): no order can finish it"
   done
   for id in "${ITEMS[@]}"; do
-    [[ "${I_STATE[$id]}" == done && -n "${DV_BY[$id]:-}" ]] || continue
+    [[ "${WM_CATEGORY[${I_STATE[$id]}]:-}" == done && -n "${DV_BY[$id]:-}" ]] || continue
     for e in ${DV_BY[$id]}; do
       _gr_why "$e"
       _lint "${I_FILE[$id]:-${I_FILE[$id]}}" 1 blocked-by warning "done, but blocked_by_ids: $e is not ($REPLY)"
@@ -296,7 +298,7 @@ SELECT 'S', l.id, l.state, l.title, l.unit_id, l.priority, l.path, l.url, l.bloc
   CASE WHEN $u = '' OR l.unit_id = $u THEN 'true' ELSE 'false' END, l.created_at
 FROM wim_list l JOIN gr_sel s ON s.id = l.id GROUP BY l.id ORDER BY l.n;
 SELECT 'R', id FROM (SELECT l.id, l.priority, l.unblocks_count, l.created_at FROM wim_list l JOIN gr_sel s ON s.id = l.id
-  WHERE ($u = '' OR l.unit_id = $u) AND l.state = 'ready' AND l.blocked = 'false' GROUP BY l.id) ORDER BY $order LIMIT 1;
+  WHERE ($u = '' OR l.unit_id = $u) AND l.state = (SELECT state FROM wim_queue) AND l.blocked = 'false' GROUP BY l.id) ORDER BY $order LIMIT 1;
 SELECT DISTINCT 'K', i.id, i.state FROM wim_entries x JOIN gr_sel s ON s.id = x.id JOIN wim_items i ON i.id = x.e;"
   declare -gA GR_WHY GR_EXT
   _wim_views "$query"; f="$REPLY"

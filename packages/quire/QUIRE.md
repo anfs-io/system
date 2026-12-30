@@ -62,14 +62,38 @@ Its grammar (`<prefix>-<hash>`) is the store engine's, given out by its commands
 
 **The workflow**: a document type's workflow states, each in one of Quire's four **categories**,
 `open`, `active`, `done` and `dropped`. A tool binds to a state's category, never its name. The
-item's are `draft` and `ready` (open), `done` (done) and `dropped` (dropped); `active` is git's,
-read from the commits, never written. Quire 1 lets any state follow any; the moves between them
-are egret's (anfs-ucbxp) and the state graph's (anfs-ntfog).
+item's are `draft` and `ready` (open), `done` (done) and `dropped` (dropped); a store's own may
+be `active` too (work started), and git says an item is active whatever its state (its commits).
+Quire 1 lets any state follow any; a store's `quire.yml` may list the moves (below); the state
+graph in the schema is leapfrog's (anfs-ntfog).
 
-**A document store's own values** (its kinds, its states, its tags) replace the type's lists, never
-the schema: they are lists in `item.yml`, not enums, so a store's workflow needs no second schema.
-The store's `quire.yml` is read by the tool that keeps the type (wim), never by the store engine
-(egret).
+**A document store's own values** (its states, their order, its moves, its tags, the words its
+names are given from) replace the type's lists, never the schema: they are lists in `item.yml`, not
+enums, so a store's workflow needs no second schema. They are in its `quire.yml`, at the store's
+root, read by the tool that keeps the type (wim), never by the store engine (egret, anfs-ucbxp):
+
+```yaml
+item:                          # one key per document type it overrides
+  states:                      # in their order; each in one of the four categories
+    - {name: idea, category: open}
+    - {name: triage, category: open}     # the last open state: what can start
+    - {name: doing, category: active}
+    - {name: shipped, category: done}
+    - {name: dropped, category: dropped}
+  default_state: idea          # a new item's (default: Quire's, else the first)
+  moves:                       # the states each may move to; none: any move
+    idea: [triage, dropped]
+    triage: [doing, idea, dropped]
+  tags:                        # its vocabulary; none: open (a tag of any word)
+    - {tag: area/<x>, on: an item, means: its area}
+words: words.txt               # the words names are given from, one a line (default: core's)
+```
+
+No item kind of a store's own (padlock Q13), and no field: a field and its association
+(`x-quire-association`) are the schema's alone. What can start is an item in the store's last
+open state, with nothing open in its way. A key that is wrong is not applied (Quire's own stand)
+and `wim validate`'s `quire` rows say why; a tag none of a declared `tags:` matches is a warning.
+The store engine's view read (dsmd's) keeps Quire's state names until rocket (anfs-fk6i1).
 
 ## The report
 

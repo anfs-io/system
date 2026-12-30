@@ -90,10 +90,15 @@ _wim_unit_blocks() {
   local -a rows=()
   declare -gA WM_UBLOCK=()
   WM_UBLOCKS_DONE=1
+  _wim_quire
   for id in "${ITEMS[@]}"; do
     [[ -n "${I_UNIT[$id]}" ]] || continue
     st="${I_STATE[$id]}"
-    case "$st" in ready) rank=1 ;; draft) rank=2 ;; done) rank=3 ;; dropped) rank=4 ;; *) rank=5 ;; esac
+    # by the state's category: what can start (the queue's state) first, then the open and active,
+    # the done, the dropped, a state of none
+    if [[ -n "$st" && "$st" == "$WM_QUEUE" ]]; then rank=1
+    else case "${WM_CATEGORY[${st:-?}]:-}" in open|active) rank=2 ;; done) rank=3 ;; dropped) rank=4 ;; *) rank=5 ;; esac
+    fi
     line="- [$id](../${I_FILE[$id]}) ${I_KIND[$id]:-?}, ${st:-?}: ${I_TITLE[$id]}"
     rows+=("${I_UNIT[$id]}$US$rank$US${I_CREATED[$id]:-9999}$US$US$id$US$line")
   done
@@ -361,11 +366,11 @@ _WIM_UNBLOCKED_SORT="priority,-unblocks_count,created_at"
 # the stores above too, nearest first; --at as a commit held them (no progress)
 _wim_cmd_list() {
   _wim_source "${1:-}"
-  # --unblocked: what can start now: the derived blocked false (graph.sh), ready unless --state
-  # says, the first first (by priority, then by what it unblocks, then the oldest) unless --sort says
+  # --unblocked: what can start now: the derived blocked false (graph.sh), the queue's state
+  # (the store's last open state: ready) unless --state says, the first first (by priority, then by what it unblocks, then the oldest) unless --sort says
   if [[ "${CLI_OPT[unblocked]:-false}" == true ]]; then
     CLI_FILTER[blocked]="${CLI_FILTER[blocked]:+${CLI_FILTER[blocked]}$'\n'}false"
-    [[ -n "${CLI_FILTER[state]:-}" ]] || CLI_FILTER[state]=ready
+    if [[ -z "${CLI_FILTER[state]:-}" ]]; then _wim_quire; CLI_FILTER[state]="$WM_QUEUE"; fi
     [[ -n "${CLI_SORT:-}" ]] || CLI_SORT="$_WIM_UNBLOCKED_SORT"
   fi
   # --blocked-by: the blocked_by_ids key's filter (--after is the page's cursor)
@@ -962,7 +967,7 @@ _wim_cmd_unit_list() {
     u="${I_UNIT[$id]}"
     [[ -n "$u" ]] || continue
     cn[$u]=$(( ${cn[$u]:-0} + 1 ))
-    case "${I_STATE[$id]}" in done|dropped) cd[$u]=$(( ${cd[$u]:-0} + 1 )) ;; *) co[$u]=$(( ${co[$u]:-0} + 1 )) ;; esac
+    if _wim_closed "${I_STATE[$id]}"; then cd[$u]=$(( ${cd[$u]:-0} + 1 )); else co[$u]=$(( ${co[$u]:-0} + 1 )); fi
   done
   for u in "${UNITS[@]}"; do
     rows+=("$(anfs_row "$u" "${U_STATE[$u]}" "${cn[$u]:-0}" "${co[$u]:-0}" "${cd[$u]:-0}" "${U_OBJ[$u]}" "${U_PATH[$u]}" "${U_URL[$u]}")")
@@ -982,7 +987,7 @@ _wim_cmd_unit_show() {
   for id in "${ITEMS[@]}"; do
     [[ "${I_UNIT[$id]}" == "$u" ]] || continue
     n=$(( n + 1 )) its+=("$id")
-    case "${I_STATE[$id]}" in done|dropped) d=$(( d + 1 )) ;; *) o=$(( o + 1 )) ;; esac
+    if _wim_closed "${I_STATE[$id]}"; then d=$(( d + 1 )); else o=$(( o + 1 )); fi
   done
   anfs_field unit "$u"
   anfs_field state "${U_STATE[$u]}"

@@ -200,7 +200,10 @@ _wim_write_open() {
 # FL handed to dsm as the item's text (--if _W_BLOB): W_ALIAS the name dsm says it by after
 _wim_write_item() {
   local json
-  json=$(printf '%s\n' "${FL[@]}" | _wim_dsm record update "$W_ID" "${WM_SARGS[@]}" --from - ${_W_BLOB:+--if "$_W_BLOB"} --json)
+  # the store's words (its quire.yml's words:), for a name dsm gives
+  local -a words=()
+  [[ -z "${WM_WORDS:-}" ]] || words=(--words "$WM_WORDS")
+  json=$(printf '%s\n' "${FL[@]}" | _wim_dsm record update "$W_ID" "${WM_SARGS[@]}" "${words[@]}" --from - ${_W_BLOB:+--if "$_W_BLOB"} --json)
   IFS="$US" read -r _W_BLOB W_ALIAS < <(jq -r --arg us "$US" '.result // . | [(.blob // ""), (.name // "")] | join($us)' <<< "$json")
 }
 
@@ -339,13 +342,19 @@ _wim_cmd_update() {
   [[ -z "$W_COMMIT" ]] || anfs_info "committed $W_COMMIT (Dsm-Item: $W_ID)"
 }
 
-# state=<to>: state:, closed_at: (done, dropped: now; taken out otherwise) and a line in its ## Log; done
-# refused while its commits are on a branch not merged, warned of when no commit names it
+# state=<to>: state:, closed_at: (a state of the done or dropped category: now; taken out
+# otherwise) and a line in its ## Log; a move the store's quire.yml does not list refused (64:
+# egret Q2); a state of the done category refused while its commits are on a branch not merged,
+# warned of when no commit names it
 _wim_state_apply() {
   local to="$1" note="$2" from now
   from="${I_STATE[$W_ID]}"
   [[ "$from" != "$to" ]] || return 0
-  if [[ "$to" == done ]]; then
+  _wim_quire
+  if [[ "$WM_MOVES_ANY" != true && -n "$from" ]] && ! _wim_in "$to" "${WM_MOVES[$from]:-}"; then
+    cli_field_err state invalid "$W_ID: $from → $to is no move of the store's workflow (quire.yml's item.moves: from $from, ${WM_MOVES[$from]:-none})"
+  fi
+  if [[ "${WM_CATEGORY[$to]:-}" == done ]]; then
     if (( ${PG_OPEN[$W_ID]:-0} > 0 )); then
       _wim_unmerged_branches "$W_ID"
       anfs_fail 1 "$W_ID: not done: ${PG_OPEN[$W_ID]} of its commits are on a branch not merged (${REPLY:-unknown}); merge it first (wim validate's unmerged rule)"
@@ -359,15 +368,12 @@ _wim_state_apply() {
   fi
   _wim_now; _wim_iso "$REPLY"; now="$REPLY"
   _wim_fm_set state "state: $to"
-  case "$to" in
-    done|dropped) _wim_fm_set closed_at "closed_at: \"$now\"" ;;
-    *) _wim_fm_set closed_at "" ;;
-  esac
+  if _wim_closed "$to"; then _wim_fm_set closed_at "closed_at: \"$now\""; else _wim_fm_set closed_at ""; fi
   _wim_actor
   _wim_log_add "- state: ${from:-none} → $to ($REPLY)${note:+: $note}"
   _wim_changed state "$from" "$to"
-  # made active again: a name an active item has now is its no more: a new word
-  if [[ "$from" == done || "$from" == dropped ]] && _wim_in "$to" "draft ready"; then _wim_alias_reopen; fi
+  # made open again: it keeps its name; one with none is given a word
+  if _wim_closed "$from" && ! _wim_closed "$to"; then _wim_alias_reopen; fi
 }
 
 # The open item (W_ID) made active again (FORMAT.md 2.4): it keeps its name (a name is never
@@ -518,7 +524,7 @@ _wim_cmd_promote() {
 # state done for a ✓ row, and its name: a fresh word (an active one: dsm's); the row's Item cell
 # then names it. One commit: the item, the catalog, the unit's list
 _wim_promote_row() {
-  local ref="$1" r u title now state tags="" line cat q json id rel
+  local ref="$1" r u title now state st tags="" line cat q json id rel
   _wim_source "${CLI_OPT[source]:-}"
   _wim_load
   _wim_rows_load
@@ -532,17 +538,21 @@ _wim_promote_row() {
   u="${R_UNIT[$r]}" title="${R_FEATURE[$r]}"
   [[ ${#title} -le 100 ]] || title="${title:0:97}..."
   _wim_now; _wim_iso "$REPLY"; now="$REPLY"
-  state=draft
-  [[ -z "${R_DONE[$r]}" ]] || state=done
+  # the store's new item's state; a done row's, its first state of the done category
+  _wim_quire
+  state="$WM_STATE_DEFAULT"
+  if [[ -n "${R_DONE[$r]}" ]]; then
+    for st in $WM_STATES; do [[ "${WM_CATEGORY[$st]}" != done ]] || { state="$st"; break; }; done
+  fi
   [[ -z "${R_AREATAG[$r]}" ]] || ! _wim_in "${R_AREATAG[$r]}" "${U_TAGS[$u]:-}" || tags="${R_AREATAG[$r]}"
   [[ -z "${R_DEFER[$r]}" ]] || tags+="${tags:+ }deferred"
   q="${title//\\/\\\\}"; q="${q//\"/\\\"}"
   FL=("---" "type: item" "title: \"$q\"" "kind: plan" "state: $state" "unit_id: $u")
   [[ -z "${R_PRIO[$r]}" ]] || FL+=("priority: ${R_PRIO[$r]}")
   [[ -z "$tags" ]] || FL+=("tags: [${tags// /, }]")
-  [[ "$state" == done ]] || FL+=('name: ""')
+  _wim_closed "$state" || FL+=('name: ""')
   FL+=("created_at: \"$now\"")
-  [[ "$state" != done ]] || FL+=("closed_at: \"$now\"")
+  ! _wim_closed "$state" || FL+=("closed_at: \"$now\"")
   FL+=("---" "" "# $title" "" "## Spec" "" "${R_WHAT[$r]:-(to write)}" "")
   [[ -z "${R_REF[$r]}" ]] || FL+=("Surveyed from: ${R_REF[$r]}." "")
   FL+=("Row ${R_N[$r]} of [$u's feature catalog](../${R_FILE[$r]}) (\`$ref\`)." ""
@@ -552,7 +562,9 @@ _wim_promote_row() {
   _wim_actor
   _wim_log_add "- promoted from the catalog's row $ref ($REPLY)"
   # the item, its id and word dsm's
-  json=$(printf '%s\n' "${FL[@]}" | _wim_dsm record create "${WM_SARGS[@]}" --type items --from - --json)
+  local -a words=()
+  [[ -z "${WM_WORDS:-}" ]] || words=(--words "$WM_WORDS")
+  json=$(printf '%s\n' "${FL[@]}" | _wim_dsm record create "${WM_SARGS[@]}" "${words[@]}" --type items --from - --json)
   IFS="$US" read -r id rel < <(jq -r --arg us "$US" '.result // . | [.id, .path] | join($us)' <<< "$json")
   # the row's Item cell
   cat="$WM_TREE/${R_FILE[$r]}"
@@ -602,6 +614,8 @@ _wim_cmd_verify() {
 
 # wim create <title...>: a new item (dsm record create: its id, its word, generated:)
 _wim_cmd_create() {
+  # the store first: its quire.yml's values (a new item's state, the states, the words)
+  _wim_source "${CLI_OPT[source]:-}"
   _wim_quire
   local title="$*" kind="${CLI_OPT[kind]:-$WM_KIND_DEFAULT}" state="${CLI_OPT[state]:-$WM_STATE_DEFAULT}" unit="${CLI_OPT[unit]:-}"
   local by="${CLI_OPT[blocked-by]:-}" needs="${CLI_OPT[needs]:-}" body now a text="" aliases="" commit=false json id file url
@@ -615,7 +629,6 @@ _wim_cmd_create() {
   [[ "${CLI_OPT[commit]:-false}" != true ]] || commit=true
   $commit || [[ -z "${CLI_OPT[message]:-}${CLI_OPT[trailer]:-}" ]] || cli_usage_err "-m and --trailer are --commit's"
   _wim_new_item_input
-  _wim_source "${CLI_OPT[source]:-}"
   _wim_load
   [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || cli_field_err --exit 1 --next "wim unit list" unit unknown "$unit: no such unit"
   # a name is one item's, open or closed, never reused: one another item has (or an id, a
@@ -642,14 +655,17 @@ _wim_cmd_create() {
   _wim_new_item_fields "repo_names tags objective"
   # its name here (an active item given none: dsm gives one, in its place)
   if [[ -n "$aliases" ]]; then body+="name: $aliases"$'\n'
-  elif [[ "$state" != done && "$state" != dropped ]]; then body+='name: ""'$'\n'
+  elif ! _wim_closed "$state"; then body+='name: ""'$'\n'
   fi
   _wim_new_item_fields created_at
   _wim_in created_at "${fkeys[*]:-}" || body+="created_at: \"$now\""$'\n'
+  ! _wim_closed "$state" || body+="closed_at: \"$now\""$'\n'
   body+="---"$'\n\n'"# $title"$'\n'
   [[ -z "$needs" || "$text" == *"**Needs the person:**"* ]] || body+=$'\n'"**Needs the person:** "$'\n'
   [[ -z "$text" ]] || body+=$'\n'"$text"$'\n'
-  json=$(printf '%s' "$body" | _wim_dsm record create "${WM_SARGS[@]}" --type items --from - --json)
+  local -a words=()
+  [[ -z "${WM_WORDS:-}" ]] || words=(--words "$WM_WORDS")
+  json=$(printf '%s' "$body" | _wim_dsm record create "${WM_SARGS[@]}" "${words[@]}" --type items --from - --json)
   IFS="$US" read -r id file url < <(jq -r --arg us "$US" '.result // . | [.id, .path, (.url // "")] | join($us)' <<< "$json")
   W_COMMIT=""
   if $commit; then

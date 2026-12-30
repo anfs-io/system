@@ -105,9 +105,9 @@ _wim_lint_catalogs() {
     [[ -z "${I_UNIT[$id]}" || "${I_UNIT[$id]}" == "$u" ]] ||
       _lint "$rel" "${R_LINE[$r]}" features warning "$id is unit ${I_UNIT[$id]}'s, in $u's catalog"
     st="${I_STATE[$id]}"
-    if [[ "$st" == done && -z "${R_DONE[$r]}" ]]; then
+    if [[ "${WM_CATEGORY[${st:-?}]:-}" == done && -z "${R_DONE[$r]}" ]]; then
       _lint "$rel" "${R_LINE[$r]}" features warning "$id is done: its row's P shows ✓"
-    elif [[ -n "${R_DONE[$r]}" && "$st" != done ]]; then
+    elif [[ -n "${R_DONE[$r]}" && "${WM_CATEGORY[${st:-?}]:-}" != done ]]; then
       _lint "$rel" "${R_LINE[$r]}" features warning "the row shows ✓, and $id is ${st:-in no state}"
     fi
     if [[ -n "${R_PRIO[$r]}" && "${I_PRIORITY[$id]}" != "${R_PRIO[$r]}" ]]; then
@@ -120,21 +120,40 @@ _wim_lint_catalogs() {
 }
 
 # Tags with a meaning (FORMAT.md 2.8), [lint: tags]: an item's area/<x> is one its unit declares;
-# deferred is on a draft item only
+# deferred is on an item not yet to start only (a state of the open category but the queue's:
+# draft); with the store's tags declared (its quire.yml's item.tags: egret Q5), a tag none of
+# them matches (a word as written, <namespace>/<x> any of that namespace) is a warning
 _wim_lint_tags() {
-  local id t u
+  local id t u d m
+  local -a decl=()
+  [[ -z "$WM_TAGS" ]] || mapfile -t decl <<< "$WM_TAGS"
   for id in "${ITEMS[@]}"; do
     u="${I_UNIT[$id]}"
     for t in ${I_TAGS[$id]}; do
+      if (( ${#decl[@]} )); then
+        m=false
+        for d in "${decl[@]}"; do
+          if [[ "$d" == */\<*\> ]]; then [[ "$t" == "${d%%/*}/"?* ]] && { m=true; break; }
+          elif [[ "$t" == "$d" ]]; then m=true; break
+          fi
+        done
+        $m || _lint "${I_FILE[$id]}" 1 tags warning "tag $t: none of quire.yml's tags (item.tags: ${decl[*]})"
+      fi
       if [[ "$t" == area/* && -n "$u" && -n "${U_FILE[$u]:-}" ]] && ! _wim_in "$t" "${U_TAGS[$u]:-}"; then
         _lint "${I_FILE[$id]}" 1 tags warning "tag $t: $WM_UDIR/$u.md does not declare it (its tags: the unit's areas)"
-      elif [[ "$t" == deferred ]]; then
-        case "${I_STATE[$id]}" in draft|"") ;; *)
-          _lint "${I_FILE[$id]}" 1 tags warning "tag deferred on a ${I_STATE[$id]} item: deferred is a draft put off (state: draft), else take the tag out" ;;
-        esac
+      elif [[ "$t" == deferred && -n "${I_STATE[$id]}" ]] &&
+           { [[ "${WM_CATEGORY[${I_STATE[$id]}]:-}" != open ]] || [[ "${I_STATE[$id]}" == "$WM_QUEUE" ]]; }; then
+        _lint "${I_FILE[$id]}" 1 tags warning "tag deferred on a ${I_STATE[$id]} item: deferred is an item put off before it can start (state: $WM_STATE_DEFAULT), else take the tag out"
       fi
     done
   done
+}
+
+# The store's quire.yml (egret, anfs-ucbxp), [lint: quire]: what _wim_quire found wrong in it, an
+# error each (that key is not applied: Quire's own values stand)
+_wim_lint_quire() {
+  local p
+  for p in "${WM_QPROB[@]}"; do _lint quire.yml 1 quire error "$p"; done
 }
 
 # A unit's decision heading: <file> <line> "<n> <supersedes or ->"
@@ -182,7 +201,7 @@ _wim_lint_bodies() {
   local -A open=() needs=() marked=() by=()
   for u in "${UNITS[@]}"; do [[ ! -f "$WM_TREE/${U_FILE[$u]}" ]] || files+=("$WM_TREE/${U_FILE[$u]}"); done
   for id in "${ITEMS[@]}"; do
-    case "${I_STATE[$id]}" in done|dropped) ;; *) open["${I_FILE[$id]}"]=1 ;; esac
+    _wim_closed "${I_STATE[$id]}" || open["${I_FILE[$id]}"]=1
     [[ " ${I_NEEDS[$id]} " != *" person "* ]] || needs["${I_FILE[$id]}"]=1
     by["${I_FILE[$id]}"]=" ${I_BLOCKED_BY[$id]} "
     [[ -n "${B_NEEDS_AT[$id]:-}" ]] && marked["${I_FILE[$id]}"]=1
@@ -249,7 +268,7 @@ _wim_lint_git() {
   _wim_store
   $WM_HASPI || return 0
   for id in "${ITEMS[@]}"; do
-    [[ "${I_STATE[$id]}" == done ]] && (( ${PG_OPEN[$id]:-0} > 0 )) || continue
+    [[ "${WM_CATEGORY[${I_STATE[$id]:-?}]:-}" == done ]] && (( ${PG_OPEN[$id]:-0} > 0 )) || continue
     _lint "${I_FILE[$id]}" 1 unmerged error "state: done, but ${PG_OPEN[$id]} of its commits ($DSM_TRAILER: $id) are on a branch not merged"
   done
 }
@@ -299,6 +318,7 @@ _wim_lint() {
   # the feature catalogs, tags with a meaning
   _wim_lint_catalogs
   _wim_lint_tags
+  _wim_lint_quire
   _wim_lint_bodies
   _wim_lint_git
 }
@@ -433,7 +453,13 @@ _wim_lint_records() {
   done
   local -a rels=()
   if [[ "$noun" == item ]]; then
-    (( ${#ITEMS[@]} == 0 )) || _wim_quire
+    # the store's values (its quire.yml): the store's root (a staged tree's: the repository's)
+    if (( ${#ITEMS[@]} )); then
+      if [[ -z "${WM_SRC:-}" || "$WM_SRC" != "${ANFS_VALIDATE_REAL:-$root}" ]]; then
+        WM_SRC="${ANFS_VALIDATE_REAL:-$root}" WM_KINDS=""
+      fi
+      _wim_quire
+    fi
     for ref in "${ITEMS[@]}"; do _wim_lint_item "$ref"; rels+=("${I_FILE[$ref]}"); done
   else
     for ref in "${UNITS[@]}"; do _wim_lint_unit "$ref"; rels+=("${U_FILE[$ref]}"); done

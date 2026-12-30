@@ -6,8 +6,8 @@
 -- statements (_wim_views). Every table here is TEMP: the index is never written.
 --
 -- THE RULES (graph.sh's words; the awk there keeps them for validate and the writes). An item is
--- open while its state is not done or dropped. A blocked_by_ids entry is satisfied when the item
--- it names is done or dropped; an entry that names no item of the store is never satisfied unless
+-- open while its state's category is not done or dropped (wim_cat's; else Quire's names). A
+-- blocked_by_ids entry is satisfied when the item it names is done or dropped; an entry that names no item of the store is never satisfied unless
 -- wim_ext says it names another store's done or dropped item (X), or this store's own, qualified
 -- (R: read as its id). blocked: an open item with an unsatisfied entry. depth (an open item's):
 -- the longest chain of open items before it, an unsatisfied entry of no item of the store one
@@ -19,6 +19,13 @@
 
 -- the store's values (dsm's) and the entries wim resolved in other stores
 CREATE TEMP TABLE IF NOT EXISTS wim_ext(entry TEXT PRIMARY KEY, kind TEXT, own TEXT);
+-- each store's workflow states and their categories (its quire.yml: egret, anfs-ucbxp), by its
+-- source, when wim gives them: a store whose rows it lacks is read by Quire's state names (done
+-- and dropped closed), as the store engine's own view read is (dsmd's: anfs-fk6i1 teaches it)
+CREATE TEMP TABLE IF NOT EXISTS wim_cat(source TEXT, state TEXT, category TEXT, n INTEGER, PRIMARY KEY (source, state));
+-- what can start: the store's last state of the open category, in its order (Quire's: ready)
+CREATE TEMP VIEW wim_queue AS SELECT coalesce((SELECT c.state FROM wim_cat c
+  WHERE c.source = (SELECT value FROM dsm_params WHERE key = 'source') AND c.category = 'open' ORDER BY c.n DESC LIMIT 1), 'ready') AS state;
 
 -- the items: the first record of each id, by path (n: its place); their front matter's keys as
 -- wim reads them: null "", an array its items joined by a blank (each item's newlines and tabs
@@ -59,7 +66,10 @@ SELECT row_number() OVER (ORDER BY r.path) AS n, r.path, r.id, coalesce(r.name, 
   coalesce(v.unit_id, '') AS unit_id, coalesce(v.blocked_by, '') AS blocked_by, coalesce(v.needs, '') AS needs,
   coalesce(v.created_at, '') AS created_at, coalesce(v.closed_at, '') AS closed_at, coalesce(v.priority, '') AS priority,
   coalesce(v.tags, '') AS tags, coalesce(v.repo_names, '') AS repo_names,
-  (coalesce(v.state, '') NOT IN ('done', 'dropped')) AS open
+  (CASE WHEN EXISTS (SELECT 1 FROM wim_cat c WHERE c.source = (SELECT value FROM dsm_params WHERE key = 'source'))
+     THEN coalesce((SELECT c.category FROM wim_cat c WHERE c.source = (SELECT value FROM dsm_params WHERE key = 'source')
+       AND c.state = coalesce(v.state, '')), 'open') NOT IN ('done', 'dropped')
+     ELSE coalesce(v.state, '') NOT IN ('done', 'dropped') END) AS open
 FROM (SELECT min(path) AS path FROM records WHERE type = 'items' GROUP BY id) m
   JOIN records r ON r.path = m.path LEFT JOIN wim_kv v ON v.path = r.path;
 CREATE UNIQUE INDEX temp.wim_items_id ON wim_items(id);

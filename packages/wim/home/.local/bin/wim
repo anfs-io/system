@@ -76,7 +76,7 @@ cli_cmd "item list" "The items of a document store: ITEM NAME KIND STATE PROGRES
 
 The store is DIR, --store's or --space's, else the current directory's (FORMAT.md).
 NAME is the word it is said by (FORMAT.md 2.4). STATE is written (draft, ready,
-done, dropped); PROGRESS is what git says, from the store's repos (the item's
+done, dropped; the store's quire.yml's); PROGRESS is what git says, from the store's repos (the item's
 repo_names:, else its space's tree): active (a branch named for it, or its Dsm-Item
 commits not merged), merged (all on a default branch), - (nothing). Filter by any
 key, a comma list each: --state ready,draft --needs person --unit dsm (unit_id);
@@ -85,7 +85,7 @@ derived from blocked_by_ids and blocks its inverse, FORMAT.md 7.1; url its page 
 version its file's blob, what update --if takes). --up:
 the stores above too, nearest first, STORE after ID; --at: as a commit held them." \
   --arg "[dir]" \
-  --opt "--unblocked: What can start now: ready, nothing open in its way" \
+  --opt "--unblocked: What can start: its last open state, nothing in its way" \
   --opt "--blocked-by ids: Only those blocked by one of these (blocked_by_ids; globs)" \
   --opt "--up: The stores above it too, to the top (each row's store)" \
   --opt "--at rev: The items at the store's commit rev (no progress)" \
@@ -259,7 +259,7 @@ item has had (two or three once they are spent), unless --name gives one; one
 another item has, open or closed (or an id, a unit's), is refused (73). Its research: dsm doc create --attach <id>." \
   --opt "--kind kind: plan, bug, idea (the default) or task" \
   --opt "--unit unit: The unit it belongs to" \
-  --opt "--state state: draft (the default), ready, done or dropped" \
+  --opt "--state state: One of the store's (draft, the default)" \
   --opt "--blocked-by ids: Items to be done first (comma-separated)" \
   --opt "--needs who: person: a step only the person can take" \
   --opt "--body file: Its Markdown under the title (- is stdin)" \
@@ -285,11 +285,11 @@ _WIM_WRITE_OPTS=(
 cli_cmd "item update" "Change an item's state, priority, unit_id, blocked_by_ids or more
 
 Each FIELD=VALUE in one write and one commit (git commit --only) with
-Dsm-Item: <id>. state is draft, ready, done or dropped: it writes closed_at:
-(done, dropped: the time; taken out otherwise) and a line in its ## Log (the
-time, who, --note); done is refused while the item's commits are on a branch
-not merged (it names the branch), and warned of when no commit in the
-space's repos names it yet. priority 0 (highest) to 4; unit_id a unit's id;
+Dsm-Item: <id>. state is the store's (draft, ready, done, dropped; quire.yml's
+and its moves): it writes closed_at: (done, dropped: the time; taken out
+otherwise) and a line in its ## Log (the time, who, --note); done is refused
+while the item's commits are on a branch not merged (it names the branch),
+and warned of when no commit in the space's repos names it yet. priority 0 (highest) to 4; unit_id a unit's id;
 blocked_by_ids item ids, comma-separated (each must be an item); needs person (a
 step only the person can take; its **Needs the person:** marker is the
 body's), empty when it is taken; tags comma-separated words; name the word

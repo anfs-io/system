@@ -42,18 +42,90 @@ DSM_TRAILER=Dsm-Item
 _wim_in() { [[ " $2 " == *" $1 "* ]]; }
 
 # Quire's item type (the quire package: QUIRE.md), from its command, `quire type show item --json`,
-# once a process, one jq: WM_KINDS, WM_STATES (their names), WM_ITEM_FIELDS (the schema's fields),
-# WM_KIND_DEFAULT, WM_STATE_DEFAULT, WM_CATEGORY[<state>] (its category: egret binds the tools to
-# it), WM_ITEM_SCHEMA (the schema, JSON). Read by what checks a value (validate, create, update's
-# state), never by list, show or graph. quire missing or failing: 69. A store's own values (its
-# quire.yml) are applied here once egret lands (anfs-ucbxp)
-declare -A WM_CATEGORY=()
+# with the store's own values over it (its `quire.yml`, at the store's root: egret, anfs-ucbxp
+# Q1), once a process: WM_KINDS, WM_STATES (their names, in order), WM_ITEM_FIELDS (the schema's
+# fields), WM_KIND_DEFAULT, WM_STATE_DEFAULT, WM_CATEGORY[<state>] (its category: the tools bind to
+# it, never a state's name), WM_CLOSED (the states of the done and dropped categories), WM_QUEUE
+# (what can start: the last state of the open category, in order), WM_MOVES[<state>] (the states
+# it may move to; none declared: WM_MOVES_ANY true), WM_TAGS (the tags declared, one a line; ""
+# none: open), WM_WORDS (the store's words file, "" core's), WM_ITEM_SCHEMA (the schema, JSON),
+# WM_QUIRE_JSON (the store's type: Quire's object, the store's lists in it, `moves` added),
+# WM_QFILE (the store's quire.yml, "" none) and WM_QPROB (its problems, validate's quire rows: a
+# key of it that is wrong is not applied). Read by what checks a value or binds to a category.
+# quire missing or failing: 69
+declare -A WM_CATEGORY=() WM_MOVES=()
+WM_QPROB=()
+# jq: the store's quire.yml ($q, null none) over Quire's type (.): P lines (its problems), then M
+# (the merged type, JSON)
+# shellcheck disable=SC2016
+_WIM_JQ_QUIRE='
+. as $t | ($t.categories // ["open", "active", "done", "dropped"]) as $cats
+| def p($m): {p: $m};
+  def stateok: type == "object" and ((.name // null) | type == "string" and test("^[a-z][a-z0-9_-]*$"))
+    and ((.category // null) as $c | $cats | index([$c]) != null);
+  ($q // {}) as $q
+| (if ($q | type) != "object" then [p("quire.yml: not a mapping (item:, words:)")] else
+    [($q | keys[] | select(. != "item" and . != "words") | p("quire.yml: \(.): not a key of it (item, words)")),
+     (($q.item // {}) | if type != "object" then p("quire.yml: item: not a mapping (states, default_state, moves, tags)")
+       else keys[] | select(IN("states", "default_state", "moves", "tags") | not)
+         | p("quire.yml: item.\(.): not one of states, default_state, moves, tags (a field and its association are Quire'"'"'s schema'"'"'s)") end)]
+  end) as $p0
+| (if ($q | type) == "object" and ($q.item | type) == "object" then $q.item else {} end) as $i
+| ($i.states // null) as $s
+| (if $s == null then [] elif ($s | type) != "array" or ($s | length) == 0 then [p("quire.yml: item.states: a list of {name, category}, at least one")]
+   else [($s[] | select(stateok | not) | p("quire.yml: item.states: \(tojson): a name (a-z, 0-9, _ or -) and a category of \($cats | join(", "))")),
+         ($s | map(.name? // empty) | group_by(.) | map(select(length > 1))[] | p("quire.yml: item.states: \(.[0]) twice"))] end) as $ps
+| (if $s != null and ($ps | length) == 0 then $s | map({name, category}) else $t.states end) as $states
+| ($states | map(.name)) as $names
+| ($i.default_state // null) as $d
+| (if $d == null then [] elif ($names | index([$d])) == null then [p("quire.yml: item.default_state: \($d) is no state of item.states (\($names | join(", ")))")] else [] end) as $pd
+| (if $d != null and ($pd | length) == 0 then $d elif ($names | index([$t.default_state])) != null then $t.default_state else $names[0] end) as $dstate
+| ($i.moves // null) as $m
+| (if $m == null then [] elif ($m | type) != "object" then [p("quire.yml: item.moves: a mapping, each state the states it may move to")]
+   else [($m | to_entries[] | .key as $k
+     | (if ($names | index([$k])) == null then p("quire.yml: item.moves: \($k) is no state") else empty end),
+       (if (.value | type) != "array" then p("quire.yml: item.moves.\($k): a list of states")
+        else .value[] | . as $v | select(($v | type) != "string" or ($names | index([$v])) == null) | p("quire.yml: item.moves.\($k): \($v | tostring) is no state") end))] end) as $pm
+| (if $m != null and ($pm | length) == 0 then $m else {} end) as $moves
+| ($i.tags // null) as $g
+| (if $g == null then [] elif ($g | type) != "array" then [p("quire.yml: item.tags: a list of {tag, on, means}")]
+   else [$g[] | select(type != "object" or ((.tag // null) | type) != "string") | p("quire.yml: item.tags: \(tojson): {tag, on, means}, tag a word or <namespace>/<x>")] end) as $pg
+| (if $g != null and ($pg | length) == 0 then $g | map({tag, on: (.on // ""), means: (.means // "")}) else $t.tags end) as $tags
+| (if ($q | type) == "object" then $q.words else null end) as $w
+| (if $w == null then [] elif ($w | type) != "string" or ($w | test("^/|(^|/)\\.\\.(/|$)")) then [p("quire.yml: words: a file of the store'"'"'s, its path from the store'"'"'s root")] else [] end) as $pw
+| (($p0 + $ps + $pd + $pm + $pg + $pw)[] | "P\t\(.p)"),
+  ("W\t" + (if $w != null and ($pw | length) == 0 then $w else "" end)),
+  ("T\t" + (if $g != null and ($pg | length) == 0 then ($tags | map(.tag) | join("\u001f")) else "" end)),
+  ("A\t" + (if $m != null and ($pm | length) == 0 then "false" else "true" end)),
+  ("M\t" + ($t + {states: $states, default_state: $dstate, tags: $tags, moves: $moves} | tojson))'
 _wim_quire() {
   [[ -z "${WM_KINDS:-}" ]] || return 0
-  local json t v
+  local json t v q=null tags=""
   json=$(quire type show item --json </dev/null 2>/dev/null) && [[ -n "$json" ]] ||
     anfs_fail 69 "quire is not installed: ppm install anfs/quire"
-  WM_ITEM_SCHEMA="" WM_QUIRE_JSON="$json"
+  # the store's quire.yml (its root's: the store known, else resolved now)
+  [[ -n "${WM_SRC:-}" ]] || _wim_store
+  WM_QFILE="" WM_QPROB=() WM_WORDS="" WM_TAGS="" WM_MOVES_ANY=true
+  if [[ -n "${WM_SRC:-}" && -f "$WM_SRC/quire.yml" ]]; then
+    WM_QFILE="$WM_SRC/quire.yml"
+    q=$(yq -o=json -I0 '.' "$WM_QFILE" 2>/dev/null) || { WM_QPROB+=("quire.yml: its YAML does not parse"); q=null; }
+    [[ -n "$q" ]] || q=null
+  fi
+  while IFS=$'\t' read -r t v; do
+    case "$t" in
+      P) WM_QPROB+=("$v") ;;
+      W) [[ -z "$v" ]] || WM_WORDS="$WM_SRC/$v" ;;
+      T) tags="$v" ;;
+      A) WM_MOVES_ANY="$v" ;;
+      M) json="$v" ;;
+    esac
+  done < <(jq -r --argjson q "$q" "$_WIM_JQ_QUIRE" <<< "$json" 2>/dev/null)
+  WM_TAGS="${tags//$US/$'\n'}"
+  if [[ -n "$WM_WORDS" && ! -f "$WM_WORDS" ]]; then
+    WM_QPROB+=("quire.yml: words: ${WM_WORDS#"$WM_SRC/"}: no such file in the store"); WM_WORDS=""
+  fi
+  WM_ITEM_SCHEMA="" WM_QUIRE_JSON="$json" WM_CLOSED="" WM_QUEUE=""
+  WM_CATEGORY=() WM_MOVES=()
   while IFS=$'\t' read -r t v; do
     case "$t" in
       K) WM_KINDS="$v" ;;
@@ -62,13 +134,38 @@ _wim_quire() {
       DK) WM_KIND_DEFAULT="$v" ;;
       DS) WM_STATE_DEFAULT="$v" ;;
       C) WM_CATEGORY[${v%%=*}]="${v#*=}" ;;
+      V) WM_MOVES[${v%%=*}]="${v#*=}" ;;
       J) WM_ITEM_SCHEMA="$v" ;;
     esac
   done < <(jq -r '"K\t" + (.kinds | join(" ")), "S\t" + (.states | map(.name) | join(" ")),
       "F\t" + (.fields | join(" ")), "DK\t" + (.default_kind // ""), "DS\t" + (.default_state // ""),
-      (.states[] | "C\t" + .name + "=" + .category), "J\t" + (.schema | tojson)' <<< "$json" 2>/dev/null)
+      (.states[] | "C\t" + .name + "=" + .category), ((.moves // {}) | to_entries[] | "V\t" + .key + "=" + (.value | join(" "))),
+      "J\t" + (.schema | tojson)' <<< "$json" 2>/dev/null)
   [[ -n "${WM_KINDS:-}" && -n "${WM_STATES:-}" && -n "${WM_ITEM_FIELDS:-}" ]] ||
     anfs_fail 69 "quire's item type has no kinds, states or fields: ppm install anfs/quire"
+  for t in $WM_STATES; do
+    case "${WM_CATEGORY[$t]}" in
+      done|dropped) WM_CLOSED+="${WM_CLOSED:+ }$t" ;;
+      open) WM_QUEUE="$t" ;;
+    esac
+  done
+}
+
+# Whether <state> is of the done or dropped category (closed); 1 open, active or unknown
+_wim_closed() { _wim_quire; _wim_in "$1" "$WM_CLOSED"; }
+
+# The store's categories as SQL rows for the views (temp.wim_cat: views.sql), into REPLY: an
+# INSERT of each state's, for the store at <source> (dsm_params' source)
+_wim_cat_sql() {
+  local st src="$1" q out="" a n=0
+  _wim_quire
+  _wim_sqlq "$src"; q="$REPLY"
+  for st in $WM_STATES; do
+    n=$(( n + 1 ))
+    _wim_sqlq "$st"; a="$REPLY"
+    _wim_sqlq "${WM_CATEGORY[$st]}"; out+="INSERT OR REPLACE INTO wim_cat VALUES ($q, $a, $REPLY, $n);"$'\n'
+  done
+  REPLY="$out"
 }
 
 # wim item-type show: the store's item type (the models' read, hearth Q1 d, Q5): quire's object
@@ -208,18 +305,37 @@ _wim_records() {
 # run by dsm (dsm record list --sql: the index current, read-only), the rows and the JSON made by
 # SQLite: one dsm process for a read, no cache of wim's, nothing derived in bash. <query>: the
 # statements after the views; [args...]: dsm's (--up); WM_VEXT: INSERTs into wim_ext (the
-# entries of other stores resolved). Its output into the file REPLY names
+# entries of other stores resolved). A store with a quire.yml of its own (egret: each store's
+# % line says its directory) is read again with its states' categories (wim_cat, _wim_cat_sql),
+# so one on Quire's states costs no more. Its output into the file REPLY names
 _wim_views() {
-  local q="$1" f
+  local q="$1" f src cat="" again=false
   shift
   _wim_tmpdir
   f="$WM_TMP/views.$RANDOM$RANDOM"
   [[ -n "${_WM_VIEWS:-}" ]] || _WM_VIEWS=$(< "$ANFS_WIM_LIB_HOME/views.sql")
+  _wim_views_run "$f" "$q" "" "$@"
+  while IFS="$US" read -r _ src; do
+    [[ -n "$src" && -f "${src%/}/quire.yml" ]] || continue
+    again=true
+    cat+=$(WM_SRC="${src%/}" WM_KINDS="" _wim_cat_sql "$src"; printf '%s' "$REPLY")$'\n'
+  done < <(LC_ALL=C grep "^%$US" "$f")
+  ! $again || _wim_views_run "$f" "$q" "$cat" "$@"
+  LC_ALL=C grep -v "^%$US" "$f" > "$f.v" || true
+  REPLY="$f.v"
+}
+
+# The views run once into <file>: <query> after them, <cat> wim_cat's INSERTs
+_wim_views_run() {
+  local f="$1" q="$2" cat="$3"
+  shift 3
   _wim_dsm record list "${WM_LARGS[@]}" "$@" --sql - > "$f" <<< "CREATE TEMP TABLE wim_ext(entry TEXT PRIMARY KEY, kind TEXT, own TEXT);
+CREATE TEMP TABLE wim_cat(source TEXT, state TEXT, category TEXT, n INTEGER, PRIMARY KEY (source, state));
 ${WM_VEXT:-}
+$cat
+SELECT '%', value FROM dsm_params WHERE key = 'source';
 $_WM_VIEWS
 $q"
-  REPLY="$f"
 }
 
 # <text> as an SQL string literal into REPLY
@@ -238,8 +354,8 @@ _wim_reset() {
 # jq: the records (dsm record list's rows, units' and items') as bash, an assignment per array
 # (one eval is fast where a statement per record is seconds over thousands): UNITS, ITEMS and
 # their U_*, I_* and B_* (a second record of an id into WM_DUP, "<file> <id>"); ALIAS (FORMAT.md
-# 2.4: each name the active item's that has it, the last in the store's order, else the most
-# recently closed one's); and, $git true, what git says of each item (FORMAT.md 7): PG_MERGED (its
+# 2.4: each name the item's that has it, open or closed, never reused; of two, the last in the
+# store's order: validate's); and, $git true, what git says of each item (FORMAT.md 7): PG_MERGED (its
 # trailered commits on a default branch), PG_OPEN (on a branch not merged), PG_COMMITS
 # (GS-terminated records repo US sha US merged|open US subject), PG_WORDS ("repo@sha" words),
 # PG_BRANCH (the branches named for it, "repo:branch"): a commit counts for the item its ref is
@@ -250,7 +366,6 @@ _WIM_JQ_LOAD='
 def s: if . == null then "" elif type == "array" then map(tostring | gsub("[\n\t ]"; " ")) | join(" ") else tostring end;
 def one: s | gsub("\n"; " ");
 def assoc($name; f): "\($name)=(" + (map("[" + (.id | @sh) + "]=" + (f | @sh)) | join(" ")) + ")";
-def active: (.fields.state // "") as $s | ($s != "done" and $s != "dropped");
 def icols: [["I_FILE", (.file)], ["I_PATH", (.path)], ["I_URL", (.url // "")], ["I_BLOB", (.blob // "")],
   ["I_COMMIT", (.commit // "")], ["I_TITLE", (.fields.title | one)], ["I_KIND", (.fields.kind | s)],
   ["I_STATE", (.fields.state | s)], ["I_UNIT", (.fields.unit_id | s)], ["I_BLOCKED_BY", (.fields.blocked_by_ids | s)],
@@ -270,7 +385,7 @@ def icols: [["I_FILE", (.file)], ["I_PATH", (.path)], ["I_URL", (.url // "")], [
 | ($U.keep) as $u | ($I.keep) as $i
 | ($i | to_entries | map(.value + {n: .key})) as $in
 | ($i | map({id, c: icols})) as $ic
-| ([$in[] | . as $r | ($r.name // empty) | {a: ., id: $r.id, k: (if ($r | active) then [1, "", $r.n] else [0, ($r.fields.closed_at // "" | tostring), $r.n] end)}]
+| ([$in[] | . as $r | ($r.name // empty) | {a: ., id: $r.id, k: $r.n}]
    | group_by(.a) | map(max_by(.k)) | map({key: .a, value: .id}) | from_entries) as $alias
 | ($u | map(.id | @sh) | "UNITS=(" + join(" ") + ")"),
   ($i | map(.id | @sh) | "ITEMS=(" + join(" ") + ")"),
@@ -422,8 +537,6 @@ _wim_tree() {
   done < "$WM_TMP/tree.nul"
 }
 
-# Whether item <id> is active: draft or ready (not done or dropped)
-_wim_active() { [[ "${I_STATE[$1]:-}" != done && "${I_STATE[$1]:-}" != dropped ]]; }
 
 # The units' commits (WM_UCOMMITS: a trailer naming a catalog's row, <unit>#<slug>) counted for
 # the row's item (its Item cell, or an item whose alias is the slug), else under the slug

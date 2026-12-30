@@ -148,13 +148,13 @@ Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `##
 | `id` | `<prefix>-<hash>` (2.4) | yes | **[lint: id]** the file starts with it; unique; the project's prefix; never changed (**[lint: renamed]**, from git's renames under `items/`) |
 | `title` | one line, ≤ 100 characters | yes | **[lint: required]**, **[lint: title]** |
 | `kind` | one of Quire's kinds (QUIRE.md): `plan`, `bug`, `idea`, `task` | yes | **[lint: enum]**. Promoting an idea to a plan changes `kind`, never the file or the id |
-| `state` | one of Quire's workflow states (QUIRE.md): `draft`, `ready`, `done`, `dropped` | yes | **[lint: enum]**: the only status written by hand |
+| `state` | one of the store's workflow states (QUIRE.md: Quire's `draft`, `ready`, `done`, `dropped`, or its `quire.yml`'s) | yes | **[lint: enum]**: the only status written by hand |
 | `unit_id` | a unit's id | no | **[lint: ref]** resolves |
 | `blocked_by_ids` | list of item ids: the store's own, or another store's (`<store id>:<id>`, or an id whose prefix is another store's: 2.11) | no | the items it is blocked by, done first **[lint: ref]**; its inverse `blocks` and what it derives (blocked, depth, unblocks) and its checks (**[lint: cycle]**, **[lint: blocked-by]**): 7.1 |
 | `external_blocked_by` | list of `{store_id, record_id}` (2.11's canonical map) | no | the items of other stores it is blocked by (seaside, anfs-2ie2u): declared in Quire's schema; until its entries are split from `blocked_by_ids` (`<store id>:<id>` there today), no store holds one (11, 3.1) |
 | `needs` | `person` (or a list holding it) | no | a step only the person can take (4) |
 | `created_at` | datetime, quoted | SHOULD | when it was created (`wim create` writes the instant) |
-| `closed_at` | datetime, quoted | no | when it became `done` or `dropped` |
+| `closed_at` | datetime, quoted | no | when it entered a state of the done or dropped category (`done`, `dropped`) |
 | `repo_names` | list of repo labels | no | where its commits are expected (today's labels: `kernel`, `extensions`) |
 | `name` | one word, a string | SHOULD, an active item's | the word it is said by (`falcon`, 2.4); **[lint: name]** |
 | `objective` | one sentence | no | |
@@ -989,8 +989,9 @@ Like progress, what `blocked_by_ids` means for an item is derived at every read 
 (anfs-rbv2c; beads' `bd ready`, Backlog.md's `--ready` and Flow). `state: ready` stays intent
 ("specified, may start"); whether it *can* start is this.
 
-- **Open** is `draft` or `ready`. A `blocked_by_ids` entry is **satisfied** when the item it names is
-  `done` or `dropped`. An entry that names no item, a bare id found in several stores, and an
+- **Open** is a state of the open or active category (`draft`, `ready`; a store's own by its
+  `quire.yml`). A `blocked_by_ids` entry is **satisfied** when the item it names is in a state of
+  the done or dropped category (`done`, `dropped`). An entry that names no item, a bare id found in several stores, and an
   entry of a store not on this machine are **never satisfied** (unknown is not done).
 - **`blocks`**: the inverse, the items whose `blocked_by_ids` names it. **`blocked`**: an open
   item with an unsatisfied entry. Which entries are open is a filter of `blocked_by_ids` by their

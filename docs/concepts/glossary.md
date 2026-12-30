@@ -233,7 +233,7 @@ you and your agents alike; one inside another is a child document store.
 
 What a kind of record in a document store is: its fields, the values each may take (kinds, states,
 tags) and its workflow. anfs's standard ones are Quire's (the item, the report); a store may set
-its own values.
+its own values, in its `quire.yml`.
 
 - Avoid: schema (JSON Schema's word), data config
 - See: [Keep your work in a document store](../guides/dsm.md)
