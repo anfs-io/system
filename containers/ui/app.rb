@@ -36,6 +36,7 @@ class App < Roda
   # the models' (rpc.models: wim's items list and an item's page) too. What anfsd keeps by store
   # version is never kept here (Anfs::KeptByVersion)
   opts[:rpc] = Anfs::KeptByVersion.install(Anfs::RPC.new)
+  kept = Anfs::KeptByVersion.of(opts[:rpc])
   opts[:jobs] = Anfs::Jobs.new(hub: opts[:hub])
   # What the bus delivered lately (the poller's, from config.ru), and whether it is reachable.
   opts[:events] = Anfs::EventLog.new
@@ -43,7 +44,7 @@ class App < Roda
   # Other packages' pages (_ANFS_UI_PLUGINS, pcm's plugins: ui.plugin), their views reloaded in
   # development as the ui's are
   opts[:plugins] = Anfs::Plugins.new(reloader: defined?(Unreloader) ? Unreloader : nil,
-                                     rpc: Anfs::KeptByVersion.install(Anfs::RPC.new))
+                                     rpc: Anfs::KeptByVersion.install(Anfs::RPC.new, kept:))
   # The collections (anfs-0ha10): Admin's menu by the layers' door packages, each with its
   # overview; what `anfs ui` told it at its start (none in the container: the menu as it was)
   opts[:collections] = Anfs::Collections.from_env
