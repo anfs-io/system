@@ -505,6 +505,38 @@ _tc_package() {
   fi
 }
 
+# The skill that teaches agents the tool (anfs-fk39q Q11): package.yml's meta.skill names it (a
+# psm address that a source has: skills/<name>/SKILL.md), or meta.no_skill says why it needs none
+# (its --help is enough: the row shows the why). A package names it for this check alone: it never
+# installs it (a space's psm.skills does, wsm's). Neither, a skill no source has, or an empty why:
+# a fail.
+# Usage: _tc_skill <package dir> <id>
+_tc_skill() {
+  local f="$1/package.yml" sk why
+  sk=$(yq -r '.meta.skill // ""' "$f" 2>/dev/null) || sk=""
+  why=$(yq -r '.meta.no_skill // "" | tostring' "$f" 2>/dev/null) || why=""
+  if [[ -n "$sk" && -n "$why" ]]; then
+    anfs_finding "$2" skill fail "meta.skill and meta.no_skill both: name its skill or say why it needs none" file="$f" field=meta.skill
+  elif [[ -n "$sk" ]]; then
+    declare -F anfs_skill_parse >/dev/null || . "$_ANFS_LIB_DIR/skill.sh"
+    if anfs_skill_parse "$sk" 2>/dev/null && [[ "$ANFS_SKILL_HOW" == link ]]; then
+      anfs_finding "$2" skill ok "$ANFS_SKILL_ADDR" file="$f" field=meta.skill
+    else
+      local err="${ANFS_SKILL_ERR:-}"
+      [[ -n "$err" ]] || err="no source has it as skills/$sk/SKILL.md"
+      anfs_finding "$2" skill fail "meta.skill: $sk: $err" file="$f" field=meta.skill fix="psm ls --all"
+    fi
+  elif yq -e '.meta | has("no_skill")' "$f" >/dev/null 2>&1; then
+    if [[ -n "${why// /}" && "$why" != null ]]; then
+      anfs_finding "$2" skill ok "none: $why" file="$f" field=meta.no_skill
+    else
+      anfs_finding "$2" skill fail "meta.no_skill is empty: say why it needs no skill (its --help is enough...)" file="$f" field=meta.no_skill
+    fi
+  else
+    anfs_finding "$2" skill fail "no skill named: meta.skill: <its skill> (the psm-skills skill), or meta.no_skill: \"<why none>\"" file="$f" field=meta.skill
+  fi
+}
+
 # The columns row: every list's headers are words of columns.yml (anfs_tool_columns)
 _tc_columns() {
   local pkg="$1" id="$2" name="${1##*/}" vocab out
@@ -1636,6 +1668,7 @@ anfs_tool_validate() {
     _tc_package "$pkg" "$id"
     _tc_home "$pkg"
     _tc_scripts "$pkg"; scripts="$REPLY"
+    local tools=0
     for f in "$pkg"/home/.local/bin/*; do
       [[ -f "$f" && -x "$f" ]] || continue
       t="${f##*/}"
@@ -1643,10 +1676,13 @@ anfs_tool_validate() {
         _tc_row "$t" tool skip "a script, not a tool (package.yml meta.scripts)"
         continue
       fi
+      tools=$((tools + 1))
       if _tc_static "$pkg" "$t" "$id"; then
         _tc_dynamic "$t" "$id"
       fi
     done
+    # a package with a tool names its skill (a script's or a config's package has none to name)
+    (( tools == 0 )) || _tc_skill "$pkg" "$id"
     rm -rf "$_TC_T"
   done
 }

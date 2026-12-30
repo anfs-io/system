@@ -16,6 +16,7 @@ brew:
 # kinds: the kind wsm owns (the kinds register, core's lib/anfs/kinds; anfs-k61py: core names none
 # of it): spaces/<path>/space.yml, at any depth, installed last
 meta:
+  skill: wsm-spaces
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
   kinds:

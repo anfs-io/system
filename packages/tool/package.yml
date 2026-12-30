@@ -14,5 +14,6 @@ brew:
   macos: [bats-core]
   linux: [bats-core]
 meta:
+  skill: anfs-tool
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: core

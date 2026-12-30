@@ -19,6 +19,7 @@ depends:
 brew: [anfs-io/tap/anfs-fleet]
 # Its lists and shows are reads in the toolkit API (anfs rpc), for the fleet's ui (CLI first)
 meta:
+  no_skill: "its skill waits for fleet's plan (anfs-fk39q, the list's last)"
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: fleet
   # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")

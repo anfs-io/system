@@ -4,3 +4,7 @@ description: "{{description}}"
 # {{tool}}: written by `anfs tool new` (anfs/core). `anfs tool validate {{tool}}` tests it against the
 # standard; the anfs-tool skill has the rest. When {{tool}} grows libraries, they go in
 # home/.local/lib/{{tool}}/, one directory link: add `links: [.local/lib/{{tool}}/]` here.
+meta:
+  # the skill that teaches agents {{tool}} (anfs tool validate's skill row): once written (the
+  # psm-skills skill), name it instead, skill: <its name>
+  no_skill: "new: its --help is enough until it has a skill"

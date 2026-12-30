@@ -15,6 +15,7 @@ depends:
 links: [.local/lib/anfs/tools/wim/]
 # rpc: true lets anfs rpc run wim; which commands are reads is their verbs' (lib/anfs/verbs)
 meta:
+  skill: wim
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
   ui: {plugin: ui}

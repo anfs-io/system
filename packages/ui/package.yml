@@ -16,6 +16,7 @@ description: "anfs's dashboard: core's app in a browser, each tool's pages its p
 depends: [core]
 brew: [ruby]
 meta:
+  skill: anfs-ui-page
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: core
   # its service's order (anfs service down and up; anfs-r161v): down before anfsd and up after it,

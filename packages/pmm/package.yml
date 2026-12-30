@@ -16,6 +16,7 @@ links: [.local/lib/anfs/tools/pmm/]
 # machines in a stack.yml (lib/anfs/stacks.sh): the status: values and pmm's verb for each, and
 # pmm list --json read as "<machine> TAB <state>" lines
 meta:
+  skill: pmm-images
   # its step of anfs migrate (lib/anfs/migrate.sh; anfs-384f5): machines, snapshots, builds and
   # keys from tools/pmm to their organisations' places and the cache
   migrate: {order: 30, run: [pmm, __migrate]}

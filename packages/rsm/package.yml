@@ -23,6 +23,7 @@ links: [.local/lib/anfs/tools/rsm/]
 # prompt). section: its block of space.yml, rsm: (its schema section.schema.yml; the
 # space-sections contract, lib/anfs/sections.sh)
 meta:
+  skill: rsm-reports
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
   # ui/ is its plugin for anfs/ui: a space's reports and each one whole (scholar, anfs-9w5zq)

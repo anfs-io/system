@@ -11,6 +11,7 @@ depends:
 # section: its block of space.yml, hrm: (its schema section.schema.yml; the space-sections
 # contract, lib/anfs/sections.sh)
 meta:
+  skill: hrm
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
   # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")

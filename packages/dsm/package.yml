@@ -29,6 +29,7 @@ system:
 # its commands name that have no files of their own (anfs-gptfs Q8): the decisions (ADRs), the
 # docs stores
 meta:
+  skill: dsm
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
   # its checks at the git hooks (dsm git check commit-msg, the trailer block; lib/anfs/git.sh):

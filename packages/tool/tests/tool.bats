@@ -184,12 +184,12 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   run anfs tool new demo
   run anfs tool validate "$SRC/packages/demo"
   [[ "$output" == *$'demo\tkinds\tskip\towns no kind'* ]]
-  printf 'meta:\n  kinds:\n    - {name: demos, noun: demo}\n' >> "$SRC/packages/demo/package.yml"
+  yq -i '.meta.kinds = [{"name": "demos", "noun": "demo"}]' "$SRC/packages/demo/package.yml"
   run anfs tool validate "$SRC/packages/demo"
   [[ "$output" == *$'demo\tkinds\tok\tdemos (list, show)'* ]]
   # a second kind: its own <noun> list and show, which demo has not
-  printf '    - {name: gadgets, noun: gadget, manifest: gadget.md}\n    - {name: logs, class: record, noun: log}\n' \
-    >> "$SRC/packages/demo/package.yml"
+  yq -i '.meta.kinds += [{"name": "gadgets", "noun": "gadget", "manifest": "gadget.md"}, {"name": "logs", "class": "record", "noun": "log"}]' \
+    "$SRC/packages/demo/package.yml"
   run anfs tool validate "$SRC/packages/demo"
   [ "$status" -eq 1 ]
   [[ "$output" == *$'demo\tkinds\tfail\tgadgets: no list (gadget list), logs: no list (log list)'* ]]
@@ -450,7 +450,7 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   [ "$status" -eq 1 ]
   [[ "$output" == *$'gram\tgrammar\tfail\tno verb last: items; named by a short form (declare the verb): new (create); a verb before its noun: status install; --alias (the verb\'s short form, or none): count (n); --grant (the verb\'s): count; its verb takes -n, not --changes: prune'* ]]
   # a package with kinds declares its first kind's noun; a noun no kind names fails
-  printf 'meta:\n  kinds:\n    - {name: grams, noun: gram, type: entries}\n' >> "$d/package.yml"
+  yq -i '.meta.kinds = [{"name": "grams", "noun": "gram", "type": "entries"}]' "$d/package.yml"
   sed -i.bak 's/^anfs_config_declare$/cli_group widget "Widgets"\ncli_cmd "widget list" "Widgets"\ncmd_widget_list() { :; }\nanfs_config_declare/' "$b"
   rm -f "$b.bak"
   run anfs tool validate "$d"
@@ -465,7 +465,7 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
 @test "validate: grammar: one noun (Q28), the git family outside; an event's verb a verb's past tense" {
   run anfs tool new deep
   local d="$SRC/packages/deep" b="$SRC/packages/deep/home/.local/bin/deep"
-  printf 'meta:\n  kinds:\n    - {name: deeps, noun: deep, type: entries}\n    - {name: widgets, noun: widget, type: entries}\n' >> "$d/package.yml"
+  yq -i '.meta.kinds = [{"name": "deeps", "noun": "deep", "type": "entries"}, {"name": "widgets", "noun": "widget", "type": "entries"}]' "$d/package.yml"
   sed -i.bak 's/^CLI_TOOL=deep$/CLI_TOOL=deep CLI_NOUN=deep/; s/^anfs_config_declare$/cli_group widget "Widgets"\ncli_cmd "widget deep list" "Two deep"\ncmd_widget_deep_list() { :; }\ncli_cmd "widget create" "A widget"\ncmd_widget_create() { anfs_event_log widget.created w; anfs_event_log --machine "widget.made" w; anfs_event_log "$t" w; }\nanfs_config_declare/' "$b"
   rm -f "$b.bak"
   run anfs tool validate "$d"
@@ -484,7 +484,7 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   [[ "$output" == *$'gram\tgrammar\tok\t[noun] verb, from lib/anfs/verbs (wrapping: release, nats)'* ]] || { echo "$output"; false; }
   # a state kind (a machine's working data, anfs-gptfs Q8): its noun is declared; list and show,
   # no validate <noun> (the validate group's kinds have rules of their own)
-  printf 'meta:\n  kinds:\n    - {name: grams, noun: gram}\n    - {name: widgets, class: state, noun: widget}\n' >> "$d/package.yml"
+  yq -i '.meta.kinds = [{"name": "grams", "noun": "gram"}, {"name": "widgets", "class": "state", "noun": "widget"}]' "$d/package.yml"
   sed -i.bak 's/^CLI_TOOL=gram$/CLI_TOOL=gram CLI_NOUN=gram/; s/^anfs_config_declare$/cli_group widget "Widgets"\ncli_cmd "widget list" "Widgets" --table "WIDGET:widget"\ncmd_widget_list() { anfs_table; }\ncli_cmd "widget show" "A widget" --arg widget --detail "widget"\ncmd_widget_show() { anfs_field widget "$1"; anfs_detail; }\nanfs_config_declare/' "$b"
   rm -f "$b.bak"
   run anfs tool validate -a "$d"
@@ -493,8 +493,8 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   [[ "$output" == *$'gram\tkinds\t'*'widgets (widget list, widget show)'* ]] || { echo "$output"; false; }
   # a tool whose first kind is state has no implicit noun (anfs: its commands name theirs)
   sed -i.bak 's/^CLI_TOOL=gram CLI_NOUN=gram$/CLI_TOOL=gram/' "$b"
-  sed -i.bak 's/    - {name: grams, noun: gram}/    - {name: things, class: state, noun: thing}/' "$d/package.yml"
-  rm -f "$b.bak" "$d/package.yml.bak"
+  yq -i '.meta.kinds[0] = {"name": "things", "class": "state", "noun": "thing"}' "$d/package.yml"
+  rm -f "$b.bak"
   run anfs tool validate -a "$d"
   [[ "$output" != *"no CLI_NOUN"* ]] || { echo "$output"; false; }
 }
@@ -544,6 +544,35 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   run anfs tool new rec --records
   run anfs tool validate "$SRC/packages/rec"
   [[ "$output" == *$'rec\tdry-run\tok\t-n on install, remove, config update and 1 more'* ]]
+}
+
+@test "validate: skill: a tool names its skill (meta.skill, a source's) or why it needs none (meta.no_skill); neither fails (anfs-fk39q)" {
+  run anfs tool new demo
+  local d="$SRC/packages/demo"
+  # the template says why, until its skill is written
+  run anfs tool validate "$d"
+  [[ "$output" == *$'\tskill\tok\tnone: new: its --help is enough until it has a skill'* ]] || { echo "$output"; return 1; }
+  mkdir -p "$SRC/skills/demo-notes"
+  printf -- '---\nname: demo-notes\ndescription: Notes kept with demo. Use when writing notes.\n---\n# demo-notes\n' > "$SRC/skills/demo-notes/SKILL.md"
+  yq -i 'del(.meta.no_skill) | .meta.skill = "demo-notes"' "$d/package.yml"
+  run anfs tool validate "$d"
+  [[ "$output" == *$'\tskill\tok\tmine/demo-notes'* ]] || { echo "$output"; return 1; }
+  yq -i '.meta.skill = "nosuch"' "$d/package.yml"
+  run anfs tool validate "$d"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *$'\tskill\tfail\tmeta.skill: nosuch: '* ]]
+  yq -i '.meta.skill = "demo-notes" | .meta.no_skill = "both"' "$d/package.yml"
+  run anfs tool validate "$d"
+  [[ "$output" == *$'\tskill\tfail\tmeta.skill and meta.no_skill both'* ]]
+  yq -i 'del(.meta.skill) | .meta.no_skill = ""' "$d/package.yml"
+  run anfs tool validate "$d"
+  [[ "$output" == *$'\tskill\tfail\tmeta.no_skill is empty'* ]]
+  yq -i 'del(.meta.no_skill)' "$d/package.yml"
+  run anfs tool validate "$d"
+  [[ "$output" == *$'\tskill\tfail\tno skill named: meta.skill: <its skill>'* ]]
+  # one row, the package's
+  run anfs tool validate "$d" --json
+  [ "$(yq -p json -r '[.[] | select(.rule == "skill")] | length' <<< "$output")" = 1 ]
 }
 
 @test "validate: onboard: a question that names a tool, or an id in its prompt, fails" {

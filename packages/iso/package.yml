@@ -11,6 +11,7 @@ replaces: [anfs/anfs]
 # The kind iso owns (the kinds register, core's lib/anfs/kinds; anfs-k61py: core names none of it):
 # isos/isos.yml, one file of entries in a source
 meta:
+  skill: pmm-images
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: common
   # keeps: what only it reads and writes (core AGENTS.md, "One tool keeps each kind")

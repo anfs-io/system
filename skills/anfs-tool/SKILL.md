@@ -134,7 +134,8 @@ completion, the claims rules below (`claims`, `stack-blind`, `calls`), onboardin
 `--json` valid (every list; every command that previews, run `-n --json`, prints JSON only), a
 list in 80 columns, the detail views (`detail`, `detail-json`, `detail-text`), the kinds it owns
 (`kinds`: a manifest, a list and a show each; `validate`: a `<noun> validate` each, and `config validate`), no other tool's files (`keeps`: below), no colour
-when piped. Run it after every change to the
+when piped, and its skill (`skill`: `package.yml` `meta.skill: <name>`, a source's, written to the
+psm-skills skill; or `meta.no_skill: "<why none>"`; `anfs tool new` starts with the latter). Run it after every change to the
 tool; a `fail` is not done. A script in `bin/` that is not a tool is named in `package.yml`'s
 `meta.scripts: [<name>]`; validate skips it, and takes everything else in `bin/` as a tool.
 

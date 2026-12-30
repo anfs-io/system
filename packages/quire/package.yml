@@ -14,6 +14,7 @@ depends:
 # reads quire show --json)
 links: [.local/share/anfs/tools/quire/]
 meta:
+  no_skill: "the document types, met through dsm and wim (their skills)"
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
   # rpc: true lets anfs rpc run quire (quire.type.show, a read)

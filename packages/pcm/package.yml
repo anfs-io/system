@@ -11,6 +11,7 @@ links: [.local/lib/anfs/tools/pcm/]
 # (lib/anfs/stacks.sh): the status: values and pcm's verb for each, the check whose 69 says this
 # machine cannot run them, and pcm list --json read as "<container> TAB <state>" lines
 meta:
+  skill: pcm-containers
   # its step of anfs migrate (lib/anfs/migrate.sh; anfs-384f5): each container's volumes from
   # tools/pcm/volumes to the organisation that runs it, organizations/<org>/containers/<name>
   migrate: {order: 40, run: [pcm, __migrate]}

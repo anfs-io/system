@@ -7,6 +7,7 @@ platforms: [macos, linux]
 # linger: systemd's (Linux), so anfsd runs without a login (anfs-fdl9a)
 depends: [nats, agm, linger]
 meta:
+  no_skill: "a service; its space.yml block (anfsd:) is in the wsm-spaces skill"
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
   # section: its block of space.yml, anfsd: (approvals, access, rules, post_merge, dispatcher), by
