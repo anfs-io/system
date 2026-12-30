@@ -30,8 +30,7 @@ module Anfs
                 method: "dsm.record.create",
                 key: nil,
                 params: %w[
-                  type from body_from slug name words commit message items trailer source store
-                  space yes assignment
+                  type from slug name commit message items trailer source store space yes
                 ],
                 fields: nil
               },
@@ -39,7 +38,7 @@ module Anfs
                 method: "dsm.record.update",
                 key: "ref",
                 params: %w[
-                  from body_from if words commit message items trailer source store space yes ref
+                  from body_from if commit message items trailer source store space yes ref
                   assignment
                 ],
                 assignment: "assignment",
@@ -141,7 +140,7 @@ module Anfs
                 method: "dsm.store.list",
                 filters: %w[
                   space kind source repos id file settings source_id prefix ids deprecated up above
-                  spaces format rules
+                  spaces
                 ],
                 options: %w[store sort columns limit after offset pattern]
               },
@@ -154,9 +153,9 @@ module Anfs
               version: nil
 
         attributes(
-          :above, :deprecated, :file, :format, :id, :ids, :kind, :prefix, :repos, :rules,
-          :settings, :source, :source_id, :space, :spaces, :store, :up, :adr, :docs, :for_space,
-          :id_pattern, :planned, :priorities, :register, :unresolved
+          :above, :deprecated, :file, :id, :ids, :kind, :prefix, :repos, :settings, :source,
+          :source_id, :space, :spaces, :store, :up, :adr, :docs, :for_space, :planned,
+          :priorities, :register, :unresolved
         )
 
         # Print a document store's directory (dsm.store.path)
