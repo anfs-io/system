@@ -57,7 +57,8 @@
 #   - a kept block of space.yml, read with yq (.dsm; a package.yml's .meta.dsm is not)   [section]
 #   - a private function of a kept library, in a package that sources it   [library]
 # Never a hit: a comment, a message (echo, printf, warn, ... with no redirect or pipe; a line of a
-# string that starts with a capital), a package.yml's files:, fields: and place: declarations, a package reading its own manifest (BASH_SOURCE, pkg_dir, its
+# string that starts with a capital), a cli.sh --arg or --opt spec (a field's name as an argument's:
+# --arg "entry: ..."), a package.yml's files:, fields: and place: declarations, a package reading its own manifest (BASH_SOURCE, pkg_dir, its
 # own meta.<name>), a path written with <placeholders> (help text), docs (*.md), tests, fixtures
 # and vendored code, and a package's own code. A trailing ` # comment` is left out. Whose code a
 # path is: its package (packages/<p>/); a drop-in (home/.local/lib/<tool>.d/, an adapter its tool
@@ -151,7 +152,7 @@ anfs_ownership_rules() {
     [[ -n "$p" && -n "$val" ]] || continue
     case "$type" in
       file) printf '%s\t%s\t%s\tany\t%s\n' "$p" "$t" "$what" "$(_anfs_own_glob "$val")" ;;
-      field) printf '%s\t%s\t%s\tany\t%s:\t(\\^%s:|["'"'"']%s:[[:space:]])\n' "$p" "$t" "$what" "$val" "$val" "$val" ;;
+      field) printf '%s\t%s\t%s\tfield\t%s:\t(\\^%s:|["'"'"']%s:[[:space:]])\n' "$p" "$t" "$what" "$val" "$val" "$val" ;;
       manifest) printf '%s\t%s\t%s\tparse\t%s\n' "$p" "$t" "$what" "$(_anfs_own_word "$val")"
         printf '%s\t%s\t%s\tdir\t\t\n' "$p" "$t" "$what" ;;
       state) _anfs_own_state "$p" "$t" "$val" ;;
@@ -265,6 +266,9 @@ anfs_ownership_scan() {
           if (rp[i] == o || rt[i] == o) continue
           if (!index(text, nd[i]) || text !~ re[i]) continue
           if (rm[i] == "parse" && (self || text !~ parse)) continue
+          # a cli.sh declaration spec (--arg "entry: An entry of network.yml") is the name of an argument
+          # and its help, not front matter: the line without its specs
+          if (rm[i] == "field") { t2 = text; gsub(/--(arg|opt)[ \t]+("[^"]*"|\047[^\047]*\047)/, "", t2); if (t2 !~ re[i]) continue }
           if (rm[i] == "trailer" && text !~ tparse) continue
           if (rm[i] == "yq" && (text !~ /(^|[^A-Za-z0-9_])yq([^A-Za-z0-9_]|$)/ || text ~ /-p[ =]?json|<<</)) continue
           # a meta key of the same name in a package.yml (.meta.skills) is not the section

@@ -276,3 +276,19 @@ EOF
     [ "$status" -eq 0 ]
   fi
 }
+
+@test "a field's name as a cli.sh --arg or --opt spec is the argument's help, not front matter; a write beside it still hits" {
+  # a tool's own argument named as another's field, the shape of report ba0b03ae
+  cat >> "$U" <<'EOF2'
+cli_cmd "network show" "A site's network" \
+  --arg "zzstate: An entry of network.yml" "${_site[@]}" \
+  --opt '--zzstate x: zzstate: the value' \
+  --grant read
+cli_cmd "network set" "Set it" --arg "zzstate: An entry" --arg "[value]"; printf 'zzstate: %s\n' "$v" > "$f"
+EOF2
+  git -C "$R" add -A
+  run "$CHECK" "$R"
+  [ "$status" -eq 1 ]
+  [[ "$(grep -c "zzkeep's" <<< "$output")" -eq 1 ]]
+  [[ "$output" == *"zzuse:7: zzkeep's zzrecs"* ]]
+}
