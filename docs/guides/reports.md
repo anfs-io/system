@@ -21,19 +21,19 @@ help narrative` say the same at the prompt.
 
 ```mermaid
 flowchart LR
-  DEF["a report resource<br/>reports/NAME/report.md"] --> RUN
+  DEF["a report definition<br/>report-definitions/NAME/report.md"] --> RUN
   SP["space.yml<br/>reports:"] --> RUN["rsm run ENTRY"]
   DOCS["the document store<br/>(claims)"] --> RUN
   CODE["the space's repos<br/>(evidence)"] --> RUN
-  RUN -->|"findings, scores,<br/>the narrative"| OUT["the store's reports/<br/>a document"]
+  RUN -->|"findings, scores,<br/>the narrative"| OUT["the store's reports/<br/>a record"]
 ```
 
-## 1. Pick a report
+## 1. Pick a report definition
 
-A report is a resource in one of your sources (`reports/<name>/report.md`): what it reads, how
-it is checked, and what the writer of its prose is told. anfs ships four:
+A report definition is a resource in one of your sources (`report-definitions/<name>/report.md`):
+what a report reads, how it is checked, and what the writer of its prose is told. anfs ships four:
 
-| Report | For | Says |
+| Definition | For | Says |
 | --- | --- | --- |
 | `weekly-summary` | the space's owner | outcomes in plain words: no tools, paths or ids |
 | `rollup` | the owner of a space with spaces below it | what the spaces' own reports add up to |
@@ -41,11 +41,11 @@ it is checked, and what the writer of its prose is told. anfs ships four:
 | `digest` | an agent starting work in the space | done, decided, dropped and open, every item by its id |
 
 ```sh
-rsm list                    # every resource, as source/name
-rsm show weekly-summary     # its settings
+rsm definition list               # every definition, as source/name
+rsm definition show weekly-summary # its settings
 ```
 
-A resource of the same name in a source of yours wins over anfs's ([Sources and the
+A definition of the same name in a source of yours wins over anfs's ([Sources and the
 catalog](../concepts/sources-and-the-catalog.md)).
 
 ## 2. Say which reports the space runs
@@ -62,7 +62,7 @@ rsm:
     - name: rollup            # in a space with spaces below it
 ```
 
-An entry can give any setting of its resource again: `checks: [trace]` lets a technical owner
+An entry can give any setting of its definition again: `checks: [trace]` lets a technical owner
 see commits and versions, `waits: blocking` holds a report while a blocking finding is open,
 `severity: {claim: minor}` changes a finding's weight. `rsm entry list` lists the entries and where
 each one's last report ended.
@@ -72,13 +72,15 @@ each one's last report ended.
 ```sh
 rsm fact list weekly            # what it would say, with no AI: the claims, the evidence, the findings
 rsm run weekly --since 1w   # the first one; the next starts where it ended
-rsm output list                 # the reports written, their findings and coverage
+rsm list                        # the reports written, their findings and coverage
+rsm show <id>                   # one of them
 ```
 
-The report is a document in the store's `reports/`, so it shows on the dashboard's Documents page
-with the rest, and dsm lists it beside the items it names. Its front matter holds the window, the
-counts, every finding with its fix, and the scores: claim accuracy (items done that commits back),
-coverage (commits that name their item), misses (what the last report should have caught).
+The report is a record of the store, `reports/<id>-<slug>.md`: its id the store's, its name its
+title and the day (`Weekly summary, 2026-12-29`), and the items it names linked to it. Its
+fields hold the window, the counts, every finding with its fix, and the scores: claim accuracy
+(items done that commits back), coverage (commits that name their item), misses (what the last
+report should have caught). What a report is, field by field, is Quire's: `quire show report`.
 
 ## 4. Prose, if you want it
 
@@ -90,5 +92,5 @@ point `ANFS_RSM_NARRATIVE` at a command that reads a prompt on its input and wri
 rsm config set ANFS_RSM_NARRATIVE='my-writer --stdin'
 ```
 
-What it writes is checked against the facts (`rsm output validate <file>`): a commit, a version or an item
+What it writes is checked against the facts (`rsm validate <id>`): a commit, a version or an item
 it names that the facts do not have is refused, and a plain report may name no tool or path.

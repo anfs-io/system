@@ -64,8 +64,8 @@ meta:
     - name: docs
       class: record
       noun: doc
-      files: ["adr/*.md", "standards/*.md", "guides/*.md", "notes/*.md", "reports/*.md",
-        "releases/*.md", "context/*.md", GLOSSARY.md]
+      files: ["adr/*.md", "standards/*.md", "guides/*.md", "notes/*.md", "releases/*.md",
+        "context/*.md", GLOSSARY.md]
     - {name: register, class: record, noun: notice, files: ["notices/*.md"]}
     - {name: decisions, class: state, noun: decision}
     # the files of a record's attachment or a document's directory (dsm attachment show: an

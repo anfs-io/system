@@ -2,7 +2,7 @@
 #
 # rsm's helper first (which loads dsm's): a temp HOME with every XDG directory in it, this
 # checkout's anfs, dsm and rsm, the stubs of anfs and wsm (they print what the test registered),
-# the sources mine (the test's) and core (this checkout: its reports/ resources). Then vrm,
+# the sources mine (the test's) and core (this checkout: its report-definitions/). Then vrm,
 # linked as ppm links it, and a release of three parts, each a repo with a bare remote in the
 # test's temp directory: nothing here reaches a real remote.
 #
@@ -21,6 +21,12 @@ load "${BATS_TEST_DIRNAME}/../../rsm/tests/helper.bash"
 # <dir> [space], every repository's role code: the role dropped, so the space is the space
 eval "_dsm_$(declare -f wsm_repo)"
 wsm_repo() { if (( $# == 4 )); then _dsm_wsm_repo "$1" "$2" "$4"; else _dsm_wsm_repo "$@"; fi; }
+
+# The release notes' report whose window ends at <HH:MM> of 15 Dec 2026 (+08), its path; none: ""
+notes_at() {
+  rsm list release-notes --json 2>/dev/null |
+    jq -r --arg e "2026-12-15T$1:00+08:00" 'map(select(.window_to_at == $e)) | last | .path // empty'
+}
 
 vrm_setup() {
   rsm_setup

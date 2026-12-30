@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
-# rsm's reports: the resources (a source's reports/<name>/report.md), a space's entries
-# (space.yml's rsm.reports), the reconcile of the facts (facts.sh) into findings and counted scores,
-# the narrative, the checks (output validate's) and the document written to the space's docs store. Sourced by rsm
-# after facts.sh. The bash floor.
+# rsm's reports: the definitions (a source's report-definitions/<name>/report.md), a space's
+# entries (space.yml's rsm.reports), the reconcile of the facts (facts.sh) into findings and
+# counted scores, the narrative, the checks (report validate's) and the record written to the
+# space's docs store (Quire's report type, its fields in the order quire type show report gives
+# them: scholar, anfs-9w5zq). Sourced by rsm after facts.sh. The bash floor.
 #
-#   resource  reports/<name>/report.md: front matter (its settings, below) and a body (what the
-#               narrative is told: the reader, the sections). Found in the sources by priority
-#               (resolve.sh: anfs_find reports <name>), the highest-priority source's winning
-#   entry       one of space.yml's rsm.reports [{name, report, ...}]: a resource run in the space,
-#               any of its settings given again (the entry's win). A name no entry has, but a
-#               resource has, is that resource with its own settings
+#   definition  report-definitions/<name>/report.md: front matter (its settings, below) and a
+#               body (what the narrative is told: the reader, the sections). Found in the sources
+#               by priority (resolve.sh: anfs_find report-definitions <name>), the
+#               highest-priority source's winning
+#   entry       one of space.yml's rsm.reports [{name, report, ...}]: a definition run in the
+#               space, any of its settings given again (the entry's win). A name no entry has, but
+#               a definition has, is that definition with its own settings
+#   report      a record of the store (dsm record create --type reports: its id the store's, its
+#               file where the kind's place: says), read through dsm record list --type reports
 #
-# The settings, a resource's front matter or an entry's keys (RS_SETTINGS: each with its
+# The settings, a definition's front matter or an entry's keys (RS_SETTINGS: each with its
 # default):
 #   title        the report's title (default: its name)
 #   audience     the seat it is written for, a role (default owner: the space's owner)
@@ -31,26 +35,26 @@
 #   repos        (an entry's) the repos it reads, by name: the space's (its tree and
 #                source: entries) narrowed to these (default all, and the store)
 #   subspaces    (an entry's) the spaces below it reads, by name (default all)
-#   subspace_report  the resource whose reports a rollup reads in the subspaces (default any)
+#   subspace_report  the definition whose reports a rollup reads in the subspaces (default any)
 #   schedule     when the entry is due (lib/anfs/schedule.sh: daily 06:00, weekly mon 06:00, every 6h):
 #                rsm run --due, which anfsd runs (rsm's meta.schedule)
 
-RS_KIND=reports RS_MARKER=report.md
+RS_KIND=report-definitions RS_MARKER=report.md RS_TYPE=reports
 # shellcheck disable=SC2016
 RS_DEFAULTS='{"audience":"owner","reads":["space"],"checks":["trace"],"waits":"none","since":"7d","appendix":"findings",
   "severity":{"claim":"blocking","untrailered":"minor","unknown-item":"minor","undocumented":"minor","silent":"minor"}}'
 RS_SETTINGS="title audience reads checks waits since appendix severity repos subspaces subspace_report schedule description"
 
-# --- Resources -------------------------------------------------------------------------------
+# --- Definitions -----------------------------------------------------------------------------
 
-# The sources' reports/, once
+# The sources' report-definitions/, once
 _rs_catalog() {
   [[ -z "${_RS_CATALOG:-}" ]] || return 0
   anfs_sources "$RS_KIND"
   _RS_CATALOG=1
 }
 
-# Every resource, a line each: <name> TAB <source> TAB <dir> TAB <shadowed: true|false>
+# Every definition, a line each: <name> TAB <source> TAB <dir> TAB <shadowed: true|false>
 _rs_defs() {
   local id src name d
   local -A seen=()
@@ -63,7 +67,7 @@ _rs_defs() {
   done < <(_ANFS_RESOLVE_MARKER="$RS_MARKER" anfs_list "$RS_KIND")
 }
 
-# Resource <name> (or <source>/<name>) into RD_NAME, RD_SOURCE, RD_DIR, RD_FILE, RD_JSON (its
+# Definition <name> (or <source>/<name>) into RD_NAME, RD_SOURCE, RD_DIR, RD_FILE, RD_JSON (its
 # front matter as JSON), RD_SHADOWS (the sources it shadows); 1 when no source has it
 _rs_def() {
   local m line
@@ -76,11 +80,11 @@ _rs_def() {
   RD_NAME="${1#*/}" RD_FILE="$RD_DIR/$RS_MARKER"
   while IFS=$'\t' read -r _ src _; do RD_SHADOWS+=("$src"); done < <(tail -n +2 <<< "$m")
   RD_JSON=$(_rs_frontmatter "$RD_FILE") ||
-    anfs_fail_next 1 "rsm validate $1" "$(anfs_display "$RD_FILE"): its front matter is not YAML"
+    anfs_fail_next 1 "rsm definition validate $1" "$(anfs_display "$RD_FILE"): its front matter is not YAML"
 }
 
-# Resource <name> (or <source>/<name>)'s file, its front matter not read (_rs_def stops on one
-# that does not parse; report validate says so): RD_FILE, and its id into REPLY; 1 when no source
+# Definition <name> (or <source>/<name>)'s file, its front matter not read (_rs_def stops on one
+# that does not parse; definition validate says so): RD_FILE, and its id into REPLY; 1 when no source
 # has it
 _rs_def_file() {
   local m line
@@ -92,14 +96,14 @@ _rs_def_file() {
   REPLY="$(cut -f2 <<< "$line")/${1#*/}"
 }
 
-# The resource at path <arg> (its directory, or its report.md): RD_FILE, and its id into REPLY:
-# <source>/<name> when the directory is in a source's reports/ (in validate's tree, --staged and
+# The definition at path <arg> (its directory, or its report.md): RD_FILE, and its id into REPLY:
+# <source>/<name> when the directory is in a source's report-definitions/ (in validate's tree, --staged and
 # --at: where the repository has it), else the path. 1, and a fail row, when it has no report.md
 _rs_report_at() {
   local arg="${1/#\~/$HOME}" dir real j kd
   if [[ -f "$arg" && "${arg##*/}" == "$RS_MARKER" ]]; then dir="${arg%/*}"; else dir="${arg%/}"; fi
   if [[ ! -f "$dir/$RS_MARKER" ]]; then
-    anfs_finding "$1" report fail "no $RS_MARKER: a report resource is reports/<name>/$RS_MARKER" fix="rsm list"
+    anfs_finding "$1" definition fail "no $RS_MARKER: a report definition is report-definitions/<name>/$RS_MARKER" fix="rsm definition list"
     return 1
   fi
   dir=$(cd -P -- "$dir" && pwd -P)
@@ -123,17 +127,17 @@ _rs_frontmatter() {
   printf '%s\n' "$out"
 }
 
-# <file>'s body (below its front matter) on stdout: a resource of rsm's own (its report.md, a draft)
+# <file>'s body (below its front matter) on stdout: a definition of rsm's own (its report.md, a draft)
 _rs_body_of() {
   awk 'NR == 1 && /^---[ \t]*$/ { fm = 1; next } fm && /^---[ \t]*$/ { fm = 0; next } !fm' "$1"
 }
 
-# A written report's body on stdout, as dsm gives it (dsm show --json's body: a document of the
-# store at <dir> is dsm's, its body read through it, never its file: anfs-860hm Q10); <file> its
-# path (dsm's own hand-out). 1 when dsm cannot read it
+# A written report's body on stdout, as dsm gives it (dsm show --json's body: a record of the
+# store at <dir> is dsm's, its body read through it, never its file: anfs-860hm Q10); <id> its id.
+# 1 when dsm cannot read it
 _rs_report_body() {
-  local dir="$1" file="$2" out
-  out=$(dsm show "${file#"$dir"/}" --source "$dir" --json </dev/null 2>/dev/null) || return 1
+  local dir="$1" id="$2" out
+  out=$(dsm show "$id" --source "$dir" --json </dev/null 2>/dev/null) || return 1
   jq -r '.body // ""' <<< "$out"
 }
 
@@ -152,8 +156,9 @@ _rs_entries() {
 }
 
 # Entry <name> of the store in use into RE_NAME, RE_JSON (the entry), RS_EFF (the settings in
-# effect: the defaults, the resource's, the entry's), with the resource's (_rs_def); 1 when the
-# space has no such entry and no source such a resource
+# effect: the defaults, the definition's, the entry's; report_definition the definition's id,
+# <source>/<name>), with the definition's (_rs_def); 1 when the space has no such entry and no
+# source such a definition
 _rs_entry() {
   local name="$1" entries entry report
   entries=$(_rs_entries)
@@ -165,20 +170,20 @@ _rs_entry() {
   fi
   if ! _rs_def "$report"; then
     if jq -e --arg n "$name" 'any(.[]; .name == $n)' <<< "$entries" >/dev/null; then
-      anfs_fail_next "$EX_NOTFOUND" "rsm list" "$name: its report $report is in no source"
+      anfs_fail_next "$EX_NOTFOUND" "rsm definition list" "$name: its report definition $report is in no source"
     fi
     return 1
   fi
   RE_NAME="$name" RE_JSON="$entry"
-  RS_EFF=$(jq -cn --argjson d "$RS_DEFAULTS" --argjson f "$RD_JSON" --argjson e "$entry" --arg n "$RD_NAME" --arg keys "$RS_SETTINGS" '
+  RS_EFF=$(jq -cn --argjson d "$RS_DEFAULTS" --argjson f "$RD_JSON" --argjson e "$entry" --arg n "$RD_NAME" --arg src "$RD_SOURCE" --arg keys "$RS_SETTINGS" '
     ($keys | split(" ")) as $k |
     ($d + ($f | with_entries(select(.key as $x | $k | index([$x])))) + ($e | with_entries(select(.key as $x | $k | index([$x]))))) as $s |
-    $s + {severity:($d.severity + ($f.severity // {}) + ($e.severity // {})), report:$n, title:($s.title // $n),
+    $s + {severity:($d.severity + ($f.severity // {}) + ($e.severity // {})), report:$n, report_definition:"\($src)/\($n)", title:($s.title // $n),
           reads:($s.reads | if type == "string" then [.] else . end), checks:($s.checks | if type == "string" then [.] else . end)}')
   jq -e '(.reads | all(. == "space" or . == "subspaces")) and (.checks | all(. == "trace" or . == "internals" or . == "percent"))
          and (.waits | IN("none","blocking","all")) and (.appendix | IN("findings","counts","none"))
          and (.severity | all(.[]; IN("blocking","minor")))' <<< "$RS_EFF" >/dev/null ||
-    anfs_fail_next 1 "rsm validate $report" "$name: a setting is not one rsm reads (rsm help reports): $(jq -c '{reads, checks, waits, appendix, severity}' <<< "$RS_EFF")"
+    anfs_fail_next 1 "rsm definition validate $report" "$name: a setting is not one rsm reads (rsm help reports): $(jq -c '{reads, checks, waits, appendix, severity}' <<< "$RS_EFF")"
 }
 
 # --- The store and the window ------------------------------------------------------------------
@@ -217,15 +222,51 @@ _rs_store() {
 }
 
 # The store <json> (dsm store show --json's) in use: RS_JSON, _RS_NAME (its label), _RS_SPACE,
-# RS_SID (its repository's id), RS_PREFIX, RS_FILE (its space's space.yml), RS_DIR (its directory,
-# canonical)
+# RS_SID (its repository's id), RS_STORE_ID (the store's id: a report's store_id), RS_PREFIX,
+# RS_FILE (its space's space.yml), RS_DIR (its directory, canonical)
 _rs_use() {
   local d
   RS_JSON="$1"
-  { IFS= read -r _RS_NAME; IFS= read -r _RS_SPACE; IFS= read -r RS_SID; IFS= read -r RS_PREFIX; IFS= read -r RS_FILE; IFS= read -r d; } < <(
-    jq -r '.store, (.space // ""), (.source.id // ""), (.prefix // ""), (.file // ""), (.source.path // "")' <<< "$1")
+  { IFS= read -r _RS_NAME; IFS= read -r _RS_SPACE; IFS= read -r RS_SID; IFS= read -r RS_STORE_ID; IFS= read -r RS_PREFIX; IFS= read -r RS_FILE; IFS= read -r d; } < <(
+    jq -r '.store, (.space // ""), (.source.id // ""), (.id // ""), (.prefix // ""), (.file // ""), (.source.path // "")' <<< "$1")
   [[ -n "$d" && -d "$d" ]] || anfs_fail 1 "store ${_RS_NAME:-?}: its directory is not here"
   RS_DIR=$(cd -P -- "$d" && pwd -P)
+}
+
+# Quire's report type, once a process (quire type show report --json: what a report means, its
+# fields in their order; every tool that keeps a kind reads Quire for it, never its files):
+# RS_QUIRE_JSON, RS_FIELDS (its fields, in order)
+_rs_quire() {
+  [[ -z "${RS_FIELDS:-}" ]] || return 0
+  local json
+  json=$(quire type show report --json </dev/null 2>/dev/null) && [[ -n "$json" ]] ||
+    anfs_fail 69 "quire is not installed, or has no report type: ppm install anfs/quire"
+  RS_QUIRE_JSON="$json"
+  RS_FIELDS=$(jq -r '.fields | join(" ")' <<< "$json" 2>/dev/null)
+  [[ -n "$RS_FIELDS" ]] || anfs_fail 69 "quire's report type has no fields: ppm install anfs/quire"
+}
+
+# Where the store keeps reports, relative (the kind's files: in the kinds register, rsm's own
+# declaration), into REPLY: dsm's code writes them there, rsm's names no path of them
+_rs_records_dir() {
+  local g
+  anfs_kinds_load
+  read -r g _ <<< "${ANFS_KIND_FILES[$RS_TYPE]:-}"
+  [[ -n "$g" ]] || anfs_fail 69 "the kinds register has no $RS_TYPE: install anfs/rsm again (ppm install anfs/rsm)"
+  REPLY="${g%/*}"
+}
+
+# jq: a report's name, derived, never stored (Quire's report: its title, then the day of
+# generated.at, else created_at): "Release notes, 2026-12-29"
+# shellcheck disable=SC2016
+_RS_JQ_NAME='(.title // "") as $t | (((.generated.at // .created_at // "") | tostring)[0:10]) as $d
+  | [$t, $d] | map(select(. != "")) | join(", ")'
+
+# The slug of a report's file: its derived name's (dsm's slug rule makes it: release-notes-2026-12-29)
+_rs_slug() {
+  local s="${1,,}"
+  s=$(LC_ALL=C sed -E 's/[^a-z0-9]+/-/g; s/^-+//; s/-+$//' <<< "$s")
+  REPLY="${s:-report}"
 }
 
 # The documents of store directory <dir> (dsm doc list --all --front-matter --json: each one's path,
@@ -239,19 +280,63 @@ _rs_docs() {
   [[ -n "${RS_DOCS[$dir]}" ]] || RS_DOCS[$dir]='[]'
 }
 
+# The reports of store directory <dir> (dsm record list --type reports --json: each one's id, path,
+# url and fields, the index's: a scalar's text, a map's flattened) into RS_RECORDS[<dir>] ([] when
+# dsm reads none), once a process each, as RS_DOCS
+declare -gA RS_RECORDS=()
+_rs_records() {
+  local dir="$1"
+  [[ -z "${RS_RECORDS[$dir]:-}" ]] || return 0
+  RS_RECORDS[$dir]=$(dsm record list "$dir" --type "$RS_TYPE" --json </dev/null 2>/dev/null) || RS_RECORDS[$dir]='[]'
+  [[ -n "${RS_RECORDS[$dir]}" ]] || RS_RECORDS[$dir]='[]'
+}
+
+# Report <id> of store directory <dir>: its front matter whole, as JSON on stdout (its text as
+# dsm gives it, dsm show --text: the fields are rsm's, their maps and numbers as written); 1 when
+# dsm cannot read it or it is not YAML
+_rs_fields() {
+  local dir="$1" id="$2" text
+  text=$(dsm show "$id" --text --source "$dir" </dev/null 2>/dev/null) || return 1
+  [[ "${text%%$'\n'*}" == --- ]] || { echo '{}'; return 0; }
+  yq --front-matter=extract -o=json -I=0 '. // {}' <<< "$text" 2>/dev/null
+}
+
+# A report of _rs_written's (<json>, of store directory <dir>), its fm its front matter whole
+_rs_full() {
+  local fm
+  fm=$(_rs_fields "$1" "$(jq -r .id <<< "$2")") || { printf '%s\n' "$2"; return 0; }
+  # as files to jq, never as arguments: a release's report is past ARG_MAX
+  printf '%s\n%s\n' "$2" "$fm" | jq -cs '.[0] + {fm:.[1]}'
+}
+
 # The reports rsm wrote in store directory <dir>, of entry <name> (every one: ""), a JSON object
-# a line ({file, fm: the front matter}), oldest first (by the window's end): dsm's documents of type
-# report whose front matter has a window
+# a line ({id, file, url, fm: its fields, the index's: _rs_full has them whole}), oldest first (by
+# the window's end): the store's reports whose fields have a window
 _rs_written() {
   local dir="$1" name="${2:-}"
-  _rs_docs "$dir"
-  jq -c --arg n "$name" '.[] | select(.type == "report") | {file, fm:(.fields // {})} |
-    select(.fm.type == "report" and (.fm.window.to.at // null) != null and ($n == "" or .fm.entry == $n))' <<< "${RS_DOCS[$dir]}" |
-    jq -cs 'sort_by(.fm.window.to.at)[]'
+  _rs_records "$dir"
+  jq -c --arg n "$name" '.[] | {id, file:.path, url:(.url // ""), fm:(.fields // {})} |
+    select((.fm.window_to_at // null) != null and ($n == "" or .fm.entry == $n))' <<< "${RS_RECORDS[$dir]}" |
+    jq -cs 'sort_by(.fm.window_to_at)[]'
+}
+
+# Report <ref> of the store in use (its id, or its path) into RR_ID, RR_PATH, RR_URL, RR_FM (its
+# fields as JSON); 1 when the store has none
+_rs_record() {
+  local ref="$1" row p
+  _rs_records "$RS_DIR"
+  p="$ref"
+  [[ "$p" != "~"/* ]] || p="$HOME/${p#"~"/}"
+  [[ "$p" != /* && "$p" != */* ]] || { [[ "$p" == /* ]] || p="$PWD/$p"; }
+  [[ ! -f "$p" ]] || p="$(cd -P -- "$(dirname -- "$p")" && pwd -P)/${p##*/}"
+  row=$(jq -c --arg r "$ref" --arg p "$p" 'map(select(.id == $r or .path == $p)) | first // empty' <<< "${RS_RECORDS[$RS_DIR]}")
+  [[ -n "$row" ]] || return 1
+  { IFS= read -r RR_ID; IFS= read -r RR_PATH; IFS= read -r RR_URL; } < <(jq -r '.id, .path, (.url // "")' <<< "$row")
+  RR_FM=$(_rs_fields "$RS_DIR" "$RR_ID") || RR_FM=$(jq -c '.fields // {}' <<< "$row")
 }
 
 # The window of entry RE_NAME into RS_START, RS_END, RS_FROM (the commits the last report read up
-# to, {label: sha}) and RS_PREV (the last report: {file, fm}; "" with none): --since/--until's,
+# to, {label: sha}) and RS_PREV (the last report: {id, file, fm}; "" with none): --since/--until's,
 # else the last report's end → now, else the setting since's → now
 _rs_window() {
   local since="${CLI_OPT[since]:-}" until="${CLI_OPT[until]:-}" last
@@ -262,16 +347,16 @@ _rs_window() {
   else
     _rs_now; RS_END=$(( REPLY - REPLY % 60 ))
   fi
-  _rs_docs "$RS_DIR"
+  _rs_records "$RS_DIR"
   last=$(_rs_written "$RS_DIR" "$RE_NAME" | tail -n 1)
-  [[ -z "$last" ]] || RS_PREV="$last"
+  [[ -z "$last" ]] || { last=$(_rs_full "$RS_DIR" "$last"); RS_PREV="$last"; }
   if [[ -n "$since" ]]; then
     _rs_when "$since" || cli_usage_err "--since $since: not a time (now, 2d, 2026-12-15, 2026-12-15 13:05 +08)"
     RS_START="$REPLY"
   elif [[ -n "$last" ]]; then
-    _rs_when "$(jq -r '.fm.window.to.at' <<< "$last")" || anfs_fail 1 "$(jq -r .file <<< "$last"): its window.to.at is not a time"
+    _rs_when "$(jq -r '.fm.window_to_at' <<< "$last")" || anfs_fail 1 "$(jq -r .file <<< "$last"): its window_to_at is not a time"
     RS_START="$REPLY"
-    RS_FROM=$(jq -c '.fm.window.to.commits // {}' <<< "$last")
+    RS_FROM=$(jq -c '.fm.window_to_commits // {}' <<< "$last")
   else
     local s
     s=$(jq -r '.since' <<< "$RS_EFF")
@@ -284,34 +369,35 @@ _rs_window() {
 # --- Subspaces (a rollup's) ---------------------------------------------------------------------
 
 # The reports of the spaces below the store in use in [<start>, <end>], as a JSON array on stdout:
-# each subspace's store (the stores whose up is it: dsm store list), its space, and the reports it
-# wrote whose window ended in the window (of the resource subspace_report names, else any):
-# their file, front matter and body. RS_EFF's subspaces: narrows them by space name
+# each child space's store (the stores whose up is it: dsm store list), its space, its id, and
+# the reports it wrote whose window ended in the window (of the definition subspace_report names,
+# else any): their id, fields and body. RS_EFF's subspaces: narrows them by space name
 _rs_subspaces() {
-  local start="$1" end="$2" want only out="" r f body sp st dir
+  local start="$1" end="$2" want only out="" r f body sp st sid dir
   want=$(jq -c '.subspaces // [] | if type == "string" then [.] else . end' <<< "$RS_EFF")
   only=$(jq -r '.subspace_report // ""' <<< "$RS_EFF")
   _rs_stores
-  while IFS=$'\t' read -r sp st dir; do
+  while IFS=$'\t' read -r sp st sid dir; do
     [[ -n "$dir" && -d "$dir" ]] || continue
     dir=$(cd -P -- "$dir" && pwd -P)
     jq -e --arg s "$sp" 'length == 0 or index([$s]) != null' <<< "$want" >/dev/null || continue
     local reps="[]"
-    _rs_docs "$dir"
+    _rs_records "$dir"
     while IFS= read -r r; do
       [[ -n "$r" ]] || continue
       f=$(jq -r .file <<< "$r")
-      _rs_when "$(jq -r '.fm.window.to.at' <<< "$r")" || continue
+      _rs_when "$(jq -r '.fm.window_to_at' <<< "$r")" || continue
+      r=$(_rs_full "$dir" "$r")
       (( REPLY > start && REPLY <= end )) || continue
-      [[ -z "$only" || "$(jq -r '.fm.report // ""' <<< "$r")" == "$only" ]] || continue
-      body=$(_rs_report_body "$dir" "$f" | head -c 8000)
-      reps=$(jq -c --argjson r "$r" --arg b "$body" --arg p "${f#"$dir"/}" \
-        '. + [{path:$p, report:$r.fm.report, entry:$r.fm.entry, title:$r.fm.title, window:$r.fm.window,
-               counts:($r.fm.counts // null), scores:($r.fm.scores // null), findings:($r.fm.findings // null), body:$b}]' <<< "$reps")
+      [[ -z "$only" || "$(jq -r '.fm.report_definition // "" | sub("^.*/"; "")' <<< "$r")" == "${only##*/}" ]] || continue
+      body=$(_rs_report_body "$dir" "$(jq -r .id <<< "$r")" | head -c 8000)
+      reps=$(jq -c --argjson r "$r" --arg b "$body" --arg p "${f#"$dir"/}" --arg sid "$sid" \
+        '. + [{id:$r.id, store_id:$sid, path:$p, report_definition:$r.fm.report_definition, entry:$r.fm.entry,
+               title:$r.fm.title, fields:$r.fm, body:$b}]' <<< "$reps")
     done < <(_rs_written "$dir" "")
-    out+=$(jq -cn --arg s "$sp" --arg st "$st" --argjson r "$reps" '{space:$s, store:$st, reports:$r}')$'\n'
+    out+=$(jq -cn --arg s "$sp" --arg st "$st" --arg sid "$sid" --argjson r "$reps" '{space:$s, store:$st, store_id:$sid, reports:$r}')$'\n'
   done < <(jq -r --arg me "$_RS_NAME" '.[] | select(.up == $me and .store != $me) |
-    [(if .space == "-" then "" else .space end), .source_id, .source] | @tsv' <<< "$RS_STORES")
+    [(if .space == "-" then "" else .space end), .source_id, (.id // ""), .source] | @tsv' <<< "$RS_STORES")
   jq -cs '.' <<< "$out"
 }
 
@@ -369,7 +455,8 @@ def f($check; $subject; $detail; $fix): {key:"\($check):\($subject)", check:$che
   (($F.subspaces // [])[] | select((.reports | length) == 0) |
     f("silent"; .space; "wrote no report in the window"; "run its reports, or leave it out of subspaces:"))
 ] as $findings |
-(($F.subspaces // []) | map(.reports[] | .counts // {}) ) as $subc |
+(($F.subspaces // []) | map(.reports[] | .fields // {} |
+   {claims:.claims_count, backed:.backed_count, commits:.commits_count, trailered:.trailered_count})) as $subc |
 {claims:(($done | length) + ($subc | map(.claims // 0) | add // 0)),
  backed:(($claimed | map(select((.commits | length) > 0)) | length) + ($subc | map(.backed // 0) | add // 0)),
  commits:(($C | length) + ($subc | map(.commits // 0) | add // 0)),
@@ -485,9 +572,9 @@ _rs_appendix() {
     (if $how == "findings" and ($R.findings | length) > 0 then "", ($R.findings[] | "- **\(.severity)**, \(.check): \(.subject): \(.detail). Fix: \(.fix).") else empty end)' "$2"
 }
 
-# --- Validate: a resource, a written report ------------------------------------------------------
+# --- Validate: a definition, a written report ----------------------------------------------------
 
-# A resource's front matter against what rsm reads of it (RS_SETTINGS), one jq: rule TAB status
+# A definition's front matter against what rsm reads of it (RS_SETTINGS), one jq: rule TAB status
 # TAB field TAB detail per line
 # shellcheck disable=SC2016
 _RS_JQ_REPORT='
@@ -511,13 +598,13 @@ names("repos"), names("subspaces"),
        (select(.key as $c | $checks | index([$c]) | not) | "severity\twarn\tseverity.\(.key)\tseverity.\(.key): no check of the reconcile (\($checks | join(", ")))")) end else empty end)
 '
 
-# A resource's rows: <thing> <its report.md>. Its name, its front matter (YAML, a map, each setting
+# A definition's rows: <thing> <its report.md>. Its name, its front matter (YAML, a map, each setting
 # as rsm reads it, since: a time, schedule: one rsm runs) and its body (what the narrative is told)
-_rs_validate_report() {
+_rs_validate_definition() {
   local thing="$1" file="$2" name fm rows rule st field detail bad=false v
   name="${file%/*}" name="${name##*/}"
   if [[ ! "$name" =~ ^[a-z0-9][a-z0-9._-]*$ ]]; then
-    anfs_finding "$thing" name fail "'$name' is not a report's name (a-z, 0-9, ., _ and -)" file="$file"; bad=true
+    anfs_finding "$thing" name fail "'$name' is not a report definition's name (a-z, 0-9, ., _ and -)" file="$file"; bad=true
   fi
   if ! fm=$(_rs_frontmatter "$file"); then
     anfs_finding "$thing" front-matter fail "its front matter is not YAML, or no map" file="$file" line=1
@@ -541,56 +628,62 @@ _rs_validate_report() {
   if [[ -z "$(_rs_body_of "$file" | tr -d '[:space:]')" ]]; then
     anfs_finding "$thing" body warn "no body: the narrative is told nothing of its reader or its sections" file="$file"; bad=true
   fi
-  $bad || anfs_finding "$thing" report ok "its settings as rsm reads them, and a body" file="$file"
+  $bad || anfs_finding "$thing" definition ok "its settings as rsm reads them, and a body" file="$file"
 }
 
-# A written report's rows: <file>. Its store (dsm's), its front matter (rsm's: the entry, the
-# window), the entry's settings, the facts of the window gathered again, and the narrative against
-# them (_rs_output_findings, what rsm run checks a draft with)
-_rs_validate_output() {
-  local arg="$1" file fm facts out c d n=0 err rule
-  if [[ ! -f "$arg" ]]; then anfs_finding "$arg" output fail "no such file"; return 0; fi
-  file="$(cd -P -- "$(dirname -- "$arg")" && pwd -P)/${arg##*/}"
-  local thing
-  thing=$(anfs_display "$file")
-  if ! out=$(dsm store show --path "$file" --json </dev/null 2>/dev/null); then
-    anfs_finding "$thing" output fail "in no document store dsm finds" file="$file" fix="dsm store list"; return 0
+# A written report's rows: <ref> (its id, or its path). Its store (dsm's: the current one, or the
+# store its path is in), its fields (rsm's: the entry, the window), the entry's settings, the facts
+# of the window gathered again, and the narrative against them (_rs_output_findings, what rsm run
+# checks a draft with)
+_rs_validate_record() {
+  local arg="$1" file fm facts out c d n=0 err rule thing="$1"
+  if [[ "$arg" == */* || "$arg" == *.md ]]; then
+    if [[ ! -f "$arg" ]]; then anfs_finding "$thing" report fail "no such file"; return 0; fi
+    file="$(cd -P -- "$(dirname -- "$arg")" && pwd -P)/${arg##*/}"
+    thing=$(anfs_display "$file")
+    if ! out=$(dsm store show --path "$file" --json </dev/null 2>/dev/null); then
+      anfs_finding "$thing" report fail "in no document store dsm finds" file="$file" fix="dsm store list"; return 0
+    fi
+    _rs_use "$out"
+  elif [[ -z "${RS_DIR:-}" ]]; then
+    _rs_store
   fi
-  _rs_use "$out"
-  if ! fm=$(dsm show "${file#"$RS_DIR"/}" --front-matter --source "$RS_DIR" </dev/null 2>/dev/null); then
-    anfs_finding "$thing" front-matter fail "its front matter is not YAML" file="$file" line=1; return 0
+  if ! _rs_record "${file:-$arg}"; then
+    anfs_finding "$thing" report fail "no report of ${_RS_SPACE:-the store} has that id or path" ${file:+file="$file"} fix="rsm list"; return 0
   fi
-  if ! jq -e '.type == "report" and .entry != null and .window.from.at != null and .window.to.at != null' <<< "$fm" >/dev/null; then
-    anfs_finding "$thing" front-matter fail "not a report rsm wrote (its front matter has no entry or window)" file="$file"; return 0
+  file="$RR_PATH" fm="$RR_FM"
+  [[ "$thing" == */* ]] || thing="$RR_ID"
+  if ! jq -e '.entry != null and .window_from_at != null and .window_to_at != null' <<< "$fm" >/dev/null; then
+    anfs_finding "$thing" fields fail "not a report rsm wrote (it has no entry or window)" file="$file"; return 0
   fi
   local entry
   entry=$(jq -r .entry <<< "$fm")
   # the entry's settings (a subshell first: _rs_entry stops the run on a setting rsm does not read)
   if ! err=$( (_rs_entry "$entry") 2>&1 >/dev/null); then
     err="${err%%$'\n'*}" err="${err#rsm: }"
-    [[ -n "$err" ]] || err="$entry: no entry of the space's reports:, and no report of that name"
+    [[ -n "$err" ]] || err="$entry: no entry of the space's reports:, and no report definition of that name"
     anfs_finding "$thing" entry fail "$err" file="$file" field=entry fix="rsm entry list"
     return 0
   fi
   _rs_entry "$entry"
-  if ! _rs_when "$(jq -r .window.from.at <<< "$fm")"; then
-    anfs_finding "$thing" window fail "window.from.at is not a time" file="$file" field=window.from.at; return 0
+  if ! _rs_when "$(jq -r .window_from_at <<< "$fm")"; then
+    anfs_finding "$thing" window fail "window_from_at is not a time" file="$file" field=window_from_at; return 0
   fi
   RS_START="$REPLY"
-  if ! _rs_when "$(jq -r .window.to.at <<< "$fm")"; then
-    anfs_finding "$thing" window fail "window.to.at is not a time" file="$file" field=window.to.at; return 0
+  if ! _rs_when "$(jq -r .window_to_at <<< "$fm")"; then
+    anfs_finding "$thing" window fail "window_to_at is not a time" file="$file" field=window_to_at; return 0
   fi
   RS_END="$REPLY"
-  RS_FROM=$(jq -c '.window.from.commits // {}' <<< "$fm") RS_PREV=""
+  RS_FROM=$(jq -c '.window_from_commits // {}' <<< "$fm") RS_PREV=""
   facts=$(mktemp "${TMPDIR:-/tmp}/rsm-validate.XXXXXX")
   if ! err=$( (_rs_facts "$RS_START" "$RS_END" "$RS_FROM") 2>&1 > "$facts"); then
     rm -f -- "$facts"
     anfs_finding "$thing" facts fail "its window's facts could not be gathered: ${err##*$'\n'}" file="$file"; return 0
   fi
-  # its narrative as dsm gives it (Q10: a document's body through dsm, never its file)
-  if ! _rs_report_body "$RS_DIR" "$file" > "$facts.body"; then
+  # its narrative as dsm gives it (Q10: a record's body through dsm, never its file)
+  if ! _rs_report_body "$RS_DIR" "$RR_ID" > "$facts.body"; then
     rm -f -- "$facts" "$facts.body"
-    anfs_finding "$thing" output fail "dsm cannot read it (dsm show --json)" file="$file"; return 0
+    anfs_finding "$thing" report fail "dsm cannot read it (dsm show --json)" file="$file"; return 0
   fi
   out=$(_rs_output_findings "$facts.body" "$facts")
   rm -f -- "$facts" "$facts.body"
@@ -600,14 +693,14 @@ _rs_validate_output() {
     anfs_finding "$thing" "$rule" fail "$d" file="$file" fix="rsm run $entry -f"
     n=$(( n + 1 ))
   done <<< "$out"
-  (( n )) || anfs_finding "$thing" output ok "the narrative against its window's facts ($(jq -r '.checks | join(", ")' <<< "$RS_EFF"))" file="$file"
+  (( n )) || anfs_finding "$thing" report ok "the narrative against its window's facts ($(jq -r '.checks | join(", ")' <<< "$RS_EFF"))" file="$file"
 }
 
 # --- Checks -------------------------------------------------------------------------------------
 
 # The findings of the checks RS_EFF names for the report <file> against <facts file>: check TAB
 # detail per line (none: it passed). Only the narrative's part is read: the title, the Period
-# line and rsm's own findings below it are not. rsm run's redraft and output validate's rows
+# line and rsm's own findings below it are not. rsm run's redraft and report validate's rows
 _rs_output_findings() {
   local file="$1" facts="$2" plain="${ANFS_RSM_PLAIN_WORDS-core stack system docs dev events setup ui base}"
   jq -rn --rawfile text "$file" --slurpfile f "$facts" --argjson checks "$(jq -c .checks <<< "$RS_EFF")" --arg plain "$plain" "$_RS_JQ_CHECK"
@@ -664,27 +757,40 @@ _rs_notify() {
   return 0
 }
 
-# The report's front matter (YAML, between its --- lines) on stdout, from <facts file>: the
-# document's fields (type, title, description, created_at, generated) and the report's own
+# The report's front matter (YAML, between its --- lines) on stdout, from <facts file>: Quire's
+# report type's fields (cowboy, anfs-stvz8: flat, named by the naming standard), in the order
+# quire type show report gives them (_rs_quire's RS_FIELDS), those it does not name after them.
+# Its id: RS_SAME_ID's, a report written again (-f, dsm record update), else none: the store gives
+# it (dsm record create). generated: rsm, unless dsm writes the agent's
 _rs_fm() {
   local facts="$1" at
+  _rs_quire
   _rs_now; _rs_iso "$REPLY"; at="$REPLY"
   _rs_iso "$RS_START"; local s="$REPLY"
   _rs_iso "$RS_END"; local e="$REPLY"
-  jq --arg at "$at" --arg s "$s" --arg e "$e" --argjson from "$RS_FROM" --argjson eff "$RS_EFF" '
+  jq --arg at "$at" --arg s "$s" --arg e "$e" --argjson from "$RS_FROM" --argjson eff "$RS_EFF" \
+    --arg space "$_RS_SPACE" --arg sid "$RS_STORE_ID" --arg order "$RS_FIELDS" --arg id "${RS_SAME_ID:-}" '
     .reconcile as $R |
     ($R.findings | map(select(.severity == "blocking")) | length) as $b |
-    {type:"report", title:$eff.title,
-     description:"\(.space): \($R.counts.claims) done, \($R.counts.commits) commits, \($R.findings | length) findings (\($b) blocking)",
+    ({type:"report"} + (if $id != "" then {id:$id} else {} end) + {title:$eff.title,
+     description:"\($space): \($R.counts.claims) done, \($R.counts.commits) commits, \($R.findings | length) findings (\($b) blocking)",
      created_at:$at, generated:{by:"rsm", at:$at},
      item_ids:(($R.claims.done + $R.claims.dropped) | map(.id) | unique),
-     report:$eff.report, entry:.entry, space:.space, store:.store, audience:$eff.audience,
-     window:{from:{at:$s, commits:$from}, to:{at:$e, commits:((.sources // []) | map(select(.head != null) | {key:.repo, value:.head}) | from_entries)}},
-     claims:{done:($R.claims.done | map(.id)), dropped:($R.claims.dropped | map(.id)), added:($R.claims.added | map(.id)), decisions:$R.claims.decisions},
-     counts:$R.counts,
-     findings:{blocking:$b, minor:(($R.findings | length) - $b), missed:($R.missed // []),
-               list:($R.findings | map({check, severity, subject, detail, fix}))},
-     scores:$R.scores, docs_checked:$R.docs_checked} +
-    (if .subspaces then {subspaces:(.subspaces | map({space, store, reports:(.reports | map(.path))}))} else {} end)' "$facts" |
+     report_definition:$eff.report_definition, entry:.entry, space_id:$space, store_id:$sid, audience:$eff.audience,
+     window_from_at:$s, window_from_commits:$from,
+     window_to_at:$e, window_to_commits:((.sources // []) | map(select(.head != null) | {key:.repo, value:.head}) | from_entries),
+     done_item_ids:($R.claims.done | map(.id)), dropped_item_ids:($R.claims.dropped | map(.id)),
+     added_item_ids:($R.claims.added | map(.id)), decisions_count:$R.claims.decisions,
+     claims_count:$R.counts.claims, backed_count:$R.counts.backed, commits_count:$R.counts.commits,
+     trailered_count:$R.counts.trailered,
+     blocking_count:$b, minor_count:(($R.findings | length) - $b),
+     findings:($R.findings | map({check, severity, subject, detail, fix})),
+     missed_findings:($R.missed // []),
+     claim_accuracy:$R.scores.claim_accuracy, docs_accuracy:$R.scores.docs_accuracy,
+     coverage:$R.scores.coverage, misses_count:$R.scores.misses, docs_checked:$R.docs_checked} +
+    (if .subspaces then {child_report_ids:([.subspaces[] | .reports[] | select(.id != null and .store_id != "") |
+       {store_id, record_id:.id}])} else {} end)) as $r |
+    ($order | split(" ") | map(select(. as $k | $r | has($k)))) as $known |
+    reduce ($known + (($r | keys_unsorted) - $known))[] as $k ({}; . + {($k): $r[$k]})' "$facts" |
     yq -p=json -o=yaml -P '.'
 }

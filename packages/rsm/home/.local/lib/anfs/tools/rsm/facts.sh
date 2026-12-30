@@ -14,7 +14,7 @@
 #
 # The repos: the store's (its space's tree, source: entries too: dsm store show's), narrowed by the
 # entry's repos:, and the store itself. A repo is read from the commit the last report read up to
-# (its window.to.commits) to the commit at the window's end; with no such commit, by time.
+# (its window_to_commits) to the commit at the window's end; with no such commit, by time.
 # The store is always read (its claims' evidence); the entry's repos: may name it.
 #
 # The bash floor.
@@ -306,21 +306,8 @@ function indent(s) { match(s, /^[ \t]*/); return RLENGTH }
 END { flush() }
 '
 
-# Where dsm writes a report in the store in use, relative (its type's home: dsm doc create -n), once
-# a process each, into REPLY ("" when dsm says none)
-declare -gA RS_HOME=()
-_rs_report_home() {
-  local out
-  if [[ -z "${RS_HOME[$RS_DIR]+x}" ]]; then
-    RS_HOME[$RS_DIR]=""
-    if out=$(dsm doc create -n --json --type report --name rsm.md --replace --source "$RS_DIR" </dev/null 2>/dev/null); then
-      out=$(jq -r '.result.path // ""' <<< "$out")
-      out="${out%/*}"
-      [[ "$out" == "$RS_DIR"/* ]] && RS_HOME[$RS_DIR]="${out#"$RS_DIR"/}"
-    fi
-  fi
-  REPLY="${RS_HOME[$RS_DIR]}"
-}
+# Where the store in use keeps reports, relative (the kind's files: _rs_records_dir), into REPLY
+_rs_report_home() { _rs_records_dir; }
 
 # The store's claims as a JSON object on stdout: <start> <end> <base> <head> (the store's commits at
 # the window's start and end, "" none) <units file> <units then file> (_rs_units' at head and

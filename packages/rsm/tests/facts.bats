@@ -84,7 +84,7 @@ facts() { rsm fact list weekly-summary --json --since "2026-12-15 00:00 +08" "$@
   [[ "$output" == *"repos: nope is none of the store's repos"* ]]
   run rsm fact list none-such
   [ "$status" -eq 1 ]
-  [[ "$output" == *"no entry of acme's rsm.reports, and no report of that name"* ]]
+  [[ "$output" == *"no entry of acme's rsm.reports, and no report definition of that name"* ]]
 }
 
 @test "versions: each package's and stack's version bump in the window, from ppm's and stm's git history list" {

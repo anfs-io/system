@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
-# rsm run rollup: a parent space's report over the reports of the spaces below it, found through
-# dsm (the stores whose parent store is the space's), each report's front matter read, never the
-# process run again. Run: bats packages/rsm/tests/rollup.bats </dev/null
+# rsm run rollup: a parent space's report over the reports of its child spaces, found through dsm
+# (the stores whose parent store is the space's), each report's fields read, never the process run
+# again; child_report_ids names them, each a store and an id. Run: bats packages/rsm/tests/rollup.bats </dev/null
 
 load helper
 
@@ -22,16 +22,20 @@ setup() {
 @test "rollup reads each subspace's reports of the window; one with none is silent; the counts add up" {
   run rsm fact list rollup --json --since "2026-12-15 00:00 +08"
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" '.subspaces | map("\(.space):\(.reports | map(.path) | join(","))") | join(" ")')" = "acme/eng:reports/2026-12-15T0600-weekly-summary.md acme/ops:" ]
-  [ "$(jf "$output" '.subspaces[0].reports[0] | "\(.report) \(.counts.claims) \(.scores.claim_accuracy)"')" = "weekly-summary 1 1" ]
+  eng=$(cd "$HOME/spaces/acme/eng/docs" && dsm record list --type reports --json | jq -r '.[0].id')
+  engsid=$(cd "$HOME/spaces/acme/eng/docs" && dsm store show --json | jq -r .id)
+  [[ "$eng" == eng-* ]]
+  [ "$(jf "$output" '.subspaces | map("\(.space):\(.reports | map(.id) | join(","))") | join(" ")')" = "acme/eng:$eng acme/ops:" ]
+  [ "$(jf "$output" '.subspaces[0].reports[0] | "\(.report_definition) \(.store_id) \(.fields.claims_count) \(.fields.claim_accuracy)"')" = "anfs/weekly-summary $engsid 1 1" ]
   [[ "$(jf "$output" '.subspaces[0].reports[0].body')" == *"The service"* ]]
   [ "$(jf "$output" '.sources | length')" = 0 ]   # reads: [subspaces]: the space's own repos are not read
   [ "$(jf "$output" '.reconcile.findings | map("\(.check) \(.subject)") | join("|")')" = "silent acme/ops" ]
   [ "$(jf "$output" '.reconcile.counts | "\(.claims) \(.backed) \(.commits)"')" = "1 1 2" ]
   run rsm run rollup --since "2026-12-15 00:00 +08"
   [ "$status" -eq 1 ]
-  f=reports/2026-12-15T0600-rollup.md
-  [ "$(yq --front-matter=extract -o=json -I=0 '.subspaces' "$f")" = '[{"space":"acme/eng","store":"acme/eng/docs","reports":["reports/2026-12-15T0600-weekly-summary.md"]},{"space":"acme/ops","store":"acme/ops/docs","reports":[]}]' ]
+  f=$(dsm record list --type reports --json | jq -r '.[0].path')
+  [[ "$f" == */reports/acme-*-rollup-2026-12-15.md ]]
+  [ "$(yq --front-matter=extract -o=json -I=0 '.child_report_ids' "$f")" = "[{\"store_id\":\"$engsid\",\"record_id\":\"$eng\"}]" ]
   grep -q 'acme/eng: 1 report' "$f"
 }
 

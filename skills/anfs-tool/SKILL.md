@@ -46,7 +46,7 @@ Each thing a tool keeps MUST be one of three classes, by what it is, not by how 
 | Scope | any space or organisation | one space | one machine |
 | Lifetime | versioned | accumulates, dated, a lifecycle | disposable, rebuildable |
 | Where, format | a source; a manifest YAML | a document store; Markdown with front matter (a dsm type) | XDG state |
-| Examples | packages, images, spaces, skills | items, report outputs, notices | leases, caches, an index, run logs |
+| Examples | packages, images, spaces, skills | items, reports, notices | leases, caches, an index, run logs |
 
 Where its files go is the paths register's (core's `distro/lib/anfs/paths`, anfs-61j5z), never the
 tool's choice: its own directories are `anfs_tool_paths <tool>`'s `ANFS_<TOOL>_{CONFIG,DATA,STATE,CACHE}_HOME`
@@ -56,7 +56,7 @@ MUST NOT build such a path itself (`$ANFS_DATA_HOME/organizations/<org>/jobs/...
 agent writing one MUST NOT pick a directory for its tests or VMs: `agm job path <job> scratch|vms`.
 
 A tool MUST own a resource kind only when people author definitions for it; a tool MAY own only
-records or state. One thing can be both: a report's definition is a resource, its outputs are
+records or state. One thing can be both: a report definition is a resource, the reports are
 records. Every resource kind MUST have one manifest: `<kind>.yml`, or a standard format with an
 `x-` extension where one exists (pcm's `compose.yml` with `x-pcm`).
 

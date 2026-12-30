@@ -96,7 +96,6 @@ setup() {
   file docs/notes/bad.md "---\ntype: standard\ntitle: Bad\nstatus: final\nunit_id: nope\nitem_ids: [acme-zzzz]\ndecision_ids: [units/alpha.md#d9]\ncolour: red\nx-mine: 1\n---\n\n# Bad\n"
   file docs/notes/odd.md "---\ntype: canon\n---\n\nNo heading.\n"
   file docs/notes/plain.md "# Plain\n"
-  file docs/reports/2026-12-15T0600-weekly.md "---\ntype: report\ntitle: Weekly\ncreated_at: 2026-12-15\nwindow: {to: {at: x}}\nscores: {coverage: 1}\n---\n\n# Weekly\n"
   file docs/releases/acme-0.2.0.md "---\ntype: release\ntitle: acme 0.2.0\ncreated_at: 2026-12-15\nversion: 0.2.0\nsteps: []\n---\n\n# acme 0.2.0\n"
   file docs/context/2026-12-15T0600-acme.md "---\ntype: context\ntitle: Context of acme\ncreated_at: 2026-12-15\nspace: acme\ndigest: sha256:x\nfacts: {store: {open: 1}}\n---\n\n# Context: acme\n"
   file docs/context/plain.md "# Plain\n"
@@ -117,8 +116,7 @@ setup() {
   [[ "$output" == *$'notes/bad.md\tref\tfail\tdecision_ids: units/alpha.md#d9'* ]]
   [[ "$output" == *$'notes/bad.md\tfield\twarn\tunknown field: colour'* ]]
   [[ "$output" != *"x-mine"* ]]
-  # a report's and a release's fields are the tool's that wrote it (2.9.2): not unknown here
-  [[ "$output" != *"reports/"*"unknown field"* ]]
+  # a release's and a context's fields are the tool's that wrote it (2.9.2): not unknown here
   [[ "$output" != *"releases/"* ]]
   [[ "$output" != *"context/2026"* ]]
   [[ "$output" == *$'context/plain.md\tuntyped\twarn'* ]]
@@ -154,7 +152,7 @@ setup() {
   run dsm doc create --type standard --unit alpha --items acme-k3q7 --description "How ids are made." "Ids"
   [ "${lines[0]}" = "~/docs/standards/ids.md" ]
   grep -q '^status: draft$' standards/ids.md && grep -q '^unit: alpha$' standards/ids.md && grep -q '^items: \[acme-k3q7\]$' standards/ids.md
-  run dsm doc create --type report "x"
+  run dsm doc create --type context "x"
   [ "$status" -eq 64 ]
   run dsm doc create --type standard --unit nope "y"
   [ "$status" -eq 1 ]

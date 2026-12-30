@@ -1,7 +1,9 @@
 # rsm — report suite manager
 
 A space's reports: what its document store claims was done, checked against what its repositories
-show, written for a reader as a document in the store.
+show, written for a reader as a record in the store. A report is Quire's second document type
+(`quire show report`, QUIRE.md in anfs/quire): its id the store's, its name derived, its fields
+flat; rsm keeps the kind (`reports`, `reports/<id>-<slug>.md`), dsm its files.
 
 Every report runs one process over a window, from where the last report of its entry ended to
 now:
@@ -14,15 +16,15 @@ now:
 3. **Reconcile.** Each difference is a finding with one fix, weighted blocking or minor, and the
    scores are counted, never estimated.
 4. **Write.** The narrative for the report's reader (a command you name; none: rsm writes the
-   counted sections), checked against the facts, then the document, its front matter for agents
-   and the next report.
+   counted sections), checked against the facts, then the record, its fields for agents and the
+   next report.
 
-The stores, their repos and the spaces below are dsm's, and so are a store's documents, which
-records a commit's trailers name, and where a report is written; its items and units are wim's:
-rsm asks their commands (`dsm store show`, `doc --front-matter`, `question`, `git history ls`,
-`doc create -n` and `doc create --from`; `wim list --at`, `wim unit list --at`; `depends: [dsm,
-wim]`), never their files or wsm's layout
-(anfs-860hm: one tool keeps each kind).
+The stores, their repos and the spaces below are dsm's, and so are a store's documents and
+records, which records a commit's trailers name, and a report's file; its items and units are
+wim's; what a report is, Quire's: rsm asks their commands (`dsm store show`, `record list`,
+`record create`, `record update`, `show --text`, `question`, `git history ls`; `wim list --at`,
+`wim unit list --at`; `quire type show report`; `depends: [dsm, wim, quire]`), never their files
+or wsm's layout (anfs-860hm: one tool keeps each kind).
 
 ## Install
 
@@ -34,29 +36,38 @@ ppm install anfs/rsm
 
 | Command | What it does |
 | --- | --- |
-| `rsm list` | The report resources in the sources: `REPORT AUDIENCE DESCRIPTION`, the report its `<org>/<name>` (`--json`: `report`, `audience`, `description`, `path`, `shadowed`) |
-| `rsm show <report>` | One resource's settings, its source and the sources it shadows |
-| `rsm entry list` | The space's entries (`space.yml`'s `rsm.reports`): `ENTRY REPORT AUDIENCE READS LAST` |
+| `rsm list [entry]` | The reports written in the store: `REPORT NAME ENTRY FINDINGS COVERAGE`, oldest first by their window's end (`--json`: the rows of its view, `views.sql`, as `dsm record list --view rsm` and dsmd give them) |
+| `rsm show <report>` | One report, by its id or path: its fields as written and its name, derived |
+| `rsm report-type show` | The store's report type: Quire's as the store applies it (`--json`: `quire type show report`'s object; the SDK's models read it) |
+| `rsm definition list` | The report definitions in the sources: `DEFINITION AUDIENCE DESCRIPTION`, the definition its `<org>/<name>` (`--json`: `definition`, `audience`, `description`, `path`, `shadowed`) |
+| `rsm definition show <definition>` | One definition's settings, its source and the sources it shadows |
+| `rsm entry list` | The space's entries (`space.yml`'s `rsm.reports`): `ENTRY DEFINITION AUDIENCE READS LAST` |
 | `rsm fact list <entry> [--since] [--until]` | The facts of the entry's window, gathered with no AI: claims, evidence, findings, scores (`--json`: what the narrative is given) |
 | `rsm activity show [--since] [--until] [--repos a,b]` | What the space did in a window, with no entry and no reconcile: its repos' commits by trailer, versions, branches, the store's items and decisions, the events (`--json`: what other tools read; cxm does) |
-| `rsm run <entry>... [-n] [-f] [--commit] [--notify]`; `rsm run --due [-a]` | Write the reports: `reports/<YYYY-MM-DD>THHMM-<entry>.md` in the store |
-| `rsm validate [report...]` | The resources' `report.md` (the default: `rsm validate`): its front matter as rsm reads it (each setting, `since:` a time, `schedule:` one rsm runs), a key it does not read, a body; static, `--staged` at pre-commit. The validate group's rows: `THING RULE STATUS DETAIL` |
-| `rsm output validate <file>...` | A written report's narrative against its window's facts, gathered again (the store and its repos' history): its checks' findings (`trace.commit`, `trace.version`, `trace.item`, `internals`, `percent`), each a fail; `rsm run` checks a draft with the same rules |
-| `rsm output list [entry]` | The reports written in the store: `DOCUMENT ENTRY END FINDINGS COVERAGE` (DOCUMENT: the written report) |
+| `rsm run <entry>... [-n] [-f] [--commit] [--notify]`; `rsm run --due [-a]` | Write the reports: a record each, `reports/<id>-<slug>.md` in the store (`dsm record create`: the id the store's) |
+| `rsm validate [report...]` | A written report's narrative against its window's facts, gathered again (the store and its repos' history): its checks' findings (`trace.commit`, `trace.version`, `trace.item`, `internals`, `percent`), each a fail; none named: every report of the store; `rsm run` checks a draft with the same rules. The validate group's rows: `THING RULE STATUS DETAIL` |
+| `rsm definition validate [definition...]` | The definitions' `report.md`: its front matter as rsm reads it (each setting, `since:` a time, `schedule:` one rsm runs), a key it does not read, a body; static, `--staged` at pre-commit |
 | `rsm config list \| set NAME=value` | rsm's settings |
+
+Every command is in the toolkit API (`rpc: true`: `rsm.report.list`, `rsm.report.show`,
+`rsm.report_type.show`, ...; the reads by their verbs). anfsd answers `dsm.record.list {view:
+rsm}` from dsmd's index, as wim's.
 
 The store is `--store`'s (any of its names: its id, its wsm repository id, its label: `dsm store
 list`) or `--space`'s, else the current directory's, else the only one. `rsm help reports` and `rsm help narrative` are the manual.
 
 Exit codes: 0 done; 1 not found, or a report written with findings, or held by them (`waits:`);
-64 usage; 69 unavailable (no dsm); 73 a report with the same end exists (`-f` replaces it).
+64 usage; 69 unavailable (no dsm, no quire); 73 a report of the entry with the same end exists
+(`-f` writes it again, its id and file kept).
 
-## Resources
+## Report definitions
 
-A source's `reports/<name>/report.md`, one folder per resource (room beside it for a rubric,
-examples, a judge's calibration later). The same name in two sources: the higher-priority one is
-the report (`rsm list --json`'s `shadowed`; `rsm show <source>/<name>` reads a shadowed one). The
-front matter holds its settings, the body what the narrative is told: the reader, the sections.
+A source's `report-definitions/<name>/report.md`, one folder per definition (room beside it for a
+rubric, examples, a judge's calibration later). The same name in two sources: the higher-priority
+one is the definition (`rsm definition list --json`'s `shadowed`; `rsm definition show
+<source>/<name>` reads a shadowed one). The front matter holds its settings, the body what the
+narrative is told: the reader, the sections. A report names its definition as `<source>/<name>`
+(`report_definition: anfs/release-notes`), a plain value.
 
 ```markdown
 ---
@@ -73,7 +84,7 @@ The reader is the space's owner ... **Sections, in order:** ...
 
 core ships four, generic (none names a role):
 
-| Report | Reads | Checks | For |
+| Definition | Reads | Checks | For |
 | --- | --- | --- | --- |
 | `weekly-summary` | the space | trace, internals | the owner, outcomes in plain words (an entry's `checks: [trace]` lets the internals in) |
 | `rollup` | the child spaces' reports | trace | the owner of a space with spaces below it |
@@ -83,7 +94,7 @@ core ships four, generic (none names a role):
 ### The resource standard
 
 Of the six parts (core AGENTS.md, "Resources: the standard"): 1, one folder per resource
-(`report.md` the marker), and 2, source priority, are rsm's now. Reports are read where they
+(`report.md` the marker), and 2, source priority, are rsm's now. Definitions are read where they
 are, never installed, so 4 (install by address) and 5 (live links) have nothing to act on yet;
 3 (`from:`) and 6 (a skill for writing one) are plan anfs-esvxe's next slices.
 
@@ -96,8 +107,8 @@ anfs-98gdy), its `reports` the entries:
 # rsm: the reports the space runs
 rsm:
   reports:
-    - name: weekly              # the entry; its reports' file names end in it
-      report: weekly-summary    # the resource (default: name)
+    - name: weekly              # the entry; its reports' entry: says it
+      report: weekly-summary    # the definition (default: name)
       repos: [app, infra]       # of the space's repos (its tree, its source: entries too); default all
       waits: blocking
     - name: rollup
@@ -105,7 +116,7 @@ rsm:
       subspace_report: weekly-summary
 ```
 
-A name with no entry, that a resource has, runs that resource as it is (`rsm run digest`).
+A name with no entry, that a definition has, runs that definition as it is (`rsm run digest`).
 
 | Setting | Default | What |
 | --- | --- | --- |
@@ -140,50 +151,64 @@ dsm count too).
 
 Scores, counted: `claim_accuracy` (items done that commits back, over items done),
 `coverage` (commits with a trailer, over all), `docs_accuracy` (null: the docs-checking step is
-not built), `misses` (the last report's window reconciled again now: the findings it did not
-list). A rollup adds up its child spaces' `counts`.
+not built), `misses_count` (the last report's window reconciled again now: the findings it did
+not list). A rollup adds up its child spaces' counts.
 
 ## The report
 
-Written by `dsm doc create --type report --from` as `<YYYY-MM-DD>THHMM-<entry>.md` at the type's home
-(the store's `reports/`), a dsm document of type `report` (FORMAT.md 2.9; dsm leaves a report's own
-fields alone); `dsm doc create -n` says where before it is written:
+A record of the store, Quire's report type (`quire show report`; QUIRE.md, "The report", has
+every field): written by `dsm record create --type reports --from` (the store gives its id, its
+file the kind's place, `reports/<id>-<slug>.md`, the slug its name's), read back through `dsm
+record list --type reports` and `dsm show <id> --text`. Its fields are flat, named by the naming
+standard (`_id`, `_ids`, `_at`, `_count`; no map of rsm's own: cowboy, anfs-stvz8), in the type's
+order:
 
 ```yaml
 type: report
-title: Weekly summary
+id: acme-x7k2                          # the store's: no meaning in it
+title: Weekly summary                  # its definition's title
 description: "acme: 2 done, 3 commits, 2 findings (1 blocking)"
-date: "2026-12-15"
+created_at: "2026-12-15T06:00:00+08:00"
 generated: {by: rsm, at: "2026-12-15T06:00:00+08:00"}
-items: [acme-d0n1, acme-n0ev]          # done and dropped: dsm lists the report beside them
-report: weekly-summary                 # the resource
+item_ids: [acme-d0n1, acme-n0ev]       # done and dropped: an item's reports
+report_definition: anfs/weekly-summary # <source>/<name>
 entry: weekly-summary                  # the space's entry
-space: acme
-store: acme/docs
+space_id: acme
+store_id: 2d3abb6b76                   # the store's id
 audience: owner
-window:
-  from: {at: "2026-12-15T00:00:00+08:00", commits: {}}
-  to: {at: "2026-12-15T06:00:00+08:00", commits: {app: ffa3ba4d6160, docs: 2c7cd8d42423}}
-claims: {done: [acme-d0n1, acme-n0ev], dropped: [], added: [acme-w41t], decisions: 1}
-counts: {claims: 2, backed: 1, commits: 3, trailered: 2}
-findings:
-  blocking: 1
-  minor: 1
-  missed: []
-  list: [{check: claim, severity: blocking, subject: acme-n0ev, detail: ..., fix: ...}, ...]
-scores: {claim_accuracy: 0.5, docs_accuracy: null, coverage: 0.67, misses: 0}
+window_from_at: "2026-12-15T00:00:00+08:00"
+window_from_commits: {}
+window_to_at: "2026-12-15T06:00:00+08:00"
+window_to_commits: {app: ffa3ba4d6160, docs: 2c7cd8d42423}
+done_item_ids: [acme-d0n1, acme-n0ev]
+dropped_item_ids: []
+added_item_ids: [acme-w41t]
+decisions_count: 1
+claims_count: 2
+backed_count: 1
+commits_count: 3
+trailered_count: 2
+blocking_count: 1
+minor_count: 1
+findings: [{check: claim, severity: blocking, subject: acme-n0ev, detail: ..., fix: ...}, ...]
+missed_findings: []
+claim_accuracy: 0.5
+docs_accuracy: null
+coverage: 0.67
+misses_count: 0
 docs_checked: []
-subspaces: [...]                       # a rollup's: each space, its store, the reports it read
+child_report_ids: [...]                # a rollup's: each report it read, {store_id, record_id}
 ```
 
-Then the title, the Period line, the body and rsm's appendix. The next report of the entry starts
-at `window.to`: its time, and each repo's commit (a repo read from that commit to the window's
-end, so no commit is counted twice or missed; with none, by time).
+Its name is derived, never stored: its title and the day it was written (`Weekly summary,
+2026-12-15`). Then the title, the Period line, the body and rsm's appendix. The next report of the
+entry starts at `window_to_at`, from each repo's commit in `window_to_commits` (a repo read from
+that commit to the window's end, so no commit is counted twice or missed; with none, by time).
 
 ## The narrative
 
 `ANFS_RSM_NARRATIVE` is a shell command line, run with `sh -c` in an empty temporary directory: the
-prompt on stdin (rsm's rules, `~/.local/lib/anfs/tools/rsm/prompt.md`; the resource's body; the entry's
+prompt on stdin (rsm's rules, `~/.local/lib/anfs/tools/rsm/prompt.md`; the definition's body; the entry's
 last report as the example; the facts as JSON), the body (Markdown) on stdout, exit 0. Its
 environment adds `RSM_REPORT`, `RSM_ENTRY`, `RSM_AUDIENCE`. rsm names no model or agent: a package
 that has one sets the command. Unset, rsm writes the counted sections (done, dropped, added, what
@@ -200,13 +225,14 @@ waits on the owner).
 | `ANFS_RSM_RETRIES` | 1 | more tries, with the checks' findings |
 | `ANFS_RSM_PLAIN_WORDS` | `core stack system docs dev events setup ui base` | words the internals check lets a plain report use |
 
-How a report is written, checked and held is its resource's and its entry's, never this
+How a report is written, checked and held is its definition's and its entry's, never this
 machine's.
 
 ## Tests
 
-`bats packages/rsm/tests/<file>.bats </dev/null` (rsm, facts, run, rollup): a temp HOME, this
-checkout's anfs, dsm and wim, the stubs of dsm's helper; the narrative is a stub, no model is called.
+`bats packages/rsm/tests/<file>.bats </dev/null` (rsm, facts, run, rollup, validate): a temp
+HOME, this checkout's anfs, dsm, wim and quire, rsm's kinds and view declared as ppm's install
+declares them, the stubs of dsm's helper; the narrative is a stub, no model is called.
 
 ## Not yet
 

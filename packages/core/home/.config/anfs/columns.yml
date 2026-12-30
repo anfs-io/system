@@ -25,6 +25,7 @@ kinds:
   - PERSON
   - DEVICE
   - REPORT
+  - DEFINITION
   - RELEASE
   - BLUEPRINT
   - TARGET

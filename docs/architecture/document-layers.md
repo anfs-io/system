@@ -21,7 +21,8 @@ installed to read it; the [glossary](../concepts/glossary.md) has the words, and
    (`dsm doc`: guides, standards, research, reviews, notes); rsm, vrm and cxm for reports,
    releases and context. A tool reads your request, checks what you may do, and applies Quire.
 3. **Quire**: anfs's standard document types, what records mean. An item's fields and the values
-   each may take, its kinds, its workflow and the category of each state, its name and its log;
+   each may take, its kinds, its workflow and the category of each state, its name and its log; a
+   report's window, counts, findings and the items it names;
    how records relate to one another (references, attachments, questions on any record, the
    order of items). Quire says what a record means, never where it is kept or how its bytes are
    written. Its rules (which states close an item, a loop in `blocked_by_ids:` refused) run once, in the
@@ -61,6 +62,7 @@ flowchart TB
     direction LR
     qi["items: fields, workflow states and categories, name, blocked_by_ids, log"]
     qr["how records relate: refs, attachments, questions on any record"]
+    qrep["reports: a snapshot, its window, counts, findings and items"]
     qo["other kinds' document types, later"]
   end
   subgraph L4["4. The store engine: dsm record, the index, git"]

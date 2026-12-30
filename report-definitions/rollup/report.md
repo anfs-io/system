@@ -8,8 +8,8 @@ appendix: findings
 ---
 
 The reader is the parent space's owner, who sees the spaces below it only through their reports.
-The facts' `subspaces` hold each space below and the reports it wrote in the window: their front
-matter (the window, the counts, the findings, the scores) and their body. Do not repeat the
+The facts' `subspaces` hold each space below and the reports it wrote in the window: their
+fields (the window, the counts, the findings, the scores) and their body. Do not repeat the
 process those reports ran: read them, and say what they add up to. A space below with no report
 in the window is a finding (`silent`); say so plainly.
 

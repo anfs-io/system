@@ -16,7 +16,7 @@ A release goes through four stages. vrm writes each one to the release's state a
    each installed tool's `validate <noun> --at <commit>` for the kinds the commit holds
    (`ppm validate`, ...), and its git hooks path (`anfs installation validate`: none, or one
    not there, fails). A fail there stops the release, past no `-y`: fix it, cut again. Then rsm
-   reconciles the window, using the notes' report resource, a row a finding. Blocking findings
+   reconciles the window, using the notes' report definition, a row a finding. Blocking findings
    stop the release. That is a setting: the resource's `gate.waits`. The person may go on past
    them: the gate asks at a terminal, and `-y` goes on without one; the release's record names the
    override and the findings it passed. When the gate passes, rsm writes the release notes into
@@ -112,7 +112,7 @@ steps: {}                  # plugins by stage: not yet (see below)
 | `parts[].versions` | `release` (the default): freeze's `versions` step sets the part's resources to the release's version. `own`: the part is tagged with the release (in its order, even when unchanged) and pushed, but its resources keep their own versions: no `versions` step, and no `version_file` |
 | `parts[].version_file` | A file in the part's repo that carries the release's version, one line, for readers that do not parse YAML (anfs's `distro/lib/anfs/VERSION`, which `anfs --version` reads). Freeze's `versions` step sets it with the resources, in the same commit |
 | `parts[].formula` | A Homebrew formula the part's release sets to its tag's tarball: `repo` (the tap, `owner/name`, found like a part's checkout), `file` (one, or a list: several formulas from the one tarball), `url` (a template, as `releases_to.sums`); `remote:` and `branch:` as a part's (below) |
-| `notes.report` | The rsm report resource that the gate runs (default `release-notes`) |
+| `notes.report` | The rsm report definition that the gate runs (default `release-notes`) |
 | `notes.publish` | Where freeze publishes the notes in the notes' part, as `<major>-<minor>.md`. A page already there that vrm did not write is kept |
 | `notes.part` | The part that holds the notes (default: the last part) |
 

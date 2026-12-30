@@ -103,17 +103,17 @@ setup() { vrm_setup; acme_release; }
   run vrm freeze acme
   [ "$status" -eq 1 ]
   [[ "$output" == *"the gate stopped the release"*"or -y"* ]]
-  [ ! -e reports/2026-12-15T0700-release-notes.md ]
+  [ -z "$(notes_at 07:00)" ]
   # the resource's setting: findings do not hold it
   printf 'gate: {waits: none}\n' >> $HOME/mine/releases/acme/release.yml
   run vrm gate acme -n
   [ "$status" -eq 0 ]
   [[ "$output" == *"acme-n0ev"$'\t'"reconcile.claim"$'\t'"warn"* ]] || { echo "$output"; false; }
   [[ "$output" == *"passed"*"gate.waits: none"* ]]
-  [ ! -e reports/2026-12-15T0700-release-notes.md ]
+  [ -z "$(notes_at 07:00)" ]
   run vrm gate acme
   [ "$status" -eq 0 ]
-  [ -f reports/2026-12-15T0700-release-notes.md ]
+  [ -n "$(notes_at 07:00)" ]
 }
 
 @test "gate: one table, the family's rows of each part at the cut, then the reconcile's; a part whose repo runs no git hooks (no hooksPath, one not there) fails it, naming the fix" {

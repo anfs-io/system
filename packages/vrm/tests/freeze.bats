@@ -13,7 +13,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
 @test "cut, gate, freeze stopped at runtime's sums (not there in time), resumed as they appear, record: every part tagged and pushed in order" {
   vrm cut acme
   vrm gate acme
-  [ -f reports/2026-12-15T0600-release-notes.md ]
+  [ -n "$(notes_at 06:00)" ]
   run vrm freeze acme
   [ "$status" -eq 1 ]
   url="${SUMS_URL/\{tag\}/v0.2.0}"
@@ -146,7 +146,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   [[ "$output" == *"the gate overridden (-y), past 1 findings"* ]]
   st="$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json"
   [ "$(jq -r '"\(.gate.outcome) \(.gate.override.by) \(.gate.override.findings | map(.subject) | join(","))"' "$st")" = "overridden -y acme-n0ev" ]
-  [ -f reports/2026-12-15T0700-release-notes.md ]
+  [ -n "$(notes_at 07:00)" ]
   run vrm freeze acme
   [ "$status" -eq 0 ]
   run vrm record acme

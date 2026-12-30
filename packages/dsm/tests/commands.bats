@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 # The commands other tools call instead of touching the store's files (anfs-860hm: one tool keeps
 # each kind): store show --path (the store a file is in), doc create --from (rsm's, vrm's and cxm's
-# documents written whole), doc create -n (where it would write: rsm's report's path before it is
-# written), doc list --front-matter (each document's whole: rsm's reports), store show with no
+# documents written whole), doc create -n (where it would write: a tool's document's path before
+# it is written), doc list --front-matter (each document's whole: cxm's contexts), store show with no
 # store (the current directory's), store path (a store by its name or a space; cd's: core's
 # cd.bats), and git history ls (core's git group, dsm's own: a window's commits, their trailers
 # read: rsm's evidence; items, several; a Dsm-Item: above a blank line, and --trailer:
@@ -76,14 +76,17 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [[ "$output" == *"version: no field of a note"* ]]
   run dsm doc create --type note --from - <<< $'---\ntype: adr\ntitle: N\n---\n'
   [ "$status" -eq 64 ]
-  run dsm doc create --type report --from - <<< $'---\ntitle: [unclosed\n---\n'
+  run dsm doc create --type context --from - <<< $'---\ntitle: [unclosed\n---\n'
   [ "$status" -eq 65 ]
-  run dsm doc create --type report --name ../x.md --from - <<< $'# R\n'
+  run dsm doc create --type context --name ../x.md --from - <<< $'# R\n'
   [ "$status" -eq 64 ]
-  # no front matter: one made from its heading (a report: dated)
-  run dsm doc create --json --type report --name r.md --from - <<< $'# The weekly\n\nText.\n'
+  # no front matter: one made from its heading (a context: dated)
+  run dsm doc create --json --type context --name r.md --from - <<< $'# The weekly\n\nText.\n'
   [ "$status" -eq 0 ]
-  [ "$(yq --front-matter=extract -o json -I0 '[.type, .title, .created_at]' reports/r.md)" = '["report","The weekly","2026-12-15T00:00:00+00:00"]' ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.type, .title, .created_at]' context/r.md)" = '["context","The weekly","2026-12-15T00:00:00+00:00"]' ]
+  # a report is no document: rsm's record kind (dsm record create)
+  run dsm doc create --type report --name r.md --from - <<< $'# R\n'
+  [ "$status" -eq 64 ]
   # without --from a tool's type is not made
   run dsm doc create --type release 'x'
   [ "$status" -eq 64 ]
@@ -122,41 +125,41 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 }
 
 @test "doc create -n: where it would write and whether a document is there, the write's checks made, nothing written" {
-  run dsm doc create -n --json --type report --name weekly.md
+  run dsm doc create -n --json --type context --name weekly.md
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" '.result | "\(.path) \(.type) \(.exists)"')" = "$HOME/docs/reports/weekly.md report false" ]
-  [ ! -e reports/weekly.md ]
+  [ "$(jf "$output" '.result | "\(.path) \(.type) \(.exists)"')" = "$HOME/docs/context/weekly.md context false" ]
+  [ ! -e context/weekly.md ]
   run dsm doc create -n --type note 'A note'
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "~/docs/notes/a-note.md" ]
   [ ! -e notes/a-note.md ]
-  dsm doc create --type report --name weekly.md --from - <<< $'# W\n' >/dev/null
+  dsm doc create --type context --name weekly.md --from - <<< $'# W\n' >/dev/null
   # there: 73 as the write is, unless --replace (exists true); with --from the document is checked
-  run dsm doc create -n --type report --name weekly.md
+  run dsm doc create -n --type context --name weekly.md
   [ "$status" -eq 73 ]
-  run dsm doc create -n --json --type report --name weekly.md --replace
+  run dsm doc create -n --json --type context --name weekly.md --replace
   [ "$status" -eq 0 ]
   [ "$(jf "$output" .result.exists)" = true ]
   run dsm doc create -n --type note --from - <<< $'---\ntitle: N\nversion: 1\n---\n'
   [ "$status" -eq 65 ]
-  run dsm doc create -n --type report
+  run dsm doc create -n --type context
   [ "$status" -eq 64 ]
-  [ "$(cat reports/weekly.md)" = "$(printf -- '---\ntype: report\ntitle: "W"\ncreated_at: "2026-12-15T00:00:00+00:00"\n---\n\n# W')" ]
+  [ "$(cat context/weekly.md)" = "$(printf -- '---\ntype: context\ntitle: "W"\ncreated_at: "2026-12-15T00:00:00+00:00"\n---\n\n# W')" ]
   # its grant is the command's: a write (cli.sh has no read-if); the reads rsm calls are reads
-  [ "$(dsm __grant doc create -n --type report --name x.md | tr '\0' ' ')" = "write doc create " ]
+  [ "$(dsm __grant doc create -n --type context --name x.md | tr '\0' ' ')" = "write doc create " ]
   for c in "doc list --front-matter" "list --at HEAD" "store show" "git history list acme-k3q7"; do
     [ "$(dsm __grant $c | tr '\0' ' ')" = "read $(sed -E 's/ (-|acme-).*//' <<< "$c") " ]
   done
 }
 
 @test "doc --front-matter: each document's front matter whole in fields, nested keys too; none: {}; without it null" {
-  dsm doc create --type report --name r1.md --from - <<< $'---\ntitle: R1\nentry: weekly\nwindow: {to: {at: "2026-12-15T06:00:00+08:00"}}\n---\n\n# R1\n' >/dev/null
-  dsm doc create --type report --name r2.md --from - <<< $'# R2\n' >/dev/null
+  dsm doc create --type context --name r1.md --from - <<< $'---\ntitle: R1\nentry: weekly\nwindow: {to: {at: "2026-12-15T06:00:00+08:00"}}\n---\n\n# R1\n' >/dev/null
+  dsm doc create --type context --name r2.md --from - <<< $'# R2\n' >/dev/null
   file docs/notes/plain.md "# Plain\n"
-  run dsm doc list --type report --front-matter --json
+  run dsm doc list --type context --front-matter --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '[.[] | [.path, .fields.entry, .fields.window.to.at, .fields.title]] | sort | map(join(" ")) | join(",")')" = \
-    "reports/r1.md weekly 2026-12-15T06:00:00+08:00 R1,reports/r2.md   R2" ]
+    "context/r1.md weekly 2026-12-15T06:00:00+08:00 R1,context/r2.md   R2" ]
   run dsm doc list --front-matter --json
   [ "$(jf "$output" '.[] | select(.path == "notes/plain.md") | .fields | tojson')" = '{}' ]
   run dsm doc list --json

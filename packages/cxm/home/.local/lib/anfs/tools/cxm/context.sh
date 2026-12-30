@@ -6,7 +6,7 @@
 #                its repos; its space.yml (followed to the source it is linked from) and the
 #                definition there (cxm.context, its cxm: block)
 #   the facts    rsm's command (rsm activity show --json: the window's commits, items, decisions,
-#                events); wim list (the items open); rsm output list (the latest report of each
+#                events); wim list (the items open); rsm list (the latest report of each
 #                entry); the repos' files at HEAD (languages, manifests, the detectors' topics)
 #   the record   context/<YYYY-MM-DD>THHMM-<space>.md in the store (a dsm document, type
 #                context): the facts and their digest in the front matter, the rendering below;
@@ -348,7 +348,7 @@ _cx_facts() {
   jq -e 'type == "array"' "$tmp/items.json" >/dev/null 2>&1 || echo '[]' > "$tmp/items.json"
   echo '[]' > "$tmp/reports.json"
   if [[ "$(jq -r '.reports' <<< "$CX_DEF")" != false ]]; then
-    rsm output list --json --store "$CX_STORE_LABEL" > "$tmp/reports.json" 2>/dev/null </dev/null || echo '[]' > "$tmp/reports.json"
+    rsm list --json --store "$CX_STORE_LABEL" > "$tmp/reports.json" 2>/dev/null </dev/null || echo '[]' > "$tmp/reports.json"
     jq -e 'type == "array"' "$tmp/reports.json" >/dev/null 2>&1 || echo '[]' > "$tmp/reports.json"
   fi
   echo '{}' > "$tmp/comp.json"
@@ -380,7 +380,7 @@ _cx_facts() {
            untrailered:($C | map(select(.trailer == null)) | length)}),
         events:($A.events.counts // {} | if ($def.events | length) > 0 then with_entries(select(.key as $k | $def.events | index([$k]))) else . end),
         composition:$c[0],
-        reports:($r[0] | group_by(.entry) | map(last | {entry, file:(.file | sub(".*/reports/"; "reports/")), end, findings, coverage}))
+        reports:($r[0] | group_by(.entry) | map(last | {entry, id, name, end:.window_to_at, findings:.findings_count, coverage}))
       }
     }' > "$tmp/out.json"
   cat -- "$tmp/out.json"
@@ -427,7 +427,7 @@ def list(xs; f): xs | map(f) | .[];
 (if ($F.composition.topics // [] | length) > 0 then "- Topics: " + ($F.composition.topics | join(", ")) + "." else empty end),
 (if ($F.activity.repos | length) > 0 then "- Commits in the window: " + ($F.activity.repos | map("\(.repo) \(.commits)") | join(", ")) + "." else "- No commits in the window." end),
 "",
-(if ($F.reports | length) > 0 then "## Reports", "", list($F.reports; "- \(.entry): \(.file)\(if .findings then " (" + (.findings | tostring) + " findings)" else "" end)"), "" else empty end),
+(if ($F.reports | length) > 0 then "## Reports", "", list($F.reports; "- \(.entry): \(.name) (\(.id))\(if .findings then " (" + (.findings | tostring) + " findings)" else "" end)"), "" else empty end),
 "## How work is done here",
 "",
 "- Work is written down in the document store \($R.store) (wim list, wim show <id>); a commit for an item carries the trailer Dsm-Item: <id>.",

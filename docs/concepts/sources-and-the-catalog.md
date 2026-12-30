@@ -199,7 +199,7 @@ directory). Merged across sources by priority, they are **the catalog**: everyth
 | `stacks/` | anfs | `stacks/<name>/stack.yml` |
 | `people/` | hrm | `people/<handle>/person.yml`: a person's record, read where it is |
 | `devices/` | dvm | `devices/<name>/device.yml`: a host's record and its joins to hubs, read where it is |
-| `reports/` | rsm | `reports/<name>/report.md` (read where it is, never installed) |
+| `report-definitions/` | rsm | `report-definitions/<name>/report.md` (read where it is, never installed) |
 | `releases/` | vrm | `releases/<name>/release.yml`: a release's parts, in order (read where it is, never installed) |
 | `blueprints/` | none in core | `blueprints/<name>/blueprint.yml`: a kind of infrastructure made outside this machine (OpenTofu), its contract beside an implementation per provider; a tool outside core applies it |
 | `targets/` | none in core | `targets/<name>/target.yml`: a place to make it (a cloud or DNS account) and how to reach it, credentials as references |

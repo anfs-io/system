@@ -2,15 +2,18 @@
 #
 # Every test runs the package's scripts linked into a HOME in the per-test temp directory, as ppm
 # links them (~/.local/bin/rsm, ~/.local/lib/anfs/tools/rsm), with every XDG_* directory inside it. anfs's
-# libraries, dsm and wim (their commands: rsm reads the stores, their items and units through
-# them) are this checkout's (../anfs, ../dsm, ../wim), else ANFS_TEST_LIB's, DSM_TEST_PKG's and
-# WIM_TEST_PKG's. The sources are this checkout (core:
-# its reports/ resources) and the test's own (a source "mine"), listed and linked as anfs source
-# update does. anfs and wsm are stubs (dsm's helper: they print what the test registered); no
+# libraries, dsm, wim and quire (their commands: rsm reads the stores, their items and units, and
+# what a report is through them) are this checkout's (../anfs, ../dsm, ../wim, ../quire), else
+# ANFS_TEST_LIB's, DSM_TEST_PKG's, WIM_TEST_PKG's and QUIRE_TEST_PKG's. rsm's record kind (reports)
+# and its view are in the kinds register's and the declared cache, as ppm's install writes them.
+# The sources are this checkout (core: its report-definitions/) and the test's own (a source
+# "mine"), listed and linked as anfs source update does. anfs and wsm are stubs (dsm's helper: they print what the test registered); no
 # narrative command runs but the stub here, which never calls a model.
 
 # dsm's helper: not, file, repo, the stubs (anfs source ls, wsm repo list, wsm ls), wsm_repo, wsm_space
 _RSM_PKG=$(cd -P "$BATS_TEST_DIRNAME/.." && pwd -P)
+# rsm's own package (this file's), whoever's tests load it (cxm's do)
+_RSM_SELF=$(cd -P "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 _RSM_DSM="${DSM_TEST_PKG:-$_RSM_PKG/../dsm}"
 _RSM_WIM="${WIM_TEST_PKG:-$_RSM_PKG/../wim}"
 _RSM_QUIRE="${QUIRE_TEST_PKG:-$_RSM_PKG/../quire}"
@@ -35,7 +38,7 @@ rsm_setup() {
   mkdir -p "$HOME/.local/lib/anfs/tools"
   ln -sfn "$wim/home/.local/lib/anfs/tools/wim" "$HOME/.local/lib/anfs/tools/wim"
   ln -sfn "$wim/home/.local/bin/wim" "$HOME/.local/bin/wim"
-  # quire, the item type wim reads (quire type show item)
+  # quire, the item type wim reads and the report type rsm reads (quire type show item|report)
   local quire
   quire=$(cd -P "$_RSM_QUIRE" && pwd -P)
   mkdir -p "$HOME/.local/share/anfs/tools"
@@ -46,6 +49,11 @@ rsm_setup() {
   mkdir -p "$HOME/.local/lib/anfs/tools"
   ln -s "$PKG/home/.local/lib/anfs/tools/rsm" "$HOME/.local/lib/anfs/tools/rsm"
   ln -s "$PKG/home/.local/bin/rsm" "$HOME/.local/bin/rsm"
+  # rsm's kinds (its record type reports, kept by dsm) and its view, as ppm's install declares them
+  BATS_TEST_TMPDIR=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P) seed_kinds rsm
+  mkdir -p "$XDG_STATE_HOME/anfs/declared"
+  printf 'anfs/rsm\t%s\t{"sql":"home/.local/lib/anfs/tools/rsm/views.sql","rows":"rsm_report_list_json"}\n' "$_RSM_SELF" \
+    > "$XDG_STATE_HOME/anfs/declared/dsm.view"
   # ppm and stm, this checkout's (rsm reads the version bumps from their git history list)
   ln -s "$CORE/distro/bin/ppm" "$HOME/.local/bin/ppm"
   ln -s "$CORE/distro/bin/stm" "$HOME/.local/bin/stm"
@@ -57,7 +65,7 @@ rsm_setup() {
   RSM="$HOME/.local/bin/rsm"
   # the sources: the test's own organisation (mine) first, then this checkout as organisation
   # anfs's kernel source (the tool's own list, a temp one: sources/anfs/kernel)
-  mkdir -p "$HOME/mine/reports" "$HOME/.local/share/anfs/sources/mine" "$HOME/.local/share/anfs/sources/anfs"
+  mkdir -p "$HOME/mine/report-definitions" "$HOME/.local/share/anfs/sources/mine" "$HOME/.local/share/anfs/sources/anfs"
   printf 'organizations:\n  anfs: {origin: anfs-io, resolve: auto, sources: {kernel: {origin: "%s"}}}\n' "$CORE" > "$HOME/default-machine.yml"
   export _ANFS_MACHINE_DEFAULT="$HOME/default-machine.yml"
   printf 'organizations:\n  mine: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$HOME/mine" > "$HOME/.config/anfs/machine.yml"

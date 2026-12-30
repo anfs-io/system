@@ -221,7 +221,7 @@ everything installable. A source may hold any of:
 | `stacks/` | `stm` | stacks: manifests of the others, applied together (`stacks/<name>/stack.yml`; see "Stacks") |
 | `people/` | `hrm` | people: a person's record (`people/<handle>/person.yml`), read in place, never installed; see hrm |
 | `devices/` | `dvm` | hosts' records (`devices/<name>/device.yml`: its owner, public identities, joins to hubs), read in place, never installed; see dvm |
-| `reports/` | `rsm` | report resources (`reports/<name>/report.md`), read where they are, the highest-priority source's winning; nothing installed (see "rsm: reports") |
+| `report-definitions/` | `rsm` | report definitions (`report-definitions/<name>/report.md`), read where they are, the highest-priority source's winning; nothing installed (see "rsm: reports") |
 | `releases/` | `vrm` | release resources (`releases/<name>/release.yml`: its parts in order, notes, gate), read where they are; nothing installed (see "vrm: releases") |
 | `images/` | `pmm` (builds them) | the VM images machines run from (`images/<name>/image.yml`); `machines/images/` before anfs/pmm 0.15.0, still read for one release (see Images) |
 | `roles/` | none: a shared library | to come: how a host is configured (Ansible roles first), applied by the tools' sub-commands: pmm (image builds), cim (real hosts) |
@@ -1674,28 +1674,34 @@ rsm (packages/rsm, plan anfs-esvxe) accounts for what a space did, after the wor
 before and during it (the guard, a session's start), dsm holds the record. Its README has the commands, the settings and the
 front matter.
 
-- **A report is a resource** of a source's `reports/` (`<name>/report.md`: settings in the
-  front matter, the narrative's instructions in the body), found by resolve.sh's `anfs_find
-  reports` (marker `report.md`), priority deciding. core's `reports/` ships the generic ones
-  (`weekly-summary`, `rollup`, `release-notes`, `digest`): none names a role, a deliverable or a
-  harness, and a test says so. Opinionated ones belong in other sources.
+- **A report is a record**, Quire's second document type (`quire show report`; scholar,
+  anfs-9w5zq): rsm's record kind `reports`, kept by dsm (`reports/<id>-<slug>.md`, its id the
+  store's, its name derived from its title and the day), its fields flat (cowboy, anfs-stvz8),
+  read by rsm through `quire type show report`, never the type's files. `rsm list` serves its
+  view (`views.sql`), which dsmd runs, as wim's.
+- **A report definition is a resource** of a source's `report-definitions/` (`<name>/report.md`:
+  settings in the front matter, the narrative's instructions in the body), found by resolve.sh's
+  `anfs_find report-definitions` (marker `report.md`), priority deciding. core's
+  `report-definitions/` ships the generic ones (`weekly-summary`, `rollup`, `release-notes`,
+  `digest`): none names a role, a deliverable or a harness, and a test says so. Opinionated ones
+  belong in other sources.
 - **A space runs the entries of its `space.yml`'s `rsm.reports`** (rsm's block, nobody else
-  reads it), each a resource with any setting given again. Every policy a report could have
+  reads it), each a definition with any setting given again. Every policy a report could have
   (whether findings hold it, its checks, a finding's weight, the first window) is a setting
   there, never a constant (core's "Policy is configuration").
 - **Through dsm only**: rsm sources dsm's library for the store, its repos (P_RCANON: the space's
   tree, its `source:` entries among it, never a guard's) and the spaces below (P_UP); it never reads wsm's
   layout and never names a workflow tool. A fact a workflow wants reported, it publishes as a dsm
   record or an event.
-- **The window** starts where the entry's last report ended: its front matter's `window.to`
-  (the time, and each repo's commit), so there is no gap and no overlap.
+- **The window** starts where the entry's last report ended: its `window_to_at` and
+  `window_to_commits` (each repo's commit), so there is no gap and no overlap.
 - **The narrative is a contract**: `ANFS_RSM_NARRATIVE` (a command line; the prompt on stdin, the
   body on stdout) with no default. rsm names no model or harness; with none set it writes the
   counted sections itself. A stack package that has an agent provides the command.
-- **Validate**: `rsm validate` (the kind's: report.md's front matter as rsm reads it,
-  static, `--staged` at pre-commit) and `rsm output validate <file>` (a written report's
-  narrative against its window's facts, gathered again: the store and its repos' history, no
-  network); `rsm run` checks each draft with the same rules (`_rs_output_findings`).
+- **Validate**: `rsm definition validate` (report.md's front matter as rsm reads it, static,
+  `--staged` at pre-commit) and `rsm validate [report...]` (a written report's narrative against
+  its window's facts, gathered again: the store and its repos' history, no network); `rsm run`
+  checks each draft with the same rules (`_rs_output_findings`).
 
 ## cxm: contexts
 
@@ -1711,7 +1717,7 @@ decided lately, what it is made of. Its README has the commands, the record and 
 - **CONTEXT.md beside space.yml**, in the space's source: replaced whole from the latest record,
   short, written only when it differs, committed by `--commit` (commit.sh). People write
   `AGENTS.md`, which points to it; cxm never edits `AGENTS.md`.
-- **One way**: cxm calls dsm's and rsm's commands (`rsm activity show --json`, `rsm output list`), never
+- **One way**: cxm calls dsm's and rsm's commands (`rsm activity show --json`, `rsm list`), never
   their internals; rsm never calls cxm. The judgement (a summary) is an agent's through agm, woken
   by `context.gathered`, writing `cxm summary update`: cxm names no agent, harness or model.
 - **The schedule** is anfsd's to run: `cxm gather --due -a`, which decides what is due itself.
@@ -3328,8 +3334,9 @@ The keys, which are the interface:
 | `pmm network list` | `network` (`<org>/<name>`; the plain name: made with `network create`, or the resource is gone), `status` (`active`, `inactive`, `missing`, `defined`, `shadowed`), `kind`, `subnet` (a bridged network: its bridge), `machines` (comma-separated) |
 | `psm skill list` (typed `psm list`) | `skill` (the address as recorded, canonical: `<source>/<name>`, `owner/repo`, `owner/repo:<name>`), `status` (`ok`, `partial`, `missing`, `replaced`, `moved`: its skill is elsewhere now, `psm apply` links it; `missing src`, `waiting`, `unknown`; with `--all` also null: a source's skill not installed, and `shadowed`), `how` (`link`, `npx`), `by` (`manual`, `stack:<org>/<stack>`, comma-separated), `name`, `path` (the skill's directory as last linked, or the npx repo), `asked` (a list: the addresses it was asked for by), `ref` (a link: the source's commit; npx: its version; null: unknown) (the last four `--json` only) |
 | `psm show <skill>` | `psm list`'s keys for one recorded skill (`by` and `asked` lists), then `links` (a list of objects: `path`, each place it is linked at, and `state`: `ok`, `missing`, `wrong`, `in the way`, `missing src`) and `skill_md` (its SKILL.md as written; null: none) |
-| `rsm list` | `report` (`<org>/<name>`), `audience`, `description` (the front matter's; null: none), `path` (the resource's directory), `shadowed` (a boolean: a higher-priority source has the name) (the last two `--json` only) |
-| `vrm list` | `release` (`<org>/<name>`), `version` (`release.yml`'s), `parts` (a list: the parts' names, in order), `path` (its `release.yml`), `shadowed` (as `rsm list`'s) (the last two `--json` only) |
+| `rsm list` | `id` (the store's), `name` (derived: its title and the day), `entry`, `findings_count`, `coverage`, then `title`, `report_definition` (`<source>/<name>`), `space_id`, `store_id`, `audience`, `window_from_at`, `window_to_at`, `blocking_count`, `minor_count`, `claim_accuracy`, `docs_accuracy`, `misses_count`, `item_ids` (a list), `path`, `url`, `version` (its view's rows, `dsm record list --view rsm`) |
+| `rsm definition list` | `definition` (`<org>/<name>`), `audience`, `description` (the front matter's; null: none), `path` (the definition's directory), `shadowed` (a boolean: a higher-priority source has the name) (the last two `--json` only) |
+| `vrm list` | `release` (`<org>/<name>`), `version` (`release.yml`'s), `parts` (a list: the parts' names, in order), `path` (its `release.yml`), `shadowed` (as `rsm definition list`'s) (the last two `--json` only) |
 | `wsm space list` (typed `wsm list`) | `space` (the id: `lgat`, `lgat/tech/web`), `state` (`ok`, `not installed`, `incomplete`, `stale`, `invalid`, `not in the source`: wsm ls's STATE), `harness` (the `coordinator` lease's holder's kind, live, expired or dead; null: none), `lease_summary` and `next_summary` (the LEASE and NEXT cells), `status` (`ok`, `partial`, `not in the source`, `invalid`: space.yml refused (a key of the old shape or a dropped one, `links:` among them), the note its first error; null: not installed), `dir` (null: not installed), `note` (`2 missing, 1 leftover`: the counts of `missing`, `wrong`, `in the way` and `leftover`, then `coordinator outdated`; then `no id`, `invalid id`, `duplicate id (also <space>)`), `missing`, `wrong`, `in_the_way`, `leftover` (counts, `--json` only), `id` (the space's `id:`; null: none), `coordinator` (the policy `wsm install` recorded against space.yml's: `ok`, `outdated`; null: no id), `coordinator_kind` and `coordinator_holder` (the live holder of the `coordinator` lease: its kind, and `{kind, session, pid}`; null: free, expired or dead), `lease` (`{state, last, kind}`: `live`, `expired` or `dead`, its last renewal, its holder's kind; null: never held or free), `next` (the commands that fix the row, `; `-separated; null: none) and `reason` (theirs, `; `-separated); `wsm list <id> --json` adds `files` (`[{file, status}]`), `links` (`[{dest, src, status}]`: `ok`, `missing`, `missing src`, `wrong`, `in the way`, `invalid`), `containers` and `machines` (the names as written); every row has `file` (its space.yml; `""` vanished), `parent` (the nearest space above it; null at a root), `stamp` (its space.yml's git blob hash: a reader caches on it; null vanished), `sources` (the sources it works on, its `source:` entries, by path: `{source, name, dir, status}`, `dir` the source's clone, `status` the link's; `{}` none: how agm's guard finds them) and `sections` (what other tools read of its space.yml: every block but wsm's, by package, as written, documents merged: `psm`, `dsm` (`stores`, `notices`), `pcm`, `pmm`, `agm` (`agents`, `hooks`, `mcp`), `anfsd` (`approvals`, `access`, `rules`, `post_merge`, `dispatcher`), `rsm`, `cxm`, `hrm` and any other block, each absent when the file has none; `{}` none: a tool reads `.sections.<its package>`, never the file, anfs-860hm, anfs-98gdy); `wsm show --json` has `parent`, `stamp` and `sections` too |
 | `wsm space show <space>` (typed `wsm show`) | `wsm list <id> --json`'s keys for one space (`space`, `state`, `status`, `dir`, `note`, `id`, `coordinator`, `next`, `reason`, `parent`, `stamp`, `sections`; not a prefix: `files`, `links`), then `skills` (`wsm skill list`'s rows for it: `skill`, `status`, `repo`, `name`), `repos` (`wsm repo list`'s: `repository`, `status`, `url`, `ahead`, `path`, `dir`, `name`; wsm 0.23.0: no `roles` or `policy`, the other tools' keys), `merged` (its policy, `coordinator` (`agm.coordinator`) and `anfs` (`wsm.anfs`), merged: lib/anfs/layers.sh's object: `values`, `provenance` (each value's path: its layer, `default` (wsm's), `machine` (`ANFS_WSM_ANFS`) or `space` (space.yml)), `layers` (`name`, `label`, `file`)), `settings` (its settings, `wsm:`, merged down the spaces the same way: each value's layer `default` (wsm's), `machine` (`ANFS_WSM_ON_ENTER`), a space's id, or `override` (`ANFS_WSM_ON_ENTER_OVERRIDE`)), `recorded` (an installed space's coordinator policy as `wsm install` recorded it, against that policy: `what` (`coordinator`, `anfs`), `recorded` (null: nothing), `wanted` (what the policy asks now; differing: `coordinator outdated`)) and `space_yml` (its space.yml as written); anfs-ui's space page reads it |
 | `wsm skill list` | `skill` (`<space id>/<name>`; `<space id>/*` for a whole remote repo), `status` (`ok`, `partial`, `missing`, `waiting`: no agent yet, `*`; a linked one `replaced`, `missing src`; null: the space is not installed), `repo` (as the CLI is given it: a path resolved; a linked skill's address), `space`, `name` (the last three `--json` only) |

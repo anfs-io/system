@@ -58,7 +58,7 @@ matter, 2.9):
                                   of transcripts (2.9). Anything in items/ starting with "<id>-" is the item's
   adr/                            decision records, type adr only (3, 2.9)
   standards/                      standards, type standard only (2.9)
-  reports/                        reports rsm writes (type report)
+  reports/<id>-<slug>.md          a report: a record rsm writes (its kind reports, Quire's report type)
   releases/                       releases' records vrm writes (type release)
   notes/ guides/                  loose documents: notes, guides; anywhere else the project's own (2.9)
   ROADMAP.md DELIVERABLE.md       optional: the order, the milestones (5; epics replace them, 2.2)
@@ -435,7 +435,6 @@ attachment's directory, or in the directory beside a document of the same name (
 | snapshot | `research` | an evaluation, a survey, a comparison, an inventory: things outside, options | `<id>-<slug>.research.md`; a unit's `<unit>.research-<topic>.md` | **attached** |
 | snapshot | `review` | an assessment of something of ours: a review, an audit, a critique | `<id>-<slug>.review.md` (`.critique.md`, `.audit-<x>.md`); `<unit>.review-<topic>-<date>.md` | **attached** |
 | snapshot | `findings` | what a piece of work turned up: residue, a bug hunt's results | `<id>-<slug>.findings.md` (`.inventory.md`, `.residue.md`) | attached |
-| snapshot | `report` | a report's output (rsm's: anfs/rsm, written through `dsm doc create --from`) | `reports/` | standalone, generated |
 | record | `release` | a release's record: its window, its gate, every step's outcome (vrm's: anfs/vrm, written through `dsm doc create --from`) | `releases/` | standalone, generated |
 | record | `context` | a space's context: the facts of its window and their digest, its summary (cxm's: anfs/cxm, written through `dsm doc create --from`) | `context/` | standalone, generated |
 | record | `log` | what happened, newest first (2.5) | `.log.md`, `-log.md` | attached; no front matter (OKF) |
@@ -460,7 +459,7 @@ attachment's directory, or in the directory beside a document of the same name (
 | `type` | every document | 2.9.1's, or the project's; a document's place gives it when absent (an attachment's part name, a home) |
 | `title` | standalone | SHOULD; else its `#` heading, else its file name |
 | `description` | every typed document | SHOULD: one sentence. For research, a review or findings, **what it concluded**: the line the ui lists |
-| `created_at` | adr, research, review, findings, report, release, context | required on these: when it was decided or written, a datetime, quoted. A living document's "updated" is derived from git, never written |
+| `created_at` | adr, research, review, findings, release, context | required on these: when it was decided or written, a datetime, quoted. A living document's "updated" is derived from git, never written |
 | `status` | adr: `proposed`, `accepted`, `rejected`, `deprecated`, `superseded` (MADR); standard, guide, note (and roadmap, deliverable): `draft`, `stable`, `deprecated` (OKF; absent is stable); the project's words (`docs.status`) | a snapshot has none: its item's `state` is its lifecycle |
 | `unit_id` | any | the unit it belongs to; a standard's **owner**. An attachment's is its item's or its unit's (derived) |
 | `item_ids` | standalone | the items it concerns or came from (ids; a name resolves) |
@@ -470,7 +469,6 @@ attachment's directory, or in the directory beside a document of the same name (
 | `decision_makers` | adr | MADR's `decision-makers`, snake_cased: actors |
 | `generated`, `verified`, `tags` | any | 2.1 |
 | `x-<name>` | any | the project's own, never checked (OKF's extension prefix; OKF v0.3 SHOULDs `x-<producer>-<name>`, which is one of these: a key shared with other tools SHOULD name its producer, `x-anfs-<name>`) |
-| a report's own | report | the fields of the tool that wrote it (rsm: its window, counts, findings, scores), never checked here: [lint: field] leaves a report's keys alone |
 | a release's own | release | vrm's (its version, tag, window, parts, gate, artifacts, steps), never checked here: [lint: field] leaves a release's keys alone |
 | a context's own | context | cxm's (its space, store, window, digest, summary, facts), never checked here: [lint: field] leaves a context's keys alone |
 
@@ -499,7 +497,6 @@ matter is what dsm and the ui read. There is no single `docs/` directory.
 | guide | draft → stable → deprecated | living |
 | glossary | living | edited in place the moment a term is settled, in the commit of the item that settled it (its trailer), so `git log` is the history of the words |
 | research, review, findings | none of their own: written once, dated, then read-only | a correction is a log entry on the item, or a second dated review |
-| report | generated, never edited | |
 | release | generated, never edited | |
 | context | generated; written again only for its summary (cxm summary update) | |
 | log | appended, newest first | |
@@ -514,7 +511,7 @@ Agents find standards by `dsm doc list --type standard`.
   `adr` and an `adr` lives there, `standards/` only `standard` and a `standard` lives there
   (errors); an attachment's front matter type agrees with its part name when both are known
   (warning).
-- **[lint: doc-required]** `created_at` on an adr, research, review, findings or report that has front
+- **[lint: doc-required]** `created_at` on an adr, research, review, findings, release or context that has front
   matter (an attachment without any is typed by its name and not asked); a title or a `#` heading
   on a standalone document (warnings).
 - **[lint: enum]** `status` by type (2.9.2), or the project's words (`docs.status`); a status on a
@@ -525,7 +522,7 @@ Agents find standards by `dsm doc list --type standard`.
   lines aside) changed since it was accepted, counted from the commit that declared 2.1 (warning).
 - **[lint: superseded]** an ADR with `status: superseded` is named by some document's `superseded_ids`;
   a standard another's `superseded_ids` names is `deprecated` (warnings).
-- **[lint: untyped]** a `.md` under `notes/`, `adr/`, `standards/`, `guides/`, `reports/`, `releases/` or `context/` (a
+- **[lint: untyped]** a `.md` under `notes/`, `adr/`, `standards/`, `guides/`, `releases/` or `context/` (a
   README or index.md aside) with no front matter (warning).
 - **[lint: field]** extends to documents: a key outside 2.9.2's table, but `x-*`, is a warning.
   A log or a transcript is a record and is not checked.
@@ -1019,7 +1016,7 @@ stores, is a warning (it reads as blocked); an id no store has is an error.
 ## 8. Links
 
 **[lint: link]** a relative Markdown link (`[x](path)`) and a backticked path that starts with
-`items/` or `units/`, in any document of the source but `reports/` and `MIGRATION.md`, resolves to
+`items/` or `units/`, in any document of the source but the reports (`reports/`) and `MIGRATION.md`, resolves to
 a file or directory (an `#anchor` and a trailing `/` are allowed). Link an item by its path; its
 id is the stable part, so a title change that renames the slug is a rename the linter refuses.
 
@@ -1066,6 +1063,12 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
 
 ## 11. Changes
 
+- **3.1**, 2026-12-30 (scholar anfs-9w5zq, cowboy anfs-stvz8): a report is no document: it is a
+  record of rsm's kind `reports` (Quire's report type, `quire show report`), `reports/<id>-<slug>.md`,
+  its id the store's (`dsm record create --type reports`), its fields rsm's, flat; the document
+  type `report` is gone. A record of a kind dsm keeps outside `units/` and `items/` (its files:
+  the kinds register's) is no document. A store's reports were moved by hand (scholar's
+  migration); a store with none is unchanged.
 - **3.1**, 2026-12-29 (anfs-2zt2u, hawk; seaside anfs-2ie2u Q4 and Q13): one word for the relation
   between items, in the data, the schema, the models, the SDK, the commands and the ui: **blocked
   by** and its inverse **blocks**. Renamed: an item's `after_ids` `blocked_by_ids`; the marker

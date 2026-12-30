@@ -682,8 +682,8 @@ cmd_gate() {
     # The notes: rsm's report of the window, in the store (1 is written with findings)
     rsm run "$VR_NOTES_REPORT" --since "$since" --until "$until" -f "${VR_RSM_ARGS[@]}" </dev/null >/dev/null 2>&1 || rc=$?
     [[ $rc -le 1 ]] || { _vr_gate_end || true; anfs_fail 1 "$VR_NAME: rsm run $VR_NOTES_REPORT failed (exit $rc)"; }
-    notes=$(rsm output list "$VR_NOTES_REPORT" "${VR_RSM_ARGS[@]}" --json </dev/null 2>/dev/null |
-      jq -r --arg e "$until" 'map(select(.end == $e)) | last | .file // ""' 2>/dev/null) || notes=""
+    notes=$(rsm list "$VR_NOTES_REPORT" "${VR_RSM_ARGS[@]}" --json </dev/null 2>/dev/null |
+      jq -r --arg e "$until" 'map(select(.window_to_at == $e)) | last | .path // ""' 2>/dev/null) || notes=""
     [[ -z "$notes" ]] || notes="${notes#"$VS_DIR"/}"
     anfs_finding "$VR_NAME $VR_VERSION" notes ok "${notes:-none: nothing done in the window}" ${notes:+file="$VS_DIR/$notes"}
   fi
@@ -883,10 +883,11 @@ cmd_record() {
   nb=$(jq -r .gate.blocking <<< "$VST") nm=$(jq -r .gate.minor <<< "$VST")
   title="$VR_NAME $VR_VERSION"
   # the items the notes' report counted (done and dropped in the window): dsm lists the record
-  # beside them (the notes' front matter: dsm show --front-matter)
+  # beside them (the notes' report: rsm show --json)
   items='[]'
   if [[ -n "$notes" && -f "$VS_DIR/$notes" ]]; then
-    items=$(cd "$VS_DIR" && dsm show "$VS_DIR/$notes" --front-matter 2>/dev/null | jq -c '.item_ids // []' 2>/dev/null) || items='[]'
+    _vr_rsm_store_args
+    items=$(cd "$VS_DIR" && rsm show "$VS_DIR/$notes" "${VR_RSM_ARGS[@]}" --json </dev/null 2>/dev/null | jq -c '.item_ids // []' 2>/dev/null) || items='[]'
     [[ -n "$items" ]] || items='[]'
   fi
   doc=$(

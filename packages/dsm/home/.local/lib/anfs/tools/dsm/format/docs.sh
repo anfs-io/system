@@ -11,17 +11,17 @@
 #
 # A document is a .md file of the source that is not a unit's or an item's own file, with a type:
 # its front matter's, else the one its place gives it (an attachment's part name, adr/, standards/,
-# reports/, releases/, context/, notes/, guides/, ROADMAP*.md, DELIVERABLE.md, GLOSSARY.md). A file in an attachment's directory, or
+# releases/, context/, notes/, guides/, ROADMAP*.md, DELIVERABLE.md, GLOSSARY.md). A file in an attachment's directory, or
 # in the directory beside a document of the same name (notes/dev-speed/ beside notes/dev-speed.md),
 # is part of that one, never a document of its own. Its path, relative to the source, is its id.
 
 # shellcheck disable=SC2034 # the globals here are read by format.sh, migrate.sh and dsm
-FMT_DOC_TYPES="adr standard guide glossary research review findings report release context log transcript note roadmap deliverable"
+FMT_DOC_TYPES="adr standard guide glossary research review findings release context log transcript note roadmap deliverable"
 # The types a person or an agent writes with dsm doc create, at their homes
 FMT_DOC_NEW="adr standard guide glossary note"
 # The snapshots: dated, read-only, no status (their item's state is their lifecycle)
 FMT_DOC_SNAPSHOTS="research review findings"
-FMT_DOC_DATED="adr research review findings report release context"
+FMT_DOC_DATED="adr research review findings release context"
 FMT_ADR_STATUS="proposed accepted rejected deprecated superseded"
 FMT_DOC_STATUS="draft stable deprecated"
 FMT_DOC_FIELDS="type title description created_at status unit_id item_ids decision_ids superseded_ids superseded_by decision_makers generated verified tags refs"
@@ -62,6 +62,20 @@ _doc_part_type() {
   esac
 }
 
+# The directories of the record kinds dsm keeps beyond the units and items (the kinds register's,
+# records.sh's REC_DIR), once: _DOC_REC_DIRS[<dir>]
+_doc_record_dirs() {
+  [[ -z "${_DOC_REC_DIRS_DONE:-}" ]] || return 0
+  _DOC_REC_DIRS_DONE=1
+  declare -gA _DOC_REC_DIRS=()
+  local t
+  declare -F _rec_types >/dev/null || return 0
+  _rec_types
+  for t in "${REC_TYPES[@]}"; do
+    case "${REC_DIR[$t]}" in units|items|"") ;; *) _DOC_REC_DIRS[${REC_DIR[$t]}]="$t" ;; esac
+  done
+}
+
 # The project's homes: _CFG_ADR_DIR (adr/ by default), _CFG_STD_DIR (standards/ by default)
 _doc_homes() {
   DOC_ADR_DIR="${_CFG_ADR_DIR:-adr}" DOC_STD_DIR="${_CFG_STD_DIR:-standards}"
@@ -88,6 +102,9 @@ _doc_place() {
       return 0 ;;
     units/*|items/*) return 1 ;;
   esac
+  # a record of another kind dsm keeps (its files: rsm's reports): no document, a record
+  _doc_record_dirs
+  [[ -z "$dir" || -z "${_DOC_REC_DIRS[$dir]:-}" || "$stem" == *.* ]] || return 1
   # in a directory beside a document of the same name (an attachment directory of a standalone
   # document: notes/dev-speed/ beside notes/dev-speed.md)
   local d="$dir"
@@ -111,7 +128,6 @@ _doc_place() {
     local t
     for t in "${!CFG_HOME[@]}"; do [[ "$dir" != "${CFG_HOME[$t]}" ]] || { REPLY="$t"; return 0; }; done
     case "$dir" in
-      reports) REPLY=report ;;
       releases) REPLY=release ;;
       context) REPLY=context ;;
       reviews) REPLY=review ;;
@@ -530,7 +546,7 @@ _doc_lint() {
     # [lint: untyped]
     if [[ -z "${D_FM[$p]}" && -z "${D_ATTKIND[$p]}" ]]; then
       case "$place" in
-        note|adr|standard|guide|report|release|context)
+        note|adr|standard|guide|release|context)
           _lint "$p" 1 untyped warning "no front matter: a document in ${p%/*}/ opens with its type (FORMAT.md 2.9.2)" ;;
       esac
     fi
@@ -571,10 +587,10 @@ _doc_lint() {
     if [[ "$t" == standard && -n "${named_sup[$p]:-}" && "${D_STATUS[$p]}" != deprecated ]]; then
       _lint "$p" 1 superseded warning "superseded by ${D_SUPBYD[$p]:-another}: a superseded standard is deprecated"
     fi
-    # [lint: field]; a report's, a release's or a context's fields beyond 2.9.2's are the tool's
-    # that wrote it (rsm's, vrm's, cxm's: FORMAT.md 2.9.2)
+    # [lint: field]; a release's or a context's fields beyond 2.9.2's are the tool's that wrote it
+    # (vrm's, cxm's: FORMAT.md 2.9.2)
     IFS="$US" read -ra keys <<< "${DOC_KEYS[$i]:-}" || true
-    [[ "$t" != report && "$t" != release && "$t" != context ]] || keys=()
+    [[ "$t" != release && "$t" != context ]] || keys=()
     for key in "${keys[@]}"; do
       [[ "$key" != x-* ]] || continue
       _fmt_in "$key" "$FMT_DOC_FIELDS" || _lint "$p" 1 field warning "unknown field: $key"
@@ -584,7 +600,7 @@ _doc_lint() {
   for p in "${DOC_UNTYPED[@]}"; do
     rel="${p%/*}"
     [[ "$p" == */* ]] || continue
-    case "$rel" in notes|guides|reports|releases|context|"$DOC_ADR_DIR"|"$DOC_STD_DIR")
+    case "$rel" in notes|guides|releases|context|"$DOC_ADR_DIR"|"$DOC_STD_DIR")
       case "${p##*/}" in README.md|readme.md|index.md) continue ;; esac
       _lint "$p" 1 untyped warning "no type: a document here opens with front matter and its type" ;;
     esac
@@ -718,7 +734,7 @@ _doc_ready() {
 
 # dsm doc list [dir]: the documents, DOCUMENT TYPE DATE STATUS UNIT TITLE; --json every key. Logs and
 # transcripts (records, by the hundred) only when --type names them, or with --all. --front-matter:
-# each one's front matter whole in fields (a tool's own keys, nested: rsm's reports), one yq for all
+# each one's front matter whole in fields (a tool's own keys, nested: vrm's releases), one yq for all
 _fmt_cmd_doc() {
   local p rows=() all="${CLI_OPT[all]:-false}" want="${CLI_FILTER[type]:-}" fm=""
   local -a ps=()
@@ -990,7 +1006,7 @@ _doc_adr_name() {
 # dsm doc create --type adr|standard|guide|glossary|note <title...>: the document at its type's home,
 # its front matter written (an ADR: the next number, status proposed, and MADR's sections; the
 # glossary: GLOSSARY.md at the root, its shape's first lines, FORMAT.md 2.13). -n: where it would
-# be written, and whether a document is there (rsm's report: its path before it is written), the
+# be written, and whether a document is there (a tool's document: its path before it is written), the
 # checks the write makes made (an existing one without --replace: 73), nothing written
 _fmt_cmd_new_doc() {
   local title="$*" type="${CLI_OPT[type]:-}" unit="${CLI_OPT[unit]:-}" ids="${CLI_OPT[items]:-}"
@@ -1030,7 +1046,6 @@ _fmt_cmd_new_doc() {
     guide) dir=guides ;;
     glossary) dir=. ;;
     note) dir=notes ;;
-    report) dir=reports ;;
     release) dir=releases ;;
     context) dir=context ;;
     *) dir="${CFG_HOME[$type]:-notes}" ;;
@@ -1098,8 +1113,9 @@ _fmt_cmd_new_doc() {
   fi
 }
 
-# The types a tool writes whole (dsm doc create --from): rsm's report, vrm's release, cxm's context
-FMT_DOC_TOOLS="report release context"
+# The types a tool writes whole (dsm doc create --from): vrm's release, cxm's context (a tool's
+# record kind, as rsm's reports, is dsm record create's)
+FMT_DOC_TOOLS="release context"
 
 # A document given whole (new doc --from), checked, into REPLY: <text> <type> [<title>
 # [<description>]]. Its front matter must be YAML, a map; its type: is <type> (written first when

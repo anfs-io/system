@@ -784,14 +784,15 @@ gitsrc_dry_run() {
 
 # show's keys (--detail): the fixed ones, then counts.<kind> for each kind in GITSRC_DIRS (the
 # kinds register's resource kinds: paths.sh, anfs_gitsrc_env), so a kind added there is
-# declared and counted by the same list. `cli_cmd ... --detail "$(gitsrc_show_detail)"`
+# declared and counted by the same list; a kind's - is the key's _ (report-definitions:
+# counts.report_definitions), as a key is a word. `cli_cmd ... --detail "$(gitsrc_show_detail)"`
 # shellcheck disable=SC2034 # the command's declaration
 GITSRC_SHOW_DETAIL="source:Name status branch ahead# behind# fetched_ago:- url:URL origin ref clone? layer organization resolve priority# ui? provides[] upstream \
 fetched path linked?:- link:Links_to hooks:Git_hooks changed#:- untracked#:- \
 commit{}:Last_commit commit.sha:SHA commit.subject commit.date counts{}:Resources"
 gitsrc_show_detail() {
   local k out="$GITSRC_SHOW_DETAIL"
-  for k in ${GITSRC_DIRS:-}; do out+=" counts.$k#"; done
+  for k in ${GITSRC_DIRS:-}; do out+=" counts.${k//-/_}#"; done
   printf '%s\n' "$out"
 }
 
@@ -924,7 +925,7 @@ gitsrc_show() {
       _gitsrc_count_kind "$GITSRC_S_PATH" "$k" || continue
       n="$REPLY"
       $any || { anfs_group counts; any=true; }
-      anfs_field "$k" "$n"
+      anfs_field "${k//-/_}" "$n"
     done
     ! $any || anfs_group_end
   fi

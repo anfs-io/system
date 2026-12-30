@@ -231,8 +231,9 @@ you and your agents alike; one inside another is a child document store.
 
 ### document type
 
-What a document store's documents are, declared in its `store.yml`: their fields, the values
-each may take (kinds, states, tags) and their workflow.
+What a kind of record in a document store is: its fields, the values each may take (kinds, states,
+tags) and its workflow. anfs's standard ones are Quire's (the item, the report); a store may set
+its own values.
 
 - Avoid: schema (JSON Schema's word), data config
 - See: [Keep your work in a document store](../guides/dsm.md)
@@ -525,8 +526,18 @@ A message asking a space's coordinator to fix a bug, sent with `agm message send
 
 ### report
 
-What was done over a time, written by rsm when you ask.
+What a space did over a time, checked against its repositories: a record of its document store,
+with an id of its own, written by rsm from a report definition.
 
+- Avoid: report output
+- See: [Get reports of what your space did](../guides/reports.md)
+
+### report definition
+
+What a report reads, how it is checked and what its writer is told: a resource of a source
+(`report-definitions/<name>/report.md`), run by the spaces that name it.
+
+- Avoid: report resource, report template
 - See: [Get reports of what your space did](../guides/reports.md)
 
 ## Checking
