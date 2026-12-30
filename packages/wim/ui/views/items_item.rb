@@ -178,6 +178,7 @@ module Views
           links("Blocked by", @item.blocked_by, @item.blocked_by_ids)
           externals
           links("Blocks", @item.blocks)
+          reports
           graph_facts
           fact("Branch") { code(class: "text-xs [overflow-wrap:anywhere]") { WimUi.branch(@item) } }
           fact("Branches") { plain @item.branches.join(", ") } if Array(@item.branches).any?
@@ -240,6 +241,25 @@ module Views
         repo = WimUi.store_of_id(id)
         repo ? a(href: item_href(id, repo), title: record.state.to_s) { id } : plain(id)
         plain " #{record.title}"
+      end
+
+      # The reports that name it (item.reports, preloaded: the report type's item_ids' inverse), the
+      # newest first, each its page (rsm's plugin's /reports/<id>) with its name
+      def reports
+        return unless @item.class.reflect_on_association(:reports)
+
+        list = @item.reports.to_a.sort_by { it.window_to_at.to_s }.reverse
+        return if list.empty?
+
+        fact("Reports") do
+          ul(class: "items-reports m-0 flex list-none flex-col gap-0.5 p-0") do
+            list.each do |report|
+              li(class: "min-w-0 truncate") do
+                a(href: WimUi.at(context[:app], "/reports/#{report.id}"), title: report.id) { report.name || report.id }
+              end
+            end
+          end
+        end
       end
 
       # Its unit's page, the unit's objective in its tooltip (the preloaded unit, Quire's unit_id)

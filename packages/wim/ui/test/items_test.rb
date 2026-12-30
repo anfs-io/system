@@ -1500,8 +1500,9 @@ class WimModelsTest < WimItemsBase
 
   test "builds a store's models once: its show and its item type, on the first page that reads them" do
     get "/admin/items"
-    built = reads.select { %w[dsm.store.show wim.item_type.show].include?(it.first) }
-    assert_equal([["dsm.store.show", { "store" => repo }], ["wim.item_type.show", { "store" => store_id }]], built)
+    built = reads.select { %w[dsm.store.show wim.item_type.show rsm.report_type.show].include?(it.first) }
+    assert_equal([["dsm.store.show", { "store" => repo }], ["wim.item_type.show", { "store" => store_id }],
+                  ["rsm.report_type.show", { "store" => store_id }]], built)
 
     reads.clear
     get "/admin/items"
@@ -1521,18 +1522,46 @@ class WimModelsTest < WimItemsBase
     assert_has(body, "9 of 12 items")
   end
 
-  test "reads an item's page in 6 calls: its row, its unit, what it blocks, its record, its graph, its questions" do
+  test "reads an item's page in 7 calls: its row, its unit, what it blocks, its reports, its record, its graph, " \
+       "its questions" do
     get "/admin/items/anfs-skck"
     calls, = visit("/admin/items/anfs-skck")
 
-    assert_equal(6, calls.size, calls.inspect)
+    assert_equal(7, calls.size, calls.inspect)
     assert_has(calls, ["dsm.record.list", { "store" => store_id, "view" => "wim", "where" => ["id=anfs-skck"] }],
+               ["dsm.record.list", { "store" => store_id, "view" => "rsm", "where" => ["item_ids=anfs-skck"] }],
                ["dsm.record.list", { "store" => store_id, "view" => "wim.units", "where" => ["unit=toolkit-api"] }],
                ["dsm.record.list", { "store" => store_id, "view" => "wim", "where" => ["blocked_by_ids=anfs-skck"] }],
                ["dsm.record.show", { "ref" => "anfs-skck", "store" => repo }],
                ["wim.graph.show", { "id_arg" => "anfs-skck", "store" => repo }],
                ["dsm.question.list", { "id" => "anfs-skck", "store" => repo }])
     refute_has(calls.map(&:first), "wim.item.show") # wim show: 1.5 s; its prose is dsm record show's
+  end
+
+  test "lists the reports that name it, newest first, each its report's page (scholar: item.reports)" do
+    organizations!("anfs-dev")
+    report = lambda do |id, name, to, items|
+      { "id" => id, "name" => name, "title" => "Release notes", "report_definition" => "anfs/release-notes",
+        "window_to_at" => to, "item_ids" => items }
+    end
+    fixtures[["rsm.report.list", { "store" => repo }]] = [
+      report.call("anfs-rrrr1", "Release notes, 2026-12-23", "2026-12-23T21:27:00+08:00", %w[anfs-skck]),
+      report.call("anfs-rrrr2", "Release notes, 2026-12-29", "2026-12-29T15:45:00+08:00", %w[anfs-skck anfs-2erw]),
+      report.call("anfs-rrrr3", "Release notes, 2026-12-30", "2026-12-30T10:00:00+08:00", %w[anfs-2erw])
+    ]
+    get "/anfs-dev/items/anfs-skck"
+
+    facts = body[%r{<dl class="items-facts.*?</dl>}m]
+    assert_has(facts, "Reports", 'href="/anfs-dev/reports/anfs-rrrr2"', ">Release notes, 2026-12-29<",
+               'href="/anfs-dev/reports/anfs-rrrr1"')
+    refute_has(facts, "anfs-rrrr3")
+    assert_operator(facts.index("anfs-rrrr2"), :<, facts.index("anfs-rrrr1"))
+  end
+
+  test "names no reports when none names it" do
+    get "/admin/items/anfs-skck"
+
+    refute_has(body[%r{<dl class="items-facts.*?</dl>}m], "Reports")
   end
 
   test "reads what it waits on in one call more, and those in another store in one call for that store" do

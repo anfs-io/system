@@ -9,7 +9,7 @@ module WimUi
   # version, else forwards them to dsmd, else runs the tool). A page's reads are its relations'
   # and their preloads, under strict_loading (an association read lazily raises in development
   # and the tests, and is logged in production), each one counted call: the list's every item and
-  # their units (2 a store), an item's own row, its unit, blocked_by and blocks (4), its record
+  # their units (2 a store), an item's own row, its unit, blocked_by, blocks and reports (5), its record
   # (dsm.record.show: its body, log, commits, documents and refs), its graph both ways (wim graph
   # show) and its questions (dsm question list). Every other page reads the SDK's results.
   module Models
@@ -106,9 +106,13 @@ module WimUi
     end
 
     def item(scope, repo, id)
-      registry(scope, repo).model(:item).in(repo).strict_loading.preload(:unit, :blocked_by, :blocks)
-                           .where(id:).first
+      model = registry(scope, repo).model(:item)
+      model.in(repo).strict_loading.preload(:unit, :blocked_by, :blocks, *reports(model)).where(id:).first
     end
+
+    # The reports that name an item (Quire 2's report: its item_ids' inverse, item.reports; scholar,
+    # anfs-9w5zq), preloaded where the store has the report type (rsm installed): one call, rsm's view
+    def reports(model) = model.reflect_on_association(:reports) ? [:reports] : []
 
     # dsm record show <id>: the record as the store keeps it (front matter, body, sections, the
     # commits that name it, its documents, refs and backlinks): [an Anfs::Result, typed for the

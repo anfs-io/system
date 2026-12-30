@@ -7,7 +7,10 @@
 # list (and its view, wim.units) the units the rows name, wim item-type show the store's item type
 # (fixtures/item-type.json, recorded from `wim item-type show --json`). A store is named by its id
 # (the models') or its wsm repository id (the pages'), dsm.store.list's fixture saying which is
-# which. A test that changes a fixture (a list, an item) changes what the models read too.
+# which. A test that changes a fixture (a list, an item) changes what the models read too. The
+# store's report type (fixtures/report-type.json, recorded from `rsm report-type show --json`) is
+# its other type, and its reports (dsm record list --view rsm, rsm report list's rows) the test's
+# rsm.report.list of the store, none by default: an item's reports are their item_ids' inverse.
 module StoreEngine
   # The schema's fields an item's front matter holds (fixtures/item-type.json's fields)
   FIELDS = %w[type id title kind state unit_id blocked_by_ids external_blocked_by needs created_at closed_at
@@ -22,21 +25,18 @@ module StoreEngine
   def answer(method, params, fixtures, item_type:)
     return if method != "dsm.store.show" && fixtures.key?([method, params])
     return item_type if method == "wim.item_type.show"
-    return NOT_INSTALLED if NOT_INSTALLED_METHODS.include?(method)
+    return report_type if method == "rsm.report_type.show"
 
     READS[method]&.call(params, fixtures)
   end
-
-  # The other types' reads (the model's Gateway::TYPES: rsm's report type), as a machine without
-  # rsm answers them: method not found, so the models are the item's
-  NOT_INSTALLED_METHODS = %w[rsm.report_type.show].freeze
-  NOT_INSTALLED = { "exit" => 127, "code" => -32_601, "error" => "Method not found" }.freeze
 
   READS = {
     "dsm.store.show" => ->(params, fixtures) { store_show(params["store"], fixtures) if params.key?("store") },
     "dsm.record.list" => lambda do |params, fixtures|
       if params["view"] == "wim.units"
         unit_list({ "store" => params["store"], "unit" => units_of(params["where"]) }, fixtures)
+      elsif params["view"] == "rsm" || params["type"] == "reports"
+        report_list(params, fixtures)
       elsif params["view"] || params["type"]
         record_list(params, fixtures)
       end
@@ -85,6 +85,18 @@ module StoreEngine
     rows = store_rows(list, repo_of(row), params["where"], fixtures)
            .select { [nil, row["store"]].include?(it["store"]) && where?(it, params["where"]) }
     params["view"] ? rows : rows.map { { "id" => it["id"], "type" => "items", "fields" => it.slice(*FIELDS) } }
+  end
+
+  # The store's report type, Quire's as the store applies it (rsm report-type show)
+  def report_type = (@report_type ||= JSON.parse(File.read(File.join(__dir__, "fixtures", "report-type.json"))))
+
+  # The store's reports (the test's rsm.report.list of it: rsm list's rows, the view's), as the
+  # view's rows or as records with their front matter, those the where's KEY=V[,V...] match
+  def report_list(params, fixtures)
+    row = store_row(params["store"], fixtures) or return { "exit" => 1, "error" => "no store #{params["store"]}" }
+    reports = Array(fixtures[["rsm.report.list", { "store" => repo_of(row) }]]).select { where?(it, params["where"]) }
+    fields = report_type["fields"]
+    params["view"] ? reports : reports.map { { "id" => it["id"], "type" => "reports", "fields" => it.slice(*fields) } }
   end
 
   # A store's list: wim list's (its own, or up the tree), else (a store above another) its rows in
