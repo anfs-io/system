@@ -622,13 +622,42 @@ gitsrc_facts() {
   fi
 }
 
-# One row per collected source, in priority order (the columns of GITSRC_LIST_TABLE)
+# Whether the running list shows what only a clone's git says (gitsrc_facts: its status, branch,
+# counts, fetch, url, upstream, hooks): unless --columns was given and it, --sort and the filters
+# name none of them (dsm's list of the sources' paths; jersey anfs-6deiy)
+_gitsrc_facts_wanted() {
+  local k
+  [[ -n "${_CLI_COLUMNS_GIVEN:-}" ]] || return 0
+  for k in ${CLI_COLUMNS//,/ } ${CLI_SORT//,/ } "${!CLI_FILTER[@]}"; do
+    case "${k#-}" in status|branch|ahead|behind|fetched_ago|url|upstream|fetched|hooks) return 0 ;; esac
+  done
+  return 1
+}
+
+# One row per collected source, in priority order (the columns of GITSRC_LIST_TABLE); without
+# _gitsrc_facts_wanted, its git unasked (those cells empty)
 gitsrc_list_rows() {
-  local i now name
+  local i now name facts=true
+  local -a dirs=()
   printf -v now '%(%s)T' -1
+  _gitsrc_facts_wanted || facts=false
+  # every clone's git status started side by side (one after another, most of the list's time:
+  # jersey anfs-6deiy); gitsrc_facts' anfs_repo_state takes each
+  if $facts; then
+    for i in "${!GITSRC_NAMES[@]}"; do gitsrc_dir_reply "${GITSRC_NAMES[$i]}"; dirs+=("$REPLY"); done
+    anfs_repo_state_prefetch "${dirs[@]}"
+  fi
   for i in "${!GITSRC_NAMES[@]}"; do
     name="${GITSRC_NAMES[$i]}"
-    gitsrc_facts "$name" "${GITSRC_URLS[$i]}" "$now"
+    if $facts; then
+      gitsrc_facts "$name" "${GITSRC_URLS[$i]}" "$now"
+    else
+      gitsrc_dir_reply "$name"
+      GITSRC_S_PATH="$REPLY" GITSRC_S_STATE="" GITSRC_S_FETCHED="" GITSRC_S_FETCHED_AGO="" GITSRC_S_URL=""
+      GITSRC_S_HOOKS="" GITSRC_S_HOOKS_STATE="" ANFS_REPO_BRANCH="" _ANFS_REPO_AHEAD="" ANFS_REPO_BEHIND=""
+      ANFS_REPO_UPSTREAM=""
+      gitsrc_ref "$name"; GITSRC_S_REF="$REPLY"
+    fi
     _gitsrc_iso "$GITSRC_S_FETCHED"
     anfs_row "$name" "$GITSRC_S_STATE" "$ANFS_REPO_BRANCH" "$_ANFS_REPO_AHEAD" "$ANFS_REPO_BEHIND" \
       "$GITSRC_S_FETCHED_AGO" "${GITSRC_RESOLVE[$i]}" "${GITSRC_PRIOS[$i]}" "$GITSRC_S_URL" "${GITSRC_LAYERS[$i]}" \

@@ -331,6 +331,23 @@ evdata() { cat "$ANFS_STATE_HOME"/events/machine/*.jsonl | yq -p json -r "select
   [ -z "$(git -C "$SOURCES/a/anfs" status --porcelain)" ]
 }
 
+@test "list --columns naming none of a clone's git facts asks no git; each clone's status as before otherwise (jersey anfs-6deiy)" {
+  cloned a
+  cloned b
+  # git, each call logged
+  local real; real=$(readlink "$T/tools/git")
+  rm "$T/tools/git"
+  printf '#!/usr/bin/env bash\necho "$*" >> "%s"\nexec "%s" "$@"\n' "$T/git.log" "$real" > "$T/tools/git"
+  chmod +x "$T/tools/git"
+  run json source list --columns source,path </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -o json -I0 '.' <<< "$output")" = "[{\"source\":\"a/anfs\",\"path\":\"$SOURCES/a/anfs\"},{\"source\":\"b/anfs\",\"path\":\"$SOURCES/b/anfs\"}]" ] || { echo "$output"; false; }
+  [ ! -e "$T/git.log" ] || { cat "$T/git.log"; false; }
+  run json source list --columns source,status </dev/null
+  [ "$(yq -p json -r '[.[].status] | join(" ")' <<< "$output")" = "clean clean" ] || { echo "$output"; false; }
+  [ "$(grep -c -- '--porcelain=v2' "$T/git.log")" -eq 2 ]
+}
+
 @test "list --json: every key; layer, organization, origin, clone, ui a boolean, resolve, priority" {
   tool_list
   cloned a
