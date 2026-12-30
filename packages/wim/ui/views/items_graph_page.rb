@@ -99,7 +99,8 @@ module Views
           shown = @filters.apply.map(&:id).select { by_id.key?(it) }
           ids = prerequisites(shown, by_id)
           items = @filters.items.to_h { [it.id, it] }
-          @recommended = rows.find { it.recommended && ids.include?(it.id) }&.id
+          # wim's recommendation, when the filters show it (not a prerequisite pulled in)
+          @recommended = rows.find { it.recommended && shown.include?(it.id) }&.id
           rows.select { ids.include?(it.id) }.map { card(it, items[it.id], ids, outside: !shown.include?(it.id)) }
         end
       end
@@ -131,7 +132,7 @@ module Views
       # Why it is where it is, in words: the bar's
       def reasons(row, blockers, outside)
         ready_next = Array(row.ready_next_ids).size
-        [(row.reason if row.recommended),
+        [(row.reason if row.id == @recommended),
          ("Waits on #{blockers.join(", ")}" if row.blocked && blockers.any?),
          ("Unblocks #{row.unblocks_count}" if row.unblocks_count.to_i.positive?),
          ("#{ready_next} ready next" if ready_next.positive?),
