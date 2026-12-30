@@ -132,8 +132,10 @@ diagram: [docs/architecture/document-layers.md](docs/architecture/document-layer
   from the kinds' declarations, or when any package's code copies the id grammar (its one
   definition the store engine's); `anfs tool validate <package>` has the same scan as its
   `store-side` row. A known debt is a line in `.store-side-allow`, `<path>:<kind>:<what> <item-id>`,
-  the item the one that removes it (anfs-akuyt, anfs-l2a6f, anfs-89xei); it only shrinks, and is
-  empty once anfs-89xei lands. A field read through jq or yq is beyond its grep: still a debt.
+  the item the one that removes it; it only shrinks: since sagebrush (anfs-89xei) the engine reads
+  the declared places and a record's fields by its kind's `roles:`, and only the ui's copies of
+  the id grammar are left (dsm's plugin's and the events page's: anfs-89xei Q5). A field read through jq or yq is beyond its
+  grep: still a debt.
 - **Own, wrap, plug**: Quire and the store engine are owned; the engine meets editors by protocol
   (git and Markdown). A task backend, were one ever reopened, would plug beneath Quire, a second
   store engine under the same document types.

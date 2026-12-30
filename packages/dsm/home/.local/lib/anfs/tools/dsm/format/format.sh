@@ -58,20 +58,26 @@ _fmt_source() {
   done
 }
 
+# 0 when the source has <dir> (a declared record directory: REC_IDIR, REC_UDIR; "" none)
+_fmt_has_dir() { [[ -n "$1" && -d "$FMT_SRC/$1" ]]; }
+
 # 0 when the source is a register only (anfs-4ysxi): the store finder found it as one, or it has
-# notices/ and .anfs/store.yml and neither items/ nor units/
+# notices/ and .anfs/store.yml and neither the items' nor the units' directory (as declared)
 _fmt_register_only() {
   if [[ -n "${FMT_PI:-}" ]]; then [[ "${P_STYPE[$FMT_PI]:-}" == register ]]; return; fi
-  [[ -d "$FMT_SRC/notices" && -f "$FMT_SRC/$DSM_STORE_FILE" && ! -d "$FMT_SRC/items" && ! -d "$FMT_SRC/units" ]]
+  _rec_types
+  [[ -d "$FMT_SRC/notices" && -f "$FMT_SRC/$DSM_STORE_FILE" ]] && ! _fmt_has_dir "$REC_IDIR" && ! _fmt_has_dir "$REC_UDIR"
 }
 
-# 0 when the source is a docs store (it has items/ or units/, or is a register only) of format 3.1;
-# else a failure naming the way on: a store that declares an earlier format is refused, its
-# migration named (dsm migrate --to 3 and --to 3.1 alone read it: _DSM_MIGRATING)
+# 0 when the source is a docs store (its .anfs/store.yml, the store's marker; else the items' or
+# the units' directory, as declared; or it is a register only) of format 3.1; else a failure
+# naming the way on: a store that declares an earlier format is refused, its migration named (dsm
+# migrate --to 3.1 alone reads it: _DSM_MIGRATING)
 _fmt_require_v2() {
-  if [[ ! -d "$FMT_SRC/items" ]] && ! _fmt_register_only; then
-    [[ -d "$FMT_SRC/units" ]] ||
-      anfs_fail_next 1 "dsm store list" "$(anfs_display "$FMT_SRC") is not a document store (no items/ or units/)"
+  _rec_types
+  if [[ ! -f "$FMT_SRC/$DSM_STORE_FILE" ]] && ! _fmt_has_dir "$REC_IDIR" && ! _fmt_register_only; then
+    _fmt_has_dir "$REC_UDIR" ||
+      anfs_fail_next 1 "dsm store list" "$(anfs_display "$FMT_SRC") is not a document store (none of its records' declared directories)"
   fi
   [[ -n "${_DSM_MIGRATING:-}" ]] || _fmt_require_3
 }
@@ -88,25 +94,26 @@ _fmt_at_least() {
 }
 
 # A store that declares a format before 3.1 refused: its front matter has the names of before
-# (FORMAT.md 11), and dsm reads only format 3.1's, never both: below 3, dsm migrate --to 3 first;
-# at 3, --to 3.1
+# (FORMAT.md 11), and dsm reads only format 3.1's, never both: at 3, dsm migrate --to 3.1 first;
+# below 3, no dsm reads it (the move to 3 is gone, anfs-89xei: every store made it)
 _fmt_require_3() {
   _doc_declared
   [[ -n "$FMT_DECLARED" ]] || return 0
   _fmt_at_least "$FMT_DECLARED" "$FMT_VERSION" && return 0
-  local to=3.1
-  _fmt_at_least "$FMT_DECLARED" 3 || to=3
-  anfs_fail_next 1 "dsm migrate --to $to $(anfs_display "$FMT_SRC") --commit" \
+  _fmt_at_least "$FMT_DECLARED" 3 ||
+    anfs_fail 1 "$(anfs_display "$FMT_SRC") is format $FMT_DECLARED: dsm reads format $FMT_VERSION, and no dsm since anfs-89xei moves a store below 3 (FORMAT.md 11)"
+  anfs_fail_next 1 "dsm migrate --to 3.1 $(anfs_display "$FMT_SRC") --commit" \
     "$(anfs_display "$FMT_SRC") is format $FMT_DECLARED: dsm reads format $FMT_VERSION (its front matter's names and markers, FORMAT.md 11): migrate it first"
 }
 
 # --- Units and items --------------------------------------------------------------------------
 
-# Every unit and item of the source, from their front matter:
-#   UNITS (ids, by name), U_FILE[id] U_DOC[id] (the document's index), U_STATE[id] U_OBJ[id]
+# Every unit and item of the source (the declared directories, REC_UDIR and REC_IDIR), from their
+# front matter, the fields their kinds' roles: and alias: name (dsm names none of them):
+#   UNITS (ids, by name), U_FILE[id] U_DOC[id] (the document's index) U_OBJ[id]
 #   U_TAGS[id] (space-separated: its areas are its area/ tags)
 #   ITEMS (ids, by file), I_FILE[id] (relative to the source) I_DOC[id] I_TITLE I_KIND I_STATE
-#   I_UNIT I_BLOCKED_BY (space-separated) I_NEEDS I_NAME (its name: one word) I_CREATED I_CLOSED
+#   (role state) I_UNIT (role unit) I_NAME (its alias: one word) I_CREATED
 #   I_PRIORITY I_TAGS I_REPOS (space-separated)
 #   ALIAS[name]=id (the item a name finds: the one item that has it, never reused); I_DUP: "<file> <id>" of files whose id another file has
 #   FMT_MAIN_ITEMS FMT_MAIN_UNITS: the main files read (relative), FMT_NODOC: those with no front
@@ -116,17 +123,22 @@ _fmt_load() {
   local f base stem
   local -a files=()
   _fmt_load_reset
+  _rec_types
   shopt -s nullglob
-  for f in "$FMT_SRC"/units/*.md; do
-    base="${f##*/}" stem="${base%.md}"
-    [[ "$stem" != *.* && -f "$f" ]] || continue
-    files+=("$f") FMT_MAIN_UNITS+=("units/$base")
-  done
-  for f in "$FMT_SRC"/items/*.md; do
-    base="${f##*/}" stem="${base%.md}"
-    [[ "$stem" != *.* && -f "$f" ]] || continue
-    files+=("$f") FMT_MAIN_ITEMS+=("items/$base")
-  done
+  if [[ -n "$REC_UDIR" ]]; then
+    for f in "$FMT_SRC/$REC_UDIR"/*.md; do
+      base="${f##*/}" stem="${base%.md}"
+      [[ "$stem" != *.* && -f "$f" ]] || continue
+      files+=("$f") FMT_MAIN_UNITS+=("$REC_UDIR/$base")
+    done
+  fi
+  if [[ -n "$REC_IDIR" ]]; then
+    for f in "$FMT_SRC/$REC_IDIR"/*.md; do
+      base="${f##*/}" stem="${base%.md}"
+      [[ "$stem" != *.* && -f "$f" ]] || continue
+      files+=("$f") FMT_MAIN_ITEMS+=("$REC_IDIR/$base")
+    done
+  fi
   shopt -u nullglob
   [[ ${#files[@]} -gt 0 ]] || return 0
   _fmt_load_read "${files[@]}"
@@ -136,16 +148,19 @@ _fmt_load() {
 _fmt_load_reset() {
   UNITS=() ITEMS=() I_DUP=() FMT_MAIN_ITEMS=() FMT_MAIN_UNITS=() FMT_NODOC=() FMT_OPEN=()
   FMT_UBLOCKS_DONE=""
-  declare -gA U_FILE=() U_DOC=() U_STATE=() U_OBJ=() U_TAGS=()
-  declare -gA I_FILE=() I_DOC=() I_TITLE=() I_KIND=() I_STATE=() I_UNIT=() I_BLOCKED_BY=() I_NEEDS=() I_NAME=() I_CREATED=() ALIAS=()
-  declare -gA I_CLOSED=() I_PRIORITY=() I_TAGS=() I_REPOS=()
+  declare -gA U_FILE=() U_DOC=() U_OBJ=() U_TAGS=()
+  declare -gA I_FILE=() I_DOC=() I_TITLE=() I_KIND=() I_STATE=() I_UNIT=() I_NAME=() I_CREATED=() ALIAS=()
+  declare -gA I_PRIORITY=() I_TAGS=() I_REPOS=()
   DOC_FILES=() DOC_KEYS=() OPEN_FILES=() DOC_VAL=() DOC_KIND=()
 }
 
 # The front matter of <file>... (absolute: units' then items') into U_* and I_* (_fmt_load's)
 # (_val written out: a call of it for each field of thousands of items is seconds)
 _fmt_load_read() {
-  local f base stem i rel id v
+  local f base stem i rel id v fst fun fal
+  _rec_role state; fst="$REPLY"
+  _rec_role unit; fun="$REPLY"
+  _rec_alias_field; fal="$REPLY"
   _read_docs "$@"
   local -A isdoc=()
   for f in "${OPEN_FILES[@]}"; do FMT_OPEN+=("${f#"$FMT_SRC"/}"); isdoc["${f#"$FMT_SRC"/}"]=open; done
@@ -154,11 +169,10 @@ _fmt_load_read() {
     isdoc[$rel]=doc
     base="${rel##*/}" stem="${base%.md}"
     REPLY="${DOC_VAL["$i${US}id"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; id="$REPLY"
-    if [[ "$rel" == units/* ]]; then
+    if [[ -n "$REC_UDIR" && "$rel" == "$REC_UDIR"/* ]]; then
       [[ -n "$id" ]] || id="$stem"
       [[ -z "${U_FILE[$id]:-}" ]] || continue
       UNITS+=("$id") U_FILE[$id]="$rel" U_DOC[$id]="$i"
-      REPLY="${DOC_VAL["$i${US}state"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; U_STATE[$id]="$REPLY"
       REPLY="${DOC_VAL["$i${US}objective"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; U_OBJ[$id]="${REPLY//$'\n'/ }"
       v="${DOC_VAL["$i$US"tags]:-}"; U_TAGS[$id]="${v//$RS/ }"
     else
@@ -167,16 +181,13 @@ _fmt_load_read() {
       ITEMS+=("$id") I_FILE[$id]="$rel" I_DOC[$id]="$i"
       REPLY="${DOC_VAL["$i${US}title"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_TITLE[$id]="${REPLY//$'\n'/ }"
       REPLY="${DOC_VAL["$i${US}kind"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_KIND[$id]="$REPLY"
-      REPLY="${DOC_VAL["$i${US}state"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_STATE[$id]="$REPLY"
-      REPLY="${DOC_VAL["$i${US}unit_id"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_UNIT[$id]="$REPLY"
+      REPLY=""; [[ -z "$fst" ]] || REPLY="${DOC_VAL["$i$US$fst"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_STATE[$id]="$REPLY"
+      REPLY=""; [[ -z "$fun" ]] || REPLY="${DOC_VAL["$i$US$fun"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_UNIT[$id]="$REPLY"
       REPLY="${DOC_VAL["$i${US}created_at"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_CREATED[$id]="$REPLY"
-      REPLY="${DOC_VAL["$i${US}closed_at"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_CLOSED[$id]="$REPLY"
       REPLY="${DOC_VAL["$i${US}priority"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; I_PRIORITY[$id]="$REPLY"
       v="${DOC_VAL["$i$US"tags]:-}"; I_TAGS[$id]="${v//$RS/ }"
       v="${DOC_VAL["$i$US"repo_names]:-}"; I_REPOS[$id]="${v//$RS/ }"
-      v="${DOC_VAL["$i$US"blocked_by_ids]:-}"; I_BLOCKED_BY[$id]="${v//$RS/ }"
-      v="${DOC_VAL["$i$US"needs]:-}"; I_NEEDS[$id]="${v//$RS/ }"
-      v="${DOC_VAL["$i$US"name]:-}"; I_NAME[$id]="${v//$RS/ }"
+      v=""; [[ -z "$fal" ]] || v="${DOC_VAL["$i$US$fal"]:-}"; I_NAME[$id]="${v//$RS/ }"
       [[ -z "${I_NAME[$id]}" ]] || _fmt_alias_claim "${I_NAME[$id]}" "$id"
     fi
   done
@@ -292,7 +303,7 @@ _fmt_find() {
     if [[ -n "${I_FILE[$id]:-}" ]]; then REPLY="$id" FOUND=item; return 0; fi
   fi
   base="${base%.md}"
-  if [[ -n "${U_FILE[$base]:-}" && ( "$ref" == */units/* || "$ref" == units/* ) ]]; then REPLY="$base" FOUND=unit; return 0; fi
+  if [[ -n "${U_FILE[$base]:-}" && -n "$REC_UDIR" && ( "$ref" == */"$REC_UDIR"/* || "$ref" == "$REC_UDIR"/* ) ]]; then REPLY="$base" FOUND=unit; return 0; fi
   return 1
 }
 
@@ -582,7 +593,8 @@ _fmt_new_id() {
   if declare -p ITEMS &>/dev/null; then items=${#ITEMS[@]}; fi
   shopt -s nullglob
   files=("$FMT_SRC"/notices/*.yml)
-  (( items > 0 )) || files+=("$FMT_SRC"/items/*.md)
+  _rec_types
+  (( items > 0 )) || [[ -z "$REC_IDIR" ]] || files+=("$FMT_SRC/$REC_IDIR"/*.md)
   shopt -u nullglob
   count=$(( items + ${#files[@]} + ${FMT_NEW_COUNT:-0} ))
   (( count <= 500 )) || len=5
@@ -595,7 +607,7 @@ _fmt_new_id() {
       id="$p-"
       for (( n = 0; n < len; n++ )); do c=$(( SRANDOM % 36 )); id+="${FMT_ALPHABET:$c:1}"; done
     fi
-    if ! { declare -p I_FILE &>/dev/null && [[ -n "${I_FILE[$id]:-}" ]]; } && ! compgen -G "$FMT_SRC/items/$id[-.]*" >/dev/null &&
+    if ! { declare -p I_FILE &>/dev/null && [[ -n "${I_FILE[$id]:-}" ]]; } && ! { [[ -n "$REC_IDIR" ]] && compgen -G "$FMT_SRC/$REC_IDIR/$id[-.]*" >/dev/null; } &&
        ! compgen -G "$FMT_SRC/notices/$id.*" >/dev/null &&
        ! { [[ -f "$FMT_SRC/MIGRATION.md" ]] && grep -q -- "$id" "$FMT_SRC/MIGRATION.md"; }; then
       REPLY="$id"; return 0
@@ -794,15 +806,17 @@ _fmt_url() {
   [[ -n "${ANFS_DSM_UI_URL:-}" ]] || return 0
   _fmt_ui_base "${FMT_PI:-}"; base="$REPLY"
   REPLY=""
+  # the record pages' routes are their kinds' names (the items' type, the units': wim's plugin's)
+  _rec_types
   if [[ "$kind" == doc ]]; then
-    if [[ "$ref" =~ ^items/($FMT_ID_PAT)-[^./]+\.md$ ]]; then kind=item ref="${BASH_REMATCH[1]}"
-    elif [[ "$ref" =~ ^units/([^/.]+)\.md$ ]]; then kind=unit ref="${BASH_REMATCH[1]}"
+    if [[ -n "$REC_IDIR" && "$ref" =~ ^$REC_IDIR/($FMT_ID_PAT)-[^./]+\.md$ ]]; then kind=item ref="${BASH_REMATCH[1]}"
+    elif [[ -n "$REC_UDIR" && "$ref" =~ ^$REC_UDIR/([^/.]+)\.md$ ]]; then kind=unit ref="${BASH_REMATCH[1]}"
     fi
   fi
   case "$kind" in
-    item) REPLY="$base/items/$ref$q" ;;
+    item) REPLY="$base/$REC_ITYPE/$ref$q" ;;
     notice) REPLY="$base/register/$ref$q" ;;
-    unit) REPLY="$base/units/$ref$q" ;;
+    unit) REPLY="$base/$REC_UTYPE/$ref$q" ;;
     doc) REPLY="$base/docs/$ref$q" ;;
   esac
 }
@@ -962,20 +976,25 @@ _fmt_lint() {
     return 0
   fi
 
-  # files and directories in units/ and items/
+  # files and directories in the units' and the items' directories (as declared)
+  _rec_types
+  local ud="$REC_UDIR" idd="$REC_IDIR"
+  local -a here=()
   shopt -s nullglob dotglob
-  for f in "$FMT_SRC"/units/* "$FMT_SRC"/items/*; do
+  [[ -z "$ud" ]] || here+=("$FMT_SRC/$ud"/*)
+  [[ -z "$idd" ]] || here+=("$FMT_SRC/$idd"/*)
+  for f in "${here[@]}"; do
     rel="${f#"$FMT_SRC"/}" base="${f##*/}"
     [[ "$base" != .* ]] || continue
-    if [[ "$rel" == units/* ]]; then
+    if [[ -n "$ud" && "$rel" == "$ud"/* ]]; then
       if [[ -d "$f" ]]; then
-        _lint "$rel/" 0 path error "a directory in units/: a unit is units/<unit>.md, its attachments units/<unit>.<part>"
+        _lint "$rel/" 0 path error "a directory in $ud/: a unit is $ud/<unit>.md, its attachments $ud/<unit>.<part>"
         continue
       fi
       stem="${base%.md}"
       [[ "$base" == *.md && "$stem" != *.* ]] && continue
       [[ -n "${U_FILE[${base%%.*}]:-}" ]] ||
-        _lint "$rel" 0 attachment error "not a unit (units/<unit>.md) nor an attachment of one (units/<unit>.<part>)"
+        _lint "$rel" 0 attachment error "not a unit ($ud/<unit>.md) nor an attachment of one ($ud/<unit>.<part>)"
     else
       stem="${base%.md}"
       if [[ ! -d "$f" && "$base" == *.md && "$stem" != *.* ]]; then
@@ -985,7 +1004,7 @@ _fmt_lint() {
       fi
       if [[ "$base" =~ ^($FMT_ID_PAT)[-.] ]] && [[ -n "${I_FILE[${BASH_REMATCH[1]}]:-}" ]]; then
         if [[ -d "$f" && "$base" != *.* ]]; then
-          _lint "$rel/" 0 path error "a directory in items/ is an item's attachment: <id>-<slug>.<part>/"
+          _lint "$rel/" 0 path error "a directory in $idd/ is an item's attachment: <id>-<slug>.<part>/"
         fi
         continue
       fi
@@ -1011,8 +1030,8 @@ _fmt_lint() {
   # validate (wim validate's); the project's other settings
   _fmt_lint_config
 
-  # the items' questions (FORMAT.md 2.10: items/<id>.qa.yml; format/qa.sh)
-  if compgen -G "$FMT_SRC/items/*.qa.yml" >/dev/null; then
+  # the items' questions (FORMAT.md 2.10: <id>.qa.yml in the items' directory; format/qa.sh)
+  if [[ -n "$REC_IDIR" ]] && compgen -G "$FMT_SRC/$REC_IDIR/*.qa.yml" >/dev/null; then
     # shellcheck source=/dev/null
     declare -F _fmt_lint_qa >/dev/null || source "$ANFS_DSM_LIB_HOME/format/qa.sh"
     _fmt_lint_qa
@@ -1129,9 +1148,13 @@ _fmt_lint_bodies() {
   local f rel t ln rest file target path anchor dir
   local -a docs=()
   local -A seen=()
+  _rec_types
+  _fmt_prune_args
+  local rdirs="$REC_IDIR"
+  [[ -z "$REC_UDIR" ]] || rdirs+="${rdirs:+|}$REC_UDIR"
   while IFS= read -r -d '' f; do
     docs+=("$f")
-  done < <(find "$FMT_SRC" \( -name '.*' -o -name node_modules -o -path "$FMT_SRC/reports" \) -prune -o \
+  done < <(find "$FMT_SRC" \( -name '.*' -o -name node_modules "${FMT_PRUNE[@]}" \) -prune -o \
              -type f -name '*.md' ! -path "$FMT_SRC/MIGRATION.md" -print0 2>/dev/null)
   [[ ${#docs[@]} -gt 0 ]] || return 0
   # records: K file line text. K: N (the needs marker), B (waiting on: its text), M (a marker that
@@ -1140,13 +1163,14 @@ _fmt_lint_bodies() {
   while IFS=$'\t' read -r t file ln rest; do
     rel="${file#"$FMT_SRC"/}"
     case "$t" in
-      M) [[ "$rel" == items/*.md || "$rel" == units/*.md ]] || continue
+      M) _fmt_in_record_dir "$rel" || continue
+         [[ "$rel" == *.md ]] || continue
          [[ "${rel##*/}" != *.*.md ]] || continue
          _lint "$rel" "$ln" marker warning "**$rest:** reads as a marker, and is not one of the three (Needs the person, Waiting on, Decided)" ;;
       L) target="$rest" anchor=""
          path="${target%%#*}"
          [[ -n "$path" ]] || continue
-         if [[ "$path" == items/* || "$path" == units/* ]] && [[ "$ln" == *b ]]; then
+         if _fmt_in_record_dir "$path" && [[ "$ln" == *b ]]; then
            dir="$FMT_SRC"
          else
            dir="${file%/*}"
@@ -1159,14 +1183,33 @@ _fmt_lint_bodies() {
          [[ "${seen["$dir/$path"]}" == y ]] || _lint "$rel" "$ln" link error "$target: no such file"
          ;;
     esac
-  done < <(awk "$_FMT_AWK_BODIES" "${docs[@]}")
+  done < <(awk -v IDIR="$REC_IDIR" -v UDIR="$REC_UDIR" -v RDIRS="$rdirs" "$_FMT_AWK_BODIES" "${docs[@]}")
+}
+
+# Whether <rel> (relative to the source) is in the items' or the units' directory (as declared)
+_fmt_in_record_dir() {
+  [[ ( -n "$REC_IDIR" && "$1" == "$REC_IDIR"/* ) || ( -n "$REC_UDIR" && "$1" == "$REC_UDIR"/* ) ]]
+}
+
+# find's prune of every record kind's directory but the items' and the units' (their records are
+# no documents: a report's), into FMT_PRUNE (-o -path <dir> each)
+_fmt_prune_args() {
+  local t d
+  FMT_PRUNE=()
+  _rec_types
+  for t in "${REC_TYPES[@]}"; do
+    d="${REC_DIR[$t]}"
+    [[ -n "$d" && "$d" != "$REC_IDIR" && "$d" != "$REC_UDIR" ]] || continue
+    FMT_PRUNE+=(-o -path "$FMT_SRC/$d")
+  done
 }
 
 declare -gA _FMT_DSEEN=() _FMT_DLAST=()
 
 # The bodies' records (tab-separated): see _fmt_lint_bodies. Front matter and fenced code are
-# not read. A link: a Markdown link's relative target, or a backticked path starting items/ or
-# units/ (its line number suffixed b: from the source's root)
+# not read. A link: a Markdown link's relative target, or a backticked path starting the items' or
+# the units' directory (IDIR, UDIR, RDIRS the two as an alternation: its line number suffixed b,
+# from the source's root)
 # shellcheck disable=SC2016
 _FMT_AWK_BODIES='
 function out(k, t) { gsub(/\t/, " ", t); printf "%s\t%s\t%s\t%s\n", k, FILENAME, FNR, t }
@@ -1209,9 +1252,9 @@ fence { next }
       outl(target, "")
     }
   }
-  if (index(line, "`items/") || index(line, "`units/")) {
+  if ((IDIR != "" && index(line, "`" IDIR "/")) || (UDIR != "" && index(line, "`" UDIR "/"))) {
     t = line
-    while (match(t, /`(items|units)\/[A-Za-z0-9_.\/#-]+`/)) {
+    while (match(t, "`(" RDIRS ")/[A-Za-z0-9_./#-]+`")) {
       target = substr(t, RSTART + 1, RLENGTH - 2); t = substr(t, RSTART + RLENGTH)
       if (target ~ /[*<>]/) continue
       outl(target, "b")
@@ -1225,10 +1268,12 @@ END { if (dnum != "") printf "D\t%s\t%s\t%s -\n", FILENAME, dline, dnum }
 # (_fmt_lint_renames). (Done and not merged is the record's tool's: wim validate's.)
 _fmt_lint_git() {
   local st old new oid nid
+  _rec_types
+  [[ -n "$REC_IDIR" ]] || return 0
   if git -C "$FMT_SRC" rev-parse --git-dir >/dev/null 2>&1; then
     while IFS=$'\t' read -r st old new; do
       [[ "$st" == R* ]] || continue
-      oid="${old#items/}" nid="${new#items/}"
+      oid="${old#"$REC_IDIR"/}" nid="${new#"$REC_IDIR"/}"
       [[ "$oid" =~ ^($FMT_ID_PAT)([-.]|$) ]] || continue
       oid="${BASH_REMATCH[1]}"
       [[ "$nid" =~ ^($FMT_ID_PAT)([-.]|$) ]] && nid="${BASH_REMATCH[1]}" || nid="?"
@@ -1249,7 +1294,7 @@ _fmt_lint_renames() {
   head=$(git -C "$FMT_SRC" rev-parse -q --verify 'HEAD^{commit}' 2>/dev/null) || head=""
   _index_lib
   if [[ -z "$head" ]] || ! _idx_usable; then
-    git -C "$FMT_SRC" log --format= --name-status -M --diff-filter=R -- items/ 2>/dev/null
+    git -C "$FMT_SRC" log --format= --name-status -M --diff-filter=R -- "$REC_IDIR/" 2>/dev/null
     return 0
   fi
   cache="${IDX_DB%.sqlite3}.renames"
@@ -1258,14 +1303,14 @@ _fmt_lint_renames() {
     tail -n +2 "$cache"
     return 0
   fi
-  tmp=$(mktemp "${cache}.XXXXXX") || { git -C "$FMT_SRC" log --format= --name-status -M --diff-filter=R -- items/ 2>/dev/null; return 0; }
+  tmp=$(mktemp "${cache}.XXXXXX") || { git -C "$FMT_SRC" log --format= --name-status -M --diff-filter=R -- "$REC_IDIR/" 2>/dev/null; return 0; }
   {
     printf '%s\n' "$head"
     if [[ -n "$old" ]] && git -C "$FMT_SRC" merge-base --is-ancestor "$old" "$head" 2>/dev/null; then
       tail -n +2 "$cache"
-      git -C "$FMT_SRC" log --format= --name-status -M --diff-filter=R "$old..$head" -- items/ 2>/dev/null
+      git -C "$FMT_SRC" log --format= --name-status -M --diff-filter=R "$old..$head" -- "$REC_IDIR/" 2>/dev/null
     else
-      git -C "$FMT_SRC" log --format= --name-status -M --diff-filter=R "$head" -- items/ 2>/dev/null
+      git -C "$FMT_SRC" log --format= --name-status -M --diff-filter=R "$head" -- "$REC_IDIR/" 2>/dev/null
     fi
   } > "$tmp" && mv -f "$tmp" "$cache" || rm -f "$tmp"
   tail -n +2 "$cache"

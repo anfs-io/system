@@ -2,43 +2,10 @@
 # layers"; anfs-tzel4): one `<path>:<kind>:<what> <item-id> # why` a line, <what> the place, a
 # field's name, or id (a copy of the id grammar, kind records). Only a hit not listed here fails.
 # Pay a debt, then delete its line (the check says which lines no longer match). Never add a line
-# without an item that says how it goes away. Empty once sagebrush (anfs-89xei) lands, the last.
+# without an item that says how it goes away.
 #
-# What optic leaves (sagebrush, anfs-89xei): the store found by items/, the docs walk pruning
-# another kind's place by name, the format-3 migration's history read, the other tools' copies of
-# the id grammar, the loader's units (the feature catalog's parse gone: bangle, anfs-1vgw0); and
-# (optic, anfs-akuyt, 2026-12-30) the loader's second parse of items' fields, the index's units/
-# and its attachment walk, search's and the Q&A list's item fields, completion's open items, refs'
-# token check, the documents' unit_id (a field of the items' since unit_id became a link)
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/docs.sh:units:place anfs-89xei # the documents' walk and attachments by units/, a unit decision's ref form (its decisions wim's since island, anfs-l2a6f)
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/format.sh:items:place anfs-89xei # _fmt_load globs items/; a store told by its items/ dir
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/format.sh:items:state anfs-89xei # _fmt_load's I_STATE, the alias rule and "active"
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/format.sh:items:needs anfs-89xei # _fmt_load's I_NEEDS
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/format.sh:items:closed_at anfs-89xei # _fmt_load's I_CLOSED, the alias rule's latest
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/format.sh:items:name anfs-89xei # _fmt_load's I_NAME, the alias lookup
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/format.sh:items:blocked_by_ids anfs-89xei # _fmt_load's I_BLOCKED_BY
-packages/dsm/home/.local/lib/anfs/tools/dsm/index/index.sh:items:place anfs-89xei # an item, its attachments and Q&A told apart by items/, not the declared place
-packages/dsm/home/.local/lib/anfs/tools/dsm/index/index.sh:units:place anfs-89xei # a unit and its documents told apart by units/
-packages/dsm/home/.local/lib/anfs/tools/dsm/index/search.sh:items:state anfs-89xei # search's rows carry an item's state from its front matter
-packages/dsm/home/.local/lib/anfs/tools/dsm/index/search.sh:items:closed_at anfs-89xei # search --since reads an item's closed_at
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/qa.sh:items:state anfs-89xei # question list's item_state from the item's front matter
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/refs.sh:units:place anfs-89xei # a unit found as units/<name>.md
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/refs.sh:records:id anfs-89xei # refs' token grammar, a copy
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/docs.sh:items:place anfs-89xei # the documents' walk skips items/; an attachment's name by items/<id>
-packages/dsm/home/.local/bin/dsm:items:state anfs-89xei # completion offers names of items not done or dropped
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/format.sh:items:unit_id anfs-89xei # _fmt_load's I_UNIT
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/docs.sh:items:unit_id anfs-89xei # a document's unit_id beside its item's
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/qa.sh:items:unit_id anfs-89xei # question list's item unit
-packages/dsm/home/.local/lib/anfs/tools/dsm/index/search.sh:items:unit_id anfs-89xei # search's rows carry an item's unit
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/format.sh:units:place anfs-89xei # _fmt_load's units, the lint's units/ paths
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/format.sh:reports:place anfs-89xei # the documents' walk prunes reports/ by name, not the declared place
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/refs.sh:reports:place anfs-89xei # refs' walk prunes reports/ by name
-packages/dsm/home/.local/lib/anfs/tools/dsm/dsm.sh:items:place anfs-89xei # a store found by its items/ directory (store.yml is the marker)
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/migrate.sh:items:place anfs-89xei # migrate --to 3 reads items/'s history of state once (acorn, anfs-gzh5w): goes with that migration
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/migrate.sh:items:state anfs-89xei # the same: closed_at's time from the history of state:
-packages/wim/home/.local/lib/anfs/tools/wim/wim.sh:records:id anfs-89xei # WM_ID_RE and WM_ID_PAT, the second definition
-packages/wim/home/.local/lib/anfs/tools/wim/lint.sh:records:id anfs-89xei # lint's id capture, a copy
-packages/rsm/home/.local/lib/anfs/tools/rsm/report.sh:records:id anfs-89xei # a report's item tokens, a copy
-packages/rsm/home/.local/lib/anfs/tools/rsm/facts.sh:records:id anfs-89xei # a commit's item token, a copy
-packages/dsm/ui/lib/dsm_ui.rb:records:id anfs-89xei # the routes' ID_PATTERN, a copy
-containers/ui/views/events.rb:records:id anfs-89xei # an event's item id, a copy
+# What sagebrush (anfs-89xei) leaves: the ui's last copies of the id grammar (wim's plugin's paid
+# by dill phase 2a, anfs-l3ntf): dsm's plugin's and the events page's wait on how the ui reads the
+# grammar (sagebrush Q5)
+packages/dsm/ui/lib/dsm_ui.rb:records:id anfs-89xei # the routes' ID_PATTERN, a copy (Q5)
+containers/ui/views/events.rb:records:id anfs-89xei # an event's item id, a copy (Q5)

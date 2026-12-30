@@ -23,9 +23,10 @@
 # fenced code are skipped
 # shellcheck disable=SC2016
 _REFS_AWK='
-BEGIN { n = split(PFX, a, " "); for (i = 1; i <= n; i++) pfx[a[i]] = 1 }
+BEGIN { n = split(PFX, a, " "); for (i = 1; i <= n; i++) pfx[a[i]] = 1
+        IDRE = "^" IDS "$"; TOKRE = "[a-z0-9]+:" IDS "|" IDS }
 function idok(t,   p, h) {
-  if (t !~ /^[a-z][a-z0-9]*-[0-9a-z]+$/) return 0
+  if (t !~ IDRE) return 0
   p = t; sub(/-.*$/, "", p); h = t; sub(/^[^-]*-/, "", h)
   return length(p) <= PMAX && length(h) >= HMIN && length(h) <= HMAX
 }
@@ -58,7 +59,7 @@ fence { next }
   }
   # ids: a token that is a whole word (not a path, not part of a longer word)
   t = line; off = 0
-  while (match(t, /[a-z0-9]+:[a-z][a-z0-9]*-[0-9a-z]+|[a-z][a-z0-9]*-[0-9a-z]+/)) {
+  while (match(t, TOKRE)) {
     tok = substr(t, RSTART, RLENGTH)
     st = off + RSTART; en = st + RLENGTH
     pre = (st > 1) ? substr(line, st - 1, 1) : ""
@@ -167,11 +168,11 @@ _ref_exists() {
     [[ "$t" != *..* && -f "$src/$t" ]] || return 1
     REPLY="$t" RR_TYPE=doc
     [[ -z "$REC_IDIR" || ! "$t" =~ ^$REC_IDIR/($FMT_ID_PAT)(-[^./]*)?\.md$ ]] || RR_TYPE=item
-    [[ ! "$t" =~ ^units/[^/.]+\.md$ ]] || RR_TYPE=unit
+    [[ -z "$REC_UDIR" || ! "$t" =~ ^$REC_UDIR/[^/.]+\.md$ ]] || RR_TYPE=unit
     return 0
   fi
-  [[ -f "$src/units/$t.md" ]] || return 1
-  REPLY="units/$t.md" RR_TYPE=unit
+  [[ -n "$REC_UDIR" && -f "$src/$REC_UDIR/$t.md" ]] || return 1
+  REPLY="$REC_UDIR/$t.md" RR_TYPE=unit
 }
 
 # Where reference <q> <t> is, from store <home> ("" none): RR_I (the store's index), RR_PATH,
@@ -274,7 +275,7 @@ _ref_scan() {
   _ref_prefixes
   # REF_SCAN_PFX: the prefixes whose bare ids are wanted, when not all of them (lint: the ambiguous)
   [[ -z "${REF_SCAN_PFX+x}" ]] || REPLY="$REF_SCAN_PFX"
-  exec {fd}< <(printf '%s\0' "$@" | xargs -0 awk -v PFX="$REPLY" -v US="$US" -v IDIR="$REC_IDIR" -v PMAX="$DSM_ID_PREFIX_MAX" -v HMIN="$DSM_ID_HASH_MIN" -v HMAX="$DSM_ID_HASH_MAX" "$_REFS_AWK")
+  exec {fd}< <(printf '%s\0' "$@" | xargs -0 awk -v PFX="$REPLY" -v US="$US" -v IDIR="$REC_IDIR" -v IDS="$DSM_ID_SHAPE" -v PMAX="$DSM_ID_PREFIX_MAX" -v HMIN="$DSM_ID_HASH_MIN" -v HMAX="$DSM_ID_HASH_MAX" "$_REFS_AWK")
   pid=$!
   while IFS="$US" read -r -u "$fd" k file ln s t rest; do
     case "$k" in
@@ -358,10 +359,16 @@ _ref_lint_records() {
   local home="$1" t amb="" f rel out
   local -a files=() rest=()
   local -A held=()
-  local REF_SCAN_PFX="" _REF_SCAN_NOLINKS=1
+  local REF_SCAN_PFX="" _REF_SCAN_NOLINKS=1 d notin=""
+  # the record kinds' directories whose files are no documents (a report's): pruned, as declared
+  _fmt_prune_args
+  for d in "${FMT_PRUNE[@]}"; do
+    [[ "$d" == "$FMT_SRC"/* ]] || continue
+    d="${d#"$FMT_SRC"/}/*"; notin+="path NOT GLOB '${d//\'/\'\'}' AND "
+  done
   for t in "${!REF_PFX[@]}"; do [[ "${REF_PFX[$t]}" != *" "* ]] || REF_SCAN_PFX+="${REF_SCAN_PFX:+ }$t"; done
   while IFS= read -r -d '' f; do files+=("$f"); done < <(
-    find "$FMT_SRC" \( -name '.*' -o -name node_modules -o -path "$FMT_SRC/reports" \) -prune -o \
+    find "$FMT_SRC" \( -name '.*' -o -name node_modules "${FMT_PRUNE[@]}" \) -prune -o \
       -type f -name '*.md' ! -path "$FMT_SRC/MIGRATION.md" -print0 2>/dev/null)
   [[ ${#files[@]} -gt 0 ]] || return 0
   _index_lib
@@ -377,7 +384,7 @@ SELECT $REPLY || path, line, via, store_id, target_id FROM (
   SELECT path, line, via, store_id, target_id, 0 AS bad, rowid AS r FROM links
     WHERE via <> 'link' AND (via = 'refs' OR store_id <> ''${amb:+ OR substr(target_id, 1, instr(target_id, '-') - 1) IN ($amb)})
   UNION ALL SELECT path, line, 'refs', '!', text, 1, rowid FROM bad_refs)
-WHERE path NOT GLOB 'reports/*' AND path <> 'MIGRATION.md' AND '/' || path NOT GLOB '*/.*' AND '/' || path || '/' NOT GLOB '*/node_modules/*'
+WHERE ${notin}path <> 'MIGRATION.md' AND '/' || path NOT GLOB '*/.*' AND '/' || path || '/' NOT GLOB '*/node_modules/*'
 ORDER BY path, bad, r;
 SQL
     ) || anfs_fail 1 "the index of $(anfs_display "$FMT_SRC") could not be read (dsm index --rebuild)"
@@ -420,17 +427,20 @@ _ref_record() {
 }
 
 # The title and state _ref_record shows of each file <abs>... (its front matter's title, else its
-# objective; its state, else its status), into REF_FM_TITLE[abs] and REF_FM_STATE[abs]: one awk
-# for them all (a record by the hundred: an item many name)
+# objective; its state, the field a record kind's roles: name, else a document's status), into
+# REF_FM_TITLE[abs] and REF_FM_STATE[abs]: one awk for them all (a record by the hundred: an item
+# many name)
 _ref_fm_read() {
-  local file key kind val f
+  local file key kind val f r sf=" status "
   local -A t=() st=()
   [[ $# -gt 0 ]] || return 0
+  _rec_types
+  for r in "${!REC_ROLE[@]}"; do [[ "$r" != *:state ]] || sf+="${REC_ROLE[$r]} "; done
   while IFS="$US" read -r file key kind val; do
     case "$key" in
       title) t[$file]="${val//$GS/ }" ;;
       objective) [[ -n "${t[$file]:-}" ]] || t[$file]="${val//$GS/ }" ;;
-      state|status) [[ -n "${st[$file]:-}" ]] || st[$file]="$val" ;;
+      *) [[ "$sf" == *" $key "* && -z "${st[$file]:-}" ]] && st[$file]="$val" ;;
     esac
   done < <(_frontmatter "$@")
   for f in "$@"; do

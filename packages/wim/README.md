@@ -149,6 +149,10 @@ params: `core/containers/ui/bin/plugin-test packages/wim/ui`.
 
 ## Changes
 
+- **0.53.0-dev.1**, 2026-12-30 (anfs-89xei): the items' kind declares `roles:` (`{state: state,
+  closed: closed_at, unit: unit_id}`) and the units' `{state: state}`, the fields dsm reads for what
+  they are; wim's id grammar is dsm's (`id_pattern` of `dsm store show` or `dsm index --json`, asked
+  once a run), never a copy.
 - **0.53.0-dev.1**, 2026-12-30 (anfs-m8uj0, dill's phase 1): `wim graph show --all` and its
   `--json` keys `ready_next_ids`, `in_scope`, `recommended`, `reason` (its text ends with `Next:`);
   `wim stats show` (kind `stats`), what a store's items say now and over a window, from dsm's
@@ -170,8 +174,8 @@ params: `core/containers/ui/bin/plugin-test packages/wim/ui`.
   `created_at` and `closed_at` (times), `repo_names`; `assignee`, `report` and `issue` are gone.
   The JSON follows (`name`, `blocked_by_ids`, `unblocks_count`, `done_tasks_count`,
   `tasks_count`; `aliases` is gone), `--alias` is `--name`, `wim set` takes the fields' names
-  (`unit_id=`, `after_ids=`, `name=`); `--unit` still filters. A store below format 3 is refused,
-  naming `dsm migrate --to 3`.
+  (`unit_id=`, `after_ids=`, `name=`); `--unit` still filters. A store below format 3 is refused
+  (its migration, `dsm migrate --to 3`, gone since anfs-89xei).
 - **0.52.0-dev.1**, 2026-12-26 (anfs-rp3dk): wim, the work half of dsm as a tool of its own: the
   items, units, their graph and progress; the same commands, rows and JSON as dsm's (`wim list`
   is what `dsm list` was), its records' files kept by dsm.

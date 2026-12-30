@@ -23,8 +23,8 @@
 # U_OBJ U_TAGS U_KEYS U_TITLE; ALIAS[name] the item a name finds (the one that has it: never reused)
 
 WIM_VERSION=3
-WM_ID_RE='^[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}$'
-WM_ID_PAT='[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}'
+# The id grammar is the store engine's (dsm's id_pattern: _wim_id_grammar), never a copy here
+WM_ID_RE="" WM_ID_PAT=""
 # An item's kinds, workflow states and fields are Quire's: _wim_quire reads them (WM_KINDS, WM_STATES,
 # WM_ITEM_FIELDS, below), never a copy here
 WM_UNIT_STATES="idea active paused dropped"
@@ -251,9 +251,10 @@ _wim_source() {
     [[ -d "$dir" ]] || anfs_fail_next 1 "dsm store list" "$dir: no such directory"
     dir=$(cd -P -- "$dir" && pwd -P)
     WM_LARGS=("$dir") WM_SARGS=(--source "$dir")
-  elif [[ "$ref" =~ $WM_ID_RE ]] && ! dsm store path >/dev/null 2>&1 &&
+  elif [[ "$ref" == [a-z]*-* && "$ref" != *[!a-z0-9-]* ]] && ! dsm store path >/dev/null 2>&1 &&
        dir=$(dsm store path "$ref" 2>/dev/null) && [[ -n "$dir" ]]; then
-    # no store here: the one the id's prefix names (anfs-0zvi6 Q9: an id finds its store from anywhere)
+    # no store here: the one the id's prefix names (anfs-0zvi6 Q9: an id finds its store from
+    # anywhere; whether <ref> is an id is dsm's, its grammar's one definition)
     WM_LARGS=("$dir") WM_SARGS=(--source "$dir")
   fi
   _wim_kinds
@@ -275,8 +276,22 @@ _wim_store() {
   json=$(dsm store show "${a[@]}" --json 2>/dev/null) || json=""
   [[ -n "$json" ]] || return 0
   WM_HASPI=true
-  IFS="$US" read -r WM_STORE _WM_PREFIX _WM_SID WM_SRC WM_ABOVE < <(jq -r --arg us "$US" \
-    '[.store // "", .prefix // "", (.source.id // ""), (.source.path // ""), ((.above // []) | map(.store) | join(" "))] | join($us)' <<< "$json")
+  IFS="$US" read -r WM_STORE _WM_PREFIX _WM_SID WM_SRC WM_ABOVE WM_KNOWN_IDPAT < <(jq -r --arg us "$US" \
+    '[.store // "", .prefix // "", (.source.id // ""), (.source.path // ""), ((.above // []) | map(.store) | join(" ")), (.id_pattern // "")] | join($us)' <<< "$json")
+}
+
+# The id grammar, the store engine's one definition (dsm's id_pattern: its store show's and index
+# --json's, anfs-89xei): WM_ID_RE (anchored) and WM_ID_PAT; asked of dsm once a run, unless a
+# store show or index already said it (WM_KNOWN_IDPAT)
+_wim_id_grammar() {
+  [[ -z "$WM_ID_RE" ]] || return 0
+  local p="${WM_KNOWN_IDPAT:-}" json
+  if [[ -z "$p" ]]; then
+    json=$(dsm index "${WM_LARGS[@]}" --json 2>/dev/null </dev/null) || json=""
+    p=$(jq -r '.result // . | .id_pattern // ""' <<< "$json" 2>/dev/null) || p=""
+  fi
+  [[ "$p" == ^*$ ]] || anfs_fail 1 "dsm gives no id grammar (dsm index --json's id_pattern): ppm install anfs/dsm"
+  WM_ID_RE="$p" WM_ID_PAT="${p#^}" WM_ID_PAT="${WM_ID_PAT%$}"
 }
 
 # A temporary directory of wim's (gone at exit), into REPLY
@@ -480,7 +495,7 @@ _wim_cached() {
   if [[ -n "${WM_KNOWN_VER:-}" && -n "${WM_KNOWN_SRC:-}" ]]; then src="$WM_KNOWN_SRC" ver="$WM_KNOWN_VER"
   else
     json=$(dsm index "${WM_LARGS[@]}" --json 2>/dev/null </dev/null) || return 1
-    IFS="$US" read -r src ver < <(jq -r --arg us "$US" '.result // . | [.source // "", .version // ""] | join($us)' <<< "$json" 2>/dev/null) || return 1
+    IFS="$US" read -r src ver WM_KNOWN_IDPAT < <(jq -r --arg us "$US" '.result // . | [.source // "", .version // "", .id_pattern // ""] | join($us)' <<< "$json" 2>/dev/null) || return 1
     # asked once a run
     WM_KNOWN_VER="$ver" WM_KNOWN_SRC="$src"
   fi
@@ -567,6 +582,7 @@ _wim_repo_of() {
 _wim_trailer_key() {
   local v="$1" r
   REPLY=""
+  _wim_id_grammar
   if [[ "$v" =~ $WM_ID_RE ]]; then REPLY="$v"; return 0; fi
   [[ "$v" == *#* ]] || return 1
   if [[ -n "${ALIAS[$v]:-}" ]]; then REPLY="${ALIAS[$v]}"; return 0; fi

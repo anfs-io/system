@@ -23,9 +23,9 @@ name, 2026-12-29 (anfs-gzh5w); 3.1, the relation between items one word, blocked
 to every source: they find nothing in one that names no other store and holds no `notices/`;
 7.1's find what its `after` already says). 2.5 asks each store once for `dsm migrate` (11); 2.6
 once for `dsm migrate --to 2.6` (its items' `aka:` made `alias:`, every active item a word). 3
-renames fields: a store below it is refused by every reader, its migration named, until `dsm
-migrate --to 3` has run once (11); 3.1 renames a field and a marker, and asks the same of `dsm
-migrate --to 3.1`.
+renames fields: a store below it is refused by every reader (`dsm migrate --to 3` moved every
+store once and is gone, anfs-89xei: 11); 3.1 renames a field and a marker, and asks `dsm migrate
+--to 3.1` of a store at 3.
 `dsm validate` checks every rule marked **[lint]**; the rule's name (its RULE) is in brackets. MUST, SHOULD
 and MAY are normative.
 
@@ -77,12 +77,20 @@ matter, 2.9):
   `dsm migrate` moves it.
 - Files elsewhere are the project's own: dsm reads them for links (**[lint: link]**) and, in 2.1,
   as documents when they have a type (2.9).
+- **The places and fields are declared** (sagebrush, anfs-89xei): `units/` and `items/` above are
+  wim's declarations, not dsm's. dsm finds every record directory in the kinds register (a kind's
+  `files:` and `place:`, its `id:` rule: the items the kind of `id: prefix` that declares `type:`,
+  the units the kind of `id: name`), a store by its `.anfs/store.yml`, and reads a record's
+  fields for what they are by the kind's `roles:` (`state`, `closed`, `unit`: wim's items
+  `{state: state, closed: closed_at, unit: unit_id}`, its units `{state: state}`, dsm's notices
+  `{state: state}`) and its name by `alias:`; it names no field or place of another's kind (core's
+  `tests/store-side.sh`).
 - Nothing generated is committed but a unit's item list (2.2), `MIGRATION.md` and the
   commits' map (7).
 - **The bundle** (format 3, OKF's 3 and 8.1): a store's root `index.md` says it is an OKF bundle,
   front matter `okf_version: "0.3"`, `title` and `description` (one sentence: what the store holds
-  and when to read it), then a short body naming its top directories, written by hand; `dsm migrate
-  --to 3` writes one when the store has none. There are no per-directory indexes (`dsm doc list`,
+  and when to read it), then a short body naming its top directories, written by hand (the format
+  3 migration wrote the first). There are no per-directory indexes (`dsm doc list`,
   `wim list` and the ui are them). **[lint: reserved]** `index.md` and `log.md` are OKF's reserved
   names: no document or record of the store is called so but the root's `index.md` (an error; a
   log is `<id>-<slug>.log.md`, 2.5).
@@ -203,8 +211,8 @@ ever fed to beads (or carried into Linear as an external id):
 - One id space for every kind: the kind can change, the id cannot, so the prefix never encodes it.
   Old names (format 1's `machines/09`, a bug report's id) stay in git only (format 3).
 - **One definition** (anfs-akuyt): the grammar is the store engine's, given out by `dsm store show
-  --json` as `id_pattern` (`^[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}$`); a tool that reads ids reads it
-  there.
+  --json` and `dsm index --json` as `id_pattern` (`^[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}$`); a tool
+  that reads ids reads it there (wim and rsm do, anfs-89xei), never a copy.
 
 **Names** (2.6, anfs-w6ker; one word since 3, anfs-gzh5w). An id is for files, links, trailers and
 `blocked_by_ids`; a name is for people: one plain English word an item is said by, out loud too ("on
@@ -1076,6 +1084,12 @@ pattern, its file's name), `required`, `title`, `enum` (kind, state), `field`. A
 units is refused on a fail among them (core's pre-commit); the rest are the store's.
 
 ## 11. Changes
+
+- **3.1**, 2026-12-30 (sagebrush anfs-89xei): the store engine reads the declared places and
+  fields (1): its record directories from the kinds register, a record's state, closing time and
+  unit by its kind's `roles:`, a store by its `.anfs/store.yml`; the id grammar given out by `dsm
+  index --json` too, wim and rsm reading it. `dsm migrate --to 3` is gone (every store is at 3.1): a
+  store below 3 is refused, no migration named. No store changes.
 
 - **3.1**, 2026-12-30 (walnut anfs-wzp7s; padlock anfs-60e8g Q2, Q8): a name is its item's for
   ever, open or closed, never reused (it was the active items' alone, reused once closed); once the

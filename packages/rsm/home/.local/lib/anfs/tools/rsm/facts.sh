@@ -249,7 +249,7 @@ map({repo:$repo, sha:.[0], short:.[1], time:(.[2]|tonumber), author:.[3], subjec
      files:((.[6] // "") | split("\n") | map(select(length > 0)) | .[0:40])}) |
 map(select(.time >= $s and .time < $e)) |
 map(. as $c | ($c.subject + "\n" + $c.body) as $msg |
-  ([$msg | scan("(?<![A-Za-z0-9_/.-])([a-z][a-z0-9]{0,11}-[0-9a-z]{4,8})(?![A-Za-z0-9_-])")] | map(.[0]) | map(select($isid[.])) | first) as $byid |
+  ([$msg | scan("(?<![A-Za-z0-9_/.-])(" + $idp + ")(?![A-Za-z0-9_-])")] | map(.[0]) | map(select($isid[.])) | first) as $byid |
   ( if $alt == "" then null
     else ([$msg | scan("(?<![A-Za-z0-9_/.-])(" + $alt + ")/([0-9]{2}[a-z0-9]?)(?![0-9])")] | first | if . then "\(.[0])/\(.[1])" | toid else null end) end ) as $byref |
   ( if $isdocs then [$c.files[] | $itemof[.] // empty] | first else null end ) as $byitem |
@@ -526,7 +526,7 @@ _rs_space_facts() {
     label=$(jq -r .repo "$f") dir=$(jq -r .path "$f")
     if [[ "$dir" == "$RS_DIR" ]]; then key=/store; else key="${dir##*/}"; fi
     jq -Rs --arg repo "$label" --argjson s "$(jq .lo "$f")" --argjson e "$(jq .hi "$f")" --slurpfile units "$tmp/units.json" \
-      --slurpfile named "$tmp/named.json" --argjson isdocs "$([[ "$dir" == "$RS_DIR" ]] && echo true || echo false)" \
+      --slurpfile named "$tmp/named.json" --arg idp "$RS_ID_PAT" --argjson isdocs "$([[ "$dir" == "$RS_DIR" ]] && echo true || echo false)" \
       '($units[0]) as $units | '"$_RS_JQ_COMMITS" "${f%.json}.log" > "$f.commits" || echo '[]' > "$f.commits"
     # a commit of the store that changes only its records is marked (record: no item's evidence)
     jq -c --slurpfile c "$f.commits" --slurpfile ev "$tmp/evidence.json" --slurpfile rec "$tmp/records.json" --arg k "$key" '

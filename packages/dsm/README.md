@@ -52,7 +52,7 @@ the index off, use it.
 | `dsm store list \| show` | The stores found here (`STORE SPACE KIND SOURCE REPOS`); one store |
 | `dsm store path [store]`, `dsm store cd [store]` | A store's directory (its clone, `SOURCE`): the store by its name (`anfs`) or a space (`cnfs/technical`: the store it reads), none the current directory's; `cd` changes into it through the shell function core's shell init gives dsm (`_anfs_cd`) |
 | `dsm validate [store] [dir] [-a] [--strict]` | Check a store against the format's store rules (its format, its records' files, ids, names and references, renames in git, the documents, the questions, the register, the glossaries, the settings), the validate group's rows: `THING RULE STATUS DETAIL` (THING the file; `file`, `line` in `--json`), an error `fail`, a warning `warn`, an info (a rule the store made info) `ok`, shown with `-a`; exit 0, 1 on a fail (`--strict`: a warn too). What an item's or a unit's fields mean is `wim validate`'s |
-| `dsm migrate [dir] --to 3\|3.1 [-n] [--commit] [--item id]` | `--to 3`: FORMAT 3's names (the naming standard: `format/names3.tsv`), times from git (14:00 local where git has none, counted), a root `index.md`; `--to 3.1`: a format 3 store's `after_ids` `blocked_by_ids`, its `**Blocked by:**` markers `**Waiting on:**` (the map's 3.1 rows); one commit each; a second run does nothing |
+| `dsm migrate [dir] --to 3.1 [-n] [--commit] [--item id]` | A format 3 store's `after_ids` `blocked_by_ids`, its `**Blocked by:**` markers `**Waiting on:**` (the name map's 3.1 rows, `format/names3.tsv`); one commit; a second run does nothing (`--to 3` is gone: anfs-89xei) |
 | `dsm config list \| set NAME=value` | dsm's settings |
 
 Every command has `--help`; `dsm help <topic>` (`stores`, `documents`, `notices`) explains the
@@ -206,7 +206,10 @@ not run. Nor does it parse a unit's feature catalog (anfs-1vgw0): the item a row
 names it asks the units' tool by their declaration (`rows:`, wim's `feature list --json`), the
 same way and as often; and so the units' decisions a ref may name (`decisions:`, wim's `decision
 list --json`) and the items with their states the vocabulary check reads the open ones of (`list:`,
-wim's `list --json`; anfs-l2a6f).
+wim's `list --json`; anfs-l2a6f). It names no field or place of another's kind (sagebrush,
+anfs-89xei): the record directories are the kinds register's, a record's state, closing time and
+unit the fields its kind's `roles:` name, its name `alias:`'s; and the id grammar is given out once
+(`id_pattern`, `dsm store show --json` and `dsm index --json`), for every tool that reads ids.
 `~/.local/lib/anfs/tools/dsm` is dsm's own; core's library is the only one tools share (anfs-860hm, Q5:
 commands only). Core's `tests/calls.sh` fails on a package that loads another's library.
 
@@ -269,6 +272,13 @@ anfs/ui's, tested there).
 
 
 ## Changes
+
+- **0.53.0-dev.1**, 2026-12-30 (anfs-89xei): dsm reads the declared places and fields: the record
+  directories from the kinds register (`units/` and `items/` are wim's), a store by its
+  `.anfs/store.yml`, a record's state, closing time and unit by its kind's `roles:` (search's rows,
+  the question list's, completion's open names, the loader, refs); `dsm index --json` gives
+  `id_pattern`; `dsm migrate --to 3` and its tests are gone (a store below 3 is refused, no
+  migration named).
 
 - **0.53.0-dev.1**, 2026-12-30 (anfs-m8uj0 Q16 c): the index fills `record_changes`, each field a
   commit changed, read on from `changes_head`; a rename and a format's migration none. Only the

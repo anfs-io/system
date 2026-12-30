@@ -69,7 +69,9 @@ meta:
       # its references (FORMAT.md 2.9): dsm's own, though a report's item_ids is a field of the
       # same name (the store side, lib/anfs/ownership.sh: a field the store tool declares is its own)
       fields: [item_ids, decision_ids, superseded_ids]
-    - {name: register, class: record, noun: notice, files: ["notices/*.md"]}
+    # roles: the fields dsm reads for what they are (a notice's state; anfs-89xei: one way to read
+    # a record's state, dsm's own kinds' too)
+    - {name: register, class: record, noun: notice, files: ["notices/*.md"], roles: {state: state}}
     - {name: decisions, class: state, noun: decision}
     # the files of a record's attachment or a document's directory (dsm attachment show: an
     # image a document links, which the ui serves; anfs-7hf2x): a part of other kinds' records

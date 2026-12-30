@@ -68,12 +68,29 @@ _doc_record_dirs() {
   [[ -z "${_DOC_REC_DIRS_DONE:-}" ]] || return 0
   _DOC_REC_DIRS_DONE=1
   declare -gA _DOC_REC_DIRS=()
-  local t
+  DOC_IDIR="" DOC_UDIR=""
+  local t d
   declare -F _rec_types >/dev/null || return 0
   _rec_types
+  # the items' and the units' directories (as declared: records.sh): their attachments are documents
+  DOC_IDIR="$REC_IDIR" DOC_UDIR="$REC_UDIR"
   for t in "${REC_TYPES[@]}"; do
-    case "${REC_DIR[$t]}" in units|items|"") ;; *) _DOC_REC_DIRS[${REC_DIR[$t]}]="$t" ;; esac
+    d="${REC_DIR[$t]}"
+    [[ -z "$d" || "$d" == "$DOC_IDIR" || "$d" == "$DOC_UDIR" ]] || _DOC_REC_DIRS[$d]="$t"
   done
+}
+
+# Whether <dir> is the items' or the units' directory (1: <dir> ""), or (with -in) in one of them
+_doc_in_rec_dir() {
+  local sub=""
+  [[ "$1" != -in ]] || { sub=/*; shift; }
+  _doc_record_dirs
+  [[ -n "$1" ]] || return 1
+  if [[ -n "$sub" ]]; then
+    [[ ( -n "$DOC_IDIR" && "$1" == "$DOC_IDIR"/* ) || ( -n "$DOC_UDIR" && "$1" == "$DOC_UDIR"/* ) ]]
+  else
+    [[ "$1" == "$DOC_IDIR" || "$1" == "$DOC_UDIR" ]]
+  fi
 }
 
 # The project's homes: _CFG_ADR_DIR (adr/ by default), _CFG_STD_DIR (standards/ by default)
@@ -89,21 +106,19 @@ _doc_place() {
   REPLY="" DC_ATT="" DC_ATTKIND=""
   base="${rel##*/}" stem="${base%.md}"
   dir=""; [[ "$rel" != */* ]] || dir="${rel%/*}"
-  case "$dir" in
-    units|items)
-      [[ "$stem" == *.* ]] || return 1
-      part="${stem#*.}"
-      if [[ "$dir" == items ]]; then
-        if [[ "$stem" =~ ^($FMT_ID_PAT)[-.] ]]; then id="${BASH_REMATCH[1]}"; DC_ATT="$id" DC_ATTKIND=item; fi
-      else
-        DC_ATT="${stem%%.*}" DC_ATTKIND=unit
-      fi
-      _doc_part_type "$part"
-      return 0 ;;
-    units/*|items/*) return 1 ;;
-  esac
+  if _doc_in_rec_dir "$dir"; then
+    [[ "$stem" == *.* ]] || return 1
+    part="${stem#*.}"
+    if [[ "$dir" == "$DOC_IDIR" ]]; then
+      if [[ "$stem" =~ ^($FMT_ID_PAT)[-.] ]]; then id="${BASH_REMATCH[1]}"; DC_ATT="$id" DC_ATTKIND=item; fi
+    else
+      DC_ATT="${stem%%.*}" DC_ATTKIND=unit
+    fi
+    _doc_part_type "$part"
+    return 0
+  fi
+  _doc_in_rec_dir -in "$dir" && return 1
   # a record of another kind dsm keeps (its files: rsm's reports): no document, a record
-  _doc_record_dirs
   [[ -z "$dir" || -z "${_DOC_REC_DIRS[$dir]:-}" || "$stem" == *.* ]] || return 1
   # in a directory beside a document of the same name (an attachment directory of a standalone
   # document: notes/dev-speed/ beside notes/dev-speed.md)
@@ -289,13 +304,16 @@ _doc_relations() {
   declare -gA LINKS_TO=() LINKED_FROM=() D_SUPBYD=() JUSTIFIES=() D_UPDATED=() DOCS_OF=()
   local -A seen=()
   if [[ -z "$lint" && ${#DOC_ALL[@]} -gt 0 ]]; then
+    _doc_record_dirs
+    local rdirs="${DOC_IDIR:-}"
+    [[ -z "${DOC_UDIR:-}" ]] || rdirs+="${rdirs:+|}$DOC_UDIR"
     while IFS=$'\t' read -r from to; do
       [[ -n "$to" && "$to" != "$from" && -f "$FMT_SRC/$to" && "$to" == *.md ]] || continue
       [[ -z "${seen[$from$US$to]:-}" ]] || continue
       seen[$from$US$to]=1
       LINKS_TO[$from]+="${LINKS_TO[$from]:+ }$to"
       LINKED_FROM[$to]+="${LINKED_FROM[$to]:+ }$from"
-    done < <(cd "$FMT_SRC" && awk "$_DOC_AWK_LINKS" "${DOC_ALL[@]}")
+    done < <(cd "$FMT_SRC" && awk -v RDIRS="$rdirs" "$_DOC_AWK_LINKS" "${DOC_ALL[@]}")
   fi
   for p in "${DOCS[@]}"; do
     for a in ${D_SUPBY[$p]}; do _doc_add D_SUPBYD "$p" "$a"; done
@@ -334,8 +352,8 @@ _doc_ref_norm() {
 
 # The links of the files named (relative to the source; run in it): <from> TAB <to>, to made
 # relative to the source. A Markdown link's relative target (an #anchor dropped), and a backticked
-# path that starts items/ or units/ (from the source's root). Front matter and fenced code are not
-# read
+# path that starts the items' or the units' directory (RDIRS, the two as an alternation: from the
+# source's root). Front matter and fenced code are not read
 # shellcheck disable=SC2016
 _DOC_AWK_LINKS='
 function norm(base, t,   n, parts, out, i, k) {
@@ -365,7 +383,7 @@ fence { next }
     r = norm(dir, target); if (r != "") print FILENAME "\t" r
   }
   t = $0
-  while (match(t, /`(items|units)\/[A-Za-z0-9_.\/-]+(#[A-Za-z0-9_-]+)?`/)) {
+  while (RDIRS != "" && match(t, "`(" RDIRS ")/[A-Za-z0-9_./-]+(#[A-Za-z0-9_-]+)?`")) {
     target = substr(t, RSTART + 1, RLENGTH - 2); t = substr(t, RSTART + RLENGTH)
     sub(/#.*$/, "", target)
     print FILENAME "\t" target
@@ -467,7 +485,8 @@ _doc_ref_ok() {
   [[ -f "$FMT_SRC/$path" ]] || return 1
   [[ "$r" == *#* ]] || return 0
   anchor="${r#*#}"
-  if [[ "$path" == units/*.md && "${anchor,,}" =~ ^d([0-9]+)$ ]]; then
+  _doc_record_dirs
+  if [[ -n "$DOC_UDIR" && "$path" == "$DOC_UDIR"/*.md && "${anchor,,}" =~ ^d([0-9]+)$ ]]; then
     n="${BASH_REMATCH[1]}"
     _doc_unit_decisions
     $FMT_UDECS || return 0
@@ -534,7 +553,7 @@ _doc_lint() {
       fi
     fi
     # [lint: ref]
-    [[ -z "${DOC_VAL["$i$US"unit_id]:-}" || -n "${U_FILE[${D_UNIT[$p]}]:-}" ]] || _lint "$p" 1 ref error "unit_id: ${D_UNIT[$p]} is no unit (units/${D_UNIT[$p]}.md)"
+    [[ -z "${D_UNIT[$p]:-}" || -n "${U_FILE[${D_UNIT[$p]}]:-}" ]] || _lint "$p" 1 ref error "unit_id: ${D_UNIT[$p]} is no unit of the store"
     for a in ${D_ITEMS[$p]}; do
       [[ -n "${I_FILE[$a]:-}" || -n "${ALIAS[$a]:-}" ]] || _lint "$p" 1 ref error "item_ids: $a is no item"
     done
@@ -866,15 +885,14 @@ declare -gA DOC_MEDIA=([png]=image/png [jpg]=image/jpeg [jpeg]=image/jpeg [gif]=
   [webp]=image/webp [svg]=image/svg+xml)
 
 # Whether <rel> (a path relative to the store, no .. or dot segment in it) is a file of a record's
-# or a document's (FORMAT.md 1, 2.9): in items/ or units/, named for its record (an item's
-# <id>-..., a unit's <unit>....); elsewhere in the directory beside a document of the same name,
-# at any depth (notes/x/a.png beside notes/x.md)
+# or a document's (FORMAT.md 1, 2.9): in the items' or the units' directory (as declared), named
+# for its record (an item's <id>-..., a unit's <unit>....); elsewhere in the directory beside a
+# document of the same name, at any depth (notes/x/a.png beside notes/x.md)
 _doc_attachment_place() {
   local rel="$1" d
-  case "$rel" in
-    items/*) [[ "${rel#items/}" =~ ^($FMT_ID_PAT)[-.] ]]; return ;;
-    units/*) [[ "${rel#units/}" == [!.]*.* ]]; return ;;
-  esac
+  _doc_record_dirs
+  if [[ -n "$DOC_IDIR" && "$rel" == "$DOC_IDIR"/* ]]; then [[ "${rel#"$DOC_IDIR"/}" =~ ^($FMT_ID_PAT)[-.] ]]; return; fi
+  if [[ -n "$DOC_UDIR" && "$rel" == "$DOC_UDIR"/* ]]; then [[ "${rel#"$DOC_UDIR"/}" == [!.]*.* ]]; return; fi
   d="${rel%/*}"
   [[ "$d" != "$rel" ]] || return 1
   while :; do
@@ -1199,7 +1217,7 @@ _fmt_cmd_new_attach() {
     if [[ -n "${desc//[[:space:]]/}" ]]; then q="${desc//\\/\\\\}"; q="${q//\"/\\\"}"; body+="description: \"$q\""$'\n'; fi
     _dsm_generated; [[ -z "$REPLY" ]] || body+="$REPLY"$'\n'
     local word="${type^}"
-    body+="---"$'\n\n'"# $word: ${I_TITLE[$id]}"$'\n\n'"For [$id](${I_FILE[$id]#items/})."$'\n'
+    body+="---"$'\n\n'"# $word: ${I_TITLE[$id]}"$'\n\n'"For [$id](${I_FILE[$id]##*/})."$'\n'
   fi
   anfs_write_atomic "$file" "$body" || anfs_fail 1 "cannot write $(anfs_display "$file")"
   if $commit; then _doc_commit "$rel" "$type: ${I_TITLE[$id]}" "$id"; sha="$REPLY"; fi

@@ -20,7 +20,7 @@
 # removes the hit (<what>: place, a field's name, or id for the id grammar, kind records); blank
 # lines and `#` lines skipped. An entry that no longer matches is reported (remove it: the debt is
 # paid), not a failure; an entry without an item fails. It only shrinks, and is empty once the
-# debts' items land (anfs-89xei the last).
+# debts' items land (the ui's last copies of the id grammar: anfs-89xei Q5).
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

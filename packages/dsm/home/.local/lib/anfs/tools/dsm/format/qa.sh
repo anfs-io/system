@@ -316,10 +316,14 @@ _qa_rows() {
     where+=" AND q.state IN ($in)"
   fi
   if [[ -n "${ANFS_DSM_UI_URL:-}" ]]; then _fmt_ui_base "${FMT_PI:-}"; _idx_q "$REPLY/"; base="$REPLY"; fi
+  # the record's state and unit: the fields its kind's roles: name (records.sh)
+  local rs ru
+  _rec_role_sql i state; rs="$REPLY"
+  _rec_role_sql i unit; ru="$REPLY"
   REPLY=$(_idx_sql -noheader -list <<SQL
 SELECT COALESCE(json_group_array(json(r)), '[]') FROM (
   SELECT json_object('record_id', q.record_id, 'record_type', i.type, 'title', NULLIF(i.title, ''),
-    'item_state', NULLIF(CAST(json_extract(i.front_matter, '\$.state') AS TEXT), ''), 'unit_id', NULLIF(CAST(json_extract(i.front_matter, '\$.unit_id') AS TEXT), ''),
+    'item_state', NULLIF(CAST($rs AS TEXT), ''), 'unit_id', NULLIF(CAST($ru AS TEXT), ''),
     'url', $base || i.type || '/' || q.record_id, 'file', q.path, 'round', q.round, 'id', q.label,
     'prompt', q.prompt, 'kind', q.kind, 'options', json(q.options), 'state', q.state, 'value', json(q.value),
     'note', q.note, 'asked_by', q.asked_by, 'session_id', q.session_id, 'asked_at', q.asked_at,

@@ -178,7 +178,7 @@ setup() {
   grep -q '^name: osprey$' items/acme-*-login.md
 }
 
-@test "a store below format 3 (aliases, the old names): wim refuses it, naming dsm migrate --to 3" {
+@test "a store below format 3 (aliases, the old names): wim refuses it (no dsm moves it: anfs-89xei)" {
   printf 'prefix: acme\nformat: "2.6"\n' > .anfs/store.yml
   git commit -qam "format 2.6"
   local c
@@ -186,7 +186,7 @@ setup() {
     # shellcheck disable=SC2086 # the command's words
     run wim $c
     [ "$status" -eq 1 ]
-    [[ "$output" == *"format 2.6"*"dsm migrate --to 3"* ]]
+    [[ "$output" == *"format 2.6"*"moves a store below 3"* ]]
   done
 }
 

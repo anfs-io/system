@@ -136,6 +136,9 @@ the store itself, never a guard's coverage.
 
 ## The reconcile
 
+An item's id in a commit's message or a report's text is found by the store engine's grammar
+(`id_pattern` of `dsm store show --json`: anfs-89xei), never a copy of it.
+
 | Finding | When | Fix |
 | --- | --- | --- |
 | `claim` | an item done in the window, and no commit names it beyond its own record (a store commit that changes only items' files, their questions or the units is no evidence) | reopen it, or attach its commits |

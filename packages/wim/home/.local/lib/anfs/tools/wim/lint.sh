@@ -35,6 +35,7 @@ _wim_lint_unit() {
 # item's), title, kind and state, its fields (validate's, and item validate's alone)
 _wim_lint_item() {
   local id="$1" rel title kind st key
+  [[ -z "${WM_LINT_IDS:-}" ]] || _wim_id_grammar
   rel="${I_FILE[$id]}"
   REPLY="${I_FTYPE[$id]}"
   if [[ -z "$REPLY" ]]; then _lint "$rel" 1 type error "no type: an item has type: item"
@@ -198,6 +199,7 @@ _wim_lint_blocked_by_ref() {
 _wim_lint_bodies() {
   local id rel t file ln rest a u
   local -a files=()
+  _wim_id_grammar
   local -A open=() needs=() marked=() by=()
   for u in "${UNITS[@]}"; do [[ ! -f "$WM_TREE/${U_FILE[$u]}" ]] || files+=("$WM_TREE/${U_FILE[$u]}"); done
   for id in "${ITEMS[@]}"; do
@@ -361,6 +363,7 @@ _wim_validate_store() {
 _wim_files_json() {
   local root="$1" f rel fm t first
   shift
+  _wim_id_grammar
   _wim_tmpdir
   local out="$WM_TMP/files.$RANDOM.json"
   WM_NODOC=() WM_OPEN=()
@@ -377,11 +380,11 @@ _wim_files_json() {
       [[ "${rel%/*}" != "$WM_UDIR" ]] || t=units
       $first || printf ','
       first=false
-      jq -c --arg t "$t" --arg rel "$rel" --arg path "$f" --argjson fm "$fm" -n '
+      jq -c --arg t "$t" --arg rel "$rel" --arg path "$f" --arg idp "$WM_ID_PAT" --argjson fm "$fm" -n '
         ($rel | split("/") | last | sub("\\.md$"; "")) as $stem
         | {type: $t, file: $rel, path: $path, fields: $fm,
            id: (($fm.id // null | if . == null then null else tostring end) //
-                (if $t == "units" then $stem else ($stem | capture("^(?<i>[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8})(-|$)").i // $stem) end)),
+                (if $t == "units" then $stem else ($stem | capture("^(?<i>" + $idp + ")(-|$)").i // $stem) end)),
            name: ($fm.name // null | if . == null then null else tostring end)}'
     done
     printf ']\n'

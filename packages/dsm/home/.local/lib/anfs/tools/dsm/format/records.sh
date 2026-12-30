@@ -44,11 +44,12 @@ _rec_types() {
   # the register in this shell (the list below is read in a subshell)
   anfs_kinds_load
   declare -gA REC_NOUN=() REC_DIR=() REC_GLOB=() REC_PLACE=() REC_IDRULE=() REC_AFIELDS=()
-  declare -gA REC_LINKS=() REC_OF_NOUN=()
+  declare -gA REC_LINKS=() REC_OF_NOUN=() REC_ROLE=()
   # the items' directory, as declared: the type of id: prefix whose kind gives a type of it (type:,
   # its meaning: wim's items; a report's ids are the store's too), else the first of id: prefix
-  REC_IDIR=""
-  local first=""
+  # (REC_ITYPE the type); the units': the type of id: name (REC_UTYPE)
+  REC_IDIR="" REC_ITYPE="" REC_UDIR="" REC_UTYPE=""
+  local first="" firstt="" ro
   while IFS= read -r t; do
     [[ -n "$t" && -n "${ANFS_KIND_PLACE[$t]:-}" ]] || continue
     # its records' files: the first glob of files: (the others are its attachments' and
@@ -61,9 +62,13 @@ _rec_types() {
     REC_PLACE[$t]="${ANFS_KIND_PLACE[$t]}" REC_IDRULE[$t]="${ANFS_KIND_ID[$t]:-name}"
     REC_LINKS[$t]="${ANFS_KIND_LINKS[$t]:-}"
     if [[ "${REC_IDRULE[$t]}" == prefix ]]; then
-      [[ -n "$first" ]] || first="${REC_DIR[$t]}"
-      [[ -n "$REC_IDIR" || -z "${ANFS_KIND_TYPE[$t]:-}" ]] || REC_IDIR="${REC_DIR[$t]}"
+      [[ -n "$first" ]] || first="${REC_DIR[$t]}" firstt="$t"
+      [[ -n "$REC_IDIR" || -z "${ANFS_KIND_TYPE[$t]:-}" ]] || REC_IDIR="${REC_DIR[$t]}" REC_ITYPE="$t"
+    elif [[ -z "$REC_UDIR" ]]; then
+      REC_UDIR="${REC_DIR[$t]}" REC_UTYPE="$t"
     fi
+    # the fields it reads for what they are (roles:): REC_ROLE[<type>:<role>]=<field>
+    for ro in ${ANFS_KIND_ROLES[$t]:-}; do [[ "$ro" != *:* ]] || REC_ROLE[$t:${ro%%:*}]="${ro#*:}"; done
     # its names' fields (alias:'s fields): a record's word is its own for ever, open or closed;
     # nothing here knows a field's value (FORMAT.md 2.4, anfs-wzp7s)
     json='{}'
@@ -72,7 +77,47 @@ _rec_types() {
     a=$(jq -r '(.fields // []) | join(" ")' <<< "$json" 2>/dev/null) || a=""
     REC_AFIELDS[$t]="$a"
   done < <(anfs_kinds_stored dsm)
-  REC_IDIR="${REC_IDIR:-$first}"
+  [[ -n "$REC_IDIR" ]] || REC_IDIR="$first" REC_ITYPE="$firstt"
+}
+
+# The field the items' type reads as <role> (state, closed, unit: their kind's roles:), into REPLY
+# ("" none declared: the store reads none for it); _rec_type_role <type> <role>, any type's
+_rec_role() {
+  _rec_types
+  REPLY="${REC_ROLE[$REC_ITYPE:$1]:-}"
+}
+_rec_type_role() {
+  _rec_types
+  REPLY="${REC_ROLE[$1:$2]:-}"
+}
+
+# SQL for a records row's (<alias>, the index's records table) field for <role>, by its type's
+# kind's roles: (CASE <alias>.type WHEN <type> THEN json_extract(...) ...), into REPLY; NULL when no
+# type declares one
+_rec_role_sql() {
+  local a="$1" role="$2" t f out=""
+  _rec_types
+  for t in "${REC_TYPES[@]}"; do
+    f="${REC_ROLE[$t:$role]:-}"
+    [[ "$f" =~ ^[A-Za-z_][A-Za-z0-9_]*$ && "$t" =~ ^[A-Za-z0-9_-]+$ ]] || continue
+    out+=" WHEN '$t' THEN json_extract($a.front_matter, '\$.$f')"
+  done
+  if [[ -n "$out" ]]; then REPLY="CASE $a.type$out END"; else REPLY=NULL; fi
+}
+
+# The field kind <kind> (any record kind of the register, dsm's own too: its register) reads as
+# <role>, into REPLY ("" none)
+_rec_kind_role() {
+  local ro
+  REPLY=""
+  anfs_kinds_load
+  for ro in ${ANFS_KIND_ROLES[$1]:-}; do [[ "$ro" != "$2:"* ]] || { REPLY="${ro#*:}"; return 0; }; done
+}
+
+# The items' alias field (their kind's alias:'s first), into REPLY ("" none)
+_rec_alias_field() {
+  _rec_types
+  REPLY="${REC_AFIELDS[$REC_ITYPE]:-}" REPLY="${REPLY%% *}"
 }
 
 # The type <path> (relative to the store) is a record of, into REPLY: a file of one of its

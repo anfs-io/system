@@ -3,7 +3,7 @@
 # blocked_by_ids, and its items' and units' **Blocked by:** markers **Waiting on:**, at a line's or
 # a list item's start outside fenced code, by format/names3.tsv's 3.1 rows; nothing else changes;
 # one commit; a second run does nothing; a store at 3 is refused by every other command, naming
-# --to 3.1, and one below 3 by --to 3.1 itself, naming --to 3.
+# --to 3.1, and one below 3 by every command, --to 3.1 too (no dsm moves it: anfs-89xei).
 # Run: bats packages/dsm/tests/migrate31.bats </dev/null
 
 load helper
@@ -83,7 +83,7 @@ setup() {
   [ "$(git rev-parse HEAD)" = "$head" ]
 }
 
-@test "migrate --to 3.1: a store below 3 is refused, naming --to 3; changes not committed refused" {
+@test "migrate --to 3.1: a store below 3 is refused, no migration named; changes not committed refused" {
   printf 'x\n' > stray.md
   run dsm migrate --to 3.1 --commit
   [ "$status" -eq 1 ]
@@ -93,8 +93,12 @@ setup() {
   git commit -qam 'back to 2.6'
   run dsm migrate --to 3.1 --commit
   [ "$status" -eq 1 ]
-  [[ "$output" == *"--to 3 first, then --to 3.1"* ]] && [[ "$output" == *"dsm migrate --to 3 "* ]]
+  [[ "$output" == *"format 2.6"*"no dsm since anfs-89xei moves a store below 3"* ]]
+  [[ "$output" != *"dsm migrate --to"* ]]
   run dsm list
   [ "$status" -eq 1 ]
-  [[ "$output" == *"dsm migrate --to 3 "* ]]
+  [[ "$output" == *"no dsm since anfs-89xei moves a store below 3"* ]]
+  run dsm migrate --to 3 --commit
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"--to 3.1"* ]]
 }

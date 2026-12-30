@@ -34,7 +34,7 @@ _sr_types_init() {
     n="${REC_NOUN[$t]}"
     SR_REC[$n]="$t" SR_TCOL[$n]=title SR_BCOL[$n]=body
     out+="$n "
-    SR_RECS+="${SR_RECS:+ }${REC_DIR[$t]}:$n:$t:${REC_IDRULE[$t]}"
+    SR_RECS+="${SR_RECS:+ }${REC_DIR[$t]}:$n:$t:${REC_IDRULE[$t]}:${REC_ROLE[$t:state]:-}:${REC_ROLE[$t:unit]:-}"
   done
   SR_TYPES="$out$SR_TYPES"
 }
@@ -165,13 +165,20 @@ _sr_filter_sql() {
   REPLY="$IDX_WHERE"
 }
 
+# The SQL of record type <type>'s field for <role> (its kind's roles:), json_extract'd from the
+# row r's front matter, into REPLY; NULL when it declares none
+_sr_role_sql() {
+  _rec_type_role "$1" "$2"
+  if [[ "$REPLY" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then REPLY="json_extract(r.front_matter, '\$.$REPLY')"; else REPLY=NULL; fi
+}
+
 # One store's part of the ranking (schema <s>): a SELECT per type, UNION ALL'd, no snippet (made
 # after, for the rows kept: _sr_snip_sql). The store's literals: <src> its directory (with /),
 # <base> and <q> an item's link (the ui's address, ?repo=), <label> its label, <sid> its id, <ord>
 # its place in the walk (0 nearest). Globals: SR_MQS[type] (the FTS5 query, a literal; none: the
 # type left out), SR_EV (the events' condition), SR_SINCE (a literal or ""), SR_WANT
 _sr_store_sql() {
-  local s="$1" src="$2" base="$3" q="$4" label="$5" sid="$6" ord="$7" t sep="" mq
+  local s="$1" src="$2" base="$3" q="$4" label="$5" sid="$6" ord="$7" t sep="" mq rs ru rc
   local cols="$label, $sid, $ord"
   for t in $SR_WANT; do
     mq="${SR_MQS[$t]:-}"
@@ -181,11 +188,21 @@ _sr_store_sql() {
     case "$t" in
       doc|qa|notice|commit|event) ;;
       *)
-        # a record of a type the store keeps: its fields' kind, state, unit_id and created_at (its day), when it has them
+        # a record of a type the store keeps: its fields' kind and created_at (its day), its state
+        # and unit by its kind's roles: (none: NULL), when it has them
+        _sr_role_sql "${SR_REC[$t]}" state; rs="$REPLY"
+        _sr_role_sql "${SR_REC[$t]}" unit; ru="$REPLY"
+        _sr_role_sql "${SR_REC[$t]}" closed; rc="$REPLY"
         _idx_q "${SR_REC[$t]}"
-        printf "SELECT %s, r.id, r.title, NULL, bm25(records_fts, 4.0, 1.0, 8.0), json_extract(r.front_matter, '\$.kind'), json_extract(r.front_matter, '\$.state'), json_extract(r.front_matter, '\$.unit_id'), substr(json_extract(r.front_matter, '\$.created_at'), 1, 10), %s || r.path, %s || '/' || r.type || '/' || r.id || %s, %s, records_fts.rowid FROM %s.records_fts JOIN %s.records r ON r.rowid = records_fts.rowid WHERE records_fts MATCH %s AND r.type = %s" \
-          "'$t'" "$src" "$base" "$q" "$cols" "$s" "$s" "$mq" "$REPLY"
-        [[ -z "$SR_SINCE" ]] || printf " AND (json_extract(r.front_matter, '\$.created_at') >= %s OR json_extract(r.front_matter, '\$.closed_at') >= %s)" "$SR_SINCE" "$SR_SINCE" ;;
+        printf "SELECT %s, r.id, r.title, NULL, bm25(records_fts, 4.0, 1.0, 8.0), json_extract(r.front_matter, '\$.kind'), %s, %s, substr(json_extract(r.front_matter, '\$.created_at'), 1, 10), %s || r.path, %s || '/' || r.type || '/' || r.id || %s, %s, records_fts.rowid FROM %s.records_fts JOIN %s.records r ON r.rowid = records_fts.rowid WHERE records_fts MATCH %s AND r.type = %s" \
+          "'$t'" "$rs" "$ru" "$src" "$base" "$q" "$cols" "$s" "$s" "$mq" "$REPLY"
+        if [[ -n "$SR_SINCE" ]]; then
+          if [[ "$rc" != NULL ]]; then
+            printf " AND (json_extract(r.front_matter, '\$.created_at') >= %s OR %s >= %s)" "$SR_SINCE" "$rc" "$SR_SINCE"
+          else
+            printf " AND json_extract(r.front_matter, '\$.created_at') >= %s" "$SR_SINCE"
+          fi
+        fi ;;
     esac
     case "$t" in
       doc)
@@ -443,7 +460,8 @@ function unq(v) {
   else sub(/[ \t]+#.*$/, "", v)
   return v
 }
-# a record type in its directory (RECS: dir:noun:kind:idrule, space-separated): a .md in a
+# a record type in its directory (RECS: dir:noun:kind:idrule:state:unit, space-separated, the last
+# two the fields its kind names as roles; NST the field of a notice state, the register kind role): a .md in a
 # directory of it is a document, <id>.qa.yml its questions, any other file of it nothing; its own
 # .md (no dot in its stem) the record
 function kindof(rel,   base, stem, i, n, r, d, sub2) {
@@ -500,7 +518,7 @@ function cut(t,   n, w, i, at, a, b, out) {
 BEGIN {
   FS = US
   NREC = split(RECS, rr, " ")
-  for (i = 1; i <= NREC; i++) { split(rr[i], f, ":"); RD[i] = f[1]; RN[i] = f[2]; RK[i] = f[3]; RID[i] = f[4]; ORD[f[2]] = i }
+  for (i = 1; i <= NREC; i++) { split(rr[i], f, ":"); RD[i] = f[1]; RN[i] = f[2]; RK[i] = f[3]; RID[i] = f[4]; RSF[i] = f[5]; RUF[i] = f[6]; ORD[f[2]] = i }
   split("doc qa notice", o, " "); for (i in o) ORD[o[i]] = NREC + i
 }
 {
@@ -521,14 +539,15 @@ BEGIN {
     d = rel; sub(/\/[^\/]*$/, "", d)
     for (i = 1; i <= NREC; i++) if (RD[i] == d && BASE != "") url = BASE "/" RK[i] "/" it Q
   } else if (type == "notice") {
-    ref = (M["id"] != "") ? M["id"] : stem; title = M["title"]; state = M["state"]
+    ref = (M["id"] != "") ? M["id"] : stem; title = M["title"]; state = (NST != "") ? M[NST] : ""
     date = substr(M["posted_at"], 1, 10); if (BASE != "") url = BASE "/register/" ref Q
   } else {
     # a record: its id (from the front matter, else from its name: a prefix id is two words, or the
-    # stem), its title (else its heading), the kind, state, unit_id and created_at (its day) of its fields
+    # stem), its title (else its heading), the kind and created_at (its day) of its fields, its
+    # state and unit the fields its kind names as roles
     ref = (M["id"] != "") ? M["id"] : ((RID[RI] == "prefix") ? fid : stem)
-    title = (M["title"] != "") ? M["title"] : H; kind = M["kind"]; state = M["state"]
-    unit = M["unit_id"]; date = substr(M["created_at"], 1, 10); if (BASE != "") url = BASE "/" RK[RI] "/" ref Q
+    title = (M["title"] != "") ? M["title"] : H; kind = M["kind"]; state = (RSF[RI] != "") ? M[RSF[RI]] : ""
+    unit = (RUF[RI] != "") ? M[RUF[RI]] : ""; date = substr(M["created_at"], 1, 10); if (BASE != "") url = BASE "/" RK[RI] "/" ref Q
   }
   gsub(/[\037\n]/, " ", title)
   printf "%d%s%d%s%s%s", SO, US, ORD[type], US, rel, US
@@ -559,6 +578,7 @@ _sr_grep_cmd() {
   chain=("${CHAIN[@]}")
   [[ ${#chain[@]} -gt 0 ]] || chain=("${FMT_PI:-}")
   _dsm_tmp dsm-grep; err="$REPLY"
+  _rec_kind_role register state; local nst="$REPLY"
   out=$(
     for k in "${!chain[@]}"; do
       j="${chain[$k]}"
@@ -571,7 +591,7 @@ _sr_grep_cmd() {
         _fmt_ui_base "$j"; base="$REPLY"
       fi
       [[ -z "$j" ]] || label="${P_NAME[$j]}" sid="${P_STORE[$j]}"
-      "${rg[@]}" --field-match-separator "$US" -g '*.md' -g '*.yml' -r '«$0»' -e "$pat" -- "$FMT_SRC" 2>>"$err" | awk -v US="$US" -v DIR="$FMT_SRC" -v SO="$k" -v WANT="$SR_WANT" -v BASE="$base" -v Q="$q" -v RECS="$SR_RECS" \
+      "${rg[@]}" --field-match-separator "$US" -g '*.md' -g '*.yml' -r '«$0»' -e "$pat" -- "$FMT_SRC" 2>>"$err" | awk -v US="$US" -v DIR="$FMT_SRC" -v SO="$k" -v WANT="$SR_WANT" -v BASE="$base" -v Q="$q" -v RECS="$SR_RECS" -v NST="$nst" \
           -v LABEL="$label" -v SID="$sid" "$_SR_GREP_AWK"
     done | LC_ALL=C sort -t "$US" -k1,1n -k2,2n -k3,3 |
       awk -v US="$US" '

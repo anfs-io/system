@@ -33,6 +33,8 @@ ANFS_DSM_LIB_HOME="${ANFS_DSM_LIB_HOME:-$(cd -P "$(dirname "${BASH_SOURCE[0]}")"
 DSM_ID_PREFIX_MAX=12 DSM_ID_HASH_MIN=4 DSM_ID_HASH_MAX=8
 DSM_PREFIX_PAT="[a-z][a-z0-9]{0,$(( DSM_ID_PREFIX_MAX - 1 ))}"
 DSM_ID_PAT="$DSM_PREFIX_PAT-[0-9a-z]{$DSM_ID_HASH_MIN,$DSM_ID_HASH_MAX}"
+# its shape for an awk with no intervals ({m,n}: mawk's): the lengths checked apart (the parts above)
+DSM_ID_SHAPE="[a-z][a-z0-9]*-[0-9a-z]+"
 _DSM_HOT="${_DSM_HOT:-false}"
 EX_NOTFOUND="${EX_NOTFOUND:-1}"
 
@@ -331,7 +333,7 @@ _wsm_source() {
     [[ "${PJ_SPACE[$id]:-}" == "$space" ]] || continue
     d="${PJ_DIR[$id]:-}"
     [[ -n "$d" && -d "$d" ]] || continue
-    if [[ -d "$d/items" || -f "$d/.anfs/store.yml" ]]; then cands+=("$id"$'\t'"$d"); fi
+    if [[ -f "$d/$DSM_STORE_FILE" ]]; then cands+=("$id"$'\t'"$d"); fi
   done
   case ${#cands[@]} in
     0) anfs_fail_next 1 "wsm repo list $space" "space $space: none of its repositories here is a document store (dsm store list)" ;;

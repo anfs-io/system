@@ -186,6 +186,7 @@ _wim_rows_load() {
   local u f file ln head p feat what icell area acol slug ref hasi idx n
   [[ -z "${WM_ROWS_DONE:-}" ]] || return 0
   WM_ROWS_DONE=1
+  _wim_id_grammar
   ROWS=() WM_CAT_BOTH=()
   declare -gA ROW_OF=() U_CATALOG=() R_UNIT=() R_N=() R_FILE=() R_LINE=() R_P=() R_PRIO=() R_DONE=() R_DEFER=()
   declare -gA R_FEATURE=() R_WHAT=() R_ITEM=() R_ITEMCOL=() R_AREA=() R_AREACOL=() R_AREATAG=() R_REF=() R_SLUG=()

@@ -54,6 +54,10 @@ _ANFS_KINDS_SH=1
 #   ANFS_KIND_LIST[<name>]          the command of its tool that lists a store's records of it
 #                                   (list:, e.g. "list --json": each one's id and state): what the
 #                                   store chooses its records by state from (anfs-l2a6f)
+#   ANFS_KIND_ROLES[<name>]         the fields the store reads for what they are (roles:, a map of a
+#                                   role to a field: state, the workflow state; closed, when it was
+#                                   closed; unit, the unit it is of), "<role>:<field>" space-separated
+#                                   (anfs-89xei: the store names no field of another's kind)
 #   ANFS_KIND_PATH[<name>]          where an instance's data is on this host (path:, an activity of
 #                                   the paths register, lib/anfs/paths: space, job, machine,
 #                                   container, organization; anfs-384f5): an instance kind's
@@ -78,7 +82,7 @@ ANFS_KINDS=()
 declare -gA ANFS_KIND_CLASS=() ANFS_KIND_NOUN=() ANFS_KIND_TOOL=() ANFS_KIND_MANIFEST=() ANFS_KIND_FLAGS=() ANFS_KIND_PACKAGE=()
 declare -gA ANFS_KIND_SUMMARY=() ANFS_KIND_ORDER=() ANFS_KIND_STACK=() ANFS_KIND_FILES=() _ANFS_KIND_CORE=()
 declare -gA ANFS_KIND_FIELDS=() ANFS_KIND_STORE=() ANFS_KIND_PLACE=() ANFS_KIND_ID=() ANFS_KIND_ALIAS=() ANFS_KIND_LINKS=() ANFS_KIND_PATH=()
-declare -gA ANFS_KIND_TYPE=() ANFS_KIND_ROWS=() ANFS_KIND_DECISIONS=() ANFS_KIND_LIST=()
+declare -gA ANFS_KIND_TYPE=() ANFS_KIND_ROWS=() ANFS_KIND_DECISIONS=() ANFS_KIND_LIST=() ANFS_KIND_ROLES=()
 _ANFS_KINDS_LOADED=""
 
 anfs_kinds_load() {
@@ -171,7 +175,7 @@ anfs_kinds_declare_json() {
 
 # One package's declarations ($v, its meta.kinds; $p, its name) as lines of the register's format:
 # the cache's (with package=<org>/<name> when the caller adds it), order= and stack= flags, and a
-# record kind's files=, fields=, store=, place=, id=, alias= (base64 JSON), links=, type=, rows=, decisions= and list=
+# record kind's files=, fields=, store=, place=, id=, alias= (base64 JSON), links=, type=, rows=, decisions=, list= and roles=
 _ANFS_KINDS_EXPR='([$v] | flatten | .[]) | select(tag == "!!map")
     | (.class // "resource") as $c | (.noun // (.name | sub("s$"; ""))) as $n
     | (if $c == "resource" then $n + ".yml" else "-" end) as $m
@@ -191,6 +195,7 @@ _ANFS_KINDS_EXPR='([$v] | flatten | .[]) | select(tag == "!!map")
        (if ((.rows // []) | length) > 0 then "rows=" + ([.rows[] | tostring] | join(",")) else "" end),
        (if ((.decisions // []) | length) > 0 then "decisions=" + ([.decisions[] | tostring] | join(",")) else "" end),
        (if ((.list // []) | length) > 0 then "list=" + ([.list[] | tostring] | join(",")) else "" end),
+       (if ((.roles // {}) | length) > 0 then "roles=" + ([.roles | to_entries[] | .key + ":" + (.value | tostring)] | join(",")) else "" end),
        (if (.path // "") != "" then "path=" + (.path | tostring) else "" end),
        (if (.summary // "") != "" then "-- " + .summary else "" end)] | map(select(. != "")) | join(" ")'
 
@@ -209,7 +214,7 @@ _anfs_kinds_read() {
     elif [[ "$flags" == *" -- "* ]]; then sum="${flags#* -- }" flags="${flags%% -- *}"
     fi
     sum="${sum# }"
-    local o="" st="" fl="" fd="" so="" pl="" ir="" al="" ln="" pa="" ty="" rw="" dc="" li=""
+    local o="" st="" fl="" fd="" so="" pl="" ir="" al="" ln="" pa="" ty="" rw="" dc="" li="" ro=""
     for x in $flags; do
       case "$x" in
         package=*) p="${x#package=}" ;;
@@ -226,6 +231,7 @@ _anfs_kinds_read() {
         rows=*) rw="${x#rows=}" rw="${rw//,/ }" ;;
         decisions=*) dc="${x#decisions=}" dc="${dc//,/ }" ;;
         list=*) li="${x#list=}" li="${li//,/ }" ;;
+        roles=*) ro="${x#roles=}" ro="${ro//,/ }" ;;
         path=*) pa="${x#path=}" ;;
         *) f+="${f:+ }$x" ;;
       esac
@@ -236,7 +242,7 @@ _anfs_kinds_read() {
     ANFS_KIND_FIELDS[$name]="$fd" ANFS_KIND_STORE[$name]="$so" ANFS_KIND_PLACE[$name]="$pl"
     ANFS_KIND_ID[$name]="$ir" ANFS_KIND_ALIAS[$name]="$al" ANFS_KIND_LINKS[$name]="$ln"
     ANFS_KIND_PATH[$name]="$pa" ANFS_KIND_TYPE[$name]="$ty" ANFS_KIND_ROWS[$name]="$rw"
-    ANFS_KIND_DECISIONS[$name]="$dc" ANFS_KIND_LIST[$name]="$li"
+    ANFS_KIND_DECISIONS[$name]="$dc" ANFS_KIND_LIST[$name]="$li" ANFS_KIND_ROLES[$name]="$ro"
     ANFS_KINDS+=("$name")
     ANFS_KIND_CLASS[$name]="$class" ANFS_KIND_NOUN[$name]="${noun:-${name%s}}" ANFS_KIND_TOOL[$name]="${tool:--}"
     ANFS_KIND_MANIFEST[$name]="${manifest:--}" ANFS_KIND_FLAGS[$name]="$f" ANFS_KIND_PACKAGE[$name]="${p:-core}"

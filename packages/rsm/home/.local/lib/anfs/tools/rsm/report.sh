@@ -223,13 +223,16 @@ _rs_store() {
 
 # The store <json> (dsm store show --json's) in use: RS_JSON, _RS_NAME (its label), _RS_SPACE,
 # RS_SID (its repository's id), RS_STORE_ID (the store's id: a report's store_id), RS_PREFIX,
-# RS_FILE (its space's space.yml), RS_DIR (its directory, canonical)
+# RS_FILE (its space's space.yml), RS_DIR (its directory, canonical), RS_ID_PAT (the id grammar, dsm's)
 _rs_use() {
   local d
   RS_JSON="$1"
-  { IFS= read -r _RS_NAME; IFS= read -r _RS_SPACE; IFS= read -r RS_SID; IFS= read -r RS_STORE_ID; IFS= read -r RS_PREFIX; IFS= read -r RS_FILE; IFS= read -r d; } < <(
-    jq -r '.store, (.space // ""), (.source.id // ""), (.id // ""), (.prefix // ""), (.file // ""), (.source.path // "")' <<< "$1")
+  { IFS= read -r _RS_NAME; IFS= read -r _RS_SPACE; IFS= read -r RS_SID; IFS= read -r RS_STORE_ID; IFS= read -r RS_PREFIX; IFS= read -r RS_FILE; IFS= read -r d; IFS= read -r RS_ID_PAT; } < <(
+    jq -r '.store, (.space // ""), (.source.id // ""), (.id // ""), (.prefix // ""), (.file // ""), (.source.path // ""), (.id_pattern // "")' <<< "$1")
   [[ -n "$d" && -d "$d" ]] || anfs_fail 1 "store ${_RS_NAME:-?}: its directory is not here"
+  # the id grammar, the store engine's one definition (its id_pattern, anchored: anfs-89xei)
+  [[ "$RS_ID_PAT" == ^*$ ]] || anfs_fail 1 "store ${_RS_NAME:-?}: dsm gives no id grammar (store show's id_pattern): ppm install anfs/dsm"
+  RS_ID_PAT="${RS_ID_PAT#^}" RS_ID_PAT="${RS_ID_PAT%$}"
   RS_DIR=$(cd -P -- "$d" && pwd -P)
 }
 
@@ -704,7 +707,7 @@ _rs_validate_record() {
 # line and rsm's own findings below it are not. rsm run's redraft and report validate's rows
 _rs_output_findings() {
   local file="$1" facts="$2" plain="${ANFS_RSM_PLAIN_WORDS-core stack system docs dev events setup ui base}"
-  jq -rn --rawfile text "$file" --slurpfile f "$facts" --argjson checks "$(jq -c .checks <<< "$RS_EFF")" --arg plain "$plain" "$_RS_JQ_CHECK"
+  jq -rn --rawfile text "$file" --slurpfile f "$facts" --argjson checks "$(jq -c .checks <<< "$RS_EFF")" --arg plain "$plain" --arg idp "$RS_ID_PAT" "$_RS_JQ_CHECK"
 }
 
 # shellcheck disable=SC2016
@@ -719,9 +722,9 @@ $f[0] as $F |
  ["git"] + (if ($F.host // "") != "" then [$F.host | ascii_downcase] else [] end)
  | unique | map(select(length > 1)) - $plainw) as $ids |
 def tokens($re): [$body | scan($re)] | map(if type == "array" then .[0] else . end) | unique;
-([$FT | scan("(?<![A-Za-z0-9_/.-])([a-z][a-z0-9]{0,11}-[0-9a-z]{4,8})(?![A-Za-z0-9_-])") | .[0] | select(test("[0-9]"))] | unique) as $fids |
+([$FT | scan("(?<![A-Za-z0-9_/.-])(" + $idp + ")(?![A-Za-z0-9_-])") | .[0] | select(test("[0-9]"))] | unique) as $fids |
 ($fids | map(split("-")[0]) | unique) as $prefixes |
-def itemtokens: tokens("(?<![A-Za-z0-9_/.-])([a-z][a-z0-9]{0,11}-[0-9a-z]{4,8})(?![A-Za-z0-9_-])") | map(select(test("[0-9]") and ((split("-")[0]) as $p | $prefixes | index([$p]))));
+def itemtokens: tokens("(?<![A-Za-z0-9_/.-])(" + $idp + ")(?![A-Za-z0-9_-])") | map(select(test("[0-9]") and ((split("-")[0]) as $p | $prefixes | index([$p]))));
 def finding($c; $d): "\($c)\t\($d)";
 def on($c): $checks | index([$c]) != null;
 (if on("trace") then
