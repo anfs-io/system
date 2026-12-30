@@ -639,8 +639,22 @@ depends: [nats, anfsd]                      # packages it needs on the host; pcm
 plugins: ui.plugin                          # packages' code it takes: their meta path (below)
 requires: {postgres: "17-18"}               # the shared services' versions it supports (pcm upgrade)
 lifecycle: {product: postgresql}            # its endoflife.date product (pcm upgrade -n's SUPPORT); hold: "<reason>"
+bind:                                       # what its bind and unbind hooks take, and bind prints
+  settings:
+    database: {type: string, description: Its database, pattern: '^[a-z_]+$'}
+  outputs:
+    URL: {description: Its connection URL, sensitive: true}
 ```
 
+- **`bind:` is a service with a `bind` hook's**, required by `pcm validate` (its `bind` rule): a
+  setting's words are JSON Schema's (`type`: string, integer, boolean or array, a setting given
+  more than once; `description`, `required`, `default`, `enum`, `pattern`, an extended regular
+  expression as bash's `=~` reads it; `items`, an array's; `sensitive`), an output's `description`
+  and `sensitive`. `pcm bind`, `unbind` and `up` (a dependent's `x-pcm.depends_on` settings) refuse
+  a setting it does not declare, or a value it does not allow, before anything starts (a field
+  error, 64; manifest.sh's `bind_check`); validate also checks the hook takes what it declares and
+  no more, and each dependent's settings (`bind.settings`). `pcm show --json` gives it as `bind`
+  (`pcm.container.show`), `pcm help manifest` the shape.
 - Every key but `version` is optional; an unknown key is a `pcm validate` fail. Nothing anfs
   needs goes into `compose.yml`: it stays plain compose (`x-pcm` aside). A service without a
   `container.yml` is still valid (version `-`), with a warning. Leave a field out rather than
@@ -2372,8 +2386,8 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
 | --- | --- |
 | `ppm.package.list` `{}` | the `--json` output, parsed; a text result is a JSON string |
 | `ppm.package.install` `{"package":"x","yes":true}` | an action: `[<each line of its --json>]` (its JSON Lines, "Messages"; `[]`: it printed nothing), or a string when it printed text |
-| any method with `"streaming":true` (a streaming call) | `{"jsonrpc":"2.0","method":"call.output","params":{"id":1,"out":"<line>"}}` per line of stdout and stderr (an action's JSON line: `"data":<the object>`), then the result `{"exit":0}` |
-| `rpc.discover` | the OpenRPC 1.3.2 document: the built-in methods and every reachable tool's, each with its grant, its tool, package and source, and its result schema; `x-anfs-tools`, each tool's summary; `info.version`, the API's version |
+| any method with `"streaming":true` (a streaming call) | `{"jsonrpc":"2.0","method":"call.output","params":{"id":1,"stream":"stdout","out":"<line>"}}` per line of stdout and stderr, `stream` the one it came on, each stream's lines in order (an action's JSON line on stdout: `"data":<the object>`; stderr's are text only), then the result `{"exit":0}` |
+| `rpc.discover` `{}`, or `{"method":"pcm.*"}` | the OpenRPC 1.3.2 document: the built-in methods and every reachable tool's, each with its grant, its tool, package and source, and its result schema; `x-anfs-tools`, each tool's summary; `info.version`, the API's version; `info.x-anfs-timeout`, the default limit. `method` (a name, a glob with `*`, or a list of them) keeps only the methods it matches and their tools, and asks only the tools a name's first word can be for their schema; anything else is `-32602` |
 | `anfs.version.show` | `{"version":"0.51.0","anfs":"0.51.0","release":"0.51.0","tools":{"ppm":"0.51.0",...}}`: `version` is the API's (as `info.version`), then the installed tools |
 | `anfs.call.create` `{"calls":[{"method":"pcm.container.down","params":{..}}, ...],"name":"ui-restart","yes":true}` | `{"name":"ui-restart"}` at once; the calls go on outside the request (below). A call is a method and its params |
 | `anfs.call.show` `{"name":"ui-restart"}` | `{"name":"ui-restart","status":"running"}`, or `"ok"`/`"failed"` with `"exit"`, `"ended"` (epoch seconds), and a failure's `"command"` and `"error"` |
@@ -2385,9 +2399,13 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   array too when it repeats: `--opt "--link REF..."`, `"x-anfs-repeat": true`; an array for a
   one-value option is `-32602`); an argument by its word (`<item>` is `item`; a name an option has too gets `_arg`);
   a `--table`'s keys as filters, with `sort` and `columns`; `passthrough` (an array) for a
-  passthrough command; `yes` on every method; `streaming` is the API's. `__argv` maps params to the
+  passthrough command; `yes` on every method; `streaming` and `rpc_timeout` are the API's (no
+  command may declare an option or argument whose param would be either: cli.sh refuses it at
+  load). `__argv` maps params to the
   argv (options as `--long=value`, then `--` when a value starts with `-`, then the arguments in
-  order); the API runs that argv. `__schema`, `__argv` and `__grant` are cli.sh's plumbing, in
+  order; a passthrough's `--` goes before its first word that starts with `-`, unless that is the
+  first positional: `pcm.container.exec {"container":"x","passthrough":["wget","-qO-",..]}`
+  runs `pcm exec x -- wget -qO- ..`, anfsd's argv.go the same); the API runs that argv. `__schema`, `__argv` and `__grant` are cli.sh's plumbing, in
   every tool; a tool that serves no schema cannot be run through the API. Every param's name is
   an identifier (`[spec-or-file...]`, never `[spec|file...]`).
 - **The result schema is the declaration's** (methods.sh): a `--table`'s rows, a `--detail`'s
@@ -2440,10 +2458,26 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   server's socket, the paths register's `socket` (`runtime.sockets/<file>`). anfsd forwards the
   method there and runs the tool when the server refuses or is down: the answer is the same either
   way. Core names no server and no package.
-- **Each call's run**: stdin `/dev/null`, `ANFS_RPC=1`, a timeout of `ANFS_RPC_TIMEOUT` seconds (60;
-  error 124; a streaming call has none). Every run gets `--json` but a read's streaming call (its text, as a
+- **Each call's run**: stdin `/dev/null`, `ANFS_RPC=1`, and a limit (error 124, its message naming
+  it; a streaming call has none). The limit is the API's default, `ANFS_RPC_TIMEOUT` seconds (60;
+  `rpc.discover`'s `info.x-anfs-timeout`), unless the request asks with the param `rpc_timeout`
+  (whole seconds, above 0): then the lower of that and the method's most, `x-anfs-timeout`, which
+  a command that may outlast the default declares (`cli_cmd --timeout 600`: pcm's `install`, `up`,
+  `bind`); a method that declares none has the default as its most. A command's own `--timeout`
+  stays its own param (`agm.session.wait`'s). anfsd's runs take the same limits. The SDK asks
+  through `Client.new(rpc_timeout:)` or `with(rpc_timeout:)` and waits for it, 5 s more; its
+  `timeout:` is only how long it waits. Every run gets `--json` but a read's streaming call (its text, as a
   person reads it). A read also gets `ANFS_LOG=off` (a poll is not an event). anfs-ui shows a
-  streaming call's objects as the lines the tool prints at a terminal (the SDK's `Output#line`).
+  streaming call's objects as the lines the tool prints at a terminal (the SDK's `Output#line`;
+  `Output#stream`, `#stderr?`, which stream it came on). The caller's environment never reaches a
+  run: what a run is given is its params (`pcm.container.run`'s `setting`, `NAME=VALUE` of the
+  variables its `.env.schema` declares, a secret or one pcm sets refused).
+- **A call leaves no files** (anfs-lhj86, merlin anfs-n5phd): `anfs rpc` keeps a request's files in
+  a directory of its own, `$TMPDIR/anfs-rpc.<pid>.XXXXXX` (0700), clears them as soon as the
+  request is answered and removes the directory on every exit (EOF, an error, HUP, INT, TERM);
+  anfsd keeps a run's output in unnamed temp files. What a KILL leaves, anfsd sweeps at its start
+  and every 10 minutes (runtime's `rpc.Sweep`): a directory whose pid is dead, and one of the old
+  form (`anfs-rpc.XXXXXX`) older than an hour.
 - **Two departures from JSON-RPC 2.0, deliberate** (the person's decision, anfs-73dj6): a batch
   (an array) is refused, `-32600`, one request per line instead; and a JSON-RPC notification (a request
   without an id) is neither run nor responded to, where JSON-RPC runs it without a response. A call has a
@@ -2453,16 +2487,28 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   one request per line; the old `{"run":[...]}` form gets this, naming the new one), `-32601`
   no such method, `-32602` bad params; anfs's are `-32001` unauthorized, `-32002` refused (a
   write under the read grant, plumbing, implode), `-32003` busy (a detached call of that name is
-  running), `-32004` no such detached call. A call whose tool exits N (1-255) is error N, its message the
-  last stderr line, `data` `{"exit":N,"command":[...]}`. A request without an id (a
-  JSON-RPC notification) is neither run nor responded to; the next line is still read.
+  running), `-32004` no such detached call, `-32603` an internal error. A call whose tool exits N
+  (1-255), streaming or not, is error N, the tool's own refusal: its message the reason (a field
+  error's `error`, below; else stderr's last line that is no `next:`), `data` `{"exit":N,
+  "command":[...], "stderr":"<the last 64 KiB of its stderr>"}`, with `field` and `code` for a
+  field error and `next` (the command of its last `next: <command>` line, `anfs_die_next`'s) when
+  it gave one. bash's `_rpc_failure` and anfsd's `failureOf` read it the same way. The SDK raises
+  it by its code's class with `#field`, `#field_code`, `#next_command` and `#stderr`. A request
+  without an id (a JSON-RPC notification) is neither run nor responded to; the next line is still
+  read.
 - **A field error** (anfs-sbfx0): a tool that refuses a value says which field with cli.sh's
   `cli_field_err [--exit N] <field> <code> <message>` (64, or N: 73 a value taken, 1 what it
   names is not there). Under `--json`, so through the API, stderr's last line is one object,
   `{"error":"<message>","field":"<field>","code":"<code>"}` (code one word: `invalid`,
-  `required`, `taken`, `unknown`, `reserved`, `too_long`), which is then the error's message
-  whole; an SDK reads it into the error's field and code (a model's `errors.add`). Tools adopt it
-  as they are touched (wim and wsm first).
+  `required`, `taken`, `unknown`, `reserved`, `too_long`), which the API lifts: the error's
+  message is its `error`, `data` its `field` and `code`; an SDK reads them into the error's field
+  and code (a model's `errors.add`). Tools adopt it as they are touched (wim and wsm first).
+- **A secret's param says so**: `cli_cmd ... --sensitive <option>` (its long name, one of the
+  command's `--opt`s; anything else is refused at load) gives its param `"x-anfs-sensitive": true`
+  in `rpc.discover` (`anfs.subscription.create`'s `auth`), so a UI masks it and an SDK keeps it out
+  of what it logs; and every tool's log masks its value on the start line (`--auth <sensitive>`,
+  `--auth=<sensitive>`: cli.sh's `_cli_log_argv`), which otherwise records the command line as
+  typed. A command that takes a secret declares it.
 - **A record's version, and a stale edit** (anfs-sbfx0): a record's `show` and its `list` rows
   carry `version`, an opaque string that changes when the record does (a file in git: its blob);
   the command that changes it takes `--if <version>` and, when the record is no longer at that
