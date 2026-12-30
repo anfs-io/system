@@ -220,6 +220,52 @@ _anfs_service_path_declared() {
     | (.value | from_json) as $v | ([$v] | flatten | .[]) | select(tag == "!!str")' 2>/dev/null)
 }
 
+# The yq floor: every tool reads YAML with mikefarah's yq, and the library's expressions use
+# if/then/else, which yq has from 4.54.1 (report 70c5f942: under 4.52.4 every yq call with one
+# failed, its stderr dropped, and a tool exited 1 saying nothing). Checked once a command: the yq
+# first on PATH (`hash`, no fork) asked its --version (about 9 ms) unless _ANFS_YQ_CHECKED, which a
+# pass exports, names it already: what the command starts (a tool calling another, a hook) is not
+# asked again. Nothing is written (a dry run writes nothing). Below the floor: `<tool>: needs yq
+# >= X, found Y`, exit 69 (EX_UNAVAILABLE, as bash.sh's floor). No yq on PATH is left to the
+# commands that need it (they say so). ppm's package.yml declares yq (brew) with this minimum.
+ANFS_YQ_MIN=4.54.1
+# Usage: anfs_yq_require   (paths.sh calls it once, when it is sourced)
+anfs_yq_require() {
+  local yq out v
+  hash yq 2>/dev/null || return 0
+  yq="${BASH_CMDS[yq]:-}"
+  [[ -n "$yq" && "${_ANFS_YQ_CHECKED:-}" != "$yq" ]] || return 0
+  out=$("$yq" --version 2>&1 </dev/null) || true
+  if [[ "$out" =~ version\ v?([0-9]+\.[0-9]+\.[0-9]+) ]]; then
+    v="${BASH_REMATCH[1]}"
+    if _anfs_version_ge "$v" "$ANFS_YQ_MIN"; then
+      export _ANFS_YQ_CHECKED="$yq"
+      return 0
+    fi
+  else
+    out="${out%%$'\n'*}"
+    v="${out:-nothing from yq --version}"
+  fi
+  echo "${0##*/}: needs yq >= $ANFS_YQ_MIN, found $v (${yq/#"$HOME"/\~}): brew upgrade yq" >&2
+  exit 69
+}
+
+# Whether dotted version <have> is <need> or newer, field by field as numbers (4.54.1, 5.2)
+# Usage: _anfs_version_ge <have> <need>
+_anfs_version_ge() {
+  local -a a b
+  local i
+  IFS=. read -r -a a <<< "$1"
+  IFS=. read -r -a b <<< "$2"
+  for i in 0 1 2; do
+    (( 10#${a[i]:-0} > 10#${b[i]:-0} )) && return 0
+    (( 10#${a[i]:-0} < 10#${b[i]:-0} )) && return 1
+  done
+  return 0
+}
+
+anfs_yq_require
+
 # The tools, in install order: ppm brings the software the others run on, then the tools that
 # install a declared kind (the kinds register's order: kinds.sh sets this when it loads), and stm,
 # whose stacks apply the others, last of all (anfs source install and implode leave it out: a stack

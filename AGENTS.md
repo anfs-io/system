@@ -6002,6 +6002,16 @@ source "$_anfs_lib/bash.sh"
 - Code that predates the floor (wsm, ppm's `packages.sh`, pmm's `image.sh`) still uses parallel
   arrays. Convert it when it is next changed, not for its own sake.
 
+**The yq floor is 4.54.1** (`ANFS_YQ_MIN`, paths.sh; report 70c5f942): the library's yq
+expressions use if/then/else, which mikefarah's yq has from 4.54.1, and an older one fails them
+with its error dropped (`2>/dev/null`), so a tool exited 1 saying nothing. Every tool that loads
+paths.sh checks the yq first on PATH once a command (`hash`, no fork; its `--version`, about 9 ms,
+unless `_ANFS_YQ_CHECKED`, exported by a pass, names it: what the command starts is not asked
+again; nothing is written) and, below the floor, exits 69 with `<tool>: needs yq >= 4.54.1, found
+<version> (<path>): brew upgrade yq`. No yq at all is left to the commands that need it. ppm's
+`package.yml` declares yq (brew, which has no version to pin) with the minimum beside it; raise
+both when the library starts using a newer yq feature (`packages/core/tests/yq.bats`).
+
 **Every tool's command line is `cli.sh`'s**: see "The Command Line" above. An extension declares
 its commands where it defines them: `cli_group <group>` and `cli_cmd "<group> <cmd>" ...` next to
 `cmd_<group>_<cmd>` (no package adds ppm commands now; a package's command is an `anfs-<name>`).
