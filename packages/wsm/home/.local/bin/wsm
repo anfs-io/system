@@ -5132,9 +5132,23 @@ _ls_count() {
   _to+="${5:+ $5}"
 }
 
+# Whether the running list shows what only the disk's state says (STATE, NEXT and their reason:
+# _ls_disk's skills' links, psm's, are most of a space's time): unless --columns was given and it,
+# --sort and the filters name none of them (agm's and dsm's lists of the spaces' dirs, files,
+# sections and sources; jersey anfs-6deiy). LS_DISK: cmd_list's answer, _ls_state's to read
+LS_DISK=true
+_ls_disk_wanted() {
+  local k
+  [[ -n "$_CLI_COLUMNS_GIVEN" ]] || return 0
+  for k in ${CLI_COLUMNS//,/ } ${CLI_SORT//,/ } "${!CLI_FILTER[@]}"; do
+    case "${k#-}" in state|next_summary|next|reason) return 0 ;; esac
+  done
+  return 1
+}
+
 # Space <id>'s STATE, NEXT and why (LS_ST, LS_NEXT, _LS_WHY; LS_NEXT_SAID the cell: each command
 # and its reason in parentheses, "; "-joined), from its old <status> (after _ls_invalid and, for
-# an installed one, _space_counts and _coord_state)
+# an installed one, _space_counts and _coord_state); without LS_DISK, what the disk says unread
 _ls_state() {
   local id="$1" status="$2" coord="$3" fix="" why="" idwhy="" o other=""
   LS_ST="" LS_NEXT="" _LS_WHY="" LS_NEXT_SAID=""
@@ -5145,7 +5159,7 @@ _ls_state() {
   elif [[ "$status" == "not installed" ]]; then
     LS_ST="not installed" LS_NEXT="wsm install $id" _LS_WHY="to use it here"
   else
-    _ls_disk "$id"
+    if $LS_DISK; then _ls_disk "$id"; else R_CLONES=0 R_SRCS=0 R_LINKED=0 R_SKILLS=0 R_SKLEFT=0; fi
     _ls_count why "$(( C_MISSING - R_LINKED ))" missing
     _ls_count why "$C_WRONG" wrong
     _ls_count why "$C_WAY" "in the way"
@@ -5430,6 +5444,8 @@ cmd_list() {
   if $SCOPE_EMPTY; then anfs_table < /dev/null; return 0; fi
   [[ -z "$spec" ]] || _spec_ok "$spec"
   anfs_json_on && json=true
+  LS_DISK=true
+  _ls_disk_wanted || LS_DISK=false
   _spaces_load
   _root_load
   local -a srcs=()
@@ -5507,7 +5523,7 @@ cmd_list() {
     _home_of "$id"
     if [[ -z "$note" ]]; then status=ok; else status=partial; fi
     dir="$REPLY"
-    $skills || { _anfs_skill_folders project; skills=true; }
+    $skills || ! $LS_DISK || { _anfs_skill_folders project; skills=true; }
     _ls_row "$id" "$status" "$note${note:+${idnote:+, }}$idnote" "$dir" "$C_MISSING" "$C_WRONG" "$C_WAY" "$C_LEFT" "$coord"
   done
   for id in "${VANISHED_IDS[@]}"; do
@@ -6015,10 +6031,28 @@ cmd_repo_list() {
     _inst_load
     anfs_json_on || [[ -n "${CLI_COLUMNS:-}" ]] || CLI_COLUMNS="repository,status,directories"
   fi
+  # the spaces' entries in one yq, and every installed clone's git status started side by side
+  # (each a git process; one after another, most of the list's time: jersey anfs-6deiy), when
+  # the list shows it
+  local url path ref rsrc
+  local -a sel=() dirs=()
+  REPO_GIT=true
+  _repo_git_wanted || REPO_GIT=false
   for id in "${SPACE_IDS[@]}"; do
     [[ -z "$spec" ]] || _spec_match "$id" || continue
-    _repo_rows "$id"
+    sel+=("$id")
   done
+  _repo_entries_load "${sel[@]}"
+  for id in "${sel[@]}"; do
+    $REPO_GIT || break
+    [[ -n "${INSTALLED[$id]:-}" ]] || continue
+    _home_of "$id"
+    while IFS= read -r url && IFS= read -r path && IFS= read -r ref && IFS= read -r rsrc; do
+      [[ -z "$path" ]] || dirs+=("$REPLY/$path")
+    done <<< "${REPO_ENTRIES[${SPACE_DIR[$id]}/space.yml]:-}"
+  done
+  anfs_repo_state_prefetch "${dirs[@]}"
+  for id in "${sel[@]}"; do _repo_rows "$id"; done
   printf '%s' "$ROWS" | anfs_table
 }
 
@@ -6158,6 +6192,20 @@ cmd_repo_show() {
   ! $failed
 }
 
+# Whether the running repo list shows what only a clone's git says (STATUS, ahead): unless
+# --columns was given and it, --sort and the filters name neither (dsm's list of the clones'
+# dirs; jersey anfs-6deiy). REPO_GIT: cmd_repo_list's answer, _repo_rows' to read (an installed
+# clone's status then empty)
+REPO_GIT=true
+_repo_git_wanted() {
+  local k
+  [[ -n "$_CLI_COLUMNS_GIVEN" ]] || return 0
+  for k in ${CLI_COLUMNS//,/ } ${CLI_SORT//,/ } "${!CLI_FILTER[@]}"; do
+    case "${k#-}" in status|ahead) return 0 ;; esac
+  done
+  return 1
+}
+
 # Space <id>'s repositories as repo ls lists them, onto ROWS (after _state_load). A source: entry's
 # clone is the source's (followed through the link): not linked when the link is not there yet,
 # its url the source's when the entry gives none
@@ -6182,6 +6230,8 @@ _repo_rows() {
       [[ -z "$rsrc" ]] || anfs_link_src_state_reply "$d" "$sdir"
       if [[ -n "$rsrc" && "$REPLY" != ok ]]; then
         state="not linked" d=""
+      elif ! $REPO_GIT; then
+        state=""
       elif anfs_repo_state "$d"; then
         # one git status: its branch.ab is what rev-list @{upstream}..HEAD counts
         state="$ANFS_REPO_STATE" ahead="$_ANFS_REPO_AHEAD"

@@ -640,3 +640,24 @@ EOF2
   run --separate-stderr wsm install acme/tech
   [[ "$stderr" == *"acme/tech: skills: nobody/: selects no skill of a source"* ]] || { echo "$stderr"; false; }
 }
+
+@test "ls --columns naming no STATE, NEXT or reason reads no skill of the disk's state (psm's; jersey anfs-6deiy)" {
+  src_skill lib hello
+  space_def acme <<<'psm: {skills: [lib/hello]}'
+  wsm install acme >/dev/null
+  # psm's __space, which _skill_addrs asks, logged (each address as it is, as without psm)
+  mkdir -p "$HOME/.local/bin"
+  printf '#!/usr/bin/env bash\n[[ "$1" == __space ]] || exit 1\necho ran >> "%s"\ncat\n' "$BATS_TEST_TMPDIR/psm.ran" > "$HOME/.local/bin/psm"
+  chmod +x "$HOME/.local/bin/psm"
+  wsm ls --space acme --json --columns space,dir,file,parent,sections,sources >/dev/null
+  [ ! -e "$BATS_TEST_TMPDIR/psm.ran" ]
+  [ "$(wsm ls --space acme --json --columns space,sections | yq -p json -o json -I0 '.[0]')" = '{"space":"acme","sections":{"psm":{"skills":["lib/hello"]}}}' ]
+  # STATE, a sort or a filter on it, and no --columns: read
+  for args in "--columns space,state" "--columns space,dir --sort state" "--columns space --state ok" ""; do
+    rm -f "$BATS_TEST_TMPDIR/psm.ran"
+    # shellcheck disable=SC2086
+    wsm ls --space acme --json $args >/dev/null
+    [ -s "$BATS_TEST_TMPDIR/psm.ran" ] || { echo "not read: $args"; false; }
+  done
+  [ "$(wsm ls --space acme --json --columns space,state | yq -p json -r '.[0].state')" = ok ]
+}

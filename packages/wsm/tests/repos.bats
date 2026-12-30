@@ -267,3 +267,23 @@ YML
   [[ "$output" == *$'acme/team\tanfsd.approvals.merge\tperson\tacme\tauto\tanfsd'* ]] || { echo "$output"; return 1; }
   [[ "$output" == *$'acme/team\tanfsd.approvals.install\tauto\tacme\t-\tanfsd'* ]]
 }
+
+@test "repo ls: each clone's git status as before, and none asked when --columns names no STATUS or ahead (jersey anfs-6deiy)" {
+  wsm install acme acme/team >/dev/null
+  # git, each status logged
+  local real; real=$(command -v git)
+  mkdir -p "$BATS_TEST_TMPDIR/gitlog"
+  printf '#!/usr/bin/env bash\nfor a in "$@"; do [[ "$a" != status ]] || echo "$*" >> "%s"; done\nexec "%s" "$@"\n' \
+    "$BATS_TEST_TMPDIR/gitlog/status" "$real" > "$BATS_TEST_TMPDIR/gitlog/git"
+  chmod +x "$BATS_TEST_TMPDIR/gitlog/git"
+  local plain; plain=$(wsm repo ls --json)
+  PATH="$BATS_TEST_TMPDIR/gitlog:$PATH" run wsm repo ls --json
+  [ "$output" = "$plain" ]
+  [ "$(jq -r '[.[] | select(.space == "acme" or .space == "acme/team") | .status] | join(" ")' <<< "$output")" = "clean clean clean" ]
+  [ "$(wc -l < "$BATS_TEST_TMPDIR/gitlog/status")" -eq 3 ]
+  rm "$BATS_TEST_TMPDIR/gitlog/status"
+  PATH="$BATS_TEST_TMPDIR/gitlog:$PATH" run wsm repo ls --json --columns repository,dir,space,path
+  [ "$(jq -r '.[0] | keys | join(",")' <<< "$output")" = "dir,path,repository,space" ]
+  [ "$(jq -r '[.[] | select(.space == "acme") | .dir] | join(" ")' <<< "$output")" = "$ORGS/acme/spaces/docs $ORGS/acme/spaces/code" ]
+  [ ! -e "$BATS_TEST_TMPDIR/gitlog/status" ]
+}
