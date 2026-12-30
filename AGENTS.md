@@ -52,11 +52,29 @@ This holds for runtime (anfsd) too, and for core's code, comments, messages, tes
 
 Every kind of thing has one tool, the kinds register's (`anfs kind list`), which alone reads
 and writes its files, its state and its formats. Every other tool goes through that tool's
-commands (`--json`) or the toolkit API, never the files, even to read them, and never its library
+commands or its RPC, by who calls (below), never the files, even to read them, and never its library
 (core's is the only shared one: anfs-860hm, Q5); a tool that needs something the commands do not
 give asks for the command (an item on that tool), rather than reading around it. People and agents
 edit a record's prose by hand; its fields change through its tool. (The person, 2026-12-24;
 anfs-io/docs item anfs-860hm.)
+
+**How a tool calls other tools and containers** (the person, 2026-12-30; anfs-io/docs item
+anfs-lhj86, Q1, Q3, Q4):
+
+- **A layer that consumes anfs** (cnfs, the products, another organisation's tools) **calls anfs's
+  tools through RPC** (the toolkit API, "The toolkit API": `anfs rpc`, an SDK over the socket),
+  never their commands. What RPC cannot carry yet is fixed in anfs (an item on the tool or on
+  anfsd), never worked around in the consumer.
+- **anfs's own tools call each other's commands with `--json`**, each declared in `depends:` ("A
+  package calls what it declares"), and read their lists by key, never by column.
+- **Into another's container only through `pcm bind|unbind <container> --as <consumer>
+  key=value...`** and that container's own `bind`/`unbind` hook, undone by `unbind`: never its
+  `local.env` (the person's CONFIG, "Where files go"), its files or its volumes. A setting the
+  hook lacks is added to the hook (and to its declared `bind:` settings in `container.yml`), not
+  written around it.
+- **`pcm exec` (and `pcm shell`) into another's container is for a person and for the container's
+  own hooks.** A tool runs there only what the container's README lists for consumers; anything
+  else is a `bind` key or the service's published API. No check: review holds it.
 
 - **What a tool keeps is declared** in its package.yml's `meta:`: a kind's `files:` (globs, as a
   path segment: `items/*.md`) and `fields:` (front matter: `state`), a resource kind's manifest

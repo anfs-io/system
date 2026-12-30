@@ -104,13 +104,13 @@ both, several compose services), `dockge` (extra allowed mount).
 | File | Required | Purpose |
 |------|----------|---------|
 | `compose.yml` | yes | The compose project, plus the `x-pcm` block |
-| `container.yml` | yes (validate warns without it) | `version: 0.1.0`, and when known `description`, `upstream` (the image or base it is built from), `license`, `url`, `memory` (`512m`: what it needs, also its limit; don't set `mem_limit` in compose), `toolkit` (`read`/`write`), `depends` (packages it needs on the host, as a package's `depends:`: `[nats, anfsd]`; pcm has ppm install them before it starts, and `pcm remove` lets go of them), `requires` (the versions of the shared services it depends on that it supports: `{postgres: "17-18"}`, above). No other keys. A file a package makes that the service mounts: depend on the package and mount it plainly (`volumes:` + `x-pcm.allow_mounts`), never make the mount optional |
+| `container.yml` | yes (validate warns without it) | `version: 0.1.0`, and when known `description`, `upstream` (the image or base it is built from), `license`, `url`, `memory` (`512m`: what it needs, also its limit; don't set `mem_limit` in compose), `toolkit` (`read`/`write`), `depends` (packages it needs on the host, as a package's `depends:`: `[nats, anfsd]`; pcm has ppm install them before it starts, and `pcm remove` lets go of them), `requires` (the versions of the shared services it depends on that it supports: `{postgres: "17-18"}`, above), `bind` (with a `bind` hook: the settings it takes and the keys it prints, "bind hook" below; its shape is `pcm help`'s once pcm takes the key). No other keys. A file a package makes that the service mounts: depend on the package and mount it plainly (`volumes:` + `x-pcm.allow_mounts`), never make the mount optional |
 | `.env.schema` | if `compose.yml` uses any `${VAR}` | Declares every variable, with type and default |
 | `bind` | no, executable | Hook other resources call when they depend on this one |
 | `unbind` | with `bind`, if it creates anything | Undoes `bind` when a dependent is removed |
 | `upgrade` | only if a new image cannot read its data as it is | `pcm upgrade`'s data migration (below) |
 | `upgrade_check` | with `upgrade`, recommended | Read-only: what `upgrade` would do (`pcm upgrade -n`) |
-| `README.md` | recommended | What it is, how to start it, anything non-obvious |
+| `README.md` | recommended | What it is, how to start it, anything non-obvious; under `## For consumers`, the `pcm bind` settings to use and any `pcm exec` command another tool may run in it (nothing else may be) |
 
 A hook (`bind`, `unbind`, `upgrade`, `upgrade_check`, ...) is `#!/usr/bin/env bash` and written for
 the bash floor, 5.2: pcm passes the floor on (core's `lib/anfs/bash.sh` puts the floor's bash
@@ -241,7 +241,9 @@ not a service's keys).
   pcm has no `run <image>`, and that is not bypassing pcm.
 
 These work on any running service:
-- `pcm exec <svc> [-u user] [-s compose-svc] -- cmd` runs a command in its container.
+- `pcm exec <svc> [-u user] [-s compose-svc] -- cmd` runs a command in its container. Into
+  another's container it is for a person and that container's own hooks; a tool runs there only
+  what the container's README lists under `## For consumers` ("README.md", below).
 - `pcm shell <svc> [-u user]` opens that user's login shell (`-- cmd` makes it `exec`).
 - `pcm logs <svc> [-s compose-svc] [-f] [--tail N] [--since T]` shows its logs (all its compose
   services without `-s`). Use it, not `podman compose --pcm logs` (a zsh function, absent in bash
@@ -293,6 +295,11 @@ pcm unbind postgres --as myapp database=myapp         # when the app is gone
   names are logged. Don't pass secrets as args, because the command line is logged.
 - `unbind` doesn't start a stopped service. It says what was left in place and exits 1.
 - Both commands exit 1 if the resource has no such hook.
+- It is the only way a consumer puts anything into a container (AGENTS.md "One tool keeps each
+  kind"): never its `local.env` (the person's settings), its files or its volumes. A setting the
+  hook lacks is added to the hook, and declared.
+- The settings a hook takes are the container's declared `bind:`, read with `pcm show <container>
+  --json`, never from the hook file.
 - A host-run app reaches the service on its published host port, not by the container name in
   `HOST`/`URL`, which only resolves on the shared network. Postgres's hook prints the container
   name, so use the host port (`POSTGRES_PORT`) from the host.
@@ -356,15 +363,18 @@ passed back, like a database and its connection URL. Model it on `postgres/bind`
 
 - **How it's run:** `#!/usr/bin/env bash`, `set -euo pipefail`, executable (`chmod +x`). pcm runs it
   from this resource's directory under varlock, so this resource's schema variables are set.
-- **Inputs:** `key=value` args from the dependent's `depends_on` map. Reject unknown keys and
-  validate values. Extra env:
+- **Inputs:** `key=value` args from the dependent's `depends_on` map, or `pcm bind`'s. Declare
+  every setting it takes, and every key it prints, in `container.yml`'s `bind:` (its shape: `pcm
+  help`), so a caller learns them from `pcm show <container> --json` and never reads the hook.
+  Reject unknown keys and validate values. Accept any `--as` name pcm accepts (`ANFS_PCM_DEPENDENT`,
+  `/` included: `cnfs/app`). Extra env:
   - `ANFS_PCM_SERVICE`: this resource
   - `ANFS_PCM_PROJECT`: its compose project, used to find containers with
     `podman ps --filter label=com.docker.compose.project=$ANFS_PCM_PROJECT`
   - `ANFS_PCM_DEPENDENT`: the resource asking
 - **Behavior:** it must be idempotent, because it runs on every `pcm up` of a dependent.
-- **Output:** `KEY=VALUE` lines on stdout (upper-case keys) and nothing else. Send logs and
-  progress to stderr. Document the keys in the header comment.
+- **Output:** `KEY=VALUE` lines on stdout (upper-case keys) and nothing else, each declared in
+  `bind:`. Send logs and progress to stderr.
 
 ## unbind hook
 

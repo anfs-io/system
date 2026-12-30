@@ -323,6 +323,57 @@ in its prompt, and a listed choice whose label is an id.
 - `anfs tool validate`'s `keeps` row and core's `tests/ownership.sh` find a hit; a known debt is a line
   of the checkout's `.ownership-allow` with the item that removes it, never a precedent.
 
+### Calling other tools and containers (AGENTS.md "One tool keeps each kind", "Events")
+
+The channel is by who calls (the person, 2026-12-30; anfs-lhj86). Each rule, then its example.
+
+- MUST, in anfs's own tools, call another anfs tool's commands with `--json`, the tool's package
+  in `depends:` (`tests/calls.sh` holds it), and read the result by key, never by column:
+
+  ```bash
+  REPLY=$(ppm list --json) && jq -r '.[] | select(.status == "installed") | .package' <<<"$REPLY"
+  ```
+
+- MUST, in a layer that consumes anfs (cnfs, a product, another organisation's tools), call anfs's
+  tools through RPC (the toolkit API: `anfs rpc`, or an SDK over its socket), never their
+  commands. Its methods are the commands (`rpc.discover` lists them, with their params). What RPC
+  cannot carry yet is an item on anfs (the tool, or anfsd), never a workaround in the consumer:
+
+  ```bash
+  echo '{"jsonrpc":"2.0","id":1,"method":"pcm.container.list","params":{}}' | anfs rpc
+  ```
+
+- MUST put anything into another's container only through its bind hook, `pcm bind <container>
+  --as <consumer> key=value...` (or `pcm.container.bind` over RPC), and take it out with `pcm
+  unbind`: never write its `local.env` (the person's settings), its files or its volumes. A
+  setting its hook lacks is asked for on the container (an item), never written around it. The
+  settings a hook takes are the container's declared `bind:` (`pcm show <container> --json`; `pcm
+  help` for the shape), never read from the hook file:
+
+  ```bash
+  pcm bind telemetry --as myapp scrape=myapp:9394 --json    # its pairs: {"result":{...}}
+  pcm unbind telemetry --as myapp scrape=myapp:9394         # when myapp is removed
+  ```
+
+- MUST NOT `pcm exec` (or `pcm shell`) into another's container from a tool, but to run what that
+  container's README lists for consumers: `exec` is for a person and the container's own hooks.
+  Anything else is a `bind` key (a token, a user) or the service's published API:
+
+  ```bash
+  pcm exec -s server authentik -- printenv AUTHENTIK_BOOTSTRAP_PASSWORD   # listed for consumers
+  ```
+
+- MUST log events only through `anfs_event_log <noun>.<verb> <subject> [key=value...]` (core's
+  `lib/anfs/events.sh`): one event per completed change someone else may act on, once per thing,
+  the verb past tense; never for a read, a `-n`, a poll, or what anfsd already logs (containers'
+  lifecycle, runs, approvals). It writes the namespace of the organisation whose source holds the
+  tool's package (`io.cnfs.*` for a cnfs tool): no namespace to pass, and the type never starts
+  with an organisation's name:
+
+  ```bash
+  anfs_event_log release.made "$version" commit="$sha"    # a cnfs tool: io.cnfs.release.made
+  ```
+
 ### Claims: who asked (catalog/05-records; tools stay stack-blind)
 
 - MUST: a tool that installs things takes `--by <claim>` on `install` and `remove`, stores the label
