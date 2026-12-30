@@ -22,8 +22,7 @@ module Views
       dialog(class: "jump", aria_label: "Search or jump to",
              data: { controller: "jump", jump_path_value: @search&.path.to_s,
                      action: "click->jump#veil keydown->jump#key close->jump#closed" }) do
-        form(action: @search&.path || "#", method: "get", role: "search", class: "jump-form",
-             data: { action: "submit->jump#submit" }) do
+        field do
           input(type: "search", name: "q", placeholder: @search ? "Search or jump to…" : "Jump to…",
                 autocomplete: "off", maxlength: 200, aria_label: "Search or jump to", role: "combobox",
                 aria_controls: "jump-list", aria_expanded: "true",
@@ -42,6 +41,16 @@ module Views
           end
         end
       end
+    end
+
+    private
+
+    # The field: in a GET form to the search page; with no search plugin, no form (the commands alone)
+    def field(&)
+      return div(class: "jump-form", &) unless @search
+
+      form(action: @search.path, method: "get", role: "search", class: "jump-form",
+           data: { action: "submit->jump#submit" }, &)
     end
   end
 end

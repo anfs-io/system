@@ -81,6 +81,8 @@ export default class extends Controller {
   }
 
   key(event) {
+    // no search plugin, no form: Enter is the chosen row's here
+    if (event.key === "Enter" && !event.target.form) return this.submit(event)
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
     if (!step) return
     event.preventDefault()
