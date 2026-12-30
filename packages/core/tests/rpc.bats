@@ -917,6 +917,8 @@ SH
   # what is refused is left out: anfs rpc, implode, anfs's names for the tools
   [ "$(q '[.result.methods[] | select(.name == "anfs.rpc" or .name == "anfs.implode" or .name == "anfs.package" or .name == "anfs.space")] | length')" = 0 ]
   [ "$(q '.result.components.errors.NeedsTerminal.code')" = 77 ]
+  # not found and no store, codes of their own (log.sh's ANFS_EX_NOTFOUND, ANFS_EX_NOSTORE)
+  [ "$(q '[.result.components.errors.NotFound.code, .result.components.errors.NoStore.code]')" = "[66,68]" ]
   [ "$(q '[.result.methods[] | select(.name == "anfs.source.list")] | length')" = 1 ]
   # a secret's param says so (cli_cmd --sensitive): the push subscription's auth, not its label
   [ "$(q '[.result.methods[] | select(.name == "anfs.subscription.create") | .params[] | select(.["x-anfs-sensitive"]) | .name]')" = '["auth"]' ]

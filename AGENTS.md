@@ -2493,7 +2493,10 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   "command":[...], "stderr":"<the last 64 KiB of its stderr>"}`, with `field` and `code` for a
   field error and `next` (the command of its last `next: <command>` line, `anfs_die_next`'s) when
   it gave one. bash's `_rpc_failure` and anfsd's `failureOf` read it the same way. The SDK raises
-  it by its code's class with `#field`, `#field_code`, `#next_command` and `#stderr`. A request
+  it by its code's class with `#field`, `#field_code`, `#next_command` and `#stderr`. Not found
+  (66) and no store (68) are codes of their own ("The Command Line", its exit codes), so a
+  page tells a missing record from a missing store and from any other failure (the SDK's
+  `NotFound` and `NoStore`; dsm and wim keep them, other tools adopt them as they are touched). A request
   without an id (a JSON-RPC notification) is neither run nor responded to; the next line is still
   read.
 - **A field error** (anfs-sbfx0): a tool that refuses a value says which field with cli.sh's
@@ -3926,8 +3929,11 @@ of its own name; a group is for another kind of thing the tool manages, a singul
 were once sourced by `install.sh` under bash 3.2, which set the same variables itself: `main()`
 declares them, and `cli_before_command` fills them from `CLI_OPT` once the line is read.
 
-**Exit codes:** 0 done; 1 what was asked for is not there or could not be done; 2 ambiguous;
-64 used wrongly; 69 something this needs is missing; 73 already exists; 75 locked (busy);
+**Exit codes:** 0 done; 1 what was asked for could not be done; 2 ambiguous;
+64 used wrongly; 66 what was asked for is not there (a record, an item, a unit named:
+`$ANFS_EX_NOTFOUND`, log.sh's); 68 the store it is looked for in is not there (no document store
+here, none of that name: `$ANFS_EX_NOSTORE`); 69 something this needs is missing; 73 already
+exists; 75 locked (busy);
 77 needs a person at a terminal (`anfs_confirm` with no terminal and no `-y`, `-i` with no terminal, sudo with no
 terminal and no `SUDO_ASKPASS`: ppm's `_system_sudo`, anfs's `implode --all`; any question under `--json`
 without `-y`, units/cli/09).

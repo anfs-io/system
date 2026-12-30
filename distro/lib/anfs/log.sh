@@ -313,6 +313,14 @@ anfs_note() {
   _anfs_log info "$*"
 }
 
+# The exits two failures keep of their own (AGENTS.md "Exit codes", sysexits' numbers), so a
+# caller, and a page through the toolkit API (the error's code), tells them from any other: what
+# was asked for is not there (a record, an item, a unit, a file named: EX_NOINPUT's 66); the store
+# it is looked for in is not there (no document store here, none of that name: EX_NOHOST's 68).
+# anfs_fail "$ANFS_EX_NOTFOUND" ..., anfs_fail_next "$ANFS_EX_NOSTORE" <cmd> ...
+ANFS_EX_NOTFOUND=66
+ANFS_EX_NOSTORE=68
+
 anfs_die() {
   _anfs_say error "$*"
   _anfs_log error "$*"

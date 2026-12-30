@@ -63,6 +63,16 @@ SH
   grep -q 'demo\[[0-9]*\] error: exists (exit 73)$' "$LOG"
 }
 
+@test "not found and no store exit with codes of their own: 66 and 68 (sysexits' NOINPUT, NOHOST)" {
+  run bash -c "source '$LIB/log.sh'; echo \$ANFS_EX_NOTFOUND \$ANFS_EX_NOSTORE"
+  [ "$output" = "66 68" ]
+  run bash -c "source '$LIB/log.sh'; ANFS_LOG_TOOL=demo; anfs_fail_next \"\$ANFS_EX_NOTFOUND\" 'demo list' 'x: no such thing'"
+  [ "$status" -eq 66 ]
+  [[ "$output" == *"x: no such thing"* ]]
+  run bash -c "source '$LIB/log.sh'; anfs_fail \"\$ANFS_EX_NOSTORE\" 'no document store here'"
+  [ "$status" -eq 68 ]
+}
+
 @test "debug is always logged, and shown only when debugging is on" {
   run "$TOOL" say debug quiet
   [ -z "$output" ]
