@@ -234,27 +234,6 @@ class EventsPageTest < EventsTest
     assert_equal 404, last_response.status
   end
 
-  test "links an event's item ids by a store's rules (dsm's, the SDK's Store), none when no store gives them" do
-    get "/admin/events/#{id(4)}"
-    assert last_response.ok?
-    refute_has html, "Item anfs-krb5q", 'href="/admin/items/anfs-krb5q"'
-
-    rules = JSON.parse(File.read(File.expand_path("fixtures/store-rules.json", __dir__)))
-    row = { "store" => "anfs", "id" => "tkj76y3abc", "source" => "/s/docs", "rules" => rules, "spaces" => {} }
-    stores = Anfs::Stores.new(rpc: FakeTools.new({ "dsm.store.list" => [row] }))
-    assert stores.ref?("anfs-krb5q")
-    refute stores.ref?("ui_ui_1")
-    events = self.events
-    @app = Class.new(App) do
-      opts.merge!(store: store_with, events:, bus_status: Anfs::BusStatus.new(log: ->(_) {}), jobs: FakeJobs.new,
-                  now: -> { NOW }, stores:)
-    end.app
-    get "/admin/events/#{id(4)}"
-    assert_has html, "Item anfs-krb5q", 'href="/admin/items/anfs-krb5q"'
-    get "/admin/events/#{id(1)}"
-    refute_has html, "Item ui_ui_1"
-  end
-
   test "says the log is not mounted when it is not, and still shows the bus's" do
     events.load(nil)
     get "/admin/events"
@@ -348,5 +327,51 @@ class EventsSidebarTest < EventsTest
 
     get "/admin/events", group: "1", q: "pcm", page: "1"
     assert_equal [2], rows
+  end
+end
+
+# An event's item ids, linked by a store's rules (dsm's declarations through the SDK's Store,
+# anfs-89xei Q5 d): the app with Items (an item's path, as wim's plugin gives it) and the stores
+# given_stores gives
+class EventItemLinksBase < EventsTest
+  def app
+    @app ||= begin
+      events = self.events
+      stores = given_stores
+      Class.new(App) do
+        opts.merge!(store: store_with, events:, bus_status: Anfs::BusStatus.new(log: ->(_) {}), jobs: FakeJobs.new,
+                    now: -> { NOW }, stores:)
+        define_method(:item_path) { |item| "/admin/items/#{item}" }
+      end.app
+    end
+  end
+end
+
+# A store gives its rules: its ids are linked
+class EventItemLinksTest < EventItemLinksBase
+  def given_stores
+    rules = JSON.parse(File.read(File.expand_path("fixtures/store-rules.json", __dir__)))
+    row = { "store" => "anfs", "id" => "tkj76y3abc", "source" => "/s/docs", "rules" => rules, "spaces" => {} }
+    Anfs::Stores.new(rpc: FakeTools.new({ "dsm.store.list" => [row] }))
+  end
+
+  test "links an event's item ids by the store's rules, and a value they say is no id not at all" do
+    get "/admin/events/#{id(4)}"
+    assert_has html, "Item anfs-krb5q", 'href="/admin/items/anfs-krb5q"'
+
+    get "/admin/events/#{id(1)}"
+    assert last_response.ok?
+    refute_has html, "Item ui_ui_1", 'href="/admin/items/ui_ui_1"'
+  end
+end
+
+# No store gives its rules: no item is linked, the ui holds no id grammar of its own
+class EventItemLinksNoRulesTest < EventItemLinksBase
+  def given_stores = Anfs::Stores.new(rpc: NO_TOOLS)
+
+  test "links no item when no store gives its rules" do
+    get "/admin/events/#{id(4)}"
+    assert last_response.ok?
+    refute_has html, "Item anfs-krb5q", 'href="/admin/items/anfs-krb5q"'
   end
 end

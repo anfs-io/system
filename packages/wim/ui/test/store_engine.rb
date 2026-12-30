@@ -22,9 +22,15 @@ module StoreEngine
   def answer(method, params, fixtures, item_type:)
     return if method != "dsm.store.show" && fixtures.key?([method, params])
     return item_type if method == "wim.item_type.show"
+    return NOT_INSTALLED if NOT_INSTALLED_METHODS.include?(method)
 
     READS[method]&.call(params, fixtures)
   end
+
+  # The other types' reads (the model's Gateway::TYPES: rsm's report type), as a machine without
+  # rsm answers them: method not found, so the models are the item's
+  NOT_INSTALLED_METHODS = %w[rsm.report_type.show].freeze
+  NOT_INSTALLED = { "exit" => 127, "code" => -32_601, "error" => "Method not found" }.freeze
 
   READS = {
     "dsm.store.show" => ->(params, fixtures) { store_show(params["store"], fixtures) if params.key?("store") },
