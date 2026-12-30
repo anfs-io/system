@@ -18,7 +18,7 @@ A namespace that holds sources: every address of a resource starts with one (`an
 ### source
 
 One git repository of an organisation (or a local directory) that holds resources, with a
-priority among the others.
+priority among the others. An organisation's public source is always `<its GitHub owner>/anfs-extensions`.
 
 - See: [Sources and the catalog](sources-and-the-catalog.md)
 
