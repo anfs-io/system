@@ -360,3 +360,133 @@ anfs_ownership_handouts() {
   done < <(git -C "$repo" ls-files "${cached[@]}" -- "${paths[@]}" 2>/dev/null)
   return 0
 }
+
+# --- The store side (core AGENTS.md, "The document layers"; anfs-tzel4) -------------------------
+#
+# What "one tool keeps each kind" cannot see: a record kind declared with store: <tool> (wim's items
+# and units, store: dsm) has its files kept by the store tool, which so passes the scan above while
+# it interprets them. The store side holds the store engine to the bytes: the store tool's code
+# naming a place or a field of a kind another package declares is a hit, and so is a copy of the
+# id grammar anywhere, whose one definition is the store tool's (given out by its command).
+#
+#   anfs_ownership_store_rules <checkout>...
+#                                        the rules, from every package.yml's meta.kinds (the first
+#                                        checkout's package of a name wins): <store tool> TAB
+#                                        <kind> TAB <what> TAB <ERE>, one a line; <what> place or
+#                                        a field's name; then the id rule, `*` TAB records TAB id
+#                                        TAB <ERE> TAB <the store tools>
+#   anfs_ownership_store_scan [--cached] <repo> <rules> [<path>...]
+#                                        the hits in <repo>'s tracked code: <path> TAB <kind> TAB
+#                                        <what> TAB <line>, one a line (the id grammar's kind:
+#                                        records)
+#
+# WHAT IS A HIT, in the store tool's code (packages/<store tool>/home/: its ui plugin is a client,
+# its URLs' words are the kinds' names): a kind's place, each files: glob's and place:'s first
+# directory (items/), written as a path ("$src"/items/, "items/, ^items/, items/*, ${rel#items/},
+# -- items) [place]; a kind's field (fields:, alias:'s fields, unless: keys and latest:, links:),
+# but one the store tool declares for a kind of its own (dsm's docs' item_ids), read as front
+# matter: the reader's value (${US}state, $US"state"), the index's front_matter's '$.state', the
+# text ^state:, an awk map's M["state"] [<field>]. In any package's code: a regular expression of
+# the id grammar's shape ([a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}, [a-z][a-z0-9]*-[a-z0-9]{4,} ...)
+# [id], but a store tool's own top-level definition (NAME='...'). Never a hit: what the ownership
+# scan skips (comments, messages, docs, tests, fixtures, vendored code) and a path written with
+# <placeholders>. What it cannot see: a field read through jq or yq (.state over JSON or a file,
+# where a notice's state and an item's are one word), a place in a variable: still debts.
+
+# The id grammar's shape as a regular expression's text: [a-z], then [a-z0-9] with *, + or {0,11}
+# (or [a-z]+), a dash, then [0-9a-z] or [a-z0-9]
+_ANFS_OWN_ID_SHAPE='\[a-z\](\+|\[a-z0-9\](\*|\+|\{0,11\}))?-\[(0-9a-z|a-z0-9)\]'
+
+anfs_ownership_store_rules() {
+  local c yml p seen=" " st kind what val d
+  local -a ymls=()
+  for c in "$@"; do
+    [[ -d "$c/packages" ]] || continue
+    for yml in "$c"/packages/*/package.yml; do
+      [[ -f "$yml" ]] || continue
+      p="${yml%/package.yml}" p="${p##*/}"
+      [[ "$seen" != *" $p "* ]] || continue
+      seen+="$p " ymls+=("$yml")
+    done
+  done
+  (( ${#ymls[@]} )) || return 0
+  local stores="" own=" "
+  # one yq over every package.yml: <store tool> TAB <kind> TAB <type> TAB <value>; a store tool's
+  # own kinds' fields first (type own), the names it may read as its own
+  while IFS=$'\t' read -r st kind what val; do
+    [[ -n "$st" && -n "$val" ]] || continue
+    if [[ "$what" == own ]]; then own+="$st:$val "; continue; fi
+    [[ " $stores " == *" $st "* ]] || stores+="${stores:+ }$st"
+    case "$what" in
+      dir)
+        d=$(printf '%s' "$val" | sed -e 's/[.+(){}|$]/[&]/g')
+        printf '%s\t%s\tplace\t([/"'"'"'=#%%^`({]%s/|/%s(["'"'"'[:space:])}]|$)|(^|[^A-Za-z0-9_.-])%s/[*$"'"'"'{]|--[[:space:]]+%s([/[:space:]]|$))\n' \
+          "$st" "$kind" "$d" "$d" "$d" "$d" ;;
+      field)
+        [[ "$own" != *" $st:$val "* ]] || continue
+        printf '%s\t%s\t%s\t(US[}]?"?%s([^A-Za-z0-9_]|$)|front_matter[^()]*[$][.]%s([^A-Za-z0-9_]|$)|\\^%s:|M\\["%s"\\])\n' \
+          "$st" "$kind" "$val" "$val" "$val" "$val" "$val" ;;
+    esac
+  done < <(yq -r '
+    (filename | sub("/package.yml$"; "") | sub("^.*/"; "")) as $p
+    | ([(.meta.kinds // [])[] | select(tag == "!!map" and (.store // "") == "" and (.tool // $p) == $p)]
+        | .[] | .name as $k | (.fields // [])[] | [$p, $k, "own", .] | @tsv),
+      ([(.meta.kinds // [])[] | select(tag == "!!map" and (.store // "") != "" and .store != (.tool // $p))]
+        | .[] | .store as $s | .name as $k
+        | ((([(.files // [])[]] + [.place // ""]) | map(sub("/.*$"; "")) | unique | .[]
+              | select(test("^[A-Za-z0-9_-]+$")) | [$s, $k, "dir", .]),
+           (((.fields // []) + ((.alias // {}).fields // []) + (((.alias // {}).unless // {}) | keys)
+              + [(.alias // {}).latest // ""] + (.links // [])) | map(select(. != "")) | unique | .[]
+              | [$s, $k, "field", .]))
+        | @tsv)' "${ymls[@]}" 2>/dev/null | sort -t$'\t' -k3,3r)
+  [[ -z "$stores" ]] || printf '*\trecords\tid\t%s\t%s\n' "$_ANFS_OWN_ID_SHAPE" "$stores"
+}
+
+anfs_ownership_store_scan() {
+  local -a cached=()
+  [[ "${1:-}" != --cached ]] || { cached=(--cached); shift; }
+  local repo="$1" rules="$2" kernel=0 tools="" d
+  shift 2
+  local -a paths=("$@")
+  (( ${#paths[@]} )) || paths=(.)
+  [[ ! -d "$repo/distro" ]] || kernel=1
+  for d in "$repo"/distro/lib/*/; do
+    d="${d%/}" d="${d##*/}"
+    [[ "$d" == anfs || ! -d "$repo/distro/lib/$d" ]] || tools+="$d "
+  done
+  [[ -s "$rules" ]] || return 0
+  # every line of a store tool's package and every line with the id grammar's shape
+  local -a pats=(-e '[a-z0-9]')
+  (cd "$repo" && git grep "${cached[@]}" -I -n --no-color -E "${pats[@]}" -- "${paths[@]}" "${_ANFS_OWN_EXCLUDE[@]}") |
+    awk -v rules="$rules" -v kernel="$kernel" -v repo="${repo##*/}" -v tl="$tools" "$_ANFS_OWN_AWK"'
+    BEGIN {
+      FS = "\t"; nt = split(tl, tt, " "); for (i = 1; i <= nt; i++) tools[tt[i]]
+      while ((getline line < rules) > 0) {
+        split(line, f, "\t")
+        if (f[1] == "*") { idre = f[4]; ns = split(f[5], sa, " "); for (i = 1; i <= ns; i++) store[sa[i]]; continue }
+        n++; rs[n] = f[1]; rk[n] = f[2]; rw[n] = f[3]; re[n] = f[4]; store[f[1]]
+      }
+      FS = ":"
+    }
+    {
+      path = $1; lno = $2; text = $0; sub(/^[^:]*:[0-9]+:/, "", text)
+      if (skip(text)) next
+      sub(/[ \t]#[ \t].*$/, "", text)
+      o = owner(path)
+      if (idre != "" && text ~ idre && !((o in store) && text ~ /^[ \t]*[A-Z][A-Z0-9_]*=["\047]/)) {
+        k = path SUBSEP "records" SUBSEP "id"
+        if (!(k in done)) { done[k] = 1; print path "\trecords\tid\t" lno }
+      }
+      # the store tool: its code under home/ (its ui plugin is a client)
+      if (!(o in store) || path !~ ("^packages/" o "/home/")) next
+      for (i = 1; i <= n; i++) {
+        if (rs[i] != o || text !~ re[i]) continue
+        if (match(text, re[i]) && substr(text, RSTART, RLENGTH + 1) ~ /</) continue
+        k = path SUBSEP rk[i] SUBSEP rw[i]
+        if (k in done) continue
+        done[k] = 1
+        print path "\t" rk[i] "\t" rw[i] "\t" lno
+      }
+    }' || true
+  return 0
+}

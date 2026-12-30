@@ -105,8 +105,8 @@ diagram: [docs/architecture/document-layers.md](docs/architecture/document-layer
    blocked, progress) in the tool that reads it, wim for items. A document store's overrides are
    its `quire.yml`, read by wim, never by the store engine.
 4. **store engine**: dsm's record layer (`dsm record`, the index, commits, migrate) over git and
-   Markdown. It allocates and resolves every kind's ids (the scheme a document store's `store.yml`
-   setting; the pattern given out by its command, never copied), writes the front matter from the
+   Markdown. It allocates and resolves every kind's ids (one grammar, not configurable: anfs-60e8g
+   Q3; the pattern given out by its command, never copied), writes the front matter from the
    values a tool hands it, and may check a value is declared (a plain enum check), never knowing
    what a field means. A path, a file name or a key order never sits above it; a field's meaning
    never in it.
@@ -123,11 +123,17 @@ diagram: [docs/architecture/document-layers.md](docs/architecture/document-layer
 - **New code assumes the layers now.** Today's breaks are debts, never a pattern (item anfs-s38n0's
   section 3): the engine's second parse of items with the alias rule and what "active" is (dsm's
   readers onto wim's commands: anfs-akuyt), wim's `write.sh` writing front matter as text
-  (anfs-o3ny7), the id grammar's two definitions and thirteen copies (anfs-9dfza), the ui's states,
+  (anfs-o3ny7), the id grammar's two definitions and its copies (dsm's: anfs-akuyt; the others': anfs-89xei), the ui's states,
   priorities and file pattern (anfs-s8q3a), and the rest refactored together (anfs-89xei). Each
   refactor measures its cost on main and on its branch, and reports both.
-- **Checked:** to come, a store-side ratchet beside `tests/ownership.sh` (anfs-tzel4), its
-  allow-list empty when it lands.
+- **Checked:** `tests/store-side.sh` (and `bats tests/store-side.bats </dev/null`), beside
+  `tests/ownership.sh`, fails when the store tool's code (`packages/dsm/home/`) names a place
+  (`items/`) or a field (`state`) of a record kind another package declares with `store: dsm`, read
+  from the kinds' declarations, or when any package's code copies the id grammar (its one
+  definition the store engine's); `anfs tool validate <package>` has the same scan as its
+  `store-side` row. A known debt is a line in `.store-side-allow`, `<path>:<kind>:<what> <item-id>`,
+  the item the one that removes it (anfs-akuyt, anfs-l2a6f, anfs-89xei); it only shrinks, and is
+  empty once anfs-89xei lands. A field read through jq or yq is beyond its grep: still a debt.
 - **Own, wrap, plug**: Quire and the store engine are owned; the engine meets editors by protocol
   (git and Markdown). A task backend, were one ever reopened, would plug beneath Quire, a second
   store engine under the same document types.

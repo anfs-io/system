@@ -66,6 +66,9 @@ meta:
       noun: doc
       files: ["adr/*.md", "standards/*.md", "guides/*.md", "notes/*.md", "releases/*.md",
         "context/*.md", GLOSSARY.md]
+      # its references (FORMAT.md 2.9): dsm's own, though a report's item_ids is a field of the
+      # same name (the store side, lib/anfs/ownership.sh: a field the store tool declares is its own)
+      fields: [item_ids, decision_ids, superseded_ids]
     - {name: register, class: record, noun: notice, files: ["notices/*.md"]}
     - {name: decisions, class: state, noun: decision}
     # the files of a record's attachment or a document's directory (dsm attachment show: an

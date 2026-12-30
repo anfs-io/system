@@ -42,7 +42,9 @@
 # list's headers are words of columns.yml (the columns rule, below). anfs.min: a package's
 # meta.anfs.min above the anfs it is developed against warns (ppm install would refuse it there).
 # Keeps (core AGENTS.md, "One tool keeps each kind"): no code of the package reads or writes what
-# another package keeps (lib/anfs/ownership.sh), but for its checkout's .ownership-allow.
+# another package keeps (lib/anfs/ownership.sh), but for its checkout's .ownership-allow. Store
+# side (core AGENTS.md, "The document layers"): the store tool names no place or field of another
+# package's kind, and no package copies the id grammar, but for its checkout's .store-side-allow.
 # Validate (anfs-g2buy): the tool has the validate group, and a validate <noun> for each kind it
 # keeps (the validate row, with kinds').
 # package.yml is ppm's, so this reads none (anfs-y7xwg): its own rows (package.yml, description,
@@ -493,6 +495,7 @@ _tc_package() {
   done
   _tc_columns "$pkg" "$id"
   _tc_keeps "$pkg" "$id"
+  _tc_store_side "$pkg" "$id"
   local -a bats=()
   [[ ! -d "$pkg/tests" ]] || mapfile -t bats < <(find "$pkg/tests" -maxdepth 1 -name '*.bats' | sort)
   if [[ ${#bats[@]} -gt 0 ]]; then
@@ -558,6 +561,46 @@ _tc_keeps() {
     _tc_row "$id" keeps fail "touches what another tool keeps, or hands out a path in --json: $(_tc_some "${new[@]}") (its commands, the data not the path, or .ownership-allow with an item)"
   else
     _tc_row "$id" keeps ok "no other tool's files$( (( ${#known[@]} == 0 )) || echo "; ${#known[@]} known debt$( (( ${#known[@]} == 1 )) || echo s) in .ownership-allow")"
+  fi
+}
+
+# The store-side row (core AGENTS.md, "The document layers"; lib/anfs/ownership.sh, anfs-tzel4):
+# the package's code against the kinds every package declares with store: (the store tool naming
+# another kind's place or field) and the id grammar's shape (a copy); a hit its checkout's
+# .store-side-allow does not list fails, as tests/store-side.sh does
+_tc_store_side() {
+  local pkg="$1" id="$2" repo rel tmp d f k w l key
+  local -a decl=() new=()
+  local -A allowed=() known=()
+  if ! repo=$(git -C "$pkg" rev-parse --show-toplevel 2>/dev/null); then
+    _tc_row "$id" store-side skip "not in a git checkout (the ratchet is a checkout's .store-side-allow)"
+    return 0
+  fi
+  repo=$(anfs_canon "$repo") rel=$(anfs_canon "$pkg")
+  rel="${rel#"$repo"/}"
+  # shellcheck source=ownership.sh
+  source "$_ANFS_LIB_DIR/ownership.sh"
+  d=$(anfs_canon "$_ANFS_LIB_DIR")
+  decl=("$repo" "${d%/distro/lib/anfs}")
+  for d in "$_ANFS_SOURCES_DIR"/*/*/; do [[ ! -d "${d}packages" ]] || decl+=("${d%/}"); done
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/anfs-store-side.XXXXXX")
+  anfs_ownership_store_rules "${decl[@]}" > "$tmp/rules"
+  anfs_ownership_store_scan "$repo" "$tmp/rules" "$rel" > "$tmp/hits"
+  if [[ -f "$repo/.store-side-allow" ]]; then
+    while read -r key _; do [[ -z "$key" || "$key" == \#* ]] || allowed[$key]=1; done < "$repo/.store-side-allow"
+  fi
+  while IFS=$'\t' read -r f k w l; do
+    key="$f:$k:$w"
+    if [[ -n "${allowed[$key]:-}" ]]; then known[$key]=1
+    elif [[ "$w" == id ]]; then new+=("${f#"$rel"/}:$l copies the id grammar")
+    else new+=("${f#"$rel"/}:$l names the $k' $w")
+    fi
+  done < "$tmp/hits"
+  rm -rf "$tmp"
+  if (( ${#new[@]} )); then
+    _tc_row "$id" store-side fail "the store engine keeps bytes, not meaning: $(_tc_some "${new[@]}") (the kind's tool, its declared place, dsm store show's grammar, or .store-side-allow with an item)"
+  else
+    _tc_row "$id" store-side ok "no other kind's place or field, no copy of the id grammar$( (( ${#known[@]} == 0 )) || echo "; ${#known[@]} known debt$( (( ${#known[@]} == 1 )) || echo s) in .store-side-allow")"
   fi
 }
 
