@@ -63,10 +63,11 @@ module Anfs
     # anfsd serves the toolkit API here (kernel AGENTS.md "Resident: anfsd serves it")
     def self.resident?(env = ENV) = File.exist?(File.join(SDK::Socket.state(env), "rpc", "resident"))
 
-    # clock: its cache's (Anfs::SDK::Cache, the client's: one for every read through it)
+    # clock: its cache's (Anfs::ReadCache, the client's: one for every read through it, served stale
+    # while it runs)
     def initialize(client: self.class.client, clock: Clock::REAL)
       @client = client
-      @client.cache ||= SDK::Cache.new(clock:)
+      @client.cache ||= ReadCache.new(clock:)
     end
 
     # The client the models read through (Anfs::Model.client): its reads through the cache

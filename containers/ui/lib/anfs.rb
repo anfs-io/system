@@ -18,6 +18,7 @@ require_relative "anfs/event_filters"
 require_relative "anfs/event_description"
 require_relative "anfs/help"
 require_relative "anfs/about"
+require_relative "anfs/warmup"
 
 # What a plugin may not be called beyond the toolkit's: Admin's and an organisation's own pages
 # (/admin/events, /<org>/spaces, /<org>/blueprints), and the kernel's reserved-names

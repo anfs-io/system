@@ -61,4 +61,8 @@ App.opts[:jobs] = Anfs::Jobs.new(hub: App.opts[:hub], on_finish: lambda { |owner
 # Every kind's path (<noun>_path, path(record)), from the kinds register, before the app is frozen
 App.record_paths!
 
-run defined?(Unreloader) ? Unreloader : App.freeze.app
+app = defined?(Unreloader) ? Unreloader : App.freeze.app
+# The Home's and each organisation's reads before anyone asks (Anfs::Warmup): the first page after a
+# restart shows at once
+Anfs::Warmup.start(app, paths: -> { ["/", *App.opts[:organizations].all.map(&:path)] })
+run app
