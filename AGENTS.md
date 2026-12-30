@@ -3299,6 +3299,17 @@ sort** (cli.sh and table.sh have the detail):
   wanted, or `--json | jq`); flags, and a flag given twice, AND; case-insensitive; a field's value or its cell, a list key's items, and a
   `<org>/<name>`'s name too (in `CLI_FILTER`).
 - `--sort=k1,-k2` (version-aware, case-insensitive, stable) and `--columns=k1,k2` (every form).
+- A list's defaults are the person's settings (anfs-0dy7o), one pair per list:
+  `<PREFIX>_<COMMAND>_SORT` and `_COLUMNS`, the tool's settings prefix (`ANFS`, `ANFS_<TOOL>`) and
+  the command as declared, the implicit noun off, upper case, `_` between words
+  (`ANFS_SOURCE_LIST_SORT`, `ANFS_WIM_LIST_COLUMNS`), their values the flags'. Set once with
+  `<tool> config set NAME=value` (its keys checked), or in the environment, which wins; the
+  line's flag beats both, `--sort=` or `--columns=` the command's own for one run. A key the list
+  lacks is one warning naming the setting, then the command's own order: a typo never breaks a
+  list. The sort's holds in every form and pages as `--sort` does (the cursor carries its keys);
+  the columns' is the aligned and piped forms only: `--json` keeps every key (a program reads
+  them). Completion's runs take neither. No tool declares them: cli.sh's "A LIST'S SETTINGS"
+  names them, and `config list` shows one when it is set.
 - Pages, as SQL pages them (anfs-2osq0): no default limit (all the rows); `--limit N` and `--after
   <cursor>` (a page's `next_cursor`: opaque, the list's order and the last row's values of it and
   its id, so a page is stable while rows come and go). Paged, `--json` is `{"rows": [...],

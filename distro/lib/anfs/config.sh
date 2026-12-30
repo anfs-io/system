@@ -44,7 +44,12 @@
 # `set` writes the line in place (or appends it; a missing file is created with a header line),
 # single-quoting a value that is not plain; it refuses a single quote in a value (the reader strips
 # one pair of quotes and has no escapes), a malformed name, ANFS_JOB and every *_HOME the reader
-# ignores (anfs_conf_env_only). The file is replaced whole (a temp file beside it, then mv), so a
+# ignores (anfs_conf_env_only).
+#
+# A list's settings (cli.sh's A LIST'S SETTINGS, anfs-0dy7o: <PREFIX>_<COMMAND>_SORT and _COLUMNS,
+# one per --table command of the tool's) are settings with no line in the shipped file: `set`
+# takes one, its keys checked against the list's (64 for one that is none, naming them), `show`
+# reads it, and `list` shows one when it is set (local, or the environment). The file is replaced whole (a temp file beside it, then mv), so a
 # reader never sees half of it. Nothing writes the shipped file: it is the package's.
 #
 # After `set` or `unset` has written the file, a tool that defines anfs_config_changed is called
@@ -267,6 +272,18 @@ _anfs_config_collect() {
       lv[$name]="${_ANFS_CONF_VALUES[$i]}"
       [[ -n "${_CF_S_KIND[$name]:-}" ]] || names+=("$name")
     done
+    # this tool's lists' settings the environment sets (a local line is in names already)
+    if [[ "$tool" == "${_CLI_SETTINGS:-$CLI_TOOL}" ]]; then
+      local c w
+      for c in "${!CLI_TABLE[@]}"; do
+        for w in SORT COLUMNS; do
+          cli_list_setting_name "$c" "$w"
+          if [[ -z "${lv[$REPLY]+x}" && -z "${_CF_S_KIND[$REPLY]:-}" ]] && _anfs_config_from_env "$REPLY"; then
+            names+=("$REPLY")
+          fi
+        done
+      done
+    fi
     if [[ "$mode" == add ]]; then
       local g
       g="${_CF_S_NAMES[@]@A};${_CF_S_VALUE[@]@A};${_CF_S_KIND[@]@A};${_CF_S_FILE[@]@A};${_CF_S_LAYER[@]@A};${_CF_LF[@]@A};${_CF_LV[@]@A};${_CF_LJ[@]@A}"
@@ -306,7 +323,9 @@ _anfs_config_collect() {
   for name in "${names[@]}"; do
     anfs_conf_env_only "$name" && continue
     _CF_NAMES+=("$name")
-    if [[ -n "${_CF_S_KIND[$name]:-}" ]]; then _CF_DECLARED+=(1); else _CF_DECLARED+=(""); fi
+    if [[ -n "${_CF_S_KIND[$name]:-}" ]]; then _CF_DECLARED+=(1)
+    elif [[ "$tool" == "${_CLI_SETTINGS:-$CLI_TOOL}" ]] && cli_list_setting "$name"; then _CF_DECLARED+=(1)
+    else _CF_DECLARED+=(""); fi
     anfs_layers_get "$at.$name" || anfs_die "$tool's settings: no layer states $name"
     from="${_ANFS_LAYERS_FROM#"$tool:"}"
     k="${from##*.}" from="${from%.*}"
@@ -476,9 +495,35 @@ _anfs_config_declared() {
   _anfs_config_refuse "$1 is not a $CLI_TOOL setting ($CLI_TOOL config list)"
 }
 
+# Whether <name> is a list's setting of the running tool's (cli.sh's cli_list_setting), its command
+# in REPLY
+_anfs_config_list_setting() {
+  [[ "${_CLI_SETTINGS:-$CLI_TOOL}" == "$CLI_TOOL" ]] || return 1
+  cli_list_setting "$1"
+}
+
+# Whether <name> is among the collected settings (_anfs_config_collect)
+_anfs_config_has() {
+  local n
+  for n in "${_CF_NAMES[@]}"; do [[ "$n" != "$1" ]] || return 0; done
+  return 1
+}
+
+# A list's setting's <value>, its keys the list's (--sort's or --columns'): refused (64) naming
+# the key that is none and the list's keys. Empty is no setting's order: allowed
+_anfs_config_list_value() {
+  local cmd
+  _anfs_config_list_setting "$1"; cmd="$REPLY"
+  [[ -n "$2" ]] || return 0
+  _cli_table_keylist "$cmd" "${_CLI_LS_WHAT,,}" "$2" "$1" ||
+    _anfs_config_refuse "$1: no key '$REPLY' ($CLI_TOOL $cmd's: ${CLI_TABLE_KEYS[$cmd]//\[\]/})"
+}
+
 cmd_config_show() {
   _anfs_config_collect "${_CLI_SETTINGS:-$CLI_TOOL}"
   if [[ "$1" == ANFS_JOB && "$CLI_TOOL" == anfs ]] && ! [[ -v ANFS_JOB ]]; then return 1; fi
+  # a list's setting not set: no value
+  if _anfs_config_list_setting "$1" && ! _anfs_config_has "$1"; then return 1; fi
   _anfs_config_declared "$1"
   # a documented default that is empty is no value; a lower layer's active line is none either
   [[ "${_CF_FROM[$REPLY]}" != layer ]] || return 1
@@ -560,7 +605,9 @@ cmd_config_update() {
     [[ "$arg" == *=* ]] || _anfs_config_refuse "'$arg' is not NAME=VALUE"
     name="${arg%%=*}" value="${arg#*=}"
     _anfs_config_settable "$name"
-    _anfs_config_declared "$name"
+    if _anfs_config_list_setting "$name"; then _anfs_config_list_value "$name" "$value"
+    else _anfs_config_declared "$name"
+    fi
     [[ "$value" != *\'* ]] ||
       _anfs_config_refuse "$name: a value cannot hold a single quote (the file has no escapes)"
     [[ "$value" != *$'\n'* ]] || _anfs_config_refuse "$name: a value is one line"

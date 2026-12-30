@@ -477,6 +477,138 @@ SH
   _ANFS_LIST_COMPLETING=1 anfs_list_completing
 }
 
+# --- A list's settings (anfs-0dy7o): <PREFIX>_<COMMAND>_SORT and _COLUMNS -----------------------
+
+# A tool with settings (paths.sh loads its local.env), a list under a group: `lst thing list`
+settings_tool() {
+  export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
+  mkdir -p "$XDG_CONFIG_HOME/anfs/tools/lst"
+  echo '#ANFS_LST_X=1' > "$XDG_CONFIG_HOME/anfs/tools/lst/lst.env"
+  L="$BATS_TEST_TMPDIR/lst"
+  cat > "$L" <<SH
+#!/usr/bin/env bash
+set -euo pipefail
+source "$LIB/bash.sh"
+source "$LIB/paths.sh"
+source "$LIB/log.sh"
+source "$LIB/cli.sh"
+source "$LIB/table.sh"
+anfs_tool_paths lst
+CLI_TOOL=lst
+cli_group thing "Things"
+cli_cmd "thing list" "The things" --table "NAME:name STATUS:status N:n# :extra"
+cmd_thing_list() { for k in 3 1 4 2; do anfs_row "n\$k" "\$(( k % 2 ))" "\$k" "x\$k"; done | anfs_table; }
+cli_standard
+cli_dispatch "\$@"
+SH
+  chmod +x "$L"
+  LOCAL="$XDG_CONFIG_HOME/anfs/tools/lst/lst.local.env"
+}
+names() { cut -f1 <<< "$output" | paste -sd' ' -; }
+
+@test "a list's sort setting: local.env sorts it, the environment beats it, --sort both, --sort= the command's own" {
+  settings_tool
+  run "$L" thing ls
+  [ "$(names)" = "n3 n1 n4 n2" ]
+  echo 'ANFS_LST_THING_LIST_SORT=-n' > "$LOCAL"
+  run "$L" thing ls
+  [ "$status" -eq 0 ] && [ "$(names)" = "n4 n3 n2 n1" ]
+  # keys as --sort's: case-insensitive, comma-separated, -key descending
+  ANFS_LST_THING_LIST_SORT=STATUS,-name run "$L" thing ls
+  [ "$(names)" = "n4 n2 n3 n1" ]
+  run "$L" thing ls --sort=name
+  [ "$(names)" = "n1 n2 n3 n4" ]
+  ANFS_LST_THING_LIST_SORT=status run "$L" thing ls --sort -name
+  [ "$(names)" = "n4 n3 n2 n1" ]
+  run "$L" thing ls --sort=
+  [ "$(names)" = "n3 n1 n4 n2" ]
+  # set and empty in the environment: no setting's order (the environment wins over the file)
+  ANFS_LST_THING_LIST_SORT= run "$L" thing ls
+  [ "$(names)" = "n3 n1 n4 n2" ]
+  # every form: --json and tsv the same rows, sorted; the filters still apply
+  run "$L" thing ls --json
+  [ "$(jq -c '[.[].name]' <<< "$output")" = '["n4","n3","n2","n1"]' ]
+  _ANFS_TABLE=tsv run "$L" thing ls --status=1
+  [ "$(names)" = "n3 n1" ]
+  # completion's run takes no setting
+  _ANFS_LIST_COMPLETING=1 run "$L" thing ls
+  [ "$(names)" = "n3 n1 n4 n2" ]
+}
+
+@test "a list's setting with a key it does not have: one warning naming the setting and the key, the command's own order" {
+  settings_tool
+  echo 'ANFS_LST_THING_LIST_SORT=n,bogus' > "$LOCAL"
+  run --separate-stderr "$L" thing ls
+  [ "$status" -eq 0 ] && [ "$(names)" = "n3 n1 n4 n2" ]
+  [ "$stderr" = "lst: warning: ANFS_LST_THING_LIST_SORT: no key 'bogus' (lst thing list's: name status n extra); the command's own order" ]
+  ANFS_LST_THING_LIST_COLUMNS=nope run --separate-stderr "$L" thing ls --sort=name
+  [ "$status" -eq 0 ] && [ "${lines[0]}" = $'n1\t1\t1' ]
+  [[ "$stderr" == *"ANFS_LST_THING_LIST_COLUMNS: no key 'nope'"*"the command's own columns" ]]
+  # the line's flag is still checked: a usage error
+  run "$L" thing ls --sort=bogus
+  [ "$status" -eq 64 ]
+}
+
+@test "a list's columns setting: the person's forms only; the environment beats it, --columns both, --columns= them all" {
+  settings_tool
+  echo 'ANFS_LST_THING_LIST_COLUMNS=n,NAME' > "$LOCAL"
+  run "$L" thing ls
+  [ "${lines[0]}" = $'3\tn3' ]
+  _ANFS_TABLE=aligned run "$L" thing ls
+  [ "${lines[0]}" = "N  NAME" ]
+  ANFS_LST_THING_LIST_COLUMNS=extra run "$L" thing ls
+  [ "${lines[0]}" = x3 ]
+  ANFS_LST_THING_LIST_COLUMNS=extra run "$L" thing ls --columns=status
+  [ "${lines[0]}" = 1 ]
+  run "$L" thing ls --columns=
+  [ "${lines[0]}" = $'n3\t1\t3' ]
+  # under --json every key: a program reads them
+  run "$L" thing ls --json
+  [ "$(jq -c '.[0] | keys' <<< "$output")" = '["extra","n","name","status"]' ]
+  _ANFS_TABLE=json run "$L" thing ls
+  [ "$(jq -c '.[0] | keys' <<< "$output")" = '["extra","n","name","status"]' ]
+  # --columns on the line still cuts --json
+  run "$L" thing ls --json --columns=name
+  [ "$(jq -c '.[0] | keys' <<< "$output")" = '["name"]' ]
+}
+
+@test "a list's sort setting pages as --sort does: the cursor carries its keys; a cursor of another order names the setting" {
+  settings_tool
+  echo 'ANFS_LST_THING_LIST_SORT=-n' > "$LOCAL"
+  run "$L" thing ls --limit 3 --json
+  [ "$(jq -c '[.rows[].name]' <<< "$output")" = '["n4","n3","n2"]' ]
+  local cur
+  cur=$(jq -r .next_cursor <<< "$output")
+  run "$L" thing ls --after "$cur" --json
+  [ "$(jq -c '[.rows[].name]' <<< "$output")" = '["n1"]' ]
+  # the same order by the flag: the same cursor
+  : > "$LOCAL"
+  run "$L" thing ls --sort=-n --after "$cur" --json
+  [ "$(jq -c '[.rows[].name]' <<< "$output")" = '["n1"]' ]
+  ANFS_LST_THING_LIST_SORT=name run "$L" thing ls --after "$cur"
+  [ "$status" -eq 64 ] && [[ "$output" == *"given with the same --sort, or ANFS_LST_THING_LIST_SORT"* ]]
+}
+
+@test "a list's settings' names: the prefix, the command as declared (the noun off), upper case" {
+  declared
+  cli_list_setting_name "source list" SORT
+  [ "$REPLY" = ANFS_T_SOURCE_LIST_SORT ]
+  CLI_TOOL=anfs cli_list_setting_name "source list" COLUMNS
+  [ "$REPLY" = ANFS_SOURCE_LIST_COLUMNS ]
+  CLI_TOOL=pcm-x cli_list_setting_name "my-thing list" SORT
+  [ "$REPLY" = ANFS_PCM_X_MY_THING_LIST_SORT ]
+  # a door's sub-tool (anfs tool's CLI_TOOL): its package's prefix
+  CLI_TOOL="anfs tool" cli_list_setting_name "validate" SORT
+  [ "$REPLY" = ANFS_TOOL_VALIDATE_SORT ]
+  cli_list_setting ANFS_T_LS_SORT && [ "$REPLY" = ls ] && [ "$_CLI_LS_WHAT" = SORT ]
+  cli_list_setting ANFS_T_LS_COLUMNS && [ "$_CLI_LS_WHAT" = COLUMNS ]
+  not cli_list_setting ANFS_T_OTHER_SORT
+  not cli_list_setting ANFS_T_LS
+  # the implicit noun: `wim list` is declared "item list", its setting ANFS_WIM_LIST_SORT
+  run bash -c "source '$LIB/cli.sh'; CLI_TOOL=wim CLI_NOUN=item; cli_cmd 'item list' 'Items' --table 'ITEM:id'; cli_list_setting ANFS_WIM_LIST_SORT && echo \$REPLY"
+  [ "$output" = list ]
+}
+
 @test "the cache: written by a bare table with no pattern and no filter, never with _ANFS_TABLE_NOCACHE" {
   declared
   local f="$XDG_CACHE_HOME/anfs/lists/t/ls.tsv"

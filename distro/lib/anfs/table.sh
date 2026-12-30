@@ -86,9 +86,12 @@
 #     <org>/<name> value's name too (deb* is anfs/debian-13). A comma list is any of its globs;
 #     there is no NOT (a ^ is a character like any other): the values wanted are listed, or the
 #     reader filters --json (jq)
-#   sorted by --sort (CLI_SORT: k1,-k2; sort -V, -f, stable), else left in the command's order
+#   sorted by --sort (CLI_SORT: k1,-k2; sort -V, -f, stable), else left in the command's order;
+#     without --sort on the line, CLI_SORT is the list's setting's (<PREFIX>_<COMMAND>_SORT:
+#     cli.sh's A LIST'S SETTINGS), and CLI_SORT_FROM its name
 #   paged by --after or --offset, and --limit (CLI_AFTER, CLI_OFFSET, CLI_LIMIT; PAGES, below)
-#   cut to --columns (CLI_COLUMNS), in that order: a key with no header is headed KEY then
+#   cut to --columns (CLI_COLUMNS, or the list's setting's but under --json), in that order: a key
+#     with no header is headed KEY then
 # then printed in the form below. A command may read CLI_PATTERNS and CLI_FILTER to skip work it
 # need not do, but need not: what it prints is filtered here either way. One that applies them
 # itself (an index's WHERE) says so (anfs_list_filtered, anfs_list_paged), and they are not
@@ -99,7 +102,7 @@
 # after the one the cursor names, or --offset N, the rows after the first N (a page by its number:
 # the uis'; agents and scripts keep the cursor; not both). A cursor is opaque to the client (hex): the tool, the command,
 # the list's order and the row's values of it, then its first column's (its id), so a page is
-# stable while rows come and go before it. The order is --sort's keys (paged, a tie is broken by
+# stable while rows come and go before it. The order is --sort's keys or its setting's (paged, a tie is broken by
 # the first column), else _ANFS_LIST_ORDER, the key the command gives its rows in (ascending, byte
 # order: an index's ORDER BY), else the command's own (the cursor's row is found by its first
 # column; a usage error when it is gone). A cursor of another list or order is a usage error.
@@ -454,7 +457,7 @@ anfs_list_cursor_read() {
   fi
   _anfs_list_spec; want="$REPLY"
   if [[ ${#f[@]} -lt 5 || "${f[0]}" != 1 || "${f[1]}" != "${CLI_TOOL:-${0##*/}}" || "${f[2]}" != "${CLI_COMMAND:-}" || "${f[3]}" != "$want" ]]; then
-    cli_usage_err "--after: not a cursor of this list in this order (a page's next_cursor, given with the same --sort)"
+    cli_usage_err "--after: not a cursor of this list in this order (a page's next_cursor, given with the same --sort${CLI_SORT_FROM:+, or $CLI_SORT_FROM})"
   fi
   ANFS_CURSOR=("${f[@]:4}")
 }
@@ -522,7 +525,7 @@ _anfs_list_page() {
   if [[ -n "${CLI_AFTER:-}" ]]; then
     anfs_list_cursor_read
     [[ ${#ANFS_CURSOR[@]} -eq $(( ${#_AL_OIDX[@]} + 1 )) ]] ||
-      cli_usage_err "--after: not a cursor of this list in this order (a page's next_cursor, given with the same --sort)"
+      cli_usage_err "--after: not a cursor of this list in this order (a page's next_cursor, given with the same --sort${CLI_SORT_FROM:+, or $CLI_SORT_FROM})"
     case "$spec" in
       s:*)
         # the cursor as a row among the rows, sorted as they are (--sort's keys, then the first

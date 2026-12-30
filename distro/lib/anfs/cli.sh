@@ -244,16 +244,32 @@
 #                       name too (a pattern or --image=deb* is anfs/debian-13). In CLI_FILTER
 #                       (key -> value, one per line)
 #   --sort=<KEYS>       k1,-k2: by these keys, -key descending; version-aware (node9 before
-#                       node10), case-insensitive, stable. Without it, the command's own order.
-#                       In CLI_SORT
+#                       node10), case-insensitive, stable. Without it, the list's setting
+#                       (below), else the command's own order; --sort= the command's own for
+#                       one run. In CLI_SORT
 #   --columns=<KEYS>    only these columns, in this order, in every form (aligned, piped,
-#                       --json). In CLI_COLUMNS. Keys in either are case-insensitive
+#                       --json). Without it, the list's setting (aligned and piped only),
+#                       else them all. In CLI_COLUMNS. Keys in either are case-insensitive
 #   --limit <N>         at most N rows (N from 1; none: all of them). In CLI_LIMIT
 #   --after <CURSOR>    the rows after a page's last (its next_cursor). In CLI_AFTER
 #   --offset <N>        the rows after the first N (N from 0; a page by its number), not with
 #                       --after. In CLI_OFFSET. The three are table.sh's PAGES (anfs-2osq0); a
 #                       command's own --opt of any of their names is its own, and a key named
 #                       limit, after or offset has no filter flag (the page's is)
+#
+#   A LIST'S SETTINGS (anfs-0dy7o): <PREFIX>_<COMMAND>_SORT and <PREFIX>_<COMMAND>_COLUMNS, the
+#   tool's settings prefix (anfs_tool_prefix: ANFS for anfs, ANFS_<TOOL> for the others) and the
+#   command as declared, the implicit noun off, upper case, _ between words (anfs source list:
+#   ANFS_SOURCE_LIST_SORT; wim list: ANFS_WIM_LIST_SORT), their values --sort's and --columns'.
+#   A person sets one once: `<tool> config set NAME=value` (its local.env), or the environment,
+#   which wins (anfs_load_conf never overrides it). The line's flag beats both. A key the list
+#   does not have is one warning naming the setting and the key, then the command's own order or
+#   columns: a typo in a setting never breaks a list. The sort's setting holds in every form
+#   (--json, _ANFS_TABLE=tsv) and pages as --sort does (the cursor carries its keys); the
+#   columns' is the person's forms only: under --json every key stays (a program reads them:
+#   table.sh's THE RULE). Completion's runs (_ANFS_LIST_COMPLETING) take neither.
+#   cli_list_setting_name <command> SORT|COLUMNS names one; cli_list_setting <name> says whether
+#   a name is one of the tool's (config.sh's update, show and list take them as settings)
 #
 #   A key may not be named sort, columns, json, help, yes, debug, trace or interactive (version
 #   may: a resource's lists have one, and --version is the tool's only before a command), and a
@@ -400,6 +416,9 @@ declare -gA CLI_TABLE=() CLI_TABLE_HEADS=() CLI_TABLE_KEYS=() CLI_TABLE_TYPES=()
 # --sort and --columns (keys as declared), --limit, --after and --offset (its page: table.sh's PAGES)
 CLI_PATTERNS=() CLI_SORT="" CLI_COLUMNS="" CLI_LIMIT="" CLI_AFTER="" CLI_OFFSET=""
 declare -gA CLI_FILTER=()
+# Whether the line gave --sort or --columns (--sort= too: the command's own order), and where the
+# running list's came from: "" the line's or none, else the setting's name (a cursor's error names it)
+_CLI_SORT_GIVEN="" _CLI_COLUMNS_GIVEN="" CLI_SORT_FROM=""
 # A key may not be one of these: a list flag, or an option every tool takes. version may: the
 # lists of resources have one, and --version is the tool's only before a command
 CLI_LIST_RESERVED="sort columns json help yes debug trace interactive"
@@ -1258,9 +1277,10 @@ _cli_unknown_opt() {
 }
 
 # --sort's or --columns' <keys> (comma-separated; --sort's may start with -), each found among
-# <command>'s, case-insensitively, into REPLY as declared; a usage error for one that is none
+# <command>'s, case-insensitively, into REPLY as declared; a usage error for one that is none.
+# With <setting> (a list's setting's value): 1 instead, the key that is none in REPLY
 _cli_table_keylist() {
-  local name="$1" flag="$2" k d want out="" found
+  local name="$1" flag="$2" setting="${4:-}" k d want out="" found
   local -a ks=()
   IFS=, read -ra ks <<< "$3"
   for want in "${ks[@]}"; do
@@ -1272,6 +1292,7 @@ _cli_table_keylist() {
       [[ "${k,,}" != "${want,,}" ]] || { found="$k"; break; }
     done
     if [[ -z "$found" ]]; then
+      [[ -z "$setting" ]] || { REPLY="$want"; return 1; }
       cli_usage_err "--$flag: no key '$want'"
     fi
     out+="${out:+,}$d$found"
@@ -1287,8 +1308,8 @@ _cli_opt_set() {
       ;;
     sort|columns)
       _cli_table_keylist "$_O_CMD" "$_O_LIST" "$1"
-      if [[ "$_O_LIST" == sort ]]; then CLI_SORT="${CLI_SORT:+$CLI_SORT,}$REPLY"
-      else CLI_COLUMNS="${CLI_COLUMNS:+$CLI_COLUMNS,}$REPLY"
+      if [[ "$_O_LIST" == sort ]]; then CLI_SORT="${CLI_SORT:+$CLI_SORT,}$REPLY" _CLI_SORT_GIVEN=1
+      else CLI_COLUMNS="${CLI_COLUMNS:+$CLI_COLUMNS,}$REPLY" _CLI_COLUMNS_GIVEN=1
       fi
       return 0
       ;;
@@ -1330,6 +1351,7 @@ _cli_parse() {
   local name="$1" arg rest=false pass="${CLI_PASS[$1]:-}" i c spec min=0 max=0 many=false
   shift
   CLI_OPT=() CLI_POS=() CLI_PATTERNS=() CLI_FILTER=() CLI_SORT="" CLI_COLUMNS="" CLI_LIMIT="" CLI_AFTER="" CLI_OFFSET=""
+  _CLI_SORT_GIVEN="" _CLI_COLUMNS_GIVEN="" CLI_SORT_FROM=""
   while [[ $# -gt 0 ]]; do
     arg="$1"
     shift
@@ -1414,6 +1436,63 @@ _cli_parse() {
   if [[ -n "${CLI_TABLE_PATTERNS[$name]:-}" ]]; then
     CLI_PATTERNS=("${CLI_POS[@]}") CLI_POS=()
   fi
+  [[ -z "${CLI_TABLE[$name]:-}" ]] || _cli_list_defaults "$name"
+}
+
+# A list's setting's name (A LIST'S SETTINGS, above): <command> as declared (the implicit noun
+# off), SORT or COLUMNS, into REPLY
+cli_list_setting_name() {
+  local t="${_CLI_SETTINGS:-$CLI_TOOL}" c="${1^^}"
+  # a door's sub-tool (CLI_TOOL "anfs tool"): its package's name, anfs-tool
+  t="${t// /-}"
+  if declare -F anfs_tool_prefix >/dev/null; then anfs_tool_prefix "$t"
+  elif [[ "$t" == anfs ]]; then REPLY=ANFS
+  else REPLY="${t^^}"; REPLY="${REPLY//-/_}"; REPLY="ANFS_${REPLY#ANFS_}"
+  fi
+  c="${c//[ -]/_}"
+  REPLY="${REPLY}_${c}_$2"
+}
+
+# Whether <name> is a list's setting of this tool's: its command in REPLY, SORT or COLUMNS in
+# _CLI_LS_WHAT
+cli_list_setting() {
+  local want="$1" c what
+  [[ "$want" == *_SORT || "$want" == *_COLUMNS ]] || return 1
+  what="${want##*_}"
+  for c in "${!CLI_TABLE[@]}"; do
+    cli_list_setting_name "$c" "$what"
+    [[ "$REPLY" == "$want" ]] || continue
+    REPLY="$c" _CLI_LS_WHAT="$what"
+    return 0
+  done
+  return 1
+}
+
+# The running list's --sort and --columns from its settings, where the line gave neither (A LIST'S
+# SETTINGS, above): the environment's value, which anfs_load_conf filled from the tool's files
+_cli_list_defaults() {
+  local name="$1" what flag var v
+  [[ "${_ANFS_LIST_COMPLETING:-}" != 1 ]] || return 0
+  for what in SORT COLUMNS; do
+    if [[ "$what" == SORT ]]; then [[ -z "$_CLI_SORT_GIVEN" ]] || continue
+    else
+      [[ -z "$_CLI_COLUMNS_GIVEN" ]] || continue
+      # under --json every key: a program reads them (table.sh's THE RULE)
+      [[ "${_ANFS_TABLE:-}" != json ]] || continue
+      case "${ANFS_JSON:-}" in ""|0|false|no|off) ;; *) continue ;; esac
+    fi
+    cli_list_setting_name "$name" "$what"; var="$REPLY"
+    [[ "$var" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]] || continue
+    v="${!var:-}"
+    [[ -n "$v" ]] || continue
+    flag="${what,,}"
+    if ! _cli_table_keylist "$name" "$flag" "$v" "$var"; then
+      v="$var: no key '$REPLY' ($CLI_TOOL $name's: ${CLI_TABLE_KEYS[$name]//\[\]/}); the command's own ${flag/sort/order}"
+      if declare -F anfs_warn >/dev/null; then anfs_warn "$v"; else printf '%s: warning: %s\n' "$CLI_TOOL" "$v" >&2; fi
+      continue
+    fi
+    if [[ "$what" == SORT ]]; then CLI_SORT="$REPLY" CLI_SORT_FROM="$var"; else CLI_COLUMNS="$REPLY"; fi
+  done
 }
 
 # True when stdin is a terminal. _ANFS_TEST_TERMINAL=1 makes it one for -i, so a test can pipe
@@ -1516,7 +1595,7 @@ _cli_ask_missing() {
 cli_run() {
   [[ "$1" != validate && "$1" != *" validate" ]] || _cli_validate_subs
   local name="${CLI_ALIAS_TO[$1]:-$1}" saved savedf rc caller="${CLI_COMMAND:-}"
-  local sort="$CLI_SORT" columns="$CLI_COLUMNS" limit="$CLI_LIMIT" after="$CLI_AFTER" offset="$CLI_OFFSET"
+  local sort="$CLI_SORT" columns="$CLI_COLUMNS" limit="$CLI_LIMIT" after="$CLI_AFTER" offset="$CLI_OFFSET" sfrom="$CLI_SORT_FROM"
   local -a pos=("${CLI_POS[@]}") pats=("${CLI_PATTERNS[@]}")
   shift
   saved=$(declare -p CLI_OPT) savedf=$(declare -p CLI_FILTER)
@@ -1536,7 +1615,7 @@ cli_run() {
   eval "${saved/#declare -A/declare -gA}"
   eval "${savedf/#declare -A/declare -gA}"
   CLI_POS=("${pos[@]}") CLI_PATTERNS=("${pats[@]}") CLI_SORT="$sort" CLI_COLUMNS="$columns"
-  CLI_LIMIT="$limit" CLI_AFTER="$after" CLI_OFFSET="$offset"
+  CLI_LIMIT="$limit" CLI_AFTER="$after" CLI_OFFSET="$offset" CLI_SORT_FROM="$sfrom"
   return "$rc"
 }
 

@@ -453,3 +453,42 @@ EOF2
   [ "$status" -eq 0 ]
   [ "$output" = "$(printf 'FAKE_X\t60\tdefault\tfake\nFAKE_MINE\t1\tdefault\tfake')" ]
 }
+
+@test "a list's settings (anfs-0dy7o): set takes one, its keys checked; show reads it; list shows it when set; rm takes it out" {
+  sed -e 's/^cli_cmd show .*/cli_cmd "thing list" "The things" --table "NAME:name STATUS:status"/' \
+    -e 's/^cmd_show() .*/cmd_thing_list() { { anfs_row b up; anfs_row a down; } | anfs_table; }/' \
+    -e 's/^CLI_TOOL=fake /cli_group thing "Things"; CLI_TOOL=fake /' "$HOME/.local/bin/fake" > "$HOME/.local/bin/fake2"
+  mv "$HOME/.local/bin/fake2" "$HOME/.local/bin/fake"; chmod +x "$HOME/.local/bin/fake"
+  t fake thing ls
+  [ "$status" -eq 0 ] && [ "$output" = $'b\tup\na\tdown' ]
+  # not set: no value, not listed
+  t fake config show ANFS_FAKE_THING_LIST_SORT
+  [ "$status" -eq 1 ] && [ -z "$output" ]
+  t fake config list --columns=name
+  [[ "$output" != *THING_LIST* ]]
+  # a key the list does not have: refused, naming the keys
+  t fake config set ANFS_FAKE_THING_LIST_SORT=nme
+  [ "$status" -eq 64 ] && [[ "$output" == *"ANFS_FAKE_THING_LIST_SORT: no key 'nme' (fake thing list's: name status)"* ]]
+  [ ! -e "$CFG/anfs/tools/fake/fake.local.env" ]
+  # a list's setting of no list: no setting
+  t fake config set ANFS_FAKE_OTHER_LIST_SORT=name
+  [ "$status" -eq 64 ] && [[ "$output" == *"is not a fake setting"* ]]
+  t fake config set ANFS_FAKE_THING_LIST_SORT=-name ANFS_FAKE_THING_LIST_COLUMNS=status
+  [ "$status" -eq 0 ]
+  [ "$(grep THING "$CFG/anfs/tools/fake/fake.local.env")" = $'ANFS_FAKE_THING_LIST_SORT=-name\nANFS_FAKE_THING_LIST_COLUMNS=status' ]
+  t fake thing ls --columns=name
+  [ "$output" = $'b\na' ]
+  t fake config show ANFS_FAKE_THING_LIST_SORT
+  [ "$output" = -name ]
+  t fake config list --name='*THING*'
+  [ "$output" = "$(printf '%s\t%s\t%s\tfake\n' ANFS_FAKE_THING_LIST_SORT -name local ANFS_FAKE_THING_LIST_COLUMNS status local)" ]
+  # the environment's, listed FROM env, and no config.declared warning (a local one neither)
+  t ANFS_FAKE_THING_LIST_SORT=name fake config list --name='*SORT'
+  [ "$output" = "$(printf '%s\t%s\t%s\tfake' ANFS_FAKE_THING_LIST_SORT name env)" ]
+  t fake config validate --json
+  [ "$(jq -r '[.[] | select(.rule == "config.declared")] | length' <<< "$output")" = 0 ] || { echo "$output"; false; }
+  t fake config rm ANFS_FAKE_THING_LIST_SORT ANFS_FAKE_THING_LIST_COLUMNS
+  [ "$status" -eq 0 ]
+  t fake thing ls
+  [ "$output" = $'b\tup\na\tdown' ]
+}
