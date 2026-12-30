@@ -5,7 +5,8 @@ require "json"
 module Anfs
   # The design tokens as data (toolbox, anfs-1fws, Q8: the W3C design tokens format, DTCG 2025.10,
   # is the source of truth; anything else is generated from it): design/tokens/'s resolver names the
-  # files, a base set and a theme modifier with a light and a dark context. bin/tokens writes
+  # files, a base set, an accent modifier (indigo, the logo's; teal; blue) and a theme modifier with a
+  # light and a dark context. bin/tokens writes
   # public/tokens.css from them, which public/styles.css puts in the app layer before app.css: every
   # token a CSS variable on :root, a colour with two values as light-dark(<light>, <dark>), so it
   # follows the system's scheme and the toggle's class (app.tailwind.css's color-scheme).
@@ -29,14 +30,23 @@ module Anfs
 
     module_function
 
-    # The resolver's sets and the theme's contexts: { "base" => {path => Token}, "light" => ..., "dark" => ... }
-    def load(dir = DIR)
+    # The resolver's sets and the theme's contexts: { "base" => {path => Token}, "light" => ..., "dark" => ... }.
+    # The accent modifier's context (accent:, else its default) is resolved into the base set: its
+    # tokens are the same in both themes, and each theme's colours name them.
+    def load(dir = DIR, accent: nil)
       resolver = JSON.parse(File.read(File.join(dir, RESOLVER)))
       sets = resolver.fetch("sets").to_h { |set| [set.fetch("name"), read(dir, set.fetch("sources"))] }
-      theme = resolver.fetch("modifiers").find { it.fetch("name") == "theme" }
-      contexts = theme.fetch("contexts").transform_values { read(dir, it) }
-      sets.merge(contexts)
+      accents = modifier(resolver, "accent")
+      accent ||= accents.fetch("default")
+      sources = accents.fetch("contexts").fetch(accent) { raise ArgumentError, "no accent #{accent}" }
+      sets.fetch("base").merge!(read(dir, sources))
+      sets.merge(modifier(resolver, "theme").fetch("contexts").transform_values { read(dir, it) })
     end
+
+    def modifier(resolver, name) = resolver.fetch("modifiers").find { it.fetch("name") == name }
+
+    # The accents the resolver offers
+    def accents(dir = DIR) = modifier(JSON.parse(File.read(File.join(dir, RESOLVER))), "accent").fetch("contexts").keys
 
     def read(dir, sources)
       sources.each_with_object({}) do |source, tokens|
@@ -108,7 +118,8 @@ module Anfs
 
     def number(value) = value.is_a?(Float) && value == value.round ? value.round.to_s : value.to_s
 
-    # The WCAG contrast of two colours of a context (their paths; an alias followed)
+    # The WCAG contrast of two colours of a context (their paths; an alias followed: a theme's primary
+    # names the base set's accent, so a context of both)
     def contrast(context, fore, back)
       la, lb = [fore, back].map { luminance(oklch(resolve(context, it))) }
       (([la, lb].max + 0.05) / ([la, lb].min + 0.05)).round(2)

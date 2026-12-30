@@ -20,13 +20,15 @@
   --motion-page: 140ms;
   --type-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
   --type-caption-size: 11px;
+  --accent-light: oklch(0.457 0.24 277);
+  --accent-dark: oklch(0.673 0.182 277);
   --background: light-dark(oklch(1 0 0), oklch(0.145 0 0));
   --foreground: light-dark(oklch(0.145 0 0), oklch(0.985 0 0));
   --card: light-dark(oklch(1 0 0), oklch(0.178 0 0));
   --card-foreground: light-dark(oklch(0.145 0 0), oklch(0.985 0 0));
   --popover: light-dark(oklch(1 0 0), oklch(0.205 0 0));
   --popover-foreground: light-dark(oklch(0.145 0 0), oklch(0.985 0 0));
-  --primary: light-dark(oklch(0.205 0 0), oklch(0.985 0 0));
+  --primary: light-dark(var(--accent-light), var(--accent-dark));
   --primary-foreground: light-dark(oklch(0.985 0 0), oklch(0.205 0 0));
   --secondary: light-dark(oklch(0.97 0 0), oklch(0.269 0 0));
   --secondary-foreground: light-dark(oklch(0.205 0 0), oklch(0.985 0 0));
@@ -38,11 +40,11 @@
   --destructive-foreground: light-dark(oklch(1 0 0), oklch(0.145 0 0));
   --border: light-dark(oklch(0.922 0 0), oklch(0.269 0 0));
   --input: light-dark(oklch(0.922 0 0), oklch(0.269 0 0));
-  --ring: light-dark(oklch(0.708 0 0), oklch(0.556 0 0));
+  --ring: light-dark(var(--accent-light), var(--accent-dark));
   --sidebar: light-dark(oklch(0.985 0 0), oklch(0.178 0 0));
   --sidebar-foreground: light-dark(oklch(0.145 0 0), oklch(0.985 0 0));
-  --sidebar-primary: light-dark(oklch(0.205 0 0), oklch(0.488 0.243 264.376));
-  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-primary: light-dark(var(--accent-light), var(--accent-dark));
+  --sidebar-primary-foreground: light-dark(oklch(0.985 0 0), oklch(0.205 0 0));
   --sidebar-accent: light-dark(oklch(0.94 0 0), oklch(0.269 0 0));
   --sidebar-accent-foreground: light-dark(oklch(0.205 0 0), oklch(0.985 0 0));
   --sidebar-border: light-dark(oklch(0.922 0 0), oklch(0.269 0 0));
@@ -58,4 +60,9 @@
   --you: light-dark(oklch(0.53 0.13 60), oklch(0.8 0.15 75));
   --you-surface: light-dark(oklch(0.97 0.035 80), oklch(0.25 0.04 75));
   --accent-strong: var(--primary);
+  --state-ready: light-dark(oklch(0.52 0.12 170), oklch(0.78 0.13 170));
+  --state-active: light-dark(oklch(0.55 0.14 66), oklch(0.82 0.15 80));
+  --state-blocked: light-dark(oklch(0.46 0.19 20), oklch(0.69 0.19 22));
+  --state-waiting: light-dark(oklch(0.5 0.035 257), oklch(0.72 0.035 257));
+  --state-done: light-dark(oklch(0.54 0 0), oklch(0.66 0 0));
 }

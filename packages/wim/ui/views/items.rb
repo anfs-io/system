@@ -33,16 +33,19 @@ module Views
 
       # An item's state as Linear draws it (draft an outline, ready a ring, active half, blocked barred,
       # done a tick, dropped a cross), its name for a screen reader and a tooltip
+      # A state's shape and its colour role (the ui-kit's state tokens, the map's and its legend's too)
       STATE_ICONS = {
-        "draft" => [%(<circle cx="8" cy="8" r="6" stroke-dasharray="2.2 2.2"/>), "text-muted-foreground"],
-        "ready" => [%(<circle cx="8" cy="8" r="6"/>), "text-foreground"],
+        "draft" => [%(<circle cx="8" cy="8" r="6" stroke-dasharray="2.2 2.2"/>), "text-state-waiting"],
+        "ready" => [%(<circle cx="8" cy="8" r="6"/>), "text-state-ready"],
         "active" => [%(<circle cx="8" cy="8" r="6"/><path d="M8 2a6 6 0 0 1 0 12z" fill="currentColor"/>),
-                     "text-warning"],
-        "blocked" => [%(<circle cx="8" cy="8" r="6"/><path d="M4.8 8h6.4" stroke-width="2"/>), "text-destructive"],
+                     "text-state-active"],
+        "blocked" => [%(<circle cx="8" cy="8" r="6"/><path d="M4.8 8h6.4" stroke-width="2"/>),
+                      "text-state-blocked"],
         "done" => ['<circle cx="8" cy="8" r="6.5" fill="currentColor" stroke="none"/>' \
-                   '<path d="m5.2 8.2 1.9 1.9 3.8-3.9" stroke="var(--surface)" stroke-width="1.6"/>', "text-primary"],
+                   '<path d="m5.2 8.2 1.9 1.9 3.8-3.9" stroke="var(--surface)" stroke-width="1.6"/>',
+                   "text-state-done"],
         "dropped" => [%(<circle cx="8" cy="8" r="6"/><path d="m5.8 5.8 4.4 4.4m0-4.4-4.4 4.4"/>),
-                      "text-muted-foreground"]
+                      "text-state-done"]
       }.freeze
 
       SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" ' \

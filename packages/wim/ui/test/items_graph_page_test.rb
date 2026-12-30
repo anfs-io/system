@@ -85,6 +85,9 @@ class WimGraphPageTest < WimPagesBase
     assert_has(body, 'href="/anfs-dev/items/graph" aria-current="page"', 'href="/anfs-dev/items/stats"',
                'data-peek-href-value="/anfs-dev/items/__ID__"')
     refute_has(body, "Outside the filter", "flowchart")
+    # the states' colour roles: a card and the legend by its state, blocked its own (a6a6, a7a7)
+    assert_has(body, 'data-id="acme-a6a6" data-status="blocked"', "2 Ready", "2 Blocked", "3 Draft or waiting",
+               'class="inline-flex size-4 shrink-0 text-state-blocked"')
   end
 
   test "a unit's (the Unit filter): its items, and what they wait on pulled in, outside the filter" do

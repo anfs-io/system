@@ -12,7 +12,7 @@ module Views
     class GraphPage < Phlex::HTML
       include Parts
 
-      LEGEND = [%w[ready Ready], %w[active Active], ["waiting", "Draft or waiting"]].freeze
+      LEGEND = [%w[ready Ready], %w[active Active], %w[blocked Blocked], ["waiting", "Draft or waiting"]].freeze
 
       # The map, its marks the items' (a state's shape, P0 and P1, what waits on you)
       class Map < Views::GraphMap
@@ -20,7 +20,8 @@ module Views
 
         private
 
-        def mark(card) = card.item ? state_icon(card.item) : super
+        # (blocked as the card says it, the graph's own)
+        def mark(card) = card.item ? state_icon(card.item, *("blocked" if card.status == "blocked")) : super
 
         def badges(card)
           return unless card.item
@@ -120,13 +121,13 @@ module Views
                                   reasons: reasons(row, blockers, outside))
       end
 
-      # ready: can start (ready, nothing open in its way); active: work on it; waiting: anything else
+      # ready: can start (nothing open in its way); active: work on it; blocked: an open item in its
+      # way; waiting: anything else (a draft, waiting)
+      # (blocked is the graph's own: its row says what is open in an item's way)
       def status(row, item)
-        column = if item then WimUi.column(item)
-                 elsif row.blocked then "blocked"
-                 else row.state
-                 end
-        { "ready" => "ready", "active" => "active" }.fetch(column.to_s, "waiting")
+        column = item ? WimUi.column(item) : row.state
+        column = "blocked" if row.blocked && column.to_s == "ready"
+        { "ready" => "ready", "active" => "active", "blocked" => "blocked" }.fetch(column.to_s, "waiting")
       end
 
       # Why it is where it is, in words: the bar's

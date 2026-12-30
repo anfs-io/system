@@ -75,6 +75,11 @@
   --color-you: var(--you);
   --color-you-surface: var(--you-surface);
   --color-accent-strong: var(--accent-strong);
+  --color-state-ready: var(--state-ready);
+  --color-state-active: var(--state-active);
+  --color-state-blocked: var(--state-blocked);
+  --color-state-waiting: var(--state-waiting);
+  --color-state-done: var(--state-done);
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
@@ -102,9 +107,12 @@
   .graph-legend { color: var(--ink-2); }
   .graph-dot { display: inline-block; width: 9px; height: 9px; flex-shrink: 0; border-radius: 50%;
     border: 1.25px solid var(--ink-3); }
-  .graph-dot[data-status="ready"] { background: var(--accent-strong); border-color: var(--accent-strong); }
-  .graph-dot[data-status="active"] { border-color: var(--warning);
-    background: linear-gradient(90deg, var(--warning) 50%, transparent 50%); }
+  .graph-dot[data-status="ready"] { background: var(--state-ready); border-color: var(--state-ready); }
+  .graph-dot[data-status="active"] { border-color: var(--state-active);
+    background: linear-gradient(90deg, var(--state-active) 50%, transparent 50%); }
+  .graph-dot[data-status="blocked"] { border-color: var(--state-blocked); background: var(--state-blocked); }
+  .graph-dot[data-status="waiting"] { border-color: var(--state-waiting); border-style: dashed; }
+  .graph-dot[data-status="done"] { border-color: var(--state-done); background: var(--state-done); }
   .graph-scroll { overflow-x: auto; padding: 8px 10px 10px; background: var(--paper);
     border: 1px solid var(--line-soft); border-radius: var(--radius-panel); }
   .graph-canvas { display: block; overflow: visible; }
@@ -119,10 +127,16 @@
     line-height: 18px; color: var(--foreground); background: var(--card); border: 1px solid var(--border);
     border-radius: var(--radius-control); box-shadow: 0 1px 1px rgb(0 0 0 / 0.03); overflow-wrap: anywhere;
     scroll-margin: 8px 8px 120px; transition: border-color var(--motion-popover-in) var(--motion-ease-enter); }
-  .graph-card[data-status="ready"] { background: color-mix(in oklab, var(--accent-strong) 5%, var(--card)); }
+  /* each card's state on its left edge (its mark says it too, by shape); ready tinted green */
+  .graph-card[data-status] { box-shadow: inset 3px 0 0 var(--state-waiting); }
+  .graph-card[data-status="ready"] { box-shadow: inset 3px 0 0 var(--state-ready);
+    background: color-mix(in oklab, var(--state-ready) 6%, var(--card)); }
+  .graph-card[data-status="active"] { box-shadow: inset 3px 0 0 var(--state-active); }
+  .graph-card[data-status="blocked"] { box-shadow: inset 3px 0 0 var(--state-blocked); }
   .graph-card:hover, .graph-card[data-path="true"] {
     border-color: color-mix(in oklab, var(--accent-strong) 55%, var(--border)); }
-  .graph-card[aria-pressed="true"] { border-color: var(--accent-strong); box-shadow: 0 0 0 1px var(--accent-strong);
+  .graph-card[aria-pressed="true"] { border-color: var(--accent-strong);
+    box-shadow: inset 3px 0 0 var(--accent-strong), 0 0 0 1px var(--accent-strong);
     background: color-mix(in oklab, var(--accent-strong) 9%, var(--card)); }
   .graph-card:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
   .graph-card-head { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; color: var(--ink-2); }
