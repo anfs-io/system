@@ -6,6 +6,8 @@ each space's coordinator, and the headless sessions dispatch starts (anfs-io/doc
 
 ```bash
 agm harness ls|show          # the harness packages (meta.harness) and their adapters
+agm harness check [harness]  # whether a session of each can start now (ready, signed-out, missing, no-host), in plain words, with the fix
+agm harness login <harness>  # its sign-in (meta.harness.login) in a terminal window on this desktop
 agm apply [-n]                # every harness gets the instructions, skills, MCP servers, hooks
 agm installation validate       # the drift, a row a harness, scope and part, the session host's, agm's projection; exit 1 on a fail
 agm mcp ls [spec] [--all]    # the spaces' MCP servers (agm.mcp): SERVER SPACE KIND; wsm mcp apply hands them out
@@ -15,7 +17,8 @@ agm session show <session>   # a session: its space, harness, host, status, whet
 agm coordinator show [space] # a space's coordinator (default the space here): who holds its lease, since when
 agm coordinator claim|release # the coordinator of the space here, for this session; release never ends it
 agm session attach <session>        # join one: anfs/marketing/2, or anfs/marketing (its coordinator's)
-agm session send <to> <text> # a message to a session (a space: its coordinator): on the bus, in at its idle
+agm session open <session>   # attach in a new terminal window on this desktop (the ui's Open in Terminal)
+agm session send <to> <text> # a message to a session (a space: its coordinator): on the bus, in at its idle; --typed: the person's own words (the ui's box)
 agm session logs|wait|watch  # a session's screen; until it stops working; the lifecycle hooks from the host's events
 agm session remove <session>  # the host stops it, then every process still carrying its ANFS_AGM_SESSION_NAME (a harness's own daemons, as opencode serve) is ended; so does watch at a session's exit
 agm hook ls|show|run         # lifecycle hooks: a space's agm.hooks, run by one runner

@@ -176,6 +176,28 @@ cli_cmd "harness show" "One harness: its package, its adapter, what it reads whe
   --example "agm harness show <harness>" \
   --detail "harness:Name status title package version command adapter skills{} instructions{} mcp{} hooks{} contracts[] priority#"
 
+cli_cmd "harness check" "Whether a session of each harness can start now, and if not, what to do
+
+Each harness (those named, or every one the sources have), the highest
+priority first: STATUS ready (agm session create can start it now),
+not-installed (its package is not installed), missing (its command is not
+on PATH), signed-out (its adapter's auth check says it is not signed in:
+agm harness login, where it has a sign-in) or no-host (no session host to
+run it in). DETAIL says it in plain words, for a person with no terminal;
+--json's fix is the command that puts it right, login whether agm harness
+login can. The ui's Launch agent reads it" \
+  --arg "[harness...]" --example "agm harness check" --example "agm harness check claude --json" \
+  --table "HARNESS:harness STATUS:status DETAIL:detail :title :ready? :login? :fix :package :priority#"
+cli_cmd "harness login" "Sign a harness in: its sign-in in a terminal window
+
+The harness's own sign-in (its package's meta.harness.login: the words after
+its command) in a new terminal window on this desktop (macOS: Terminal; Linux:
+the desktop's terminal), for a person who has none open: the sign-in opens the
+browser, and the window says when it is done. agm harness check says whether
+one is needed. -n prints the plan and opens nothing" \
+  --arg "harness" --opt "-n --dry-run: Print the plan: the window and what runs in it; open nothing" \
+  --example "agm harness login claude -n" --changes
+
 cli_group session "Agent sessions: the session host's, by friendly name, and the headless ones"
 cli_cmd "session list" "The agent sessions: the session host's, and the headless ones
 
@@ -213,6 +235,13 @@ C-\\ detaches): a friendly name (agm session ls), the host's, or a space's path,
 which joins the session holding its coordinator" \
   --arg "session" --grant terminal \
   --example "agm session attach anfs" --example "agm session attach anfs/marketing/2"
+cli_cmd "session open" "Join a session in a new terminal window on this desktop
+
+agm session attach in a new terminal window (macOS: Terminal; Linux: the
+desktop's terminal), for a person with none open (the ui's Open in Terminal):
+a friendly name (agm session ls), the host's, or a space's path, its
+coordinator's. The window's C-\\ detaches; the session goes on" \
+  --arg "session" --example "agm session open anfs/marketing/2"
 cli_cmd "session create" "Start a session of a harness in the space here, or a headless one for an event
 
 Start the harness's command (default claude) in a session on the session
@@ -282,8 +311,11 @@ space) and goes in only while the recipient is idle; busy, waiting on the
 person or not running, it waits in its outbox and goes in at its next idle
 (agm session watch; a space's, at the idle of whichever session holds its
 coordinator). It arrives as from its sender, a peer: information, never the
-person's instruction" \
+person's instruction. --typed: the person's own words (the ui's message
+box), delivered as they are typed, no sender's line; refused in an agent's
+shell (ANFS_ACTOR)" \
   --arg "to" --arg "text..." \
+  --opt "--typed: The person's own words, as typed: no sender's line (refused for an agent)" \
   --example "agm session send anfs/marketing 'the draft is in docs/x.md'"
 
 cli_group coordinator "Each space's coordinator: the one session that holds it, through its lease"
@@ -607,6 +639,84 @@ cmd_harness_show() {
   anfs_items contracts "${cons[@]}"
   anfs_field priority "${pri:-0}"
   anfs_detail
+}
+
+# Harness <name>'s words for <key> of its package's meta.harness (start.continue, login), into
+# REPLY_WORDS; none: empty
+_agm_harness_words() {
+  local json
+  REPLY_WORDS=()
+  json=$(ppm list --all --meta harness --json </dev/null 2>/dev/null) || json='[]'
+  mapfile -t REPLY_WORDS < <(H="$1" K="$2" jq -r '.[] | (.value | if type == "string" then (try fromjson catch {}) else . end) as $h
+    | select(($h.name // (.package | sub(".*/"; ""))) == env.H) | ($h | getpath(env.K | split(".")) // [])
+    | if type == "array" then .[] | select(type == "string") else empty end' <<< "${json:-[]}" 2>/dev/null | head -n 20)
+}
+
+# agm harness check [harness...]: whether a session of each can start now (installed, its
+# command on PATH, signed in by its adapter's auth check, a session host), the highest priority
+# first; the detail in plain words, the fix a command
+cmd_harness_check() {
+  local n name st pkg ver title cmd adapter sk ins mcp hooks con pri host=true status detail fix login out rc
+  local -a names=("$@") rows=()
+  _agm_harnesses true
+  for n in "${names[@]}"; do
+    [[ -n "${AGM_H[$n]:-}" ]] || anfs_die_next "agm harness ls --all" "no harness $n (no package says it is one)"
+  done
+  (( ${#names[@]} )) || names=("${AGM_HN[@]}")
+  # (in a subshell: _agm_host exits when there is none)
+  ( _agm_host ) >/dev/null 2>&1 || host=false
+  for n in "${names[@]}"; do
+    IFS="$ANFS_US" read -r name st pkg ver title cmd adapter sk ins mcp hooks con pri <<< "${AGM_H[$n]}"
+    title="${title:-$name}" fix="" login=false
+    if [[ "$st" == available ]]; then
+      status=not-installed detail="$title is not installed on this computer" fix="ppm install $pkg"
+    elif [[ "$st" == missing ]]; then
+      status=missing detail="$title is installed, but its program ($cmd) is not found" fix="ppm install -r $pkg"
+    elif ! $host; then
+      status=no-host detail="Agents need a session host to run in, and none is installed" fix="agm installation validate"
+    else
+      status=ready detail="$title is ready"
+      if [[ -n "$adapter" ]]; then
+        rc=0; out=$("$adapter" auth check </dev/null 2>/dev/null) || rc=$?
+        out="${out%%$'\n'*}"
+        case $rc in
+          0) [[ -z "$out" ]] || detail="$out" ;;
+          69|64) ;;
+          *)
+            status=signed-out detail="${out:-$title is not signed in}"
+            _agm_harness_words "$name" login
+            if (( ${#REPLY_WORDS[@]} )); then login=true fix="agm harness login $name"; detail+=": sign in, then try again"
+            else fix="$cmd"
+            fi ;;
+        esac
+      fi
+    fi
+    rows+=("$(printf '%06d' $(( 500000 - ${pri:-0} )))$ANFS_US$name$ANFS_US$(anfs_row "$name" "$status" "$detail" "$title" "$( [[ $status == ready ]] && echo true || echo false)" "$login" "$fix" "$pkg" "${pri:-0}")")
+  done
+  (( ${#rows[@]} )) || return 0
+  printf '%s\n' "${rows[@]}" | LC_ALL=C sort -t "$ANFS_US" -k1,1 -k2,2 | cut -d "$ANFS_US" -f3- | anfs_table
+}
+
+# agm harness login <harness>: its sign-in (meta.harness.login's words after its command) in a
+# terminal window of this desktop (lib/anfs/tools/agm/window.sh)
+cmd_harness_login() {
+  local h="$1" st cmd path
+  _agm_harnesses false
+  [[ -n "${AGM_H[$h]:-}" ]] || anfs_fail_next 69 "agm harness check" "no harness $h is installed"
+  [[ "$h" =~ ^[a-z0-9][a-z0-9_-]{0,31}$ ]] || anfs_fail 64 "harness $h: no name a window can carry"
+  cmd="${AGM_HCMD[$h]:-}"
+  path=$(command -v -- "$cmd" 2>/dev/null) && [[ "$path" == /* ]] || anfs_fail_next 69 "agm harness check $h" "harness $h: ${cmd:-its command} is not on PATH"
+  _agm_harness_words "$h" login
+  (( ${#REPLY_WORDS[@]} )) || anfs_fail_next 69 "agm harness show $h" "harness $h says no sign-in (its package's meta.harness.login)"
+  _agm_window_lib
+  _agm_window_plan "$h" "harness-$h" "$path" "${REPLY_WORDS[@]}"
+}
+
+# The terminal windows agm opens for a person with none (lib/anfs/tools/agm/window.sh), loaded once
+_agm_window_lib() {
+  declare -F _agm_window >/dev/null && return 0
+  # shellcheck source=/dev/null
+  source "$ANFS_AGM_LIB_HOME/window.sh"
 }
 
 # An object {user, project} as a detail view's members (<key>.user, <key>.project)
@@ -1180,6 +1290,8 @@ package.yml, and ships its adapter:
       instructions: {user: ~/<file>, project: <file>}
       mcp: {project: <file>}
       hooks: {user: ~/<file>}
+      login: [<word>...]                    # its sign-in, after its command
+                                            # (agm harness login: in a window)
   links: [.local/lib/agm.d/<package>/]
 
 The adapter, ~/.local/lib/agm.d/<package>/adapter, is how agm hands the
@@ -1190,6 +1302,9 @@ harness what it needs. Its commands (69: one it does not have):
                                 installed)
   adapter hooks check|sync      its hooks: in place (0, one line) or not (1);
                                 sync puts them there
+  adapter auth check            whether it is signed in, so a session can
+                                start (0, one line) or not (1, one line: agm
+                                harness check's signed-out); 69 it cannot tell
   adapter guard check           whether its hooks enforce the guard (0, one
                                 line) or not (1): before an agent's edit a
                                 hook runs `agm hook run before-edit --json --

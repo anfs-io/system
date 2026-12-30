@@ -108,6 +108,7 @@ enroll       action  write    yes  -           enrolled     -     own       brin
 use          action  write    -    -           -            -     own       make a site the one the commands act on
 merge        action  write    yes  -           merged       -     own       land a job's branches on their default branches
 watch        action  write    -    -           -            -     own       follow a session and deliver what it waits for
+open         action  write    -    -           opened       -     own       show it in a new window of this desktop (a session joined in a terminal window)
 cancel       action  write    yes  -           cancelled    -     own       stop a run for good
 pause        action  write    yes  resume      paused       -     own       stop dispatching new runs; those running go on
 resume       action  write    yes  pause       resumed      -     own       dispatch again after a pause

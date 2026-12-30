@@ -229,6 +229,21 @@ cmd_session_attach() {
   anfs_fail_next 1 "agm session ls" "no session $spec"
 }
 
+# agm session open <session>: agm session attach in a terminal window of this desktop (window.sh),
+# for a person with none open; a space's path joins its coordinator's session
+cmd_session_open() {
+  local host spec="${1%/}" name self
+  _agm_host; host="$REPLY"
+  if ! _agm_session_find "$host" "$spec"; then
+    ! anfs_event_space_named "$spec" || anfs_fail_next 1 "agm coordinator show $spec" "no session on $AGM_HOST holds $spec's coordinator"
+    anfs_fail_next 1 "agm session ls" "no session $spec"
+  fi
+  name="$REPLY"
+  self=$(command -v agm 2>/dev/null) && [[ "$self" == /* ]] || self="$0"
+  _agm_window_lib
+  _agm_window_plan "$spec" "session-$name" "$self" session attach "$name"
+}
+
 # The start hook for session <name> of harness <h> in <dir>, when the harness's adapter does not
 # run it itself (meta.harness.hooks.events without start): its text delivered once the session
 # stops working (the host's wait; a host without one: not delivered, said)
@@ -259,7 +274,7 @@ cmd_session_create() {
   [[ -z "$model" ]] || { [[ "$model" =~ ^[A-Za-z0-9][A-Za-z0-9._:/@-]*$ ]] || anfs_fail 64 "--model $model: no model name"; margs=(--model "$model"); }
   # --continue: the harness's own words for its directory's last conversation (meta.harness.start.continue)
   if [[ "${CLI_OPT[continue]:-false}" == true ]]; then
-    _agm_harness_continue "$h"
+    _agm_harness_words "$h" start.continue
     (( ${#REPLY_WORDS[@]} )) || anfs_fail_next 69 "agm harness show $h" "harness $h says no way to resume a conversation (its package's meta.harness.start.continue)"
     margs+=("${REPLY_WORDS[@]}")
   fi
@@ -310,16 +325,6 @@ cmd_session_create() {
   while IFS=$'\t' read -r f n rest; do [[ "$n" != "$name" ]] || friendly="$f"; done <<< "$AGM_SESS"
   anfs_item "$friendly" started "$h on $AGM_HOST, as $name"
   anfs_next "agm session attach $friendly"
-}
-
-# Harness <name>'s words that resume its directory's last conversation (its package's
-# meta.harness.start.continue), into REPLY_WORDS; none: empty
-_agm_harness_continue() {
-  local json
-  REPLY_WORDS=()
-  json=$(ppm list --all --meta harness --json </dev/null 2>/dev/null) || json='[]'
-  mapfile -t REPLY_WORDS < <(H="$1" jq -r '.[] | (.value | if type == "string" then (try fromjson catch {}) else . end) as $h
-    | select(($h.name // (.package | sub(".*/"; ""))) == env.H) | ($h.start.continue // [])[]' <<< "${json:-[]}" 2>/dev/null | head -n 20)
 }
 
 # What session create would do, nothing started: the host's start (the session's name, directory,
@@ -388,10 +393,14 @@ _agm_message_text() {
 }
 
 # Deliver message <json> to session <name> on <host>: 0 it went in, 75 not now
+# (a typed one, the person's own words: as typed, no sender's line)
 _agm_message_deliver() {
-  local host="$1" name="$2" j="$3" from text rc=0
+  local host="$1" name="$2" j="$3" from text typed rc=0
   from=$(yq -p json -oy -r '.from' <<< "$j") text=$(yq -p json -oy -r '.text' <<< "$j")
-  _agm_message_text "$from" "$text" | "$host" deliver "$name" >/dev/null 2>&1 || rc=$?
+  typed=$(yq -p json -oy -r '.typed // false' <<< "$j")
+  if [[ "$typed" == true ]]; then printf '%s' "$text" | "$host" deliver "$name" >/dev/null 2>&1 || rc=$?
+  else _agm_message_text "$from" "$text" | "$host" deliver "$name" >/dev/null 2>&1 || rc=$?
+  fi
   return "$rc"
 }
 
@@ -399,12 +408,17 @@ _agm_message_deliver() {
 # the recipient's space), delivered by the host only when it is idle (hc send --if idle); a busy,
 # blocked or stopped recipient's waits in its outbox and goes in at its next idle (agm session
 # watch). <to>: a friendly name (anfs/marketing/2), a raw one, or a space's path: its coordinator
-# (its outbox the space's, whichever session holds it at its next idle)
+# (its outbox the space's, whichever session holds it at its next idle). --typed: the person's
+# own words (the ui's message box), as typed; an agent's is refused (anfs_actor_agent), as its skip is
 cmd_session_send() {
   local to="${1%/}" text host name="" friendly="${1%/}" from id j dir="" f n st cr o p h c m rc=0 delivered=false
+  local typed="${CLI_OPT[typed]:-false}"
   shift
   text="$*"
   [[ -n "$text" ]] || anfs_fail 64 "no text: agm session send <to> <text>"
+  if [[ "$typed" == true ]] && anfs_actor_agent; then
+    anfs_fail 77 "--typed is the person's own words, not an agent's ($ANFS_ACTOR): send it as a peer's message, without --typed"
+  fi
   _agm_host; host="$REPLY"
   if anfs_event_space_named "$to"; then
     # the space's coordinator: its session when one holds it, else the space's outbox
@@ -419,12 +433,12 @@ cmd_session_send() {
   fi
   _agm_sender "$host"; from="$REPLY"
   id=$(uuidgen 2>/dev/null | tr '[:upper:]' '[:lower:]') || id="$EPOCHREALTIME"
-  j=$(I="$id" F="$from" T="$friendly" X="$text" yq -n -o json -I0 '{"id": strenv(I), "from": strenv(F), "to": strenv(T), "text": strenv(X), "time": now}')
+  j=$(I="$id" F="$from" T="$friendly" X="$text" Y="$typed" yq -n -o json -I0 '{"id": strenv(I), "from": strenv(F), "to": strenv(T), "text": strenv(X), "time": now} | (select(strenv(Y) == "true") | .typed) = true')
   if [[ -n "$name" ]]; then
     _agm_message_deliver "$host" "$name" "$j" && delivered=true || rc=$?
   fi
   ( [[ -z "$dir" ]] || export ANFS_SPACE="$dir"
-    anfs_event_log session.input "${friendly##*/}" "id=$id" "from=$from" "to=$friendly" "text=$text" "delivered=$delivered" )
+    anfs_event_log session.input "${friendly##*/}" "id=$id" "from=$from" "to=$friendly" "text=$text" "delivered=$delivered" "typed=$typed" )
   if $delivered; then
     anfs_item "$friendly" delivered "from $from${name:+ ($name)}"
     return 0

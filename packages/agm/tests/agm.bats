@@ -798,3 +798,88 @@ daemon() {
   [[ "$stderr" == *"; again in 1s"* ]] || { echo "$stderr"; false; }
 }
 
+
+# --- a person with no terminal (rugby, anfs-0pksx): harness check and login, session open, send --typed
+
+# h1's adapter says whether it is signed in ($FX/signed-in), and its package a sign-in
+signing() {
+  cat > "$HOME/.local/lib/agm.d/h1/adapter" <<'STUB'
+#!/usr/bin/env bash
+case "$1 $2" in
+  "auth check") if [[ -f "$FX/signed-in" ]]; then echo "Harness One is signed in"; else echo "Harness One is not signed in"; exit 1; fi ;;
+  *) exit 69 ;;
+esac
+STUB
+  yq -p json -o json -I0 '(.[] | select(.package == "mine/h1") | .value) |= (from_json | .login = ["auth", "login"] | .priority = 20 | to_json(0))' \
+    "$FX/ppm-list-meta-harness.json" > "$FX/h.json" && mv "$FX/h.json" "$FX/ppm-list-meta-harness.json"
+}
+
+# A desktop: uname says Darwin, open records what it was asked to open (never the real one)
+desktop() {
+  printf '#!/bin/sh\necho Darwin\n' > "$T/bin/uname"
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/opens"\n' "$FX" > "$T/bin/open"
+  chmod +x "$T/bin/uname" "$T/bin/open"
+  [ "$(command -v open)" = "$T/bin/open" ]
+}
+
+@test "harness check: ready, signed-out (with its login), missing, not-installed, by priority; no host: no-host" {
+  harnesses; signing
+  export FX
+  agm harness check
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
+  [[ "$(cut -f1,2 <<< "$output")" == *"h1"$'\t'"no-host"* ]] || { echo "$output"; false; }
+  host
+  _ANFS_TABLE= agm --json harness check
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  [ "$(jq_ "$output" '[.[] | [.harness, .status, .ready, .login, .fix]]')" = '[["h1","signed-out",false,true,"agm harness login h1"],["h2","missing",false,false,"ppm install -r mine/h2"],["h3","not-installed",false,false,"ppm install mine/h3"]]' ] || { echo "$output"; false; }
+  [ "$(jr "$output" '.[0].detail')" = "Harness One is not signed in: sign in, then try again" ]
+  touch "$FX/signed-in"
+  _ANFS_TABLE= agm --json harness check h1
+  [ "$(jq_ "$output" '[.[] | [.harness, .status, .ready, .detail]]')" = '[["h1","ready",true,"Harness One is signed in"]]' ]
+  agm harness check nope
+  [ "$status" -ne 0 ] && [[ "$stderr" == *"no harness nope"* ]]
+}
+
+@test "harness login: its sign-in in a terminal window; -n opens nothing; a harness with none: 69" {
+  harnesses; signing; desktop
+  agm harness login h1 -n
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  [[ "$output$stderr" == *"a terminal window running $T/bin/h1cmd auth login"* ]] || { echo "$output$stderr"; false; }
+  [ ! -e "$FX/opens" ]
+  agm harness login h1 -y
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  f="$XDG_STATE_HOME/anfs/tools/agm/windows/harness-h1.command"
+  [ "$(cat "$FX/opens")" = "-a Terminal $f" ]
+  [ -x "$f" ] && grep -qxF "$T/bin/h1cmd auth login" "$f"
+  [ "$(stat -f %Lp "$f" 2>/dev/null || stat -c %a "$f")" = 700 ]
+  agm harness login h2
+  [ "$status" -eq 69 ]
+}
+
+@test "session open: agm session attach in a terminal window, by friendly name; none: 1" {
+  harnesses; host; spike_spaces; desktop
+  sess mktid12345-aaaa x org=acme space=mkt harness=h1
+  agm session open acme/mkt/1
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  f="$XDG_STATE_HOME/anfs/tools/agm/windows/session-mktid12345-aaaa.command"
+  [ "$(cat "$FX/opens")" = "-a Terminal $f" ]
+  grep -q "session attach mktid12345-aaaa$" "$f"
+  agm session open acme/mkt/9
+  [ "$status" -eq 1 ]
+}
+
+@test "session send --typed: the person's words as typed, no sender's line, recorded typed; queued typed; an agent's refused (77)" {
+  harnesses; host; spike_spaces
+  unset ANFS_EVENT_LOG
+  sess mktid12345-aaaa x org=acme space=mkt harness=h1
+  agm session send --typed acme/mkt/1 "please read the brief"
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  [ "$(cat "$FX/sessions/mktid12345-aaaa.input")" = "please read the brief" ]
+  ev=$(cat "$XDG_STATE_HOME"/anfs/events/mktid12345/*.jsonl)
+  [ "$(jq_ "$ev" '[.data.text, .data.typed]')" = '["please read the brief","true"]' ]
+  touch "$FX/sessions/mktid12345-aaaa.busy"
+  agm session send --typed acme/mkt/1 "and then"
+  [ "$(yq -p json -oy -r '.typed' "$XDG_STATE_HOME/anfs/tools/agm/outbox/acme%mkt%1.jsonl")" = true ]
+  ANFS_ACTOR=h1:abcd1234 agm session send --typed acme/mkt/1 "as the person"
+  [ "$status" -eq 77 ]
+}
