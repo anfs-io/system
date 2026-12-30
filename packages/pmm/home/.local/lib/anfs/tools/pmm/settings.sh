@@ -114,12 +114,50 @@ vol_split() {
   [[ "$mode" != ro ]] || V_RO=true
 }
 
-# Where a volume's HOST is: ~ and ${ANFS_DATA_SOURCES_HOME} expanded; with a <base> (the directory of
-# the file it is from), a relative path is from there (`.` is the directory itself). A HOST that
-# ends in /* is kept so: each directory in it is a volume of its own (vol_expand).
+# A HOST that starts with ${NAME}, NAME a variable of anfs's paths register (`anfs path list`'s
+# VARIABLE: a root's ANFS_<BASE>_<WORD>_HOME, or a base's ANFS_<BASE>_HOME): its directory here
+# into REPLY. 1: NAME is none of them (REPLY the name); 2: HOST does not start with ${NAME} alone
+# or before a /.
+# Usage: vol_var <host>
+vol_var() {
+  local name id b w
+  REPLY=""
+  [[ "$1" =~ ^\$\{([A-Za-z_][A-Za-z0-9_]*)\}(/|$) ]] || return 2
+  name="${BASH_REMATCH[1]}"
+  for b in config data state cache lib runtime; do
+    [[ "$name" == "ANFS_${b^^}_HOME" ]] || continue
+    anfs_base_dir "$b"
+    return 0
+  done
+  while IFS=$'\t' read -r id b w; do
+    anfs_root_env "$id"
+    [[ "$REPLY" == "$name" ]] || continue
+    anfs_root "$id"
+    return 0
+  done < <(anfs_roots)
+  REPLY="$name"
+  return 1
+}
+
+# Why a HOST that starts with $ is not a host path, on stdout (vol_var's 1 or 2)
+# Usage: vol_var_err <host>
+vol_var_err() {
+  local rc=0
+  vol_var "$1" || rc=$?
+  case "$rc" in
+    1) echo "'$1': \${$REPLY} is not a variable of anfs's paths register (anfs path list: VARIABLE)" ;;
+    *) echo "'$1' is not a host path: a variable starts one as \${NAME} or \${NAME}/..., NAME of anfs's paths register (anfs path list)" ;;
+  esac
+}
+
+# Where a volume's HOST is: ~ and a leading ${NAME} of the paths register (vol_var) expanded; with a
+# <base> (the directory of the file it is from), a relative path is from there (`.` is the
+# directory itself). A HOST that ends in /* is kept so: each directory in it is a volume of its own
+# (vol_expand). A ${NAME} the register has not stays as written: validate refuses it.
 # Usage: vol_host <host> [base]
 vol_host() {
-  local s="${1/\$\{ANFS_DATA_SOURCES_HOME\}/$_ANFS_SOURCES_DIR}" base="${2:-}"
+  local s="$1" base="${2:-}"
+  if vol_var "$s"; then s="$REPLY${s#\$\{*\}}"; fi
   [[ "$s" != "~"* ]] || s="$HOME${s#\~}"
   if [[ -n "$base" && "$s" != /* ]]; then
     case "$s" in
@@ -162,6 +200,8 @@ vol_expand() {
 vol_arg() {
   local h
   vol_split "$1" || cli_usage_err "--volume is HOST:GUEST[:ro] ('$1')"
+  [[ "$V_HOST" != '$'* ]] || vol_var "$V_HOST" ||
+    cli_usage_err "--volume: $(vol_var_err "$V_HOST")"
   h=$(vol_host "$V_HOST" "$(pwd -P)")
   echo "$h:$V_GUEST$([[ "$V_RO" != true ]] || echo :ro)"
 }

@@ -219,7 +219,8 @@ validate_machine() {
 }
 
 # A machine's volumes: Compose's short syntax (HOST:GUEST[:ro|:rw]) or long ({source, target,
-# read_only}); a guest path is absolute; a host path that is not a directory here is a warning
+# read_only}); a guest path is absolute; a host path that starts with a variable is the paths
+# register's (vol_var); a host path that is not a directory here is a warning
 validate_volumes() {
   local id="$1" host guest ro path base
   case "$(mach_q "$id" '.volumes | tag' 2>/dev/null)" in
@@ -232,8 +233,9 @@ validate_volumes() {
     if [[ -z "$guest" ]]; then _v_err "volumes: '$host' is not HOST:GUEST[:ro] (the guest path where it is mounted: ./:/work)"; continue; fi
     [[ "$guest" == /* ]] || _v_err "volumes: the guest path '$guest' is not absolute"
     case "$host" in
-      .*|/*|~*|'${ANFS_DATA_SOURCES_HOME}'*) ;;
-      *) _v_err "volumes: '$host' is a named volume, which a machine has not: a host path (./, /, ~)"; continue ;;
+      .*|/*|~*) ;;
+      '$'*) vol_var "$host" || { _v_err "volumes: $(vol_var_err "$host")"; continue; } ;;
+      *) _v_err "volumes: '$host' is a named volume, which a machine has not: a host path (./, /, ~, \${ANFS_..._HOME} of anfs path list)"; continue ;;
     esac
     path=$(vol_host "$host" "$base"); path="${path%/\*}"
     [[ -d "$path" ]] || _v_warn "volumes: $path is not a directory here"

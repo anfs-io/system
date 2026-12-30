@@ -372,6 +372,41 @@ lab-zed source/lab" ]
   [[ "$output" == *"'cache' is a named volume"* ]]
 }
 
+@test "volumes: a HOST may start with a variable of anfs's paths register, expanded here; any other \${NAME} is refused, named (bantam)" {
+  anfs_root data.sources; src="$REPLY"
+  anfs_base_dir cache; cache="$REPLY"
+  mkdir -p "$src/lgat/anfs" "$cache/x"
+  export ANFS_DATA_ORGANIZATIONS_HOME="$T/orgs-moved"   # a root moved by the environment
+  mkdir -p "$T/orgs-moved/t"
+  project "$P" "$(printf 'machines:\n  q: {image: deb, volumes: ["${ANFS_DATA_SOURCES_HOME}/lgat/anfs:/src/lgat:ro", "${ANFS_CACHE_HOME}/x:/x", "${ANFS_DATA_ORGANIZATIONS_HOME}:/orgs"]}')"
+  in_dir "$P"
+  run pmm_validate machine
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"is not a directory"* ]]
+  run cli_run up q
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$(argv)" == *"path=$src/lgat/anfs,security_model=none,readonly=on"* ]]
+  [[ "$(argv)" == *"path=$cache/x,security_model=none -device"* ]]
+  [[ "$(argv)" == *"path=$T/orgs-moved,security_model=none -device"* ]]
+  cli_run down q >/dev/null
+  # a name the register has not (the old ANFS_SOURCES_HOME), one not alone before a /, a bare $NAME
+  project "$P" "$(printf 'machines:\n  q: {image: deb, volumes: ["${ANFS_SOURCES_HOME}/lgat/anfs:/a", "${ANFS_CACHE_HOME}x:/b", "$HOME/c:/c"]}')"
+  in_dir "$P"
+  run pmm_validate machine
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'${ANFS_SOURCES_HOME} is not a variable of anfs'"'"'s paths register'* ]]
+  [[ "$output" == *"'\${ANFS_CACHE_HOME}x' is not a host path"* ]]
+  [[ "$output" == *"'\$HOME/c' is not a host path"* ]]
+  [[ "$output" != *"named volume"* ]]
+  # the command line's too
+  run cli_run up q --volume '${ANFS_NOPE_HOME}/y:/y'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *'${ANFS_NOPE_HOME} is not a variable'* ]]
+}
+
 @test "depends_on: up with no machine starts each after what it depends on; a cycle is refused; environment: reaches the provision steps" {
   fix_provisioner
   : > "$P/one.fix"

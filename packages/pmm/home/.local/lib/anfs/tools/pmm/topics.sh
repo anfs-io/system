@@ -122,7 +122,9 @@ machines/<name>/machine.yml in a source, or in $_PMM_MACHINES_DIR:
                        what they were when it was made
   volumes:            HOST:GUEST[:ro] (Compose's short syntax; or {source,
     - ~/src:/src:ro    target, read_only}): mounted at GUEST. HOST may be ~,
-                       ${ANFS_DATA_SOURCES_HOME}, or end in /* (each directory in
+                       a variable of anfs path list (VARIABLE:
+                       ${ANFS_DATA_SOURCES_HOME}/...; another is
+                       refused), or end in /* (each directory in
                        it, at GUEST/<name>); in a pmm.yml a relative HOST is
                        from its directory. tart: under "/Volumes/My Shared
                        Files/<tag>", linked at GUEST after boot (a new
