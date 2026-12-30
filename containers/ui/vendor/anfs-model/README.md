@@ -33,6 +33,25 @@ and the generator's `OVERRIDES` (a key, a name, a version field).
 A model found through a `space:` or `store:` keeps it (its `scope`) for its show, save and
 destroy.
 
+## A store's rules
+
+`Anfs::Model::Store` is the one place a Ruby client learns a store's rules (sagebrush,
+anfs-89xei, Q5 d): they are declarations dsm gives out (`dsm store list|show --json`'s `rules`, and
+`dsm index --json`'s: each record kind's place and the pattern of its paths, the id and name
+grammars, their version; `dsm help stores`), which a client applies and never copies. A store is
+built from its facts with no call and kept by its id until their version (or its item type's)
+moves:
+
+```ruby
+store = Anfs::Model::Store.load(row, item_type: type)  # dsm store list's row, wim item-type show's
+store.record_for("items/anfs-x1y2-a-title.md")         # => Record kind="items", id="anfs-x1y2"
+store.path_for("anfs-x1y2", slug: "a-title")           # => "items/anfs-x1y2-a-title.md"
+store.ref?("anfs-x1y2"); store.name?("falcon")         # the store's id and name grammars
+store.kind("item").field_for(:state)                   # the field its role names
+store.states.map(&:category); store.fields             # the item type's, with their roles
+Anfs::Model::Store.for(path, among: rows)              # which store a path is in, no more
+```
+
 ## Not a database
 
 `where` sends nothing until the relation is read (`to_a`, `each`, `first`, `count`), then one

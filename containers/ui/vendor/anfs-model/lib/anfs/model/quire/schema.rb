@@ -7,11 +7,13 @@ require "active_support/core_ext/string/inflections"
 module Anfs
   module Model
     module Quire
-      # A store's item type (wim.item_type.show: Quire's type as the store applies it, hearth Q1 d)
-      # read into the parts the models are built from: its fields (the JSON Schema's properties:
-      # types, enums, required, patterns, lengths, ranges, formats), its kinds and workflow states,
-      # and its associations (x-quire-association, Rails' keys: seaside's Decided lines). Only what
-      # the models need.
+      # A store's document types (its item type, wim.item_type.show: Quire's type as the store
+      # applies it, hearth Q1 d; and its report type, rsm.report_type.show: Quire 2's, scholar)
+      # read into the parts the models are built from: a kind each, its fields (the JSON Schema's
+      # properties: types, enums, required, patterns, lengths, ranges, formats), its kinds and
+      # workflow states, and its associations (x-quire-association, Rails' keys: seaside's Decided
+      # lines), across the types (an item's reports are the inverse of a report's item_ids). Only
+      # what the models need.
       class Schema
         # x-quire-association's keys. polymorphic (refs: local ids and pairs of any kind) is read
         # and builds no association yet: a polymorphic association is a case of its own
@@ -59,16 +61,17 @@ module Anfs
 
         attr_reader :kinds, :digest, :type, :doc
 
-        # type: wim.item_type.show's result (a Hash: name, kinds, states, schema, ...)
-        def initialize(type)
-          @type = type.to_h.transform_keys(&:to_s)
-          doc = @type.fetch("schema")
-          doc = JSON.parse(doc) if doc.is_a?(String)
-          @doc = doc
-          @digest = Digest::SHA256.hexdigest(JSON.generate(@type))[0, 16]
-          @defs = doc.fetch("$defs", {})
-          kind = build_kind
-          @kinds = { kind.name => kind }
+        # type: wim.item_type.show's result (a Hash: name, kinds, states, schema, ...); more: the
+        # store's other types, read as it is (rsm.report_type.show's), each a kind of its own
+        def initialize(type, *more)
+          types = [type, *more].compact.map { it.to_h.transform_keys(&:to_s) }
+          @type = types.first
+          @doc = doc_of(@type)
+          @digest = Digest::SHA256.hexdigest(JSON.generate(types.size == 1 ? @type : types))[0, 16]
+          @kinds = types.to_h do |t|
+            kind = build_kind(t)
+            [kind.name, kind]
+          end
         end
 
         def kind(name) = @kinds.fetch(name.to_s)
@@ -87,12 +90,20 @@ module Anfs
 
         private
 
-        def build_kind
-          name = @type.fetch("name")
-          fields = @doc.fetch("properties").to_h { |field, prop| [field, build_field(name, field, prop)] }
+        def doc_of(type)
+          doc = type.fetch("schema")
+          doc.is_a?(String) ? JSON.parse(doc) : doc
+        end
+
+        # A type's kind, its $refs resolved in its own $defs
+        def build_kind(type)
+          name = type.fetch("name")
+          doc = doc_of(type)
+          @defs = doc.fetch("$defs", {})
+          fields = doc.fetch("properties").to_h { |field, prop| [field, build_field(name, field, prop)] }
           Kind.new(name: name, plural: name.pluralize, key: "id", fields: fields,
-                   required: @doc.fetch("required", []), kinds: Array(@type["kinds"]),
-                   states: Array(@type["states"]).map { it.is_a?(Hash) ? it["name"] || it[:name] : it }.compact)
+                   required: doc.fetch("required", []), kinds: Array(type["kinds"]),
+                   states: Array(type["states"]).map { it.is_a?(Hash) ? it["name"] || it[:name] : it }.compact)
         end
 
         def build_field(owner, name, prop)

@@ -23,10 +23,16 @@ module Anfs
     # where the tool's list runs wim's whole load after every change (3 s; anfs-a58qo).
     class Gateway
       # The view a kind's rows are read through, the method its writes are, and its records' type
-      # in the store engine, by kind (the tool that owns it declares the view: wim's views.sql)
+      # in the store engine, by kind (the tool that owns it declares the view: wim's views.sql,
+      # rsm's). A report has no write: rsm writes it once, from its definition (a snapshot)
       KINDS = {
-        "item" => { view: "wim", update: "wim.item.update", type: "items" }
+        "item" => { view: "wim", update: "wim.item.update", type: "items" },
+        "report" => { view: "rsm", type: "reports" }
       }.freeze
+
+      # The store's other document types, each read once at load beside the item type, by kind:
+      # the method of the tool that keeps it (Quire's type as the store applies it)
+      TYPES = { "report" => "rsm.report_type.show" }.freeze
 
       # The exits that say a store is not reachable from here: not found, used wrongly (no store of
       # that name), not loaded
@@ -71,6 +77,16 @@ module Anfs
       # The store's item type (wim.item_type.show: Quire's type as the store applies it): a Hash
       def item_type(store:) = raw("wim.item_type.show", { "store" => store })
 
+      # Its other types (TYPES: the report type, rsm.report_type.show), each a Hash; a type whose
+      # tool is not installed here (its method not found) is left out, and so is its kind
+      def types(store:)
+        TYPES.filter_map do |_kind, method|
+          raw(method, { "store" => store })
+        rescue ::Anfs::SDK::MethodNotFound
+          nil
+        end
+      end
+
       # The store of a name (its id, wsm repository id or label; nil: the current directory's):
       # dsm.store.show's Hash; StoreNotReachable when no store of that name answers here
       def store(name)
@@ -111,7 +127,8 @@ module Anfs
       def update(kind, store:, id:, assignment:, version: nil)
         params = { "store" => store, "id" => id, "assignment" => assignment, "yes" => true }
         params["if"] = version if version
-        raw(spec(kind).fetch(:update), params)
+        method = spec(kind).fetch(:update) { raise NotSupported, "a #{kind} is written by its tool alone (read only)" }
+        raw(method, params)
       end
 
       def inspect = "#<#{self.class.name} #{url} #{calls} calls>"

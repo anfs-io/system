@@ -58,14 +58,16 @@ module Anfs
           )
 
           # The result of psm.skill.show: the object with the fields asked (Array<String>), by (Array<String>),
-          # how (String, nil), links (Array<Hash>), name (String, nil), path (String, nil), ref (String, nil),
-          # skill (String, nil), skill_md (String, nil), status (String, nil).
+          # how (String, nil), kind (String, nil), links (Array<Hash>), name (String, nil), path (String, nil),
+          # ref (String, nil), requires (Array<String>), skill (String, nil), skill_md (String, nil), status
+          # (String, nil).
           #
           # ShowResult::LinksItem: path (String, nil), state (String, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             asked: :array,
             by: :array,
             how: nil,
+            kind: nil,
             links: ::Anfs::SDK::Result.many(
               path: nil,
               state: nil
@@ -73,6 +75,7 @@ module Anfs
             name: nil,
             path: nil,
             ref: nil,
+            requires: :array,
             skill: nil,
             skill_md: nil,
             status: nil

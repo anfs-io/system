@@ -15,6 +15,7 @@ require_relative "tools/agm"
 require_relative "tools/cxm"
 require_relative "tools/dsm"
 require_relative "tools/fleet"
+require_relative "tools/rsm"
 require_relative "tools/tsm"
 require_relative "tools/wim"
 
@@ -480,6 +481,27 @@ module Anfs
       "fleet.git.check" => "read",
       "fleet.node.validate" => "read",
       "fleet.config.validate" => "read",
+      "rsm.report.list" => "read",
+      "rsm.report.show" => "read",
+      "rsm.report_type.show" => "read",
+      "rsm.definition.list" => "read",
+      "rsm.definition.show" => "read",
+      "rsm.entry.list" => "read",
+      "rsm.fact.list" => "read",
+      "rsm.activity.show" => "read",
+      "rsm.report.run" => "write",
+      "rsm.config.list" => "read",
+      "rsm.config.show" => "read",
+      "rsm.config.update" => "write",
+      "rsm.config.remove" => "write",
+      "rsm.git.history.list" => "read",
+      "rsm.git.history.show" => "read",
+      "rsm.git.diff" => "read",
+      "rsm.git.status" => "read",
+      "rsm.git.check" => "read",
+      "rsm.report.validate" => "read",
+      "rsm.definition.validate" => "read",
+      "rsm.config.validate" => "read",
       "tsm.node.join" => "terminal",
       "tsm.node.apply" => "terminal",
       "tsm.node.status" => "read",
@@ -738,6 +760,20 @@ module Anfs
       "fleet.git.status" => [Tools::Fleet::Git::StatusResult],
       "fleet.node.validate" => [Tools::Fleet::Node::ValidateResult],
       "fleet.config.validate" => [Tools::Fleet::Config::ValidateResult],
+      "rsm.report.list" => [Tools::Rsm::Report::ListResult],
+      "rsm.report.show" => Tools::Rsm::Report::ShowResult,
+      "rsm.report_type.show" => Tools::Rsm::ReportType::ShowResult,
+      "rsm.definition.list" => [Tools::Rsm::Definition::ListResult],
+      "rsm.definition.show" => Tools::Rsm::Definition::ShowResult,
+      "rsm.entry.list" => [Tools::Rsm::Entry::ListResult],
+      "rsm.config.list" => [Tools::Rsm::Config::ListResult],
+      "rsm.git.history.list" => [Tools::Rsm::Git::History::ListResult],
+      "rsm.git.history.show" => Tools::Rsm::Git::History::ShowResult,
+      "rsm.git.diff" => [Tools::Rsm::Git::DiffResult],
+      "rsm.git.status" => [Tools::Rsm::Git::StatusResult],
+      "rsm.report.validate" => [Tools::Rsm::Report::ValidateResult],
+      "rsm.definition.validate" => [Tools::Rsm::Definition::ValidateResult],
+      "rsm.config.validate" => [Tools::Rsm::Config::ValidateResult],
       "tsm.node.render" => Tools::Tsm::Node::RenderResult,
       "tsm.serve.list" => [Tools::Tsm::Serve::ListResult],
       "tsm.node.show" => Tools::Tsm::Node::ShowResult,
@@ -805,6 +841,9 @@ module Anfs
 
         # The fleet tool's methods
         def fleet = tool(:fleet, Tools::Fleet)
+
+        # The rsm tool's methods
+        def rsm = tool(:rsm, Tools::Rsm)
 
         # The tsm tool's methods
         def tsm = tool(:tsm, Tools::Tsm)

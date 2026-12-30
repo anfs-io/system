@@ -2,10 +2,11 @@
 
 module Anfs
   module Model
-    # The models built from a store's item type (keel, anfs-klmu0; seaside Q2): read once at load
-    # through the gateway (wim.item_type.show: Quire's type as the store applies it, hearth Q1 d;
-    # anfsd keeps it by the store's version), built in about a millisecond, in models (a Module:
-    # Item, the Unit model the tool's OpenRPC generates, Store). An app's extension files reopen
+    # The models built from a store's document types (keel, anfs-klmu0; seaside Q2): read once at
+    # load through the gateway (wim.item_type.show: Quire's type as the store applies it, hearth
+    # Q1 d; rsm.report_type.show, Quire 2's report, scholar; anfsd keeps them by the store's
+    # version), built in about a millisecond, in models (a Module: Item, Report, the Unit model
+    # the tool's OpenRPC generates, Store). An app's extension files reopen
     # them (load_extensions). The stores are reached by the gateway alone, named by their id on
     # every call.
     #
@@ -13,6 +14,7 @@ module Anfs
     #   Item = models.model(:item)
     #   Item.where(state: "ready").preload(:unit).each { ... }
     #   Item.in("rws").find("rws-0nwz").external_blocked_by.map(&:find)
+    #   models.model(:report).last.items      # the items its item_ids name; item.reports its inverse
     class Registry
       class << self
         # The registry built last: GlobalID's default locator resolves a store id through it
@@ -23,15 +25,18 @@ module Anfs
 
       # store: the store whose item type it builds from, and what Item.where reads (Store.current;
       # nil: the current directory's, as the tools take none);
-      # item_type: the type itself, read already (bin/models-dump --type); gateway: else one over
-      # client (Anfs::Model.client)
+      # item_type: the type itself, read already (bin/models-dump --type), or a list of the types
+      # read already, the item's first (then the report's); gateway: else one over client
+      # (Anfs::Model.client)
       def initialize(store:, client: nil, gateway: nil, item_type: nil, extensions: nil)
         @gateway = gateway || Gateway.new(client || Model.client)
         @stores = {}
         @generated = {}
         # a type given (read already) builds with no call: its store taken as named
         @current_id = item_type ? store.to_s : store_id!(store)
-        @schema = Quire::Schema.new(item_type || @gateway.item_type(store: @current_id))
+        types = item_type.is_a?(Array) ? item_type : [item_type].compact
+        types = [@gateway.item_type(store: @current_id), *@gateway.types(store: @current_id)] if types.empty?
+        @schema = Quire::Schema.new(*types)
         @models = Module.new
         @locator = Quire::Locator.new(self)
         build!
@@ -126,7 +131,7 @@ module Anfs
       def inspect = "#<#{self.class.name} #{@schema.label} store #{@current_id}>"
 
       # The tool whose list's rows a kind's view gives, by kind (Gateway::KINDS's view)
-      VIEW_ROWS = { "item" => "wim.item.list" }.freeze
+      VIEW_ROWS = { "item" => "wim.item.list", "report" => "rsm.report.list" }.freeze
 
       # The tool whose models are generated for the kinds a type names but does not describe
       GENERATED_TOOL = "Wim"

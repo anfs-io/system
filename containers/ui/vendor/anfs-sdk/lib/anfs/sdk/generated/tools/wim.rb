@@ -438,7 +438,8 @@ module Anfs
           #
           # The store is DIR, --store's or --space's, else the current directory's (FORMAT.md).
           # NAME is the word it is said by (FORMAT.md 2.4). STATE is written (draft, ready,
-          # done, dropped); PROGRESS is what git says, from the store's repos (the item's
+          # done, dropped; the store's quire.yml's); PROGRESS is what git says, from the store's repos (the
+          # item's
           # repo_names:, else its space's tree): active (a branch named for it, or its Dsm-Item
           # commits not merged), merged (all on a default branch), - (nothing). Filter by any
           # key, a comma list each: --state ready,draft --needs person --unit dsm (unit_id);
@@ -450,7 +451,7 @@ module Anfs
           # Method wim.item.list (wim list; aliases: ls). Grant: read. Package: anfs/wim.
           # Experimental: it may change or go in any release.
           #
-          # @param unblocked [Boolean] What can start now: ready, nothing open in its way
+          # @param unblocked [Boolean] What can start: its last open state, nothing in its way
           # @param blocked_by [String, Numeric] Only those blocked by one of these (blocked_by_ids; globs) (ids)
           # @param up [Boolean] The stores above it too, to the top (each row's store)
           # @param at [String, Numeric] The items at the store's commit rev (no progress) (rev)
@@ -605,15 +606,15 @@ module Anfs
 
           # One item, unit or catalog row: its fields, what git says of it, its files
           #
-          # REF is an id (anfs-7k3q), a name (falcon: an active item's,
-          # else the most recently closed one's, its id said), a path, a unit, or a row
+          # REF is an id (anfs-7k3q), a name (falcon: the one item that has it, open or
+          # closed, never reused), a path, a unit, or a row
           # of a unit's feature catalog (crm#deal-outcome: its item, else the row); a
           # document is dsm show's. --json: list's keys, then commit_log (each commit:
           # sha, repo, subject, merged), files, documents (its typed attachments and the
           # documents naming it: path, type, created_at, status, title, description,
           # relation), body and sections (the body's ## sections as text, by heading:
           # spec, plan, tasks, log, ...), fields (the front matter: its schema Quire's
-          # item, quire type show item); a unit's catalog, features (its rows: wim
+          # item, quire show item); a unit's catalog, features (its rows: wim
           # feature list has every column), items, documents and body. url: its page in
           # the anfs ui (ANFS_DSM_UI_URL; a catalog's row: its unit's page); --url prints
           # only that. An id of another store on the machine
@@ -658,19 +659,20 @@ module Anfs
           # Prints its path, then its link in the anfs ui when ANFS_DSM_UI_URL is set
           # (--json: id, path, url). Commit it with your paths (Dsm-Item: <id>), or --commit.
           # An active item is given a name (FORMAT.md 2.4): a word of dsm's list no
-          # active item has, unless --name gives one; one another active item has (or an
-          # id, a unit's) is refused (73). Its research: dsm doc create --attach <id>.
+          # item has had (two or three once they are spent), unless --name gives one; one
+          # another item has, open or closed (or an id, a unit's), is refused (73). Its research: dsm doc create
+          # --attach <id>.
           #
           # Method wim.item.create (wim create; aliases: new). Grant: write. Package: anfs/wim.
           # Experimental: it may change or go in any release.
           #
           # @param kind [String, Numeric] plan, bug, idea (the default) or task (kind)
           # @param unit [String, Numeric] The unit it belongs to (unit)
-          # @param state [String, Numeric] draft (the default), ready, done or dropped (state)
+          # @param state [String, Numeric] One of the store's (draft, the default) (state)
           # @param blocked_by [String, Numeric] Items to be done first (comma-separated) (ids)
           # @param needs [String, Numeric] person: a step only the person can take (who)
           # @param body [String, Numeric] Its Markdown under the title (- is stdin) (file)
-          # @param name [String, Numeric] The word it is said by (a-z only) (word)
+          # @param name [String, Numeric] The word it is said by (a-z; two or three joined by -) (word)
           # @param field [String, Numeric, Array<String, Numeric>] priority repo_names tags created_at
           #   (key=value; repeatable)
           # @param commit [Boolean] Commit it and its unit's list (Dsm-Item: <id>)
@@ -728,18 +730,19 @@ module Anfs
           # Change an item's state, priority, unit_id, blocked_by_ids or more
           #
           # Each FIELD=VALUE in one write and one commit (git commit --only) with
-          # Dsm-Item: <id>. state is draft, ready, done or dropped: it writes closed_at:
-          # (done, dropped: the time; taken out otherwise) and a line in its ## Log (the
-          # time, who, --note); done is refused while the item's commits are on a branch
-          # not merged (it names the branch), and warned of when no commit in the
-          # space's repos names it yet. priority 0 (highest) to 4; unit_id a unit's id;
+          # Dsm-Item: <id>. state is the store's (draft, ready, done, dropped; quire.yml's
+          # and its moves): it writes closed_at: (done, dropped: the time; taken out
+          # otherwise) and a line in its ## Log (the time, who, --note); done is refused
+          # while the item's commits are on a branch not merged (it names the branch),
+          # and warned of when no commit in the space's repos names it yet. priority 0 (highest) to 4; unit_id a
+          # unit's id;
           # blocked_by_ids item ids, comma-separated (each must be an item); needs person (a
           # step only the person can take; its **Needs the person:** marker is the
           # body's), empty when it is taken; tags comma-separated words; name the word
-          # it is said by (FORMAT.md 2.4: a-z only, none another active item has). An
-          # empty value, or -, takes the field out. A closed item made active again
-          # keeps its name unless an active item has it now: then it is given a new
-          # one. Its unit's list of items is rewritten (both units' when unit_id
+          # it is said by (FORMAT.md 2.4: a word of a-z, or two or three joined by -;
+          # none another item has, never reused). An empty value, or -, takes the field
+          # out. A closed item made active again keeps its name (one with none is given
+          # a word). Its unit's list of items is rewritten (both units' when unit_id
           # changes).
           # --if VERSION: refused (75), nothing written, when the item is no longer at
           # the version it was read at (show's and list's version: its file's blob).
@@ -1580,7 +1583,7 @@ module Anfs
           # The document type a store's items are (Quire's item: QUIRE.md in anfs/quire),
           # as the store applies it: its kinds, its workflow states each in a category
           # (open, active, done, dropped), the defaults, the tags with a meaning and its
-          # fields. --json is quire type show item's object as it is, the schema whole
+          # fields. --json is quire show item's object as it is, the schema whole
           # (x-quire-association, $defs); a store's own values (its quire.yml) are
           # applied here once egret lands. The SDK's models read it once per store.
           #
