@@ -71,6 +71,8 @@ module Views
             plain "Items"
             a(href: paths.items_path(unit: @unit), class: "text-sm font-normal text-primary",
               data: { turbo_frame: "_top" }) { "All of them, filtered ›" }
+            a(href: paths.graph_path(unit: @unit), class: "text-sm font-normal text-primary",
+              data: { turbo_frame: "_top" }) { "Their graph ›" }
           end
           render Views::Items::List.new(result: @list, filters: @filters, path: paths.unit_path(@unit, repo: false),
                                         params: @params)

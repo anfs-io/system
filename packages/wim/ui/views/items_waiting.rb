@@ -33,7 +33,10 @@ module Views
         here = WimUi.at(paths, "/items/waiting")
         @back = @at.zero? ? here : "#{here}?at=#{@at}" # an item's way back here
         section(class: "items-waiting-list max-w-3xl", aria_label: "Items waiting on you") do
-          next p(class: "text-sm text-muted-foreground") { "Nothing waits on you." } if @waiting.empty?
+          if @waiting.empty?
+            next render(Views::Empty.new(title: "Nothing waits on you.", compact: true,
+                                         description: "An item that needs you (needs: person) shows here."))
+          end
 
           stepper
           @waiting.each_with_index { |(project, item), index| card(project, item, index) }
@@ -94,7 +97,7 @@ module Views
         end
 
         rows = Array(@messages.rows)
-        return p(class: "mt-6 text-sm text-muted-foreground") { "No message waits on you." } if rows.empty?
+        return render(Views::Empty.new(title: "No message waits on you.", compact: true, class: "mt-6")) if rows.empty?
 
         # its id the installed app's Messages shortcut's (anfs/ui's manifest: /admin/items/waiting#messages)
         section(class: "items-messages-list mt-6 max-w-3xl", aria_labelledby: "messages") do

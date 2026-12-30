@@ -25,8 +25,8 @@ module Views
       def view_template
         section(class: "items-stats", data: { since: @since || "14d" }) do
           h2(class: "items-section-title") { @unit ? "Statistics of #{@unit}" : "Statistics" }
-          next p(class: "muted text-sm") { "Statistics are one store's: open a space's Items." } if @admin
-          next p(class: "muted text-sm") { "wim could not count: #{@result&.error}" } unless @result&.ok?
+          next one_store if @admin
+          next failed unless @result&.ok?
 
           @stats = @result.rows
           windows
@@ -38,6 +38,13 @@ module Views
       end
 
       private
+
+      def failed = render(Views::Empty.new(title: "wim could not count", description: @result&.error.to_s))
+
+      def one_store
+        render Views::Empty.new(title: "Statistics are one store's",
+                                description: "Open a space's Items: its statistics are its store's.")
+      end
 
       def windows
         nav(class: "items-stats-windows mb-3 flex flex-wrap gap-2 text-sm", aria_label: "Window") do

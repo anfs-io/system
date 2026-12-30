@@ -18,7 +18,11 @@ module Views
       # questions: dsm question list <id>'s result, its rows Hashes (the answer panel: Answers;
       # WimUi::Questions.hashes), nil none read
       # graph: wim graph show <id>'s result (its Dependencies section), nil none read
-      def initialize(item:, record: nil, id: nil, back: "/items", questions: nil, may_act: true, graph: nil)
+      # peek: drawn in the peek (Views::Peek, elk Q7): no breadcrumb, one column, the properties
+      # under the heading, not the page's selection (no keys)
+      def initialize(item:, record: nil, id: nil, back: "/items", questions: nil, may_act: true, graph: nil,
+                     peek: false)
+        @peek = peek
         @item = item
         @record = record
         @graph = graph
@@ -28,12 +32,16 @@ module Views
         @may_act = may_act
       end
 
+      def peek? = @peek
+
       def view_template
-        render Views::Crumbs.new(trail: WimUi.trail(@back, @id || @item&.id, paths.items_path))
+        render Views::Crumbs.new(trail: WimUi.trail(@back, @id || @item&.id, paths.items_path)) unless @peek
         return failure(@item) if @item.is_a?(Anfs::Result)
         return missing unless @item
 
         @shown = @record&.ok? ? @record.rows : nil
+        return peeked if @peek
+
         # The item is the selection (S, P, ⌘. act on it); not drawn as a selected row. On a wide
         # desktop the item and its side panel are panes, each scrolling on its own (the ui-kit's
         # .pane-layout, anfs-0326r); under that the page scrolls as one, the side panel (questions,
@@ -46,17 +54,7 @@ module Views
               heading
               needs
             end
-            div(class: "min-w-0 max-w-3xl lg:mt-4") do
-              if @shown then sections
-              elsif @record then failure(@record)
-              end
-              render Graph.new(result: @graph, id: @item.id, back: @back) if @graph
-              if @shown
-                render Documents.new(record: @shown)
-                render Refs.new(record: @shown, back: @back)
-              end
-              timeline
-            end
+            div(class: "min-w-0 max-w-3xl lg:mt-4") { document }
           end
           # Beside the document: its questions, then its properties
           div(class: "items-side flex min-w-0 flex-col gap-4 *:shrink-0 max-lg:order-first") do
@@ -67,6 +65,32 @@ module Views
       end
 
       private
+
+      # The body: its sections, its dependencies, its documents and refs, its timeline
+      def document
+        if @shown then sections
+        elsif @record then failure(@record)
+        end
+        render Graph.new(result: @graph, id: @item.id, back: @back) if @graph
+        if @shown
+          render Documents.new(record: @shown)
+          render Refs.new(record: @shown, back: @back)
+        end
+        timeline
+      end
+
+      # In the peek: the heading and the ask, its questions, its properties, then the body, one column
+      def peeked
+        article(class: "items-item items-peek flex min-w-0 flex-col gap-4", data: { id: @item.id }) do
+          div do
+            heading
+            needs
+          end
+          render Answers.new(result: @questions, id: @item.id, may_act: @may_act) if @questions
+          aside(class: "items-properties", aria_label: "Properties") { properties }
+          div(class: "min-w-0") { document }
+        end
+      end
 
       # No item of that id in the page's store (a 404)
       def missing
@@ -389,6 +413,16 @@ module Views
           end
         end
       end
+    end
+
+    # The item as the peek's frame answers it (a request with Turbo-Frame: peek): its view alone, in
+    # the frame Turbo takes from the response
+    class Peeked < Phlex::HTML
+      register_element :turbo_frame
+
+      def initialize(item) = @item = item
+
+      def view_template = turbo_frame(id: Views::Peek::FRAME) { render @item }
     end
   end
 end

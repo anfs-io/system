@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
-# The item graph and the store's statistics, the plain pages (elk, anfs-m8uj0, Q1-Q3, Q8, Q15, Q17;
-# dill's phase 1): /items/graph on wim graph show --all --json, /items/stats on wim stats show
+# The item graph and the store's statistics (elk, anfs-m8uj0, Q1-Q6, Q8, Q15, Q17; dill's phases 1
+# and 2a): /items/graph on wim graph show --all --json (the map), /items/stats on wim stats show
 # --json. The fixtures are those commands' real --json (wim's stats.bats store, acme: 2026-12-30,
 # $HOME as /home/me): graph-all.json, graph-all-unit-gamma.json (--unit gamma: its one item, waiting
 # on alpha's acme-a1a1), stats.json (14d), stats-90d.json (--since 90d).
@@ -55,33 +55,63 @@ end
 
 # /items/graph
 class WimGraphPageTest < WimPagesBase
-  test "lists every open item by layer, the recommended one first with wim's reason, in the rail" do
+  # The map's store: graph-all.json and the gamma item graph-all-unit-gamma.json has (acme-g1g1,
+  # waiting on alpha's acme-a1a1); the models' items its rows as wim list gives them (the fields the
+  # filters read), so the page's two reads agree
+  def fixtures
+    @fixtures ||= begin
+      rows = fixture("graph-all.json") + fixture("graph-all-unit-gamma.json").select { it["unit_id"] == "gamma" }
+      list = rows.map do |row|
+        row.slice("id", "title", "state", "unit_id", "priority", "blocked_by_ids")
+           .merge("kind" => "task", "needs" => nil, "tags" => [], "name" => nil, "store" => nil,
+                  "created_at" => "2026-12-30T09:00:00+08:00", "closed_at" => nil)
+      end
+      super.merge(["wim.graph.show", { "all" => true, "store" => repo }] => rows,
+                  ["wim.item.list", { "store" => repo }] => list)
+    end
+  end
+
+  test "the open items on the map, the recommended one selected and its bar, beside the list's filters" do
     get "/anfs-dev/items/graph"
 
     assert_predicate(last_response, :ok?)
     assert_includes(reads, ["wim.graph.show", { "all" => true, "store" => repo }])
-    next_item = body[%r{<div class="items-graph-next.*?</div>}m]
-    assert_has(next_item, 'data-recommended="acme-a5a5"', "Next: ", "/anfs-dev/items/acme-a5a5",
-               "ready, nothing open in its way")
-    assert_has(body, 'data-layer="0"', "Layer 0: can start (3)", 'data-layer="1"', "Layer 1 (3)",
-               "3 ready next", 'title="acme-a2a2, acme-a6a6, acme-a7a7"', "6 open items")
-    refute_has(body, "outside the unit", "flowchart")
-    assert_has(body, 'href="/anfs-dev/items/graph"', 'href="/anfs-dev/items/stats"')
+    assert_has(body, 'class="graph-map"', 'data-graph-at-value="acme-a5a5"', "Now<span class=\"chip\">1</span>",
+               "1 step away<span class=\"chip\">4</span>", 'data-from="acme-a1a1" data-to="acme-g1g1"',
+               "Independent<span class=\"chip\">2</span>", 'data-peek="acme-a4a4"',
+               "Recommended · ready, nothing open in its way", "Waits on acme-a1a1", "Unblocks 3 · 3 ready next",
+               "7 open items", 'id="item-filters"')
+    # its tab among the segments; the peek, ready for a link or ?item=
+    assert_has(body, 'href="/anfs-dev/items/graph" aria-current="page"', 'href="/anfs-dev/items/stats"',
+               'data-peek-href-value="/anfs-dev/items/__ID__"')
+    refute_has(body, "Outside the filter", "flowchart")
   end
 
-  test "a unit's: its open items and what they wait on, the others outside it" do
+  test "a unit's (the Unit filter): its items, and what they wait on pulled in, outside the filter" do
     get "/anfs-dev/items/graph", unit: "gamma"
 
-    assert_includes(reads, ["wim.graph.show", { "all" => true, "unit_id" => "gamma", "store" => repo }])
-    assert_has(body, "Graph of gamma", "outside the unit", "Nothing in scope can start now.")
-    get "/anfs-dev/items/graph", unit: "../x"
-    assert_includes(reads, ["wim.graph.show", { "all" => true, "store" => repo }])
+    assert_equal(1, reads.count { it.first == "wim.graph.show" })
+    assert_has(body, "2 open items, 1 outside the filter", "Outside the filter", 'data-graph-at-value="acme-a1a1"',
+               'data-id="acme-g1g1"')
+    refute_has(body, 'data-id="acme-a6a6"', "Recommended")
   end
 
-  test "says when wim could not read it, and that Admin's is no store's" do
+  test "?at= selects a card, anything else the recommended one; Ready is the ready items and theirs" do
+    get "/anfs-dev/items/graph", at: "acme-a6a6"
+    assert_has(body, 'data-graph-at-value="acme-a6a6"', "acme-a6a6 · Item acme-a6a6 ↗")
+    get "/anfs-dev/items/graph", at: "../x"
+    assert_has(body, 'data-graph-at-value="acme-a5a5"')
+    get "/anfs-dev/items/graph", state: "ready"
+    assert_has(body, 'href="/anfs-dev/items/graph?state=ready" aria-current="page"', 'data-id="acme-a6a6"')
+    refute_has(body, 'data-id="acme-g1g1"', 'data-id="acme-a2a2"')
+  end
+
+  test "nothing matches: the empty state and its way out; a failed read; Admin's is no store's" do
+    get "/anfs-dev/items/graph", q: "zzz"
+    assert_has(body, 'data-slot="empty"', "No open item matches", 'href="/anfs-dev/items/graph"', "Clear the filters")
     fixtures[["wim.graph.show", { "all" => true, "store" => repo }]] = { "exit" => 2, "error" => "boom" }
     get "/anfs-dev/items/graph"
-    assert_has(body, "wim could not read the graph")
+    assert_has(body, "wim could not read the graph", "boom")
     get "/admin/items/graph"
     assert_predicate(last_response, :ok?)
     assert_has(body, "The graph is one store")

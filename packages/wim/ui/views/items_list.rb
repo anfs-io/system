@@ -185,7 +185,7 @@ module Views
         tr(class: ROW, data: row_data(item)) do
           td(class: "#{CELL} id truncate text-xs text-muted-foreground") { id_alias(item) }
           td(class: "#{CELL} max-sm:order-last max-sm:block max-sm:w-full max-sm:min-w-0") do
-            a(href: item_href(item.id, item.repo), title: item.title,
+            a(href: item_href(item.id, item.repo), title: item.title, data: peek(item),
               class: "title block truncate font-medium hover:no-underline after:absolute after:inset-0") do
               item.title
             end
@@ -371,7 +371,7 @@ module Views
             needs_mark(item)
             blocked_mark(item)
           end
-          a(href: item_href(item.id, item.repo),
+          a(href: item_href(item.id, item.repo), data: peek(item),
             class: "items-card-title text-sm font-medium hover:no-underline after:absolute after:inset-0") do
             item.title
           end

@@ -95,8 +95,10 @@ Anfs::Plugin.define("items", label: "Items") do
     # Admin's pages are every store's (project WimUi::EVERY): its rows link to their spaces' pages
     admin = WimUi.org(self).nil?
     may_act = may_act?
+    # ?item=<id>: the item the page opens in its peek (elk Q7), one of the page's store's
+    peek = r.params["item"].to_s[WimUi::ID] unless admin
     page = lambda do |title, view, bar = nil|
-      plugin_page(title, Views::Items::Page.new(project:, projects:, failed:, view:, bar:, may_act:))
+      plugin_page(title, Views::Items::Page.new(project:, projects:, failed:, view:, bar:, may_act:, peek:))
     end
     # The store's items and those of each store above it (its parent spaces' docs: anfs-hw0r8), each
     # row its store's (a facet when there are two); in Admin every store's. The list's are the
@@ -130,12 +132,17 @@ Anfs::Plugin.define("items", label: "Items") do
                                                             at: r.params["at"].to_i, multi: projects.size > 1,
                                                             may_act:, answered:))
     end
-    # The item graph (elk Q1-Q3): every open item of the page's store (?unit=: the unit's, and what
-    # they wait on), the recommended one first (wim graph show --all); Admin's is no store's
+    # The item graph (elk Q1-Q6): every open item of the page's store, the recommended one first
+    # (wim graph show --all), filtered by the list's filters over the models' items (?unit= its Unit
+    # facet), read at once; ?at= the selection; Admin's is no store's
     r.get "graph" do
-      unit = WimUi.unit_param(r.params["unit"])
-      result = plugin.read { it.wim.graph.show(all: true, unit_id: unit, store: project.repo) } if project && !admin
-      page.call("Graph", Views::Items::GraphPage.new(result:, unit:, admin:))
+      next page.call("Graph", Views::Items::GraphPage.new(admin: true)) if admin || !project
+
+      list, result = WimUi.concurrently(items, -> { plugin.read { it.wim.graph.show(all: true, store: project.repo) } })
+      filters = WimUi::Filters.parse(r.query_string, list&.ok? ? Array(list.rows) : [])
+      path = WimUi.at(self, "/items/graph")
+      page.call("Graph", Views::Items::GraphPage.new(result:, filters:, path:, at: r.params["at"].to_s[WimUi::ID]),
+                Views::Items::Sidebar.new(filters:, path:, counts: false))
     end
     # The store's statistics (elk Q8, Q15): wim stats show over ?since= (14d by default), ?unit=
     r.get "stats" do
@@ -165,8 +172,13 @@ Anfs::Plugin.define("items", label: "Items") do
         # and its dependency graph both ways (anfs-rbv2c; wim graph show), at once (WimUi::Models.page)
         item, record, graph, questions = (WimUi::Models.page(self, plugin, project, id) if project)
         response.status = 404 if project && item.nil?
-        page.call(id, Views::Items::Item.new(item:, record:, id:, back: WimUi.back(r.params["back"], items_path),
-                                             questions: WimUi::Questions.hashes(questions), may_act:, graph:))
+        view = Views::Items::Item.new(item:, record:, id:, back: WimUi.back(r.params["back"], items_path),
+                                      questions: WimUi::Questions.hashes(questions), may_act:, graph:,
+                                      peek: env["HTTP_TURBO_FRAME"] == Views::Peek::FRAME)
+        # The peek's frame asks for the item alone (Views::Peek: its body, in the frame, no layout)
+        next Views::Items::Peeked.new(view) if view.peek?
+
+        page.call(id, view)
       end
       # A change to it: the one write its params name (state=done, priority=2), as a job, in the
       # page's store (the path's: no request names one)

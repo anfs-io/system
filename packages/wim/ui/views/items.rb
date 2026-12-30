@@ -88,6 +88,10 @@ module Views
 
       def item_link(id, repo: nil) = a(href: item_href(id, repo)) { id }
 
+      # A link that opens the item in the peek (Views::Peek, elk Q7): one of the page's store's (an
+      # item of a store above opens its own page)
+      def peek(item) = (item.respond_to?(:repo) && item.repo ? {} : { peek: item.id })
+
       # An item's page, carrying the page it was opened from (@back: a list as it is, for the item's
       # breadcrumb; Anfs::Back), none when that is the plain list; repo: its project when not the
       # page's (Waiting on you: every project's)
@@ -162,14 +166,18 @@ module Views
 
       HEAD = "items-head mb-3 flex flex-wrap items-center gap-x-4 gap-y-2"
       # The work's views (anfs-rp3dk: Questions and Search are dsm's plugin's pages, in the rail)
-      TABS = [["List", "/items"], ["Board", "/items/board"], ["Waiting on you", "/items/waiting"]].freeze
-      FILTERED = ["/items", "/items/board"].freeze
+      # (elk Q9: a segmented control, the ui-kit's Views::Segmented; the graph beside Board, Q17)
+      TABS = [["List", "/items"], ["Board", "/items/board"], ["Graph", "/items/graph"],
+              ["Waiting on you", "/items/waiting"]].freeze
+      FILTERED = ["/items", "/items/board", "/items/graph"].freeze
       # The tabs' paths (plugin.rb's), with the project when the page named one
-      TAB_PATHS = { "/items" => :items_path, "/items/board" => :board_path }.freeze
-      HERE = { "List" => "/items", "Board" => "/items/board", "Waiting" => "/items/waiting" }.freeze
+      TAB_PATHS = { "/items" => :items_path, "/items/board" => :board_path, "/items/graph" => :graph_path }.freeze
+      HERE = { "List" => "/items", "Board" => "/items/board", "GraphPage" => "/items/graph",
+               "Waiting" => "/items/waiting" }.freeze
 
-      # bar: the filter sidebar (List and Board: Sidebar), nil elsewhere; may_act: the viewer may write
-      def initialize(project:, projects:, failed:, view:, bar: nil, may_act: true)
+      # bar: the filter sidebar (List, Board and Graph: Sidebar), nil elsewhere; may_act: the viewer
+      # may write; peek: the item the peek opens with (?item=)
+      def initialize(project:, projects:, failed:, view:, bar: nil, may_act: true, peek: nil)
         @project = project
         @projects = projects
         @failed = failed
@@ -177,6 +185,7 @@ module Views
         @bar = bar
         @filters = bar&.filters
         @may_act = may_act
+        @peek = peek
       end
 
       def view_template
@@ -188,6 +197,9 @@ module Views
             filtered
             menus if @may_act
           end
+          # An item read beside the list (elk Q7): its links' data-peek, or ?item=; outside the frame,
+          # so a filter's reload keeps it
+          render Views::Peek.new(href: paths.item_path(Views::Peek::PLACEHOLDER), open: @peek) if @project
         end
       end
 
@@ -205,7 +217,8 @@ module Views
 
       def tabs
         h1(class: "sr-only") { "Items" }
-        render Views::PageTabs.new(tabs: TABS.map { |label, href| [label, tab(href)] }, current: here, label: "Items")
+        render Views::Segmented.new(segments: TABS.map { |label, href| [label, tab(href)] }, current: here,
+                                    label: "Items")
       end
 
       def below_head

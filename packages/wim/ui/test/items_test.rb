@@ -795,6 +795,16 @@ class WimItemTest < WimItemsBase
     refute_has(body, "items-refs")
   end
 
+  test "answers the peek's frame with the item alone: no layout, no breadcrumb, not the selection (elk Q7)" do
+    header "Turbo-Frame", "peek"
+    get "/admin/items/anfs-skck"
+
+    assert_predicate(last_response, :ok?)
+    assert_match(/\A<turbo-frame id="peek">/, body)
+    assert_has(body, "items-peek", "A Linear-style ui over dsm items", 'aria-label="Properties"', "stack@03da2d3")
+    refute_has(body, "<html", 'aria-label="breadcrumb"', "pane-layout", "data-keys-row", "data-item-page")
+  end
+
   test "says so when the store has no item of that id: a 404" do
     get "/admin/items/anfs-zzzz"
 
@@ -842,7 +852,8 @@ class WimFeaturesTest < WimItemsBase
 
     assert_predicate(last_response, :ok?)
     assert_has(reads, ["wim.feature.list", { "unit_arg" => "crm", "store" => repo }])
-    assert_has(body, "crm: features", "4 features, in build order: 1 done, 1 scheduled as items, 1 deferred.")
+    assert_has(body, "crm: features", "4 features, in build order: 1 done, 1 scheduled as items, 1 deferred.",
+               'href="/admin/items/graph?unit=crm"', "Their graph ›")
     features = body.scan(/<td class="title">(?:<a [^>]*>|<span>)([^<]+)</).flatten
     assert_equal(["Contacts", "Filters, sort | search", "Duplicate merge", "Deal outcome"], features)
     assert_has(body, 'data-href="/admin/items/anfs-skck?back=%2Fadmin%2Funits%2Fcrm"',
@@ -937,7 +948,7 @@ class WimWaitingTest < WimItemsBase
 
     get "/admin/items/waiting"
 
-    assert_has(body, "Nothing waits on you.", "No message waits on you.")
+    assert_has(body, "Nothing waits on you.", "No message waits on you.", 'data-slot="empty"')
     refute_has(body, "Messages for you</h2>")
   end
 
@@ -1342,13 +1353,24 @@ class WimOrganizationTest < WimItemsBase
     refute_has(body, "repo=rws")
   end
 
+  test "a row's title opens its item in the peek, the page's ?item= at once; a card's on the Board (elk Q7)" do
+    get "/rws/items", item: "anfs-skck"
+
+    assert_has(body, 'data-peek="anfs-skck"', '<dialog class="peek"', 'data-peek-href-value="/rws/items/__ID__"',
+               'data-peek-open-value="anfs-skck"', 'href="/rws/items/anfs-skck" class="peek-expand"')
+    get "/rws/items/board"
+    assert_has(body, 'data-peek="anfs-skck"', 'data-peek-open-value=""')
+    get "/rws/items", item: "../x"
+    assert_has(body, 'data-peek-open-value=""')
+  end
+
   test "a sub-space's pages read the store it uses, and link under its path" do
     get "/rws/infra/items"
 
     assert last_response.ok?
     assert_has(body, 'href="/rws/infra/items/board"', 'data-href="/rws/infra/items/')
     refute_has(body, "repo=")
-    tabs = body[%r{<nav[^>]*class="page-tabs.*?</nav>}m]
+    tabs = body[%r{<nav[^>]*class="segmented.*?</nav>}m]
     assert_has(tabs, 'href="/rws/infra/items/board"')
     refute_has(tabs, 'href="/rws/items/board"') # the rail's are the organisation's (its root space's)
     get "/rws/infra/items/rws-udlp"

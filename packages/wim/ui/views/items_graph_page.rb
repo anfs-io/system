@@ -2,98 +2,141 @@
 
 module Views
   module Items
-    # The item graph (/<org>/<space>/items/graph; elk, anfs-m8uj0, Q1-Q3; dill's phase 1, the plain
-    # page): wim graph show --all --json's rows, every open item of the store (?unit=: the unit's,
-    # and what they wait on), the recommended one first with its reason in words (wim's: the head of
-    # wim list --unblocked among the rows in scope), then the layers: each row its state, id, title,
-    # how many it unblocks and how many would be ready next, and "outside the unit" for a
-    # prerequisite of another. No chart: phase 2a draws the map (Anfs::GraphLayout).
+    # The item graph (/<org>/<space>/items/graph; elk, anfs-m8uj0, Q1-Q6; dill's phase 2a): the
+    # ui-kit's map (Views::GraphMap, Anfs::GraphLayout's columns of distance) of the store's open
+    # items (wim graph show --all), filtered as the list is (the same sidebar, lib/filters.rb: ?unit=
+    # is its Unit facet), each shown item's open prerequisites pulled in and said to be outside the
+    # filter, so a chain is never cut; Ready is the state=ready filter. The selection (?at=, else
+    # the recommended item, wim's) is lit with its path; its bar's link, and each independent
+    # item's, opens the peek. Admin's is no store's.
     class GraphPage < Phlex::HTML
       include Parts
 
-      # result: wim graph show --all's; unit: the ?unit= asked (nil: every open item); admin: no
-      # store's page (Admin's: every store's), which has no graph
-      def initialize(result:, unit: nil, admin: false)
+      LEGEND = [%w[ready Ready], %w[active Active], ["waiting", "Draft or waiting"]].freeze
+
+      # The map, its marks the items' (a state's shape, P0 and P1, what waits on you)
+      class Map < Views::GraphMap
+        include Parts
+
+        private
+
+        def mark(card) = card.item ? state_icon(card.item) : super
+
+        def badges(card)
+          return unless card.item
+
+          priority_mark(card.item)
+          needs_mark(card.item)
+        end
+      end
+
+      # result: wim graph show --all's; filters: the list's (lib/filters.rb), over the models' items;
+      # path: the page's; at: the selection asked (?at=); admin: no store's page (Admin's)
+      def initialize(result: nil, filters: nil, path: nil, at: nil, admin: false)
         @result = result
-        @unit = unit
+        @filters = filters
+        @path = path
+        @at = at
         @admin = admin
       end
 
       def view_template
-        section(class: "items-graph-page", data: { graph: @unit || "all" }) do
-          h2(class: "items-section-title") { @unit ? "Graph of #{@unit}" : "Graph" }
-          next p(class: "muted text-sm") { "The graph is one store's: open a space's Items." } if @admin
+        section(class: "items-graph-page flex min-h-0 flex-col gap-3") do
+          next one_store if @admin
           next failed unless @result&.ok?
 
-          @rows = Array(@result.rows)
-          next p(class: "muted text-sm") { "No open item#{" in #{@unit}" if @unit}." } if @rows.empty?
-
-          recommended
-          p(class: "muted m-0 mb-2 text-sm") { summary }
-          layers
+          ready_toggle
+          render Map.new(cards:, at: @at, recommended: @recommended, legend: LEGEND, empty:,
+                         label: "The item graph") { clear_link if @filters.any? }
         end
       end
 
       private
 
-      def failed = p(class: "muted text-sm") { "wim could not read the graph: #{@result&.error}" }
+      def one_store
+        render Views::Empty.new(title: "The graph is one store's",
+                                description: "Open a space's Items: its graph is its store's open items.")
+      end
+
+      def failed
+        render Views::Empty.new(title: "wim could not read the graph", description: @result&.error.to_s)
+      end
+
+      def empty
+        return { title: "No open item matches", description: "A filter hides the rest." } if @filters.any?
+
+        { title: "No open item", description: "Every item here is done or dropped." }
+      end
+
+      def clear_link = a(href: @filters.cleared(@path), class: "text-sm font-medium") { "Clear the filters" }
+
+      # Every open item, or the ready ones (the state filter: state=ready)
+      def ready_toggle
+        all = @filters.without(@path, "state")
+        ready = @filters.only(@path, "state", "ready")
+        states = Array(@filters.active.find { |facet, _| facet.key == "state" }&.last)
+        current = if states.empty? then all
+                  elsif states == ["ready"] then ready
+                  end
+        div(class: "flex flex-wrap items-center gap-3") do
+          render Views::Segmented.new(segments: [["All open", all], ["Ready", ready]], current:, label: "Show")
+          p(class: "m-0 text-sm text-muted-foreground") { summary }
+        end
+      end
 
       def summary
-        open = @rows.count(&:depth)
-        "#{open} open item#{"s" unless open == 1}#{" with what they wait on" if @unit}; layer 0 can start."
+        size = cards.size
+        outside = cards.count(&:outside)
+        "#{size} open item#{"s" unless size == 1}#{", #{outside} outside the filter" if outside.positive?}"
       end
 
-      # The recommended item and why, in wim's words; none when nothing in scope can start
-      def recommended
-        row = @rows.find(&:recommended)
-        div(class: "items-graph-next mb-3 rounded-lg border border-border px-3 py-2 text-sm",
-            data: { recommended: row&.id }) do
-          next plain("Nothing in scope can start now.") unless row
-
-          span(class: "font-semibold") { "Next: " }
-          a(href: item_href(row.id), class: "font-mono text-xs") { row.id }
-          plain " "
-          span { row.title.to_s }
-          p(class: "m-0 mt-1 text-muted-foreground") { row.reason.to_s }
+      # The open items the filters show (the graph's rows: wim's order, the recommended first), and
+      # each one's open prerequisites, transitively (outside the filter)
+      def cards
+        @cards ||= begin
+          rows = Array(@result.rows).select { it.depth || it.cycle }
+          by_id = rows.to_h { [it.id, it] }
+          shown = @filters.apply.map(&:id).select { by_id.key?(it) }
+          ids = prerequisites(shown, by_id)
+          items = @filters.items.to_h { [it.id, it] }
+          @recommended = rows.find { it.recommended && ids.include?(it.id) }&.id
+          rows.select { ids.include?(it.id) }.map { card(it, items[it.id], ids, outside: !shown.include?(it.id)) }
         end
       end
 
-      def layers
-        ol(class: "items-graph-layers m-0 list-none space-y-3 p-0 text-sm") do
-          WimUi::Graph.layers(@rows).each do |depth, rows|
-            li(data: { layer: depth.nil? ? "closed" : depth }) do
-              h3(class: "m-0 mb-1 text-xs font-semibold text-muted-foreground") { layer_title(depth, rows) }
-              ul(class: "m-0 list-none space-y-1 p-0") { rows.each { node(it) } }
-            end
-          end
+      def prerequisites(shown, by_id)
+        ids = shown.dup
+        ids.each do |id| # grows as it walks
+          Array(by_id.fetch(id).blocked_by_ids).each { ids << it if by_id.key?(it) && !ids.include?(it) }
         end
+        ids.to_set
       end
 
-      def layer_title(depth, rows)
-        return "Closed (#{rows.size})" if depth.nil?
-
-        "Layer #{depth}#{": can start" if depth.zero?} (#{rows.size})"
+      def card(row, item, ids, outside:)
+        blockers = Array(row.blocked_by_ids).select { ids.include?(it) }
+        Views::GraphMap::Card.new(id: row.id, step: (row.depth unless row.cycle), blockers:, title: row.title,
+                                  href: item_href(row.id), status: status(row, item), outside:, item:,
+                                  reasons: reasons(row, blockers, outside))
       end
 
-      def node(row)
-        li(class: "flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5", data: { id: row.id }) do
-          state_icon(row)
-          a(href: item_href(row.id), class: "shrink-0 font-mono text-xs") { row.id }
-          span(class: "min-w-0 truncate #{"font-semibold" if row.recommended}", title: row.title) { row.title.to_s }
-          facts(row)
-        end
+      # ready: can start (ready, nothing open in its way); active: work on it; waiting: anything else
+      def status(row, item)
+        column = if item then WimUi.column(item)
+                 elsif row.blocked then "blocked"
+                 else row.state
+                 end
+        { "ready" => "ready", "active" => "active" }.fetch(column.to_s, "waiting")
       end
 
-      def facts(row)
-        fact("unblocks #{row.unblocks_count}") if row.unblocks_count.to_i.positive?
-        ready = Array(row.ready_next_ids).size
-        fact("#{ready} ready next", title: Array(row.ready_next_ids).join(", ")) if ready.positive?
-        fact("outside the unit") if row.in_scope == false
-        badge("cycle", "warn", title: "In a loop of blocked_by_ids: wim validate") if row.cycle
-      end
-
-      def fact(text, title: nil)
-        span(class: "shrink-0 text-xs text-muted-foreground tabular-nums", title:) { text }
+      # Why it is where it is, in words: the bar's
+      def reasons(row, blockers, outside)
+        ready_next = Array(row.ready_next_ids).size
+        [(row.reason if row.recommended),
+         ("Waits on #{blockers.join(", ")}" if row.blocked && blockers.any?),
+         ("Unblocks #{row.unblocks_count}" if row.unblocks_count.to_i.positive?),
+         ("#{ready_next} ready next" if ready_next.positive?),
+         ("In a loop of blocked_by_ids: wim validate" if row.cycle),
+         ("Outside the filter: a prerequisite of what it shows" if outside)].compact
       end
     end
   end
