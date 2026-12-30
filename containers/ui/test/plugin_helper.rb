@@ -58,7 +58,9 @@ class PluginTest < UiTest
     @plugin_tools = FakeTools.new do |method, params|
       data = answer.call(method, params)
       failed = data.is_a?(Hash) && data.key?("exit")
-      failed ? FakeTools.failure(data["error"].to_s, exit: data["exit"], command: method.split("."), code: data["code"]) : data
+      next data unless failed
+
+      FakeTools.failure(data["error"].to_s, exit: data["exit"], command: method.split("."), code: data["code"])
     end
     # what anfsd keeps by store version is never kept by the ui (Anfs::KeptByVersion), as on a ui
     # whose API is anfsd's socket
