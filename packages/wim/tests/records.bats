@@ -48,7 +48,7 @@ setup() {
   [ "${#lines[@]}" -eq 3 ]
 }
 
-@test "show: by id, by its name, by path; its fields, its files; a unit; no such ref is exit 1" {
+@test "show: by id, by its name, by path; its fields, its files; a unit; no such ref is exit 66 (not found)" {
   run wim show acme-k3q7
   [ "$status" -eq 0 ]
   [[ "$output" == *"Id: acme-k3q7"*"Kind: plan"*"State: ready"*"Title: Build the one"*"Unit: alpha"* ]]
@@ -61,7 +61,7 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"The first unit"* ]]
   run wim show acme-zzzz
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 66 ]
   run wim show
   [ "$status" -eq 64 ]
 }

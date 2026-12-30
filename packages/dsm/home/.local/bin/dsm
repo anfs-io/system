@@ -943,7 +943,7 @@ cmd_store_list() {
   local i only="" r out c up above sp k rules=""
   _stores_load
   if _wsm_source; then
-    _project_of_source "$REPLY" || anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$(anfs_display "$REPLY"): no document store (no space's dsm.stores names it)"
+    _project_of_source "$REPLY" || anfs_fail_next "$EX_NOSTORE" "dsm store list" "$(anfs_display "$REPLY"): no document store (no space's dsm.stores names it)"
     only="$REPLY"
   fi
   {
@@ -991,15 +991,15 @@ cmd_store_show() {
     _locate "${CLI_OPT[path]}" || true
     anfs_canon_reply "$L_DIR"
     _project_of_dir "$REPLY" && [[ "$WHERE" == source ]] ||
-      anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$(anfs_display "$L_PATH"): in no document store"
+      anfs_fail_next "$EX_NOSTORE" "dsm store list" "$(anfs_display "$L_PATH"): in no document store"
   elif _wsm_source; then
     [[ -z "${1:-}" ]] || cli_usage_err "give a store, or --space, not both"
-    _project_of_source "$REPLY" || anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$(anfs_display "$REPLY"): no document store (no space's dsm.stores names it)"
+    _project_of_source "$REPLY" || anfs_fail_next "$EX_NOSTORE" "dsm store list" "$(anfs_display "$REPLY"): no document store (no space's dsm.stores names it)"
   elif [[ -n "${1:-}" ]]; then
-    _store_named "$1" || anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$1: no such store or space"
+    _store_named "$1" || anfs_fail_next "$EX_NOSTORE" "dsm store list" "$1: no such store or space"
   else
     # none named: the current directory's, as dsm list finds it (its work tree, or a repo of its)
-    _project_here || anfs_fail_next "$EX_NOTFOUND" "dsm store list" "no document store here: give a store, --space or --path"
+    _project_here || anfs_fail_next "$EX_NOSTORE" "dsm store list" "no document store here: give a store, --space or --path"
   fi
   i="$REPLY"
   anfs_field store "${P_NAME[$i]}"
@@ -1072,12 +1072,12 @@ cmd_store_path() {
   local d
   _stores_load
   if [[ -n "${1:-}" ]]; then
-    _store_named "$1" || anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$1: no such store or space"
+    _store_named "$1" || anfs_fail_next "$EX_NOSTORE" "dsm store list" "$1: no such store or space"
   else
-    _project_here || anfs_fail_next "$EX_NOTFOUND" "dsm store list" "no document store here: give a store or a space"
+    _project_here || anfs_fail_next "$EX_NOSTORE" "dsm store list" "no document store here: give a store or a space"
   fi
   d="${P_SPATH[$REPLY]}"
-  [[ -d "$d" ]] || anfs_fail_next "$EX_NOTFOUND" "dsm store show ${P_NAME[$REPLY]}" "${P_NAME[$REPLY]}: its clone is not here ($(anfs_display "$d"))"
+  [[ -d "$d" ]] || anfs_fail_next "$EX_NOSTORE" "dsm store show ${P_NAME[$REPLY]}" "${P_NAME[$REPLY]}: its clone is not here ($(anfs_display "$d"))"
   printf '%s\n' "$d"
 }
 # update's <field>=: the fields it changes (config update's assignment is config.sh's settings)

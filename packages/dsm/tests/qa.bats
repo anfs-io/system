@@ -66,7 +66,7 @@ ask_three() {
   run dsm ask acme-k3q7 --question "Ok?" --type maybe
   [ "$status" -eq 64 ]
   run dsm ask acme-nope --question "Ok?"
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 66 ]
   [ "$(yqv '.rounds | length')" = 1 ]
 }
 
@@ -95,7 +95,7 @@ ask_three() {
   run dsm answer acme-k3q7 Q1 maybe
   [ "$status" -eq 64 ]
   run dsm answer acme-k3q7 Q9 yes
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 66 ]
   # a note alone changes only the note; - takes it out
   run dsm answer acme-k3q7 Q2 --note "for now"
   [ "$(yqv '.rounds[0].questions[1].note')" = "for now" ]
@@ -180,7 +180,7 @@ ask_three() {
   [ "$(jq length <<< "$output")" = 3 ]
 }
 
-@test "question show: one question of an item, through detail.sh; q2 as Q2; none is 1" {
+@test "question show: one question of an item, through detail.sh; q2 as Q2; none is 66 (not found)" {
   ask_three
   dsm answer acme-k3q7 Q3 mac >/dev/null
   run dsm question show acme-k3q7 q3
@@ -191,9 +191,9 @@ ask_three() {
   run dsm question show acme-k3q7 Q3 --json
   [ "$(jq -r '.id + ":" + .state + ":" + .value + ":" + (.round | tostring) + ":" + (.options | join(","))' <<< "$output")" = "Q3:answered:mac:1:mac,linux,arm" ]
   run dsm question show acme-k3q7 Q9
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 66 ]
   run dsm question show acme-x9z2 Q1
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 66 ]
   # a question is a noun of its own, its record the first argument (anfs-gptfs Q28): dsm.question.*
   [ "$(dsm __schema | jq -r '[.methods[].name | select(test("question\\.(list|show)$"))] | join(" ")')" = "dsm.question.list dsm.question.show" ]
 }

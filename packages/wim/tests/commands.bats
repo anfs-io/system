@@ -93,7 +93,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(sed -n '/^### 2026-12-15$/,$p' "$f" | grep -c '^- ')" -eq 2 ]
   [ "$(git rev-parse HEAD)" = "$head" ]
   run wim log create acme-zzzz 'x'
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 66 ]
   run wim log create acme-k3q7
   [ "$status" -eq 64 ]
   run wim validate
@@ -125,7 +125,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ -z "$(ls -A "$XDG_CACHE_HOME/anfs/tools/dsm/tmp")" ]
 }
 
-@test "unit show (anfs-8a2g5): unit list's row of it, then its title, tags and items' ids; --json a detail; no such unit 1" {
+@test "unit show (anfs-8a2g5): unit list's row of it, then its title, tags and items' ids; --json a detail; no such unit 66" {
   item acme-d0n3-old "id: acme-d0n3\ntitle: Old\nkind: idea\nstate: done\nunit_id: alpha\n"
   git add -A && git commit -qm old
   run wim unit show alpha --json
@@ -143,7 +143,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [[ "$output" == *"Objective: The first unit"* ]]
   [[ "$output" == *$'Item ids:\n  - acme-d0n3\n  - acme-k3q7'* ]] || { echo "$output"; false; }
   run --separate-stderr wim unit show nope
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 66 ]
   [[ "$stderr" == *"nope: no such unit"* ]]
   # a read, its method wim.unit.show, kept by the store's version
   [ "$(wim __schema | jq -c '.methods[] | select(.name == "wim.unit.show") | [.["x-anfs-grant"], .["x-anfs-cache"]]')" = '["read","store"]' ]

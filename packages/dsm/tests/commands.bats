@@ -33,7 +33,7 @@ setup() {
 last_msg() { git log -1 --format=%B; }
 last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 
-@test "store show --path: the store a file is in, a file not made yet too; none: exit 1" {
+@test "store show --path: the store a file is in, a file not made yet too; none: exit 68 (no store)" {
   run dsm store show --path "$HOME/docs/BACKLOG.md" --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.store + " " + .source.path')" = "acme $HOME/docs" ]
@@ -41,9 +41,9 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(jf "$output" .store)" = acme ]
   cd "$HOME"
   run dsm store show --path "$HOME/code/README.md" --json
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 68 ]
   run dsm store show --path "$HOME/elsewhere/x.md"
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 68 ]
   run dsm store show acme --path "$HOME/docs/x.md"
   [ "$status" -eq 64 ]
 }
@@ -166,7 +166,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(jf "$output" '[.[].fields] | unique | tojson')" = '[null]' ]
 }
 
-@test "store show with no store: the current directory's, its files or a repo of its; none here: 1" {
+@test "store show with no store: the current directory's, its files or a repo of its; none here: 68 (no store)" {
   run dsm store show --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.store + " " + .source.path')" = "acme $HOME/docs" ]
@@ -174,7 +174,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(dsm store show --json | jq -r .store)" = acme ]
   cd "$HOME"
   run dsm store show
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 68 ]
 }
 
 @test "store path: by its name or a space (the store it reads); none: the current directory's; unknown: 1" {

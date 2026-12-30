@@ -39,7 +39,9 @@ DSM_ID_SHAPE="[a-z][a-z0-9]*-[0-9a-z]+"
 # by -; given out beside the id grammar (the store's rules: records.sh's _rec_rules)
 DSM_NAME_PAT="[a-z]+(-[a-z]+){0,2}"
 _DSM_HOT="${_DSM_HOT:-false}"
-EX_NOTFOUND="${EX_NOTFOUND:-1}"
+# The exits of its own (core's log.sh, AGENTS.md "Exit codes"): no such record, question, notice
+# or view; no such store (none here, none of that name, its clone not here)
+EX_NOTFOUND="$ANFS_EX_NOTFOUND" EX_NOSTORE="$ANFS_EX_NOSTORE"
 
 # The store's own files (FORMAT.md 2.6): its settings beside .anfs/id, and the map of its items'
 # commits from before dsm (dsm migrate: a line per commit and item, <sha> TAB <ref>)
@@ -722,10 +724,10 @@ _project_here() {
   if [[ -n "${ANFS_SPACE:-}" ]]; then
     _dsm_scope
     _ANFS_SPACE_OPT="" anfs_active_space || rc=$?
-    (( rc != 2 )) || anfs_fail_next "$EX_NOTFOUND" "wsm ls" "$_ANFS_ACTIVE_WHY"
+    (( rc != 2 )) || anfs_fail_next "$EX_NOSTORE" "wsm ls" "$_ANFS_ACTIVE_WHY"
     if (( rc == 0 )); then
       _store_of_space "$_ANFS_ACTIVE_SPACE" && { WHERE=space WHERE_SPACE="$_ANFS_ACTIVE_SPACE"; return 0; }
-      anfs_fail_next "$EX_NOTFOUND" "dsm store list" "$_ANFS_ACTIVE_SPACE (from ANFS_SPACE) reads no document store"
+      anfs_fail_next "$EX_NOSTORE" "dsm store list" "$_ANFS_ACTIVE_SPACE (from ANFS_SPACE) reads no document store"
     fi
   fi
   anfs_canon_reply "$PWD"; here="$REPLY"

@@ -184,7 +184,7 @@ setup() {
   run dsm record show alpha --text
   [ "${lines[1]}" = "type: unit" ]
   run dsm record show nothing
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 66 ]
 }
 
 @test "record create: placed by the type, its id and name given, generated: for an agent; a held name 73" {

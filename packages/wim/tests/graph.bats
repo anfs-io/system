@@ -160,9 +160,9 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by_ids | j
   run wim graph show alp-a2a2 --store alpha/docs --format mermaid
   [[ "$output" == *"alp_a1a1 --> alp_a2a2"* ]] && [[ "$output" == *"alp_a2a2 --> alp_a3a3"* ]]
   run wim graph show alp-nope --store alpha/docs
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 66 ]
   run wim graph show --unit nope --store alpha/docs
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 66 ]
   run wim graph show alp-a2a2 --store alpha/docs --format mermaid --json
   [ "$status" -eq 64 ]
 }

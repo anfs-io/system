@@ -76,7 +76,7 @@ setup() {
   [ "$(jf "$output" '.documents | map(.path) | sort | join(" ")')" = "adr/acme-002-plain-files.md standards/files.md" ]
   [[ "$(jf "$output" '.body')" == *"What alpha is."* ]]
   run dsm show nope/x.md
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 66 ]
 }
 
 @test "decisions: every ADR, newest first; superseded ones said; the units' D<n> are wim's" {

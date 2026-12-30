@@ -237,7 +237,7 @@ _nt_register() {
     while [[ -n "${NT_PARENT[$top]:-}" ]] && (( n++ < 64 )); do top="${NT_PARENT[$top]}"; done
     repo="${NT_DOCS[$top]:-}" from=default
   fi
-  [[ -n "$repo" ]] || anfs_fail_next 1 "dsm store show --space $s" "space $s has no register: its tree's top has no document store (dsm: {stores: {docs: ...}})"
+  [[ -n "$repo" ]] || anfs_fail_next "$EX_NOSTORE" "dsm store show --space $s" "space $s has no register: its tree's top has no document store (dsm: {stores: {docs: ...}})"
   for i in "${!P_NAME[@]}"; do
     [[ "${P_STATUS[$i]}" == ok && "${P_SID[$i]}" == "$repo" ]] || continue
     NT_RI="$i"; break

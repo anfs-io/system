@@ -127,15 +127,15 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(git rev-parse HEAD)" = "$head" ]
 }
 
-@test "state: used wrongly is 64; no such item is 1; --json is the result object" {
+@test "state: used wrongly is 64; no such item is 66; --json is the result object" {
   run wim update acme-k3q7 state=started
   [ "$status" -eq 64 ]
   run wim update acme-k3q7
   [ "$status" -eq 64 ]
   run wim update acme-zzzz state=done
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 66 ]
   run wim update alpha state=done
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 66 ]
   # a commit backs it: no warning on stderr beside the JSON
   git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'one\n\nDsm-Item: acme-k3q7')"
   run wim update acme-k3q7 state=done --json

@@ -248,7 +248,7 @@ _wim_source() {
   elif [[ -n "${CLI_OPT[space]:-}" ]]; then WM_LARGS=(--space "${CLI_OPT[space]}") WM_SARGS=(--space "${CLI_OPT[space]}")
   elif [[ -n "$dir" || -n "${CLI_OPT[source]:-}" ]]; then
     dir="${dir:-${CLI_OPT[source]}}"
-    [[ -d "$dir" ]] || anfs_fail_next 1 "dsm store list" "$dir: no such directory"
+    [[ -d "$dir" ]] || anfs_fail_next "$EX_NOSTORE" "dsm store list" "$dir: no such directory"
     dir=$(cd -P -- "$dir" && pwd -P)
     WM_LARGS=("$dir") WM_SARGS=(--source "$dir")
   elif [[ "$ref" == [a-z]*-* && "$ref" != *[!a-z0-9-]* ]] && ! dsm store path >/dev/null 2>&1 &&
@@ -483,10 +483,11 @@ _wim_load() {
 # beside it, <name>.<the version's hash>.tree (the newest two kept: a reader of the one before
 # has it still). Nothing in it is not read again from dsm; deleting it loses nothing.
 WM_CACHE_FORMAT=2
-# The exits (dsm's, alike): what is asked for exists already (an alias another item holds); no
-# such item, unit or feature
+# The exits (dsm's, alike; core's log.sh, AGENTS.md "Exit codes"): what is asked for exists
+# already (an alias another item holds); no such item, unit or feature; no such store (dsm's,
+# passed on)
 EX_EXISTS=73
-EX_NOTFOUND=1
+EX_NOTFOUND="$ANFS_EX_NOTFOUND" EX_NOSTORE="$ANFS_EX_NOSTORE"
 
 # 0 when the cache holds the store's records of <keys> at its version now: WM_CFILE (its
 # script), WM_CTREE (its tree); else 1, WM_CNAME and WM_CVER set for _wim_cache_put

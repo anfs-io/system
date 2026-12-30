@@ -92,7 +92,7 @@ machine() {
   run dsm show zzzzzzzzz1:bet-b2b2
   [ "$status" -eq 1 ] && [[ "$output" == *"no store zzzzzzzzz1 on this machine"* ]]
   run dsm show bet-zzzz
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 66 ]
 }
 
 # anfs-kkeka: a document was shown with its own store's links only; what other stores' refs: name

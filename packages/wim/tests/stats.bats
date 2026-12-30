@@ -132,7 +132,7 @@ setup() {
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '"\(.unit_id) \(.now.open) \([.done[].id] | join(","))"')" = "beta 1 acme-a3a3" ]
   run wim stats show --unit nope
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 66 ]
   # the text: the now line and the window
   run wim stats show
   [ "$status" -eq 0 ]

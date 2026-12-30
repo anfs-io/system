@@ -38,7 +38,7 @@ setup() {
   [ "$(jf "$output" '.[0] | "\(.done) \(.deferred) \(.p) \(.what) \(.line)"')" = "true false P1 ✓ people 17" ]
   [ "$(jf "$output" '.[2] | "\(.done) \(.deferred) \(.priority)"')" = "false true null" ]
   run wim feature list nope
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 66 ]
 }
 
 @test "features: a sibling units/<unit>.features.md, read whole; a unit with none" {
@@ -66,7 +66,7 @@ setup() {
   run wim show 'crm#contacts'
   [[ "$output" == *"Id: acme-k3q7"* ]]
   run wim show 'crm#nothing'
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 66 ]
 }
 
 @test "progress: Dsm-Item: <unit>#<slug> counts for the row, or for the item it names; dsm's history the same, asking wim" {

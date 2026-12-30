@@ -127,7 +127,7 @@ jq_() { jq -c "$@"; }
   [ "$output" = "[]" ]
 }
 
-@test "record list --view: read-only (the index unchanged, safe mode); --json only, no --sql, --at, --type or a list flag; no such view 1 (dsm's not found)" {
+@test "record list --view: read-only (the index unchanged, safe mode); --json only, no --sql, --at, --type or a list flag; no such view 66 (dsm's not found)" {
   run dsm record list --view wim --json
   [ "$status" -eq 0 ]
   db=$(ls "$XDG_CACHE_HOME"/anfs/tools/dsm/*.sqlite3 | head -n 1)
@@ -143,7 +143,7 @@ jq_() { jq -c "$@"; }
     [ "$status" -eq 64 ] || { echo "$extra: $status $output"; false; }
   done
   run --separate-stderr dsm record list --view nope --json
-  [ "$status" -eq 1 ]
+  [ "$status" -eq 66 ]
   [[ "$stderr" == *"--view nope: no view of that name (wim wim.units)"* ]]
   run dsm record list --view wim --json --where 'bad key=1'
   [ "$status" -eq 64 ]

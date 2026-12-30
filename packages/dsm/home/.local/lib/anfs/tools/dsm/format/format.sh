@@ -38,7 +38,7 @@ _fmt_source() {
     [[ -z "$dir" ]] || cli_usage_err "give a directory, or --store or --space, not both"
     FMT_SRC=$(cd -P "$REPLY" && pwd -P)
   elif [[ -n "$dir" ]]; then
-    [[ -d "$dir" ]] || fail "$EX_NOTFOUND" "$dir: no such directory"
+    [[ -d "$dir" ]] || fail "$EX_NOSTORE" "$dir: no such directory"
     FMT_SRC=$(cd -P "$dir" && pwd -P)
   elif _project_here; then
     i="$REPLY"
@@ -330,7 +330,7 @@ _fmt_git_history() {
   [[ -z "${CLI_OPT[rev]:-}" ]] || cli_usage_err "--rev: dsm reads each repo's default branch (--since and --until narrow it)"
   _fmt_source "${CLI_OPT[source]:-}"
   _fmt_require_v2
-  [[ -n "$FMT_PI" ]] || anfs_fail_next 1 "dsm store list" "$(anfs_display "$FMT_SRC"): no store dsm finds: it has no repos"
+  [[ -n "$FMT_PI" ]] || anfs_fail_next "$EX_NOSTORE" "dsm store list" "$(anfs_display "$FMT_SRC"): no store dsm finds: it has no repos"
   [[ -z "$since" ]] || { _fmt_git_time "$since" since; lo="$REPLY"; }
   [[ -z "$until" ]] || { _fmt_git_time "$until" until; hi="$REPLY"; }
   _fmt_load
@@ -427,7 +427,7 @@ _fmt_git_repo() {
   local sub="${1:-}" commit="${2:-}" top r c
   local -a repos=()
   _fmt_source "${CLI_OPT[source]:-}"
-  [[ -n "$FMT_PI" ]] || anfs_fail_next 1 "dsm store list" "$(anfs_display "$FMT_SRC"): no store dsm finds"
+  [[ -n "$FMT_PI" ]] || anfs_fail_next "$EX_NOSTORE" "dsm store list" "$(anfs_display "$FMT_SRC"): no store dsm finds"
   top=$(git -C "$FMT_SRC" rev-parse --show-toplevel 2>/dev/null) ||
     anfs_fail_next 1 "dsm store show" "$(anfs_display "$FMT_SRC"): the store is in no git repository"
   top=$(cd -P "$top" && pwd -P)

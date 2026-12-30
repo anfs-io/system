@@ -1313,7 +1313,7 @@ _rec_cmd_show() {
   if [[ "$ref" == *:* && "$ref" != *#* ]] && _ref_entry "$ref" && [[ -n "$RE_Q" ]]; then
     _ref_stores
     k="${REF_BYID[$RE_Q]:-}"
-    [[ -n "$k" ]] || anfs_fail_next "$EX_NOTFOUND" "dsm store list --json" "$ref: no store $RE_Q on this machine"
+    [[ -n "$k" ]] || anfs_fail_next "$EX_NOSTORE" "dsm store list --json" "$ref: no store $RE_Q on this machine"
     FMT_SRC="${P_SCANON[$k]}" FMT_PI="$k" ref="$RE_T" src0="$FMT_SRC" pi0="$k"
   elif [[ "${CLI_OPT[up]:-false}" == true ]]; then
     # --up: any ref in the stores above this one too, nearest first
@@ -1436,7 +1436,7 @@ _rec_cmd_branches() {
   local -a repos=() wl=()
   _fmt_source "${CLI_OPT[source]:-}"
   _fmt_require_v2
-  [[ -n "${FMT_PI:-}" ]] || anfs_fail_next 1 "dsm store list" "$(anfs_display "$FMT_SRC"): no store dsm finds: it has no repos"
+  [[ -n "${FMT_PI:-}" ]] || anfs_fail_next "$EX_NOSTORE" "dsm store list" "$(anfs_display "$FMT_SRC"): no store dsm finds: it has no repos"
   if [[ -n "$want" ]]; then
     _rec_find "$want" || anfs_fail_next "$EX_NOTFOUND" "dsm list" "$want: no record of $(anfs_display "$FMT_SRC")"
     want="$RF_ID"
