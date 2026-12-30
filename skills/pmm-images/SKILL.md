@@ -1,6 +1,6 @@
 ---
 name: pmm-images
-description: "Create or edit pmm VM image resources — the image.yml, cloud image or answer file (preseed.cfg / kickstart.ks), provision steps, files/, test.sh and README in an anfs source (a repo's images/<name>/, or ~/.config/anfs/tools/pmm/images/<name>/), and a machine's first boot (user_data:, cloud-init). Use when the user wants a new VM image, to add software or configuration to one (a provision step), to change a shipped image such as debian-13 without forking it (from: its own name), to point an image at an ISO or a distro's cloud image, to write a machine's user_data, to write a provisioner (what runs a kind of step, e.g. ansible), or to make `pmm image validate` pass."
+description: "Create or edit pmm VM image and machine resources — the image.yml, cloud image or answer file (preseed.cfg / kickstart.ks), provision steps, files/, test.sh and README in an anfs source (a repo's images/<name>/, or ~/.config/anfs/tools/pmm/images/<name>/), a machine's machine.yml (machines/<name>/: image, size, volumes, ports, media, provision, user_data) or a pmm.yml's machines, and the ISOs they use (iso's catalog, isos/isos.yml, and its store). Use when the user wants a new VM image or machine, to add software or configuration to one (a provision step), to change a shipped image such as debian-13 without forking it (from: its own name), to point an image at an ISO or a distro's cloud image, to add an ISO to the catalog or pull one, to write a machine's user_data, to write a provisioner (what runs a kind of step, e.g. ansible), or to make `pmm image validate` or `pmm validate` pass."
 ---
 
 # pmm image resources
@@ -315,6 +315,55 @@ as `shadowed`; both are built (core's build is recorded beside yours), and
 This adds to an image. To change what its **installer** does (partitioning, the mirror, the
 package set), make a root under a new name with `--copy`.
 
+## Machines
+
+A machine runs from an image's build (or is blank: an empty disk and `media:`). It is **defined**,
+a resource of kind `machines` (`machines/<name>/machine.yml` in a source, the local source's in
+`~/.config/anfs/tools/pmm/machines/`, or an entry under a project's `pmm.yml` `machines:`: `pmm
+help projects`), or was **run** (`pmm run <image>`: the command line's settings, kept in its
+`state.yml`, no resource). No command writes a machine resource: `pmm show --json` prints a run
+one's settings to copy into a machine.yml.
+
+```yaml
+# machines/<name>/machine.yml (after lgat's lgat-solana)
+description: One line
+image: solana-dev                # a name or <org>/<name>; none with media: is a blank machine
+size: medium                     # machines/sizes.yml; cpus, memory and disk override it
+cpus: 4
+memory: 6G
+disk: 80G                        # grows the disk; growing the filesystem is the image's job
+volumes: ["~/spaces/lgat:/workspace"]   # HOST:GUEST[:ro]; a relative HOST is from the directory
+ports: ["8080:80"]               # host:guest, on 127.0.0.1
+provision:                       # after its first up; again by `pmm apply` or `up --provision`
+  - sh: provision/10-forward.sh  # <provisioner>: <path from the resource's directory>
+```
+
+The other keys (`pmm help resource` is the reference): `media` (ISO ids or files, booted when the
+disk does not), `disks` (more qemu disks), `networks` (Linux), `environment` (what its steps see),
+`depends_on` (a project's machines), `user`, `arch`, `name`, `gui` (`window`, `vnc`, `none`),
+`nested`, `user_data` (below), `x-*` (ignored). `shares:`, `interfaces:` and `profile:` are gone:
+`validate` names the new key.
+
+- **Its name**: a source's resource makes `<source>-<name>` (`lgat/solana` is `lgat-solana`; a
+  directory already so named is not prefixed again), a local one its plain name, `name:` any.
+- **A step of the machine, not the image**: what every machine needs is an image step; a
+  `provision:` step is one machine's, sees `ANFS_PMM_MACHINE_NAME` and `ANFS_PMM_MACHINE_SOURCE`,
+  and an `anfs` step there gets the source that defines it.
+- It stays on the build it was made from until `pmm reset <machine>`; its disk, key and
+  `state.yml` are in `organizations/<org>/machines/<name>/` (the organisation that runs it).
+
+There is no `pmm machine` group: a machine's commands are pmm's own.
+
+| Command | Does |
+| --- | --- |
+| `pmm validate [<machine>...]` | machine.yml or a pmm.yml against the rules; `up` runs it first |
+| `pmm list`, `pmm show <machine>` | every machine, defined, made or running; one's settings, build, snapshots |
+| `pmm up [-n] [<machine>...]`, `pmm down` | make it the first time and start it; shut it down |
+| `pmm apply [-n] <machine>` | a running machine's `provision:` steps again |
+| `pmm shell`, `pmm exec <machine> -- <argv>`, `pmm logs` | log in; one command; what its last up logged |
+| `pmm snapshot create\|list\|remove`, `pmm reset <machine> [<snapshot>]` | save its disk; back to one, or onto the current build |
+| `pmm remove [-n] <machine>` | the machine and its snapshots; its resource is kept |
+
 ## A machine's first boot: user_data
 
 A machine on a cloud image (a pmm.yml entry, a machine.yml) can say what its first boot does, in
@@ -351,6 +400,27 @@ machines:
   machine's file.
 - `pmm exec <machine> -- <argv>` passes each word as one argument (nothing is parsed again);
   `pmm shell <machine> -- '<line>'` is a line for the guest's shell.
+
+## iso: the catalog and the store
+
+`iso` (anfs/iso's tool; `anfs iso` is it) owns the catalog (the entries: ISOs, above) and the
+**store**, `~/.cache/anfs/isos/`, each file checked against its pinned sha256. pmm (an image's ISO
+or cloud image, a machine's `media:`) and ventoy share it: a build or an up fetches what is not
+there. An argument is an id, `<source>/<id>`, `<id>@<version>` or a file name; `ANFS_ISO_ARCH`
+(or `--arch`) picks the architecture.
+
+| Command | Does |
+| --- | --- |
+| `iso catalog ls`, `iso catalog show <id>` | the entries and whether the store has each (`unresolved`: a product no `catalog pull` has found a release of); one's releases, files and sums |
+| `iso catalog pull [-n] [<id>...]` | asks the publishers for each product's newest release |
+| `iso catalog create <url-or-file> --id <id> --sha256 <hex>` | an entry of your own, in `~/.config/anfs/isos.yml` |
+| `iso source ls`, `iso source cd [<source>]` | the catalog files, in priority order; go to one |
+| `iso pull [-n] <id>...`, `iso path <id>` | download and verify ahead of a build; the release's file in the store |
+| `iso ls`, `iso rm`, `iso prune [-n]` | what the store has; delete (`pmm image prune` deletes no ISO) |
+
+An image's pinned release is never a stray to `prune`, however new the release `catalog pull`
+finds. `iso validate` has no rules yet (a skip row): pmm's `image validate` checks the ISO and
+cloud image rules itself.
 
 ## Builds and the key
 

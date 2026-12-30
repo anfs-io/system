@@ -103,10 +103,8 @@ machine has no `ANFS_DSM_UI_URL` (`dsm config list`); give the path, and say so.
 
 ## Reports
 
-Reports of what was done are rsm's (anfs/rsm): records of the store, `reports/<id>-<slug>.md`
-(Quire's report type). `rsm entry list` lists the space's entries, `rsm fact list <entry>` says
-what one would state, `rsm list` the ones written, `rsm show <id>` one. A report is written when the person
-asks: do not start one on your own.
+Reports of what was done are rsm's: records of the store, `reports/<id>-<slug>.md`. Load the
+`rsm-reports` skill for them (definitions, a space's entries, facts, reading a report).
 
 ## Validate
 
