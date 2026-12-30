@@ -561,8 +561,7 @@ module Views
 
     # Whether a value is a record's id by the rules of the store the event's space reads (the app's
     # stores: dsm's declarations through the SDK's Store), false when none gives them
-    def ref?(value) = (app.respond_to?(:stores) && app.stores&.ref?(value, space: @event["spacepath"])) || false
-
+    def ref?(value) = app.respond_to?(:stores) && app.stores ? app.stores.ref?(value, space: @event["spacepath"]) : false
     def path_method(name) = (app.method(name) if app.respond_to?(name))
 
     def attributes

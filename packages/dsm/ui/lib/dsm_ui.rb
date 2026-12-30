@@ -58,17 +58,13 @@ module DsmUi
     by_dir = by_id.invert
     Array(projects).filter_map do |project|
       repo = by_id.key?(project.source_id) ? project.source_id : by_dir[project.source]
-      project_with_rules(project, repo)
+      repo && project_of(project, repo).tap { remember_rules(project, repo) }
     end
   end
 
-  # Its Project (nil: no repo), its store's rules kept by repo (stores) as they are read
-  def project_with_rules(row, repo)
-    return unless repo
-
-    store = store_of(row)
-    @stores = stores.merge(repo => store).freeze if store
-    project_of(row, repo)
+  def remember_rules(row, repo)
+    store = store_of(row) or return
+    @stores = stores.merge(repo => store).freeze
   end
 
   # A store's rules, the SDK's Store object built from its row (its rules: dsm store list --json's),
