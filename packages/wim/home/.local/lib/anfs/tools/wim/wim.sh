@@ -282,9 +282,11 @@ _wim_store() {
 
 # The id grammar, the store engine's one definition (dsm's id_pattern: its store show's and index
 # --json's, anfs-89xei): WM_ID_RE (anchored) and WM_ID_PAT; asked of dsm once a run, unless a
-# store show or index already said it (WM_KNOWN_IDPAT)
+# store show or index already said it (WM_KNOWN_IDPAT): its store show (_wim_store, once a run,
+# no index read), else dsm index --json (a store no space names)
 _wim_id_grammar() {
   [[ -z "$WM_ID_RE" ]] || return 0
+  [[ -n "${WM_KNOWN_IDPAT:-}" ]] || _wim_store
   local p="${WM_KNOWN_IDPAT:-}" json
   if [[ -z "$p" ]]; then
     json=$(dsm index "${WM_LARGS[@]}" --json 2>/dev/null </dev/null) || json=""
