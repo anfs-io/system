@@ -85,6 +85,12 @@ run_hook() {
   while IFS= read -r line; do
     [[ -n "$line" ]] && settings+=("$line")
   done < <(dep_settings "$service" "$spec")
+  # a bind or unbind takes what the dependency's container.yml bind: declares (manifest.sh)
+  if [[ "$hook_name" == bind || "$hook_name" == unbind ]] && has_hook "$hook_name" "$dep" &&
+    ! bind_check "$dep" "$hook_name" "${settings[@]}"; then
+    anfs_warn "$(svc_name "$service")'s x-pcm.depends_on: $BIND_CHECK_ERR"
+    return 1
+  fi
   hook_run "$hook_name" "$dep" "$(svc_name "$service")" "${settings[@]}"
 }
 

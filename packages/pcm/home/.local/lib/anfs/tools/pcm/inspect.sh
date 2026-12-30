@@ -113,7 +113,7 @@ PCM_SHOW_DETAIL="container:Name status version from:- description upstream licen
 path running_from:- data data_size:- settings state_env:State shadowed_by also_in[] images[image,service] \
 depends_on[container,state] packages[] plugins[package,dir] used_by[container,state] env[]:Reads_env secrets[] provides \
 ingress{} ingress.hosts[] ingress.service ingress.port ingress.proxy \
-privileges[name,reason] mounts[set,target,read_only?,service] snapshots[name,active?] oneoffs[]:One-offs \
+bind{} privileges[name,reason] mounts[set,target,read_only?,service] snapshots[name,active?] oneoffs[]:One-offs \
 containers[name,status,ports] container_mounts[container,source,destination,read_only?] \
 declared[service,kind,value]:Declared_(not_created)"
 ! declare -F anfs_detail_declare >/dev/null || anfs_detail_declare show "$PCM_SHOW_DETAIL"
@@ -236,6 +236,10 @@ cmd_show() {
     anfs_field --text "${proxy:-no proxy}" proxy "$proxy"
     anfs_group_end
   fi
+  # container.yml's bind: what its hooks take and print (manifest.sh), its JSON as declared
+  local bjson
+  bjson=$(manifest_bind "$id")
+  [[ -z "$bjson" ]] || anfs_block --text "$(bind_text "$id")" bind "$bjson" --json
   local pkey preason pset pcsvc ptarget pro
   while IFS='|' read -r pkey preason; do
     [[ -z "$pkey" ]] || anfs_entry --text "$pkey: $preason" privileges "$pkey" "" "reason=$preason"

@@ -85,7 +85,8 @@ EOF
   printf '#!/usr/bin/env bash\ntrue\n' > "$T/src/a/containers/db/unbind"
   chmod +x "$T/src/a/containers/db/bind" "$T/src/a/containers/db/unbind"
   printf '# @type=string\nPOSTGRES_DB=db\n' > "$T/src/a/containers/db/.env.schema"
-  echo "version: 0.1.0" > "$T/src/a/containers/db/container.yml"
+  printf 'version: 0.1.0\nbind:\n  settings: {database: {type: string}}\n  outputs: {URL: {sensitive: true}}\n' \
+    > "$T/src/a/containers/db/container.yml"
   # app: depends on db and on a package (container.yml depends:); builds its image
   define "$T/src/a/containers" app 'x-pcm:
   depends_on:

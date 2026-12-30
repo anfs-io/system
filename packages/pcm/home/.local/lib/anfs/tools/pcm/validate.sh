@@ -684,6 +684,8 @@ _pcm_v_container() {
   _pcm_v plugins "$manifest" "its plugins are there" check_plugins "$svc"
   _pcm_v requires "$manifest" "requires: ranges of services it depends on" check_requires "$svc"
   _pcm_v lifecycle "$manifest" "lifecycle: its endoflife.date product, a hold's reason" check_lifecycle "$svc"
+  _pcm_v bind "$manifest" "bind: declares what its hooks take and print, and they take it" check_bind_schema "$svc"
+  _pcm_v bind.settings "$compose" "its depends_on settings are what each dependency's bind: takes" check_bind_settings "$svc"
   _pcm_v support "$manifest" "in support and up to date, as pcm upgrade -n last found" check_support "$svc"
   _pcm_v name "$compose" "no top-level name: of another" check_project_name "$svc"
   _pcm_v env.schema "$(svc_dir "$svc")/.env.schema" "declares what compose.yml uses" check_env_schema "$svc"

@@ -52,6 +52,11 @@ echo "PASSWORD=s3cret-value"
 echo "lower=ignored"'
   hook unbind 'echo "unbind: dropping for $ANFS_PCM_DEPENDENT"
 echo "dropped" >&2'
+  # what its hooks take and print (container.yml's bind:, manifest.sh)
+  printf '%s\n' 'version: 0.1.0
+bind:
+  settings: {database: {type: string}}
+  outputs: {URL: {sensitive: true}, PASSWORD: {sensitive: true}}' > "$T/src/a/containers/db/container.yml"
   load_sources
 }
 
@@ -221,6 +226,129 @@ services:
   [ "$status" -eq 0 ]
   [[ "$output" == *"DATABASE_URL: postgres://u:s3cret-value@db:5432/x"* ]] || { echo "$output"; return 1; }
   [[ "$output" == *"DB_PASSWORD: s3cret-value"* ]]
+}
+
+# db's container.yml with a bind: (manifest.sh's bind_check), and a hook that reads its settings
+declare_bind() {
+  printf '%s\n' 'version: 0.1.0
+bind:
+  settings:
+    database: {type: string, description: Its database, pattern: "^[a-z_]+$"}
+    role: {type: string, enum: [owner, reader]}
+    port: {type: integer}
+    grant: {type: array, items: {type: string, enum: [select, insert]}}
+    slug: {type: string, required: true}
+  outputs:
+    URL: {description: The URL, sensitive: true}
+    PASSWORD: {description: Its password, sensitive: true}' > "$T/src/a/containers/db/container.yml"
+  hook bind 'for arg in "$@"; do case "$arg" in database=*|role=*|port=*|grant=*|slug=*) ;; esac; done
+echo "URL=postgres://u:s3cret-value@db:5432/x"
+echo "PASSWORD=s3cret-value"'
+}
+
+@test "bind: a setting container.yml's bind: does not take, or a value it refuses, is a field error before anything starts" {
+  declare_bind
+  run cli_run bind db slug=s nope=1 </dev/null
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"db's bind takes no setting 'nope' (container.yml's bind: database, role, port, grant, slug)"* ]]
+  ANFS_JSON=true run --separate-stderr cli_run bind db slug=s database=Bad </dev/null
+  [ "$status" -eq 64 ]
+  [ "$(yq -p json -o json -I0 '[.field, .code]' <<< "$stderr")" = '["database","invalid"]' ]
+  [[ "$(yq -p json -r .error <<< "$stderr")" == "db's database matches ^[a-z_]+\$" ]]
+  run cli_run bind db slug=s role=admin </dev/null
+  [[ "$output" == *"db's role is one of: owner reader"* ]]
+  run cli_run bind db slug=s port=x </dev/null
+  [[ "$output" == *"db's port is an integer"* ]]
+  run cli_run bind db slug=s role=owner role=reader </dev/null
+  [[ "$output" == *"db's role is given once (it is no array)"* ]]
+  run cli_run bind db slug=s grant=drop </dev/null
+  [[ "$output" == *"db's grant is one of: select insert"* ]]
+  ANFS_JSON=true run --separate-stderr cli_run unbind db database=x </dev/null
+  [ "$status" -eq 64 ]
+  [ "$(yq -p json -o json -I0 '[.field, .code]' <<< "$stderr")" = '["slug","required"]' ]
+  [ ! -s "$COMPOSE_LOG" ]
+  [ ! -s "$HOOK_LOG" ]
+  # what it declares runs; an array's setting may be given more than once
+  touch "$RUNNING_FILE"
+  run --separate-stderr cli_run bind db slug=s database=shop role=owner port=5 grant=select grant=insert </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(cat "$HOOK_LOG")" == "bind|db|db|external|from-schema slug=s database=shop role=owner port=5 grant=select grant=insert" ]
+}
+
+@test "up: a dependent's depends_on settings that its dependency's bind: does not take fail before the hook runs" {
+  declare_bind
+  define "$T/src/a/containers" app 'x-pcm:
+  depends_on:
+    db:
+      slug: app
+      database: app
+      extra: 1
+services:
+  app:
+    image: docker.io/library/alpine:3'
+  load_sources
+  touch "$RUNNING_FILE"
+  PROVISIONED=()
+  run start_deps a/app
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"app's x-pcm.depends_on: db's bind takes no setting 'extra'"* ]]
+  [ ! -s "$HOOK_LOG" ]
+}
+
+@test "show: container.yml's bind:, as declared in --json, a line a setting and an output in the text" {
+  declare_bind
+  load_sources
+  ANFS_JSON=true run cli_run show db </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -o json -I0 '[.bind.settings.slug.required, .bind.outputs.URL.sensitive, (.bind.settings | keys)]' <<< "$output")" = '[true,true,["database","role","port","grant","slug"]]' ]
+  run cli_run show db </dev/null
+  [[ "$output" == *"Bind:"*"  setting slug (string, required)"*"  output URL (sensitive): The URL"* ]]
+  [[ "$output" == *"  setting database (string): Its database"* ]]
+}
+
+@test "validate: a bind hook declares its bind:, takes what it declares, and a dependent's settings are what it takes" {
+  rm "$T/src/a/containers/db/container.yml"
+  load_sources
+  run validate_services a/db
+  [[ "$output" == *"a/db"*"bind"*"fail"*"it has a bind hook but container.yml declares no bind:"* ]]
+  declare_bind
+  define "$T/src/a/containers" app 'x-pcm:
+  depends_on:
+    db:
+      slug: app
+      role: admin
+services:
+  app:
+    image: docker.io/library/alpine:3'
+  load_sources
+  run validate_services a/db a/app
+  [[ "$output" != *"a/db"*"bind "*"fail"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"a/app"*"bind.settings"*"fail"*"x-pcm.depends_on.db: db's role is one of: owner reader"* ]]
+  # the hook takes a key it does not declare; one it declares, the hook does not take
+  hook bind 'for arg in "$@"; do
+  case "$arg" in
+    database=*|role=*) ;;
+    port=*|grant=*) ;;
+    other=*) ;;
+  esac
+done'
+  printf '%s\n' 'version: 0.1.0
+bind:
+  settings:
+    database: {type: strin}
+    role: {wat: 1}
+    port: {}
+    grant: {}
+    slug: {}
+  outputs:
+    url: {}' > "$T/src/a/containers/db/container.yml"
+  load_sources
+  run validate_services a/db
+  [[ "$output" == *"bind.settings.database: type strin is one of string integer boolean array"* ]]
+  [[ "$output" == *"bind.settings.role: unknown key wat"* ]]
+  [[ "$output" == *"bind.outputs.url: an output is a KEY"* ]]
+  [[ "$output" == *"bind.settings.slug: the bind hook does not take slug="* ]]
+  [[ "$output" == *"the bind hook takes other= but container.yml's bind.settings does not declare it"* ]]
 }
 
 @test "completion: bind and unbind are commands, and take a service" {

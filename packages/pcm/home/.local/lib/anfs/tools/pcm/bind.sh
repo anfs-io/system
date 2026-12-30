@@ -12,7 +12,9 @@
 # The hook runs as `up` and `remove` run it for a dependent (hook_run, deps.sh): from the service's
 # directory under varlock, with ANFS_PCM_SERVICE, ANFS_PCM_PROJECT and ANFS_PCM_DEPENDENT (NAME, default
 # `external`), and the key=value settings as its arguments, as a dependent's depends_on map gives
-# them. bind starts the service first as `pcm up` does when it is not running, and waits for
+# them, each checked first against what its container.yml's bind: declares (bind_check: a
+# setting it does not take, or a value it refuses, is a field error, 64, before anything
+# starts). bind starts the service first as `pcm up` does when it is not running, and waits for
 # it to be healthy; unbind never starts it. bind's stdout is only the hook's KEY=VALUE lines. They are secrets: nothing logs them; the log names the keys.
 
 PCM_EXTERNAL_DEPENDENT=external
@@ -36,6 +38,9 @@ _hook_command_args() {
     anfs_warn "$HOOK_ID has no $hook_name hook (nothing to $hook_name for $HOOK_AS)"
     return 1
   fi
+  # what container.yml's bind: declares, before anything starts (manifest.sh)
+  bind_check "$HOOK_ID" "$hook_name" "${HOOK_SETTINGS[@]}" ||
+    cli_field_err "$BIND_CHECK_FIELD" "$BIND_CHECK_CODE" "$BIND_CHECK_ERR"
 }
 
 cmd_bind() {

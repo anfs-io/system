@@ -96,8 +96,23 @@ A service's container.yml beside its compose.yml says what it is:
   memory: 512m                              # what it needs; also its limit
   depends: [nats, anfsd]                    # packages it needs on the host
   plugins: ui.plugin                        # packages' code it takes (meta: path)
+  bind:                                     # what its bind and unbind hooks take,
+    settings:                               # and the KEY=VALUE lines bind prints
+      database: {type: string, description: Its database, pattern: '^[a-z_]+$'}
+      redirect: {type: array, items: {type: string}}   # given more than once
+      password: {type: string, sensitive: true}
+    outputs:
+      URL: {description: Its connection URL, sensitive: true}
 
 Every key but version is optional; an unknown one is a validate fail.
+bind: is a service with a bind hook's, required: a setting's words are JSON
+Schema's (type: string, integer, boolean or array; description, required,
+default, enum, pattern, an extended regular expression; items, an array's;
+sensitive), an output's description and sensitive. pcm bind, unbind and up
+refuse a setting it does not declare, or a value it does not allow, before
+anything starts (a field error); pcm validate checks the hook takes what it
+declares, and each dependent's x-pcm.depends_on settings; pcm show --json
+gives it as bind.
 depends: names packages as a package's depends: does (bare: every layer;
 source/name: that one), in its own source or a lower one. pcm up, install and
 run have ppm install them first (ppm install --if-missing --by

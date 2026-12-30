@@ -23,12 +23,14 @@
 #   lifecycle: {product: postgresql}        its endoflife.date product, and hold: "<reason>" for a
 #                                           pin kept deliberately: pcm upgrade -n's SUPPORT, validate's
 #                                           out of support (upgrade.sh: support)
+#   bind: {settings: {...}, outputs: {...}} what its bind and unbind hooks take and what bind
+#                                           prints (below: bind_check)
 #
 # Every key is optional beside version; an unknown one is a validate error. compose.yml stays
 # plain compose: nothing here moves into it. A service without a container.yml is still valid
 # (version -), with a warning.
 
-PCM_MANIFEST_KEYS="version description upstream license url memory toolkit depends plugins requires lifecycle"
+PCM_MANIFEST_KEYS="version description upstream license url memory toolkit depends plugins requires lifecycle bind"
 
 # MiB the podman machine gets on top of what its containers need: its own OS
 : "${ANFS_PCM_MACHINE_HEADROOM:=1024}"
@@ -258,4 +260,213 @@ cmd_machine_resize() {
   pcm_machine_resize "$mib" || return 1
   echo "pcm: the podman machine has $(mib_human "$mib")${have:+ (was $(mib_human "$have"))}"
   [[ -z "$others" ]] || echo "pcm: stopped with it: $others (start them again with pcm up)"
+}
+
+
+# --- bind: the settings a bind hook takes and the keys it prints -------------------------------
+#
+#   bind:
+#     settings:                            each key=value setting bind and unbind take
+#       database: {type: string, description: ..., pattern: '^[a-z_]+$'}
+#       slug: {type: string, required: true}
+#       redirect: {type: array, items: {type: string, pattern: ...}}   given once or more
+#       token: {type: string, enum: [read]}
+#       password: {type: string, sensitive: true}                       a secret: never logged
+#     outputs:                             the KEY=VALUE lines bind prints
+#       URL: {description: ..., sensitive: true}
+#
+# JSON Schema's words, as rpc.discover describes a command's params: type (string, integer,
+# boolean, array: a setting given more than once), description, required, default, enum,
+# pattern (an extended regular expression, as bash's =~ reads it; unanchored unless it says
+# ^...$), items (an array's: type, enum, pattern), sensitive. pcm show --json gives it as bind
+# (the toolkit API's pcm.container.show); pcm bind, unbind and up refuse a setting it does not
+# declare, or one it does that is not valid, before the hook runs (bind_check); pcm validate
+# checks it and the hook (validate.sh's bind rule), and each dependent's depends_on settings
+# against it (bind.settings).
+
+PCM_BIND_SETTING_KEYS="type description required default enum pattern items sensitive"
+PCM_BIND_OUTPUT_KEYS="description sensitive"
+PCM_BIND_TYPES="string integer boolean array"
+
+# Service $1's bind: as one line of JSON; empty when it declares none
+manifest_bind() {
+  local file
+  file=$(manifest_file "$1")
+  [[ -f "$file" ]] || return 0
+  yq -o json -I0 '.bind // "" | select(. != "")' "$file" 2>/dev/null || true
+}
+
+# Service $1's declared settings, a line each: name US type US required US enum (RS-joined) US
+# pattern US the items' type US their enum US their pattern; nothing when it declares no bind:
+_bind_settings() {
+  local file
+  file=$(manifest_file "$1")
+  [[ -f "$file" ]] || return 0
+  US=$'\x1f' RS=$'\x1e' yq eval 'strenv(US) as $us | strenv(RS) as $rs | .bind.settings // {} | to_entries | .[]
+    | [.key, (.value.type // "string"), ((.value.required // false) | tostring),
+    ((.value.enum // []) | map(tostring) | join($rs)), (.value.pattern // ""), (.value.items.type // "string"),
+    ((.value.items.enum // []) | map(tostring) | join($rs)), (.value.items.pattern // "")] | join($us)' "$file" 2>/dev/null
+}
+
+# Whether value $2 is a $1 (string integer boolean) in enum $3 (RS-joined) matching pattern $4;
+# the reason it is not in REPLY
+_bind_value_ok() {
+  local type="$1" v="$2" enum="$3" pattern="$4" e
+  REPLY=""
+  case "$type" in
+    integer) [[ "$v" =~ ^-?[0-9]+$ ]] || { REPLY="is an integer"; return 1; } ;;
+    boolean) [[ "$v" == true || "$v" == false ]] || { REPLY="is true or false"; return 1; } ;;
+  esac
+  if [[ -n "$enum" ]]; then
+    local -a es=()
+    IFS=$'\x1e' read -r -a es <<< "$enum"
+    for e in "${es[@]}"; do [[ "$v" != "$e" ]] || return 0; done
+    REPLY="is one of: ${es[*]}"
+    return 1
+  fi
+  if [[ -n "$pattern" ]] && ! [[ "$v" =~ $pattern ]]; then
+    REPLY="matches $pattern"
+    return 1
+  fi
+  return 0
+}
+
+# Check the key=value settings $3... for hook $2 (bind, unbind) of service $1 against its bind:
+# before the hook runs: a setting it does not declare, a value that is not valid, one given twice
+# that is no array, a required one missing. Nothing declared, nothing checked (pcm validate
+# fails the hook). 1, with the reason in BIND_CHECK_ERR, the setting's name in BIND_CHECK_FIELD
+# and cli_field_err's code in BIND_CHECK_CODE (unknown, invalid, required).
+bind_check() {
+  local svc="$1" hook="$2" s name v line type req enum pattern itype ienum ipattern known=""
+  shift 2
+  BIND_CHECK_ERR="" BIND_CHECK_FIELD="" BIND_CHECK_CODE=invalid
+  [[ -n "$(manifest_bind "$svc")" ]] || return 0
+  local -A decl=() given=()
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    decl[${line%%$'\x1f'*}]=$line
+    known+="${known:+, }${line%%$'\x1f'*}"
+  done < <(_bind_settings "$svc")
+  for s in "$@"; do
+    name=${s%%=*} v=${s#*=}
+    BIND_CHECK_FIELD=$name
+    if [[ -z "${decl[$name]+x}" ]]; then
+      BIND_CHECK_ERR="$(svc_name "$svc")'s $hook takes no setting '$name' (container.yml's bind: ${known:-none})"
+      BIND_CHECK_CODE=unknown
+      return 1
+    fi
+    IFS=$'\x1f' read -r _ type req enum pattern itype ienum ipattern <<< "${decl[$name]}"
+    if [[ "$type" == array ]]; then
+      _bind_value_ok "$itype" "$v" "$ienum" "$ipattern" ||
+        { BIND_CHECK_ERR="$(svc_name "$svc")'s $name $REPLY"; return 1; }
+    else
+      if [[ -n "${given[$name]:-}" ]]; then
+        BIND_CHECK_ERR="$(svc_name "$svc")'s $name is given once (it is no array)"
+        return 1
+      fi
+      _bind_value_ok "$type" "$v" "$enum" "$pattern" ||
+        { BIND_CHECK_ERR="$(svc_name "$svc")'s $name $REPLY"; return 1; }
+    fi
+    given[$name]=1
+  done
+  for name in "${!decl[@]}"; do
+    IFS=$'\x1f' read -r _ type req _ <<< "${decl[$name]}"
+    if [[ "$req" == true && -z "${given[$name]:-}" ]]; then
+      BIND_CHECK_FIELD=$name BIND_CHECK_CODE=required
+      BIND_CHECK_ERR="$(svc_name "$svc")'s $hook needs $name= (container.yml's bind: says it is required)"
+      return 1
+    fi
+  done
+  BIND_CHECK_FIELD=""
+  return 0
+}
+
+# What the hook's argument loop takes, a key a line: its case arms' <key>=*) patterns, and
+# [[ "$arg" == <key>=* ]] tests. Nothing when it reads none so (pcm validate cannot tell)
+_bind_hook_keys() {
+  grep -oE '^[[:space:]]*[a-z_][a-z0-9_]*=\*(\|[a-z_][a-z0-9_]*=\*)*\)|== *"?[a-z_][a-z0-9_]*=\*' "$1" 2>/dev/null |
+    grep -oE '[a-z_][a-z0-9_]*=\*' | sed 's/=\*$//' | sort -u
+}
+
+# pcm validate's bind: a service with a bind hook declares its bind: (settings and outputs, each
+# key's words JSON Schema's), and the hook takes the settings it declares, no more; bind:
+# without a hook is said
+check_bind_schema() {
+  local svc="$1" file json k bad hook
+  file=$(manifest_file "$svc")
+  hook="$(svc_dir "$svc")/bind"
+  json=$(manifest_bind "$svc")
+  if [[ -z "$json" ]]; then
+    [[ ! -x "$hook" ]] || v_error "$svc" "it has a bind hook but container.yml declares no bind: (its settings and outputs)" \
+      "add bind: {settings: {<key>: {type, description}}, outputs: {<KEY>: {description}}} (pcm help manifest)"
+    return 0
+  fi
+  [[ -x "$hook" ]] || v_warn "$svc" "container.yml declares bind: but it has no bind hook"
+  if [[ "$(yq eval '.bind | tag' "$file")" != '!!map' ]] ||
+    [[ -n "$(yq eval '.bind | keys | .[] | select(. != "settings" and . != "outputs")' "$file")" ]]; then
+    v_error "$svc" "container.yml: bind: is a map of settings and outputs"
+    return 0
+  fi
+  while IFS=$'\t' read -r k bad; do
+    [[ -n "$k" ]] || continue
+    v_error "$svc" "container.yml: bind.settings.$k: $bad"
+  done < <(yq eval '.bind.settings // {} | to_entries | .[] |
+    select(.value | tag != "!!map") | .key + "\tis a map (type, description, ...)"' "$file"
+    yq eval '.bind.settings // {} | to_entries | .[] | select(.value | tag == "!!map") | .key as $k | .value | keys | .[] |
+      select(test("^('"${PCM_BIND_SETTING_KEYS// /|}"')$") | not) | $k + "\tunknown key " + . + " (known: '"$PCM_BIND_SETTING_KEYS"')"' "$file"
+    yq eval '.bind.settings // {} | to_entries | .[] | select(.value | tag == "!!map") | select((.value.type // "string") | test("^('"${PCM_BIND_TYPES// /|}"')$") | not) |
+      .key + "\ttype " + (.value.type | tostring) + " is one of '"$PCM_BIND_TYPES"'"' "$file"
+    yq eval '.bind.settings // {} | to_entries | .[] | select(.value | tag == "!!map") | select(.value.items and .value.type != "array") |
+      .key + "\titems is an array'"'"'s"' "$file"
+    yq eval '.bind.settings // {} | to_entries | .[] | select(.key | test("^[a-z_][a-z0-9_]*$") | not) |
+      .key + "\ta setting is named [a-z_][a-z0-9_]*"' "$file") 2>/dev/null
+  while IFS=$'\t' read -r k bad; do
+    [[ -n "$k" ]] || continue
+    v_error "$svc" "container.yml: bind.outputs.$k: $bad"
+  done < <(yq eval '.bind.outputs // {} | to_entries | .[] | select(.key | test("^[A-Z][A-Z0-9_]*$") | not) |
+      .key + "\tan output is a KEY ([A-Z][A-Z0-9_]*), as the hook prints it"' "$file"
+    yq eval '.bind.outputs // {} | to_entries | .[] | select(.value | tag == "!!map") | .key as $k | .value | keys | .[] |
+      select(test("^('"${PCM_BIND_OUTPUT_KEYS// /|}"')$") | not) | $k + "\tunknown key " + . + " (known: '"$PCM_BIND_OUTPUT_KEYS"')"' "$file" 2>/dev/null)
+  # the hook's own loop against what is declared
+  [[ -x "$hook" ]] || return 0
+  local -a takes=() declared=()
+  mapfile -t takes < <(_bind_hook_keys "$hook")
+  ((${#takes[@]})) || return 0
+  mapfile -t declared < <(yq eval '.bind.settings // {} | keys | .[]' "$file" 2>/dev/null)
+  for k in "${declared[@]}"; do
+    [[ " ${takes[*]} " == *" $k "* ]] || v_error "$svc" "container.yml: bind.settings.$k: the bind hook does not take $k="
+  done
+  for k in "${takes[@]}"; do
+    [[ " ${declared[*]} " == *" $k "* ]] || v_error "$svc" "the bind hook takes $k= but container.yml's bind.settings does not declare it (pcm refuses it)"
+  done
+}
+
+# pcm validate's bind.settings: each dependency's settings in x-pcm.depends_on (its map form) are
+# what that dependency's bind: takes (bind_check), as pcm up checks them before the hook runs
+check_bind_settings() {
+  local svc="$1" spec dep line
+  local -a settings=()
+  while IFS= read -r spec; do
+    [[ -n "$spec" ]] || continue
+    dep=$(dep_canon "$svc" "$spec" 2>/dev/null) && [[ -n "$dep" ]] || continue
+    has_hook bind "$dep" || continue
+    settings=()
+    while IFS= read -r line; do
+      [[ -n "$line" ]] && settings+=("$line")
+    done < <(dep_settings "$svc" "$spec")
+    bind_check "$dep" bind "${settings[@]}" ||
+      v_error "$svc" "x-pcm.depends_on.$spec: $BIND_CHECK_ERR"
+  done < <(declared_deps "$svc")
+}
+
+# What service $1's bind: says, for pcm show: a line a setting (name, type, required, sensitive:
+# its description) and an output
+bind_text() {
+  yq eval '(.bind.settings // {} | to_entries | .[] | "setting " + .key + " (" + (.value.type // "string")
+      + (if .value.required == true then ", required" else "" end)
+      + (if .value.sensitive == true then ", sensitive" else "" end) + ")"
+      + (if (.value.description // "") != "" then ": " + .value.description else "" end)),
+    (.bind.outputs // {} | to_entries | .[] | "output " + .key
+      + (if .value.sensitive == true then " (sensitive)" else "" end)
+      + (if (.value.description // "") != "" then ": " + .value.description else "" end))' "$(manifest_file "$1")" 2>/dev/null
 }
