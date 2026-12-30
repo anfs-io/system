@@ -2340,10 +2340,15 @@ _tilde() { anfs_display "$1"; }
 #   anfs.call.show {name}          {"name":"n","status":"running|ok|failed",...}
 # A call's result is what its tool's --json printed, parsed (a read's list or view; an action's JSON
 # Lines as an array, [] when it printed nothing), or its text as a string. A streaming call sends
-# {"jsonrpc":"2.0","method":"call.output","params":{"id":<the request's>,"out":"<line>"}} per line
-# of stdout and stderr (an action's JSON line as "data":<the object>), then the response, result
-# {"exit":0}. A call whose tool exits N > 0 is the error code N, data {"exit":N,"command":[...]} (77 adds
-# "needs":"terminal"), its message the last stderr line. The other codes: JSON-RPC's (-32700 not
+# {"jsonrpc":"2.0","method":"call.output","params":{"id":<the request's>,"stream":"stdout|stderr",
+# "out":"<line>"}} per line of stdout and stderr, each stream's in order (an action's JSON line on
+# stdout as "data":<the object>), then the response, result {"exit":0}. A call whose tool exits N > 0,
+# streaming or not, is the error code N, data {"exit":N,"command":[...],"stderr":"<its stderr, the
+# last 64 KiB>"} (77 adds "needs":"terminal"); its message the reason (_rpc_failure): a field error's
+# error (its field and code in data too), else stderr's last line that is no next:, whose command is
+# data's next. A passthrough command's argv has a -- before the first argument holding a value that
+# starts with - (unless it is the first): pcm.container.exec {cmd: [wget, -qO-, url]} runs
+# `pcm container exec s -- wget -qO- url`. The other codes: JSON-RPC's (-32700 not
 # JSON, -32600 not a request, -32601 no such method, -32602 wrong params) and anfs's -32001
 # unauthorized, -32002 refused, -32003 busy, -32004 no such detached call.
 #
@@ -2357,7 +2362,7 @@ _tilde() { anfs_display "$1"; }
 # read (its text, as a person reads it); a read also ANFS_LOG=off. The command a 77 names is the
 # request's, without the --json. Every run has stdin /dev/null, ANFS_RPC=1 (no terminal: confirm
 # and sudo exit 77) and a time limit (a streaming call has none): the API's default (ANFS_RPC_TIMEOUT,
-# _rpc_default_limit), or what the request's timeout asks for, up to its method's declared most
+# _rpc_default_limit), or what the request's rpc_timeout asks for, up to its method's declared most
 # (cli_cmd --timeout, x-anfs-timeout; none declared: the default); past it, error 124 naming it.
 #
 # A tool outside the toolkit (an extensions' tool) is reachable when the package that ships it says
@@ -2585,11 +2590,64 @@ _rpc_check() {
 }
 
 # A run's failure: the error code is its exit status. Usage: _rpc_exit <rc> <command json> <message>
+# [<stderr file>]: the failure from it (_rpc_failure): the message its reason, data its text
+# (its last 64 KiB, one newline off its end) and the tool's field error's field and code and its
+# next: hint each a member, so a caller has the tool's own refusal (anfsd's exitErrorStderr)
 _rpc_exit() {
-  local rc="$1" cmd="$2" msg="$3" needs=""
+  local rc="$1" cmd="$2" msg="$3" needs="" extra="" m v
+  if [[ -n "${4:-}" ]]; then
+    local stderr
+    stderr=$(tail -c 65536 "$4" 2>/dev/null; printf x) && stderr=${stderr%x} && stderr=${stderr%$'\n'}
+    _rpc_failure "$stderr"
+    msg=$RPC_FAIL_REASON
+    _rpc_str "$stderr"; extra=",\"stderr\":$REPLY"
+    for m in field code next; do
+      v="RPC_FAIL_${m^^}"
+      [[ -z "${!v}" ]] || { _rpc_str "${!v}"; extra+=",\"$m\":$REPLY"; }
+    done
+  fi
   [[ $rc != 77 ]] || { needs=',"needs":"terminal"'; [[ -n "$msg" ]] || msg="needs a terminal"; }
   [[ -n "$msg" ]] || msg="exit $rc"
-  _rpc_error "$rc" "$msg" "{\"exit\":$rc$needs,\"command\":$cmd}"
+  _rpc_error "$rc" "$msg" "{\"exit\":$rc$needs,\"command\":$cmd$extra}"
+}
+
+# What a failed run's stderr (text $1) says, into RPC_FAIL_REASON, _FIELD, _CODE and _NEXT: a
+# field error's line ({"error", "field", "code"}: cli_field_err under --json) gives the reason
+# and the two; else the reason is the last line that is not white space or a next:; the hint is
+# the last next: line's command (anfsd's failureOf, the same)
+_rpc_failure() {
+  local line t json=false e
+  RPC_FAIL_REASON="" RPC_FAIL_FIELD="" RPC_FAIL_CODE="" RPC_FAIL_NEXT=""
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    t="${line#"${line%%[![:space:]]*}"}" && t="${t%"${t##*[![:space:]]}"}"
+    [[ -n "$t" ]] || continue
+    if [[ "$t" == "next: "* ]]; then
+      t=${t#next: } && RPC_FAIL_NEXT="${t#"${t%%[![:space:]]*}"}"
+      continue
+    fi
+    if [[ "$t" == '{'*'}' ]] &&
+      e=$(printf '%s' "$t" | yq -p json '.error | select(type == "!!str") | "x" + .' 2>/dev/null) && [[ "$e" == x* ]]; then
+      RPC_FAIL_REASON=${e#x} json=true
+      RPC_FAIL_FIELD=$(printf '%s' "$t" | yq -p json '.field | select(type == "!!str")' 2>/dev/null) || RPC_FAIL_FIELD=""
+      RPC_FAIL_CODE=$(printf '%s' "$t" | yq -p json '.code | select(type == "!!str")' 2>/dev/null) || RPC_FAIL_CODE=""
+      continue
+    fi
+    $json || RPC_FAIL_REASON=$line
+  done <<< "$1"
+}
+
+# A streaming run's lines of one stream (stdin), each "<tag> <text>": a long one in pieces of
+# 256 bytes, "<tag>+<piece>" before its last, so each is one write under PIPE_BUF and the two
+# streams' lines never mix in the one pipe they share (_rpc_run)
+_rpc_tag() {
+  local LC_ALL=C line
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    while (( ${#line} > 256 )); do
+      printf '%s+%s\n' "$1" "${line:0:256}"
+      line=${line:256}
+    done
+    printf '%s %s\n' "$1" "$line"
+  done
 }
 
 # Run RPC_ARGV and respond. Usage: _rpc_run <streaming> <yes>
@@ -2605,18 +2663,32 @@ _rpc_run() {
   rm -rf "$dir"; mkdir -p "$dir"
 
   if $streaming; then
+    # each line with its stream (stdout, stderr): each stream's in order, between the two as they
+    # came; the run's status through a file, its pipes being two
+    local -A part=([o]="" [e]="")
+    local line t text stream
     set +e
-    ( ! $read || export ANFS_LOG=off; exec "$bin" "${args[@]}" </dev/null 2>&1 ) |
-      while IFS= read -r line || [[ -n "$line" ]]; do
-        # an action's object, as one line (stderr's text never starts with {)
-        if ! $read && [[ "$line" == '{'*'}' ]] &&
-          obj=$(printf '%s' "$line" | yq -p json -o json -I0 '.' 2>/dev/null) && [[ "$obj" == '{'* ]]; then
-          _rpc_output "\"data\":$obj"
+    {
+      {
+        ( ! $read || export ANFS_LOG=off; exec "$bin" "${args[@]}" </dev/null 3>&- ) | _rpc_tag o >&3
+        printf '%s\n' "${PIPESTATUS[0]}" > "$dir/rc"
+      } 2>&1 | _rpc_tag e >&3
+    } 3>&1 |
+      while IFS= read -r line; do
+        t=${line:0:1} text=${line:2}
+        if [[ "${line:1:1}" == + ]]; then part[$t]+=$text; continue; fi
+        text=${part[$t]}$text part[$t]=""
+        stream=stdout; [[ $t == o ]] || { stream=stderr; printf '%s\n' "$text" >> "$dir/err"; }
+        # an action's object on stdout, as one line
+        if ! $read && [[ $t == o && "$text" == '{'*'}' ]] &&
+          obj=$(printf '%s' "$text" | yq -p json -o json -I0 '.' 2>/dev/null) && [[ "$obj" == '{'* ]]; then
+          _rpc_output "\"stream\":\"$stream\",\"data\":$obj"
           continue
         fi
-        _rpc_str "$line"; _rpc_output "\"out\":$REPLY"
+        _rpc_str "$text"; _rpc_output "\"stream\":\"$stream\",\"out\":$REPLY"
       done
-    rc=${PIPESTATUS[0]}
+    rc=1
+    [[ ! -s "$dir/rc" ]] || rc=$(<"$dir/rc")
     set -e
   else
     # The run in its own process group (set -m), so the timeout reaches everything under it: a
@@ -2641,13 +2713,11 @@ _rpc_run() {
     return 0
   fi
   if $streaming; then
-    if [[ $rc == 0 ]]; then _rpc_result '{"exit":0}'; else _rpc_exit "$rc" "$cmd" ""; fi
+    if [[ $rc == 0 ]]; then _rpc_result '{"exit":0}'; else _rpc_exit "$rc" "$cmd" "" "$dir/err"; fi
     return 0
   fi
-  local last=""
-  [[ ! -s "$dir/err" ]] || last=$(grep -v '^[[:space:]]*$' "$dir/err" | tail -n 1) || true
   if [[ $rc != 0 ]]; then
-    _rpc_exit "$rc" "$cmd" "$last"
+    _rpc_exit "$rc" "$cmd" "" "$dir/err"
   else
     local data first
     # the first character that is not white space, read without a pipe: `tr | head -c 1` kills tr
@@ -2735,11 +2805,12 @@ _rpc_default_limit() {
 _rpc_call() {
   local method="$1" params="$2" limit
   local -a h
-  # streaming and timeout are the API's, not the command's
-  mapfile -d '' -t h < <(printf '%s' "$params" | yq -p json -o yaml -0 '((.streaming // false) | tag), (.streaming // false), (.timeout | tag), (.timeout // "" | tostring), (del(.streaming) | del(.timeout) | @json)' 2>/dev/null)
+  # streaming and rpc_timeout are the API's, not the command's (no command's param has their names:
+  # cli.sh refuses them)
+  mapfile -d '' -t h < <(printf '%s' "$params" | yq -p json -o yaml -0 '((.streaming // false) | tag), (.streaming // false), (.rpc_timeout | tag), (.rpc_timeout // "" | tostring), (del(.streaming) | del(.rpc_timeout) | @json)' 2>/dev/null)
   [[ "${h[0]:-}" == '!!bool' ]] || { _rpc_error $RPC_E_PARAMS "streaming is a boolean"; return 0; }
   [[ "${h[2]:-}" == '!!null' || ( "${h[2]:-}" == '!!int' && "${h[3]:-}" =~ ^[1-9][0-9]*$ ) ]] ||
-    { _rpc_error $RPC_E_PARAMS "timeout is seconds, a whole number above 0"; return 0; }
+    { _rpc_error $RPC_E_PARAMS "rpc_timeout is seconds, a whole number above 0"; return 0; }
   RPC_MAPPED_LIMIT=""
   _rpc_map "$method" "${h[4]:-}" || return 0
   # the lower of what it asks for (else the default) and its method's most (else the default)
@@ -2957,7 +3028,7 @@ _rpc_versions() {
 # anfs-klmu0); a client ignores them.
 
 RPC_STREAMING_PARAM='{"name":"streaming","description":"The API'"'"'s, not the command'"'"'s: each line as a call.output JSON-RPC notification, then the response","required":false,"schema":{"type":"boolean"}}'
-RPC_TIMEOUT_PARAM='{"name":"timeout","description":"The API'"'"'s, not the command'"'"'s: the most seconds the call may run, up to its method'"'"'s x-anfs-timeout (none: info.x-anfs-timeout, the default); without it, the default. A streaming call has no limit","required":false,"schema":{"type":"integer","minimum":1}}'
+RPC_TIMEOUT_PARAM='{"name":"rpc_timeout","description":"The API'"'"'s, not the command'"'"'s: the most seconds the call may run, up to its method'"'"'s x-anfs-timeout (none: info.x-anfs-timeout, the default); without it, the default. A streaming call has no limit","required":false,"schema":{"type":"integer","minimum":1}}'
 
 # The built-in methods, as JSON (an array's members)
 _rpc_builtins() {
@@ -3076,7 +3147,7 @@ _rpc_discover() {
   version=${REPLY#\{\"version\":} version=${version%%,*}
   # checked by both callers (anfs rpc, __rpctable)
   _rpc_default_limit || true
-  _rpc_result "{\"openrpc\":\"1.3.2\",\"info\":{\"title\":\"anfs: the toolkit API\",\"version\":$version,\"x-anfs-timeout\":$((10#$REPLY)),\"description\":\"anfs rpc: JSON-RPC 2.0, a request per line (core AGENTS.md, The toolkit API). x-anfs-grant: the grant a method needs (terminal: never run through the API, error 77); x-anfs-stability: stable (before 1.0 it breaks only with a release note, then only in a major release) or experimental (it may change in any release); info.version: the API's, an SDK checks it; info.x-anfs-timeout: the seconds a call runs at most unless it asks for more with timeout, up to its method's x-anfs-timeout; x-anfs-tool, x-anfs-package, x-anfs-source: what runs it; x-anfs-tools: each tool's summary.\"},\"methods\":[$methods],\"x-anfs-tools\":{$tools},\"components\":{\"schemas\":{\"Messages\":$AM_MESSAGES_SCHEMA,\"Message\":$AM_MESSAGE_SCHEMA,\"Page\":$AM_PAGE_SCHEMA},\"errors\":{\"Failed\":{\"code\":1,\"message\":\"a call whose tool exited N > 0: the code is N (1-255), data {exit, command}\"},\"UsedWrongly\":{\"code\":64,\"message\":\"used wrongly\"},\"Missing\":{\"code\":69,\"message\":\"something it needs is missing\"},\"NeedsTerminal\":{\"code\":77,\"message\":\"needs a person at a terminal (a confirm without yes, sudo, a method whose grant is terminal): data {exit, needs: terminal, command}\"},\"TimedOut\":{\"code\":124,\"message\":\"timed out after its limit, which the message names: info.x-anfs-timeout, or what the request's timeout asked for up to the method's x-anfs-timeout\"},\"Unauthorized\":{\"code\":-32001,\"message\":\"unauthorized: the first line is {token}\"},\"Refused\":{\"code\":-32002,\"message\":\"refused: a write under the read grant, implode, anfs rpc, plumbing\"},\"Busy\":{\"code\":-32003,\"message\":\"a detached call of that name is running\"},\"NoDetachedCall\":{\"code\":-32004,\"message\":\"no detached call of that name\"}}}}"
+  _rpc_result "{\"openrpc\":\"1.3.2\",\"info\":{\"title\":\"anfs: the toolkit API\",\"version\":$version,\"x-anfs-timeout\":$((10#$REPLY)),\"description\":\"anfs rpc: JSON-RPC 2.0, a request per line (core AGENTS.md, The toolkit API). x-anfs-grant: the grant a method needs (terminal: never run through the API, error 77); x-anfs-stability: stable (before 1.0 it breaks only with a release note, then only in a major release) or experimental (it may change in any release); info.version: the API's, an SDK checks it; info.x-anfs-timeout: the seconds a call runs at most unless it asks for more with rpc_timeout, up to its method's x-anfs-timeout; x-anfs-tool, x-anfs-package, x-anfs-source: what runs it; x-anfs-tools: each tool's summary.\"},\"methods\":[$methods],\"x-anfs-tools\":{$tools},\"components\":{\"schemas\":{\"Messages\":$AM_MESSAGES_SCHEMA,\"Message\":$AM_MESSAGE_SCHEMA,\"Page\":$AM_PAGE_SCHEMA},\"errors\":{\"Failed\":{\"code\":1,\"message\":\"a call whose tool exited N > 0: the code is N (1-255), the message its reason (a field error's error, else stderr's last line that is no next:), data {exit, command, stderr, field, code, next}\"},\"UsedWrongly\":{\"code\":64,\"message\":\"used wrongly\"},\"Missing\":{\"code\":69,\"message\":\"something it needs is missing\"},\"NeedsTerminal\":{\"code\":77,\"message\":\"needs a person at a terminal (a confirm without yes, sudo, a method whose grant is terminal): data {exit, needs: terminal, command}\"},\"TimedOut\":{\"code\":124,\"message\":\"timed out after its limit, which the message names: info.x-anfs-timeout, or what the request's rpc_timeout asked for up to the method's x-anfs-timeout\"},\"Unauthorized\":{\"code\":-32001,\"message\":\"unauthorized: the first line is {token}\"},\"Refused\":{\"code\":-32002,\"message\":\"refused: a write under the read grant, implode, anfs rpc, plumbing\"},\"Busy\":{\"code\":-32003,\"message\":\"a detached call of that name is running\"},\"NoDetachedCall\":{\"code\":-32004,\"message\":\"no detached call of that name\"}}}}"
 }
 
 # The method table of a resident server (plumbing, never through anfs rpc: anfsd's toolkit API,

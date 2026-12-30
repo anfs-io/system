@@ -45,11 +45,14 @@ cli_cmd show "Its arguments, one per line" --arg "what..." --grant read
 cli_cmd install "Records its argv" --opt "-y --yes: Do not ask" --arg "what..."
 cli_cmd remove "Asks first" --opt "-y --yes: Do not ask" --arg "what"
 cli_cmd fail "Fails"
+cli_cmd refuse "Refuses a param, as cli_field_err does" --arg "what"
+cli_cmd missing "Dies with a next:, as anfs_die_next does" --arg "what"
 cli_cmd hang "Hangs"
 cli_cmd slow "Hangs, and may be asked for 2 s" --timeout 2
 cli_cmd noisy "Out and err"
 cli_cmd act "An action on the helpers" --opt "-y --yes: Do not ask" --arg "what..."
 cli_cmd quiet "Prints nothing"
+cli_cmd own "A param of its own named timeout" --opt "--timeout N: Its own" --grant read
 cli_cmd validate "A read that says what it did" --grant read
 cli_cmd implode "Removes everything" --opt "-y --yes: Do not ask"
 cmd_list() {
@@ -64,12 +67,15 @@ cmd_show() { printf '<%s>\n' "\$@"; }
 cmd_install() { printf '%s\n' "\$@" > "$ARGS"; echo installed; }
 cmd_remove() { anfs_confirm "remove deletes \$1" "Remove?"; echo "removed \$1"; }
 cmd_fail() { echo "first" >&2; echo "the last line" >&2; exit 3; }
+cmd_refuse() { echo "checking \$1" >&2; cli_field_err --exit 75 what unknown "no tenant '\$1'"; }
+cmd_missing() { anfs_die_next "ppm list" "no package '\$1'"; }
 # A grandchild, as a tool's \$(yq ...) on a hung mount: the timeout must reach past the tool's children
 cmd_hang() { local x; x=\$(bash -c 'echo \$\$ > "\$1"; exec sleep 30' - "$BATS_TEST_TMPDIR/hang.pid"; true); }
 cmd_slow() { cmd_hang; }
 cmd_noisy() { echo one; echo two >&2; echo three; }
 cmd_act() { anfs_note "starting"; for w; do anfs_item "\$w" installed; done; anfs_summary "Installed \$# things"; anfs_next "ppm show \$1"; echo "text on stderr" >&2; }
 cmd_quiet() { :; }
+cmd_own() { echo "own \${CLI_OPT[timeout]:-none}"; }
 cmd_implode() { echo imploded > "$ARGS"; }
 cmd_validate() { anfs_info "No services to validate"; anfs_next "anfs source list"; }
 cli_dispatch "\$@"
@@ -234,21 +240,33 @@ EOF
 
 @test "a confirm without yes exits 77: the error code 77, data needs terminal and the command" {
   run rpc --grant write <<<"$(req ppm.remove '{"what":"x"}')"
-  [ "$output" = "$(fail 77 '"ppm: remove deletes x; pass -y to confirm without a terminal"' '{"exit":77,"needs":"terminal","command":["ppm","remove","x"]}')" ]
+  [ "$output" = "$(fail 77 '"ppm: remove deletes x; pass -y to confirm without a terminal"' '{"exit":77,"needs":"terminal","command":["ppm","remove","x"],"stderr":"ppm: remove deletes x; pass -y to confirm without a terminal"}')" ]
 }
 
-@test "a failed run: the error code is its exit, the message its last stderr line" {
+@test "a failed run: the error code is its exit, the message its last stderr line, data its stderr whole" {
   run rpc --grant write <<<"$(req ppm.fail)"
-  [ "$output" = "$(fail 3 '"the last line"' '{"exit":3,"command":["ppm","fail"]}')" ]
+  [ "$output" = "$(fail 3 '"the last line"' '{"exit":3,"command":["ppm","fail"],"stderr":"first\nthe last line"}')" ]
+}
+
+@test "a refused call is the tool's own field error: its error the message, its field and code in data; a next: its own member" {
+  run rpc --grant write <<<"$(req ppm.refuse '{"what":"x"}')"
+  [ "$output" = "$(fail 75 '"no tenant '"'"'x'"'"'"' '{"exit":75,"command":["ppm","refuse","x"],"stderr":"checking x\n{\"error\":\"no tenant '"'"'x'"'"'\",\"field\":\"what\",\"code\":\"unknown\"}","field":"what","code":"unknown"}')" ]
+  run rpc --grant write <<<"$(req ppm.missing '{"what":"x"}')"
+  [ "$output" = "$(fail 1 '"ppm: no package '"'"'x'"'"'"' '{"exit":1,"command":["ppm","missing","x"],"stderr":"ppm: no package '"'"'x'"'"'\nnext: ppm list","next":"ppm list"}')" ]
+  # streaming: the same error after the lines
+  run rpc --grant write <<<"$(req ppm.refuse '{"what":"x","streaming":true}')"
+  [ "${lines[0]}" = '{"jsonrpc":"2.0","method":"call.output","params":{"id":1,"stream":"stderr","out":"checking x"}}' ]
+  [[ "${lines[${#lines[@]}-1]}" == '{"jsonrpc":"2.0","id":1,"error":{"code":75,"message":"no tenant '"'"'x'"'"'","data":{"exit":75,"command":["ppm","refuse","x"],"stderr":"checking x\n'*'","field":"what","code":"unknown"}}}' ]]
 }
 
 @test "streaming: a call.output JSON-RPC notification per line of stdout and stderr, with the request's id, then the response" {
   run rpc --grant write <<<"$(req ppm.noisy '{"streaming":true}' 9)"
   [ "${#lines[@]}" -eq 4 ]
   [ "${lines[3]}" = "$(ok '{"exit":0}' 9)" ]
-  local one='{"jsonrpc":"2.0","method":"call.output","params":{"id":9,"out":"one"}}'
-  local two='{"jsonrpc":"2.0","method":"call.output","params":{"id":9,"out":"two"}}'
-  local three='{"jsonrpc":"2.0","method":"call.output","params":{"id":9,"out":"three"}}'
+  # each line with its stream; each stream's in order
+  local one='{"jsonrpc":"2.0","method":"call.output","params":{"id":9,"stream":"stdout","out":"one"}}'
+  local two='{"jsonrpc":"2.0","method":"call.output","params":{"id":9,"stream":"stderr","out":"two"}}'
+  local three='{"jsonrpc":"2.0","method":"call.output","params":{"id":9,"stream":"stdout","out":"three"}}'
   [[ " ${lines[*]:0:3} " == *" $one "* && " ${lines[*]:0:3} " == *" $two "* ]]
   [[ "${lines[*]}" == *"$one"*"$three"* ]]
   run rpc --grant write <<<"$(req ppm.noisy '{"streaming":"yes"}')"
@@ -275,25 +293,33 @@ gone() {
 
 @test "the time limit: the default unless the call asks, up to its method's declared most; the error names it" {
   # asked for less than the default: that
-  ANFS_RPC_TIMEOUT=3 run rpc --grant write <<<"$(req ppm.slow '{"timeout":1}')"
+  ANFS_RPC_TIMEOUT=3 run rpc --grant write <<<"$(req ppm.slow '{"rpc_timeout":1}')"
   [ "$output" = "$(fail 124 '"timed out after 1s"' '{"exit":124,"command":["ppm","slow"]}')" ]
   gone "$(cat "$BATS_TEST_TMPDIR/hang.pid")"
   # not asked: the default, though the method may run longer
   ANFS_RPC_TIMEOUT=1 run rpc --grant write <<<"$(req ppm.slow)"
   [ "$output" = "$(fail 124 '"timed out after 1s"' '{"exit":124,"command":["ppm","slow"]}')" ]
   # asked for more than it declares: its most
-  ANFS_RPC_TIMEOUT=1 run rpc --grant write <<<"$(req ppm.slow '{"timeout":30}')"
+  ANFS_RPC_TIMEOUT=1 run rpc --grant write <<<"$(req ppm.slow '{"rpc_timeout":30}')"
   [ "$output" = "$(fail 124 '"timed out after 2s"' '{"exit":124,"command":["ppm","slow"]}')" ]
   # a method that declares none: the default is its most
-  ANFS_RPC_TIMEOUT=1 run rpc --grant write <<<"$(req ppm.hang '{"timeout":30}')"
+  ANFS_RPC_TIMEOUT=1 run rpc --grant write <<<"$(req ppm.hang '{"rpc_timeout":30}')"
   [ "$output" = "$(fail 124 '"timed out after 1s"' '{"exit":124,"command":["ppm","hang"]}')" ]
   # within it, the call's result, the param the API's (never the command's)
-  run rpc <<<"$(req ppm.list '{"timeout":5}')"
+  run rpc <<<"$(req ppm.list '{"rpc_timeout":5}')"
   [ "$output" = "$(ok '[{"name":"core/a b","v":1}]')" ]
+  # a command's own param named timeout is its own: the API's is rpc_timeout (agm.session.wait)
+  run rpc <<<"$(req ppm.own '{"timeout":"7","rpc_timeout":5}')"
+  [ "$output" = "$(ok '"own 7"')" ]
+  # and no command may name a param streaming or rpc_timeout
+  for spec in '--opt "--rpc-timeout N: x"' '--opt "--streaming: x"' '--arg "rpc_timeout"' '--arg "[streaming]"'; do
+    run bash -c "source '$LIB/log.sh'; source '$LIB/table.sh'; source '$LIB/cli.sh'; CLI_TOOL=t; cli_cmd x 'X' $spec"
+    [ "$status" -ne 0 ] && [[ "$output" == *"the toolkit API's"* ]] || { echo "$spec: $status $output"; false; }
+  done
   # seconds, a whole number above 0
   for t in 0 '"5"' 1.5 true -3; do
-    run rpc --grant write <<<"$(req ppm.slow "{\"timeout\":$t}")"
-    [ "$output" = "$(fail -32602 '"timeout is seconds, a whole number above 0"')" ] || { echo "$t: $output"; false; }
+    run rpc --grant write <<<"$(req ppm.slow "{\"rpc_timeout\":$t}")"
+    [ "$output" = "$(fail -32602 '"rpc_timeout is seconds, a whole number above 0"')" ] || { echo "$t: $output"; false; }
   done
 }
 
@@ -306,7 +332,7 @@ gone() {
   [[ "$output" == *'"code":3'* ]] && [ -z "$(ls -A "$TMPDIR")" ]
   ANFS_RPC_TIMEOUT=1 run rpc --grant write <<<"$(req ppm.hang)"
   [[ "$output" == *'"code":124'* ]] && [ -z "$(ls -A "$TMPDIR")" ]
-  run rpc <<<"$(req ppm.list '{"timeout":0}')"
+  run rpc <<<"$(req ppm.list '{"rpc_timeout":0}')"
   [ -z "$(ls -A "$TMPDIR")" ]
   # a connection that stays: its directory (0700, named for its pid) holds nothing between requests
   mkfifo "$BATS_TEST_TMPDIR/in"
@@ -514,13 +540,14 @@ SH
 @test "streaming: an action's JSON lines are call.output's data, its text out; a read's streaming call stays text" {
   local n='{"jsonrpc":"2.0","method":"call.output","params":{"id":1,'
   run rpc --grant write <<<"$(req ppm.act '{"what":"a","streaming":true}')"
-  [ "${lines[0]}" = "$n"'"data":{"note":"starting"}}}' ]
-  [ "${lines[1]}" = "$n"'"data":{"item":"a","status":"installed","detail":null}}}' ]
-  [[ " ${lines[*]} " == *" $n"'"out":"text on stderr"}} '* ]]
-  [[ " ${lines[*]} " == *" $n"'"data":{"summary":"Installed 1 things","counts":{"installed":1},"exit":0}}} '"$n"'"data":{"next":"ppm show a"}}} '* ]]
+  local o="$n"'"stream":"stdout",'
+  [ "${lines[0]}" = "$o"'"data":{"note":"starting"}}}' ]
+  [ "${lines[1]}" = "$o"'"data":{"item":"a","status":"installed","detail":null}}}' ]
+  [[ " ${lines[*]} " == *" $n"'"stream":"stderr","out":"text on stderr"}} '* ]]
+  [[ " ${lines[*]} " == *" $o"'"data":{"summary":"Installed 1 things","counts":{"installed":1},"exit":0}}} '"$o"'"data":{"next":"ppm show a"}}} '* ]]
   [ "${lines[${#lines[@]}-1]}" = "$(ok '{"exit":0}')" ]
   run rpc <<<"$(req ppm.list '{"streaming":true}')"
-  [ "$output" = "$n"'"out":"core/a b 1"}}'$'\n'"$(ok '{"exit":0}')" ]
+  [ "$output" = "$n"'"stream":"stdout","out":"core/a b 1"}}'$'\n'"$(ok '{"exit":0}')" ]
 }
 
 @test "a read whose --json is JSON Lines (it says what it did): the result is the array of them" {
@@ -530,7 +557,7 @@ SH
 
 @test "a 77 names the request's command, without the --json the API added" {
   run rpc --grant write <<<"$(req ppm.remove '{"what":"x","streaming":true}')"
-  [ "${lines[${#lines[@]}-1]}" = "$(fail 77 '"needs a terminal"' '{"exit":77,"needs":"terminal","command":["ppm","remove","x"]}')" ]
+  [ "${lines[${#lines[@]}-1]}" = "$(fail 77 '"ppm: remove deletes x; pass -y to confirm without a terminal"' '{"exit":77,"needs":"terminal","command":["ppm","remove","x"],"stderr":"ppm: remove deletes x; pass -y to confirm without a terminal"}')" ]
 }
 
 # anfs-zpilh: the ui's Restart (pcm down ui, then pcm up ui) stops the container that asked
@@ -643,10 +670,12 @@ cli_cmd up "Start" --opt "-f --force: Replace" --opt "--to SPEC: Where" --arg "s
 cli_cmd exec "Run in it" --passthrough --arg "service" --opt "-u USER: As"
 cli_cmd down "Stop" --arg "service" --opt "--label TEXT...: A label (again for more)"
 cli_cmd path "Its directory" --arg "service" --grant read --result text --stable
+cli_cmd run "As pcm exec: its command an argument" --passthrough --arg "service" --arg "cmd..." --opt "-u USER: As"
 cmd_list() { printf '%s\n' "\$*" > "$ARGS"; anfs_row a "80 443" true 2 | anfs_table; }
 cmd_show() { echo '{}'; }
 cmd_up() { { printf '%s\n' "\$@"; printf 'force=%s to=%s\n' "\${CLI_OPT[force]:-}" "\${CLI_OPT[to]:-}"; } > "$ARGS"; echo up; }
 cmd_exec() { printf '%s\n' "\$@" > "$ARGS"; printf 'u=%s\n' "\${CLI_OPT[u]:-}" >> "$ARGS"; echo ran; }
+cmd_run() { cmd_exec "\$@"; }
 cmd_down() { { printf '%s\n' "\$@"; printf 'label=%s\n' "\${CLI_OPT[label]:-}"; } > "$ARGS"; echo down; }
 cmd_path() { echo "/x/\$1"; }
 cli_standard
@@ -663,6 +692,15 @@ SH
   [ "$output" = 'ok|write||down|--|-x|' ]
   run bash -c "printf '%s' '{\"service\":\"s\",\"u\":\"root\",\"passthrough\":[\"--\",\"ls\",\"-l\"]}' | '$BIN/pcm' __argv exec | tr '\0' '|'"
   [ "$output" = 'ok|write||exec|-u|root|s|--|ls|-l|' ]
+  # a passthrough command's --: before the argument with a value that starts with -, so the
+  # command it runs keeps its options (pcm exec s -- wget -qO- url, cnfs b178c230)
+  run bash -c "printf '%s' '{\"service\":\"s\",\"cmd\":[\"wget\",\"-qO-\",\"http://x\"]}' | '$BIN/pcm' __argv run | tr '\0' '|'"
+  [ "$output" = 'ok|write||run|s|--|wget|-qO-|http://x|' ]
+  run bash -c "printf '%s' '{\"service\":\"s\",\"cmd\":[\"echo\",\"hi\"]}' | '$BIN/pcm' __argv run | tr '\0' '|'"
+  [ "$output" = 'ok|write||run|s|echo|hi|' ]
+  # and the run gets them as given
+  run rpc --grant write <<<"$(req pcm.run '{"service":"s","cmd":["wget","-qO-","http://x"]}')"
+  [ "$(cat "$ARGS")" = $'s\n--\nwget\n-qO-\nhttp://x\nu=' ]
   run bash -c "printf '%s' '{\"state\":\"x\",\"sort\":[\"-up\",\"service\"],\"ports\":\"80\",\"pattern\":\"a*\",\"all\":true}' | '$BIN/pcm' __argv list | tr '\0' '|'"
   [ "$output" = "invalid|unknown param 'state' (pcm.list: all yes service ports up count sort columns limit after offset pattern)|" ]
   run bash -c "printf '%s' '{\"sort\":[\"-up\",\"service\"],\"ports\":\"80\",\"pattern\":\"a*\",\"all\":true}' | '$BIN/pcm' __argv list | tr '\0' '|'"
@@ -737,7 +775,7 @@ SH
   json=$(jq -c '.methods |= map(select(.name | test("[.]git[.]|[.]validate$") | not))' <<< "$output")
   q() { printf '%s' "$json" | yq -p json -o json -I0 "$1"; }
   [ "$(q '[.tool, .version, .summary, .description]')" = '["pcm","0.3.0","containers: the services","What more there is."]' ]
-  [ "$(q '[.methods[].name]')" = '["pcm.list","pcm.show","pcm.up","pcm.exec","pcm.down","pcm.path"]' ]
+  [ "$(q '[.methods[].name]')" = '["pcm.list","pcm.show","pcm.up","pcm.exec","pcm.down","pcm.path","pcm.run"]' ]
   [ "$(q '.methods[0] | [.summary, .description, .paramStructure, .["x-anfs-command"], .["x-anfs-aliases"]]')" = '["Services","The details.","by-name","list",["ls"]]' ]
   [ "$(q '[.methods[0].params[].name]')" = '["all","yes","service","ports","up","count","sort","columns","limit","after","offset","pattern"]' ]
   [ "$(q '.methods[0].result.schema')" = '{"anyOf":[{"type":"array","items":{"type":"object","properties":{"service":{"type":["string","null"]},"ports":{"type":"array","items":{"type":"string"}},"up":{"type":["boolean","null"]},"count":{"type":["number","null"]}}}},{"$ref":"#/components/schemas/Page"}]}' ]
@@ -752,9 +790,9 @@ SH
   # an action's result is the Messages schema; --result text a string
   [ "$(q '.methods[4].result.schema')" = '{"$ref":"#/components/schemas/Messages"}' ]
   [ "$(q '.methods[5].result.schema')" = '{"type":"string"}' ]
-  [ "$(q '[.methods[]["x-anfs-grant"]]')" = '["read","read","write","write","write","read"]' ]
+  [ "$(q '[.methods[]["x-anfs-grant"]]')" = '["read","read","write","write","write","read","write"]' ]
   # cli_cmd --stable is stable; every other method experimental
-  [ "$(q '[.methods[]["x-anfs-stability"]]')" = '["experimental","experimental","experimental","experimental","experimental","stable"]' ]
+  [ "$(q '[.methods[]["x-anfs-stability"]]')" = '["experimental","experimental","experimental","experimental","experimental","stable","experimental"]' ]
 }
 
 @test "__schema: cli_cmd --cache store is x-anfs-cache on its method (and in the table); none, no key; another value refused" {
@@ -830,7 +868,7 @@ SH
   [ "$(q '.result.components.schemas.Message.properties | keys | length')" = 11 ]
   [ "$(q '.result.components.schemas.Page.properties | keys')" = '["rows","total","offset","next_cursor"]' ]
   # every result has a schema, but the stub ppm's undeclared reads
-  [ "$(q '[.result.methods[] | select((.result.schema | length) == 0) | .name]')" = '["ppm.list","ppm.path","ppm.show","ppm.validate"]' ]
+  [ "$(q '[.result.methods[] | select((.result.schema | length) == 0) | .name]')" = '["ppm.list","ppm.path","ppm.show","ppm.own","ppm.validate"]' ]
 }
 
 @test "__grant: the declaration's, cli_cmd --grant read or a write; --grant-write-if's option makes a read a write" {
@@ -863,14 +901,14 @@ SH
   # every method is stable or experimental: the API's own and anfs's experimental, pcm path stable
   [ "$(q '[.result.methods[] | select(.["x-anfs-stability"] != "experimental" and .["x-anfs-stability"] != "stable")] | length')" = 0 ]
   [ "$(q '[.result.methods[] | select(.["x-anfs-stability"] == "stable") | .name]')" = '["pcm.path"]' ]
-  [ "$(q '[.result.methods[] | select(.name | test("^pcm\\.")) | select(.name | test("[.]git[.]|[.]validate$") | not) | [.name, .["x-anfs-grant"]]]')" = '[["pcm.list","read"],["pcm.show","read"],["pcm.up","write"],["pcm.exec","write"],["pcm.down","write"],["pcm.path","read"]]' ]
+  [ "$(q '[.result.methods[] | select(.name | test("^pcm\\.")) | select(.name | test("[.]git[.]|[.]validate$") | not) | [.name, .["x-anfs-grant"]]]')" = '[["pcm.list","read"],["pcm.show","read"],["pcm.up","write"],["pcm.exec","write"],["pcm.down","write"],["pcm.path","read"],["pcm.run","write"]]' ]
   [ "$(q '[.result.methods[] | select(.name == "ppm.install" or .name == "ppm.list") | .["x-anfs-grant"]]')" = '["read","write"]' ]
   # anfs's own validate family (declared on first use) is listed too
   [ "$(q '[.result.methods[] | select(.name | test("^anfs\\.[a-z.]*validate$")) | .name] | sort')" = '["anfs.config.validate","anfs.event.validate","anfs.installation.validate","anfs.source.validate","anfs.validate"]' ]
   # and called: its methods run in anfs's own process
   run rpc <<<"$(req anfs.config.validate)"
   [ "$status" -eq 0 ] && [[ "$output" == *'"result":'* && "$output" != *'"error":'* ]] || { echo "$output"; false; }
-  [ "$(q '[.result.methods[] | select(.name == "pcm.up") | .params[-2:][].name]')" = '["streaming","timeout"]' ]
+  [ "$(q '[.result.methods[] | select(.name == "pcm.up") | .params[-2:][].name]')" = '["streaming","rpc_timeout"]' ]
   [ "$(q '.result.methods[] | select(.name == "pcm.up") | .params[-1].schema')" = '{"type":"integer","minimum":1}' ]
   # the default limit, the API's (ANFS_RPC_TIMEOUT, else 60); a method declares its most
   [ "$(q '.result.info["x-anfs-timeout"]')" = 60 ]

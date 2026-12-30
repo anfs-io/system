@@ -49,6 +49,9 @@ cli_cmd hang "Hangs" --grant read
 cli_cmd wait "Hangs; a call may ask for 2 s" --grant read --timeout 2
 cli_cmd login "Signs in" --grant terminal
 cli_cmd implode "Removes everything" --opt "-y --yes: Do not ask"
+cli_cmd refuse "Refuses a param" --grant read --arg "what"
+cli_cmd missing "Dies with a next:" --grant read --arg "what"
+cli_cmd exec "As pcm exec" --passthrough --grant read --arg "service" --arg "cmd..." --opt "-u USER: As"
 # two JSON values (a table each): text, as anfs rpc makes it
 cmd_list() { anfs_row "core/a b" 1 | anfs_table; anfs_row "x\"y é" 2.50 | anfs_table; }
 cmd_show() { printf '{"args":['; local s="" a; for a; do printf '%s"%s"' "\$s" "\$a"; s=,; done; printf '],"to":"%s","label":"%s"}\n' "\${CLI_OPT[to]:-}" "\${CLI_OPT[label]:-}"; }
@@ -63,6 +66,9 @@ cmd_hang() { sleep 20; }
 cmd_wait() { sleep 20; }
 cmd_login() { echo signed; }
 cmd_implode() { echo imploded; }
+cmd_refuse() { echo "checking \$1" >&2; cli_field_err --exit 75 what unknown "no tenant '\$1'"; }
+cmd_missing() { anfs_die_next "ppm list" "no package '\$1'"; }
+cmd_exec() { printf '%s\n' "\$@"; }
 cli_dispatch "\$@"
 SH
   chmod +x "$BIN/ppm"
@@ -145,10 +151,10 @@ same() {
 @test "the time limit: the default unless a call asks, up to its method's most; the same answers" {
   {
     req 1 ppm.wait
-    req 2 ppm.wait '{"timeout":30}'
-    req 3 ppm.hang '{"timeout":30}'
-    req 4 ppm.list '{"timeout":2}'
-    req 5 ppm.wait '{"timeout":0}'
+    req 2 ppm.wait '{"rpc_timeout":30}'
+    req 3 ppm.hang '{"rpc_timeout":30}'
+    req 4 ppm.list '{"rpc_timeout":2}'
+    req 5 ppm.wait '{"rpc_timeout":0}'
   } > "$REQS"
   # the bad timeout is the CLI's to refuse
   ANFS_RPC_TIMEOUT=1 same read "4 requests run here, 1"
@@ -168,4 +174,21 @@ same() {
   [[ "$output" == *'"id":1,"result":{"args":["a"],"to":"","label":""}'* ]] || { echo "$output"; return 1; }
   [[ "$output" == *'"id":2,"result":"one\ttwo\n\"three\""'* ]] || { echo "$output"; return 1; }
   [[ "$output" != *"not expected"* ]]
+}
+
+@test "a streaming call's lines with their stream, a refusal the tool's own error, a next: its member, -- before a passed command: the same" {
+  {
+    req 1 ppm.install '{"what":["a","b"],"streaming":true}'
+    req 2 ppm.refuse '{"what":"x"}'
+    req 3 ppm.refuse '{"what":"x","streaming":true}'
+    req 4 ppm.missing '{"what":"x"}'
+    req 5 ppm.exec '{"service":"s","cmd":["wget","-qO-","http://x"]}'
+    req 6 ppm.fail '{"streaming":true}'
+  } > "$REQS"
+  same write "6 requests run here, 0"
+  grep -qF '"params":{"id":1,"stream":"stderr","out":"text on stderr"}' "$BATS_TEST_TMPDIR/cli"
+  grep -qF '"id":2,"error":{"code":75,"message":"no tenant '"'"'x'"'"'","data":{"exit":75,"command":["ppm","refuse","x"],"stderr":' "$BATS_TEST_TMPDIR/cli"
+  grep -qF '"field":"what","code":"unknown"}}}' "$BATS_TEST_TMPDIR/cli"
+  grep -qF '"next":"ppm list"}}}' "$BATS_TEST_TMPDIR/cli"
+  grep -qF '"id":5,"result":"s\n--\nwget\n-qO-\nhttp://x"' "$BATS_TEST_TMPDIR/cli"
 }

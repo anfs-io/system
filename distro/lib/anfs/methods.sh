@@ -27,7 +27,7 @@
 # other method "experimental" (the compatibility policy: core AGENTS.md, "The toolkit API").
 #
 # THE TIME LIMIT is the declaration's: cli_cmd --timeout N is "x-anfs-timeout": N, the most seconds
-# a call may ask for (the request's timeout, anfs rpc's and anfsd's: the lower of the two; without
+# a call may ask for (the request's rpc_timeout, anfs rpc's and anfsd's: the lower of the two; without
 # asking, the API's default, ANFS_RPC_TIMEOUT); none, no key: the default is its most.
 #
 # THE CACHE is the declaration's: cli_cmd --cache store is "x-anfs-cache": "store", a read whose
@@ -418,7 +418,7 @@ _am_values() {
 
 # <tool> __argv <command words...>: the params on stdin as the command's argv (see the top)
 cli_method_argv() {
-  local name="$*" json f p tag n kind d1 d2 v i first_dash=false found=false
+  local name="$*" json f p tag n kind d1 d2 v i first_dash=false found=false start dash_at=""
   local -a opts=() pos=() pass=() vals=()
   local -A given=() at=()
   _am_commands
@@ -502,8 +502,14 @@ cli_method_argv() {
     fi
     [[ -z "$gap" ]] || { _am_argv_fail invalid "param '$p' needs '$gap' (the arguments go in order)"; return 0; }
     read -r i n <<< "${at[$p]}"
+    start=${#pos[@]}
     for v in "${vals[@]:i:n}"; do
-      [[ "$v" != -* ]] || first_dash=true
+      if [[ "$v" == -* ]] && ! $first_dash; then
+        first_dash=true
+        # a passthrough command's -- goes before this argument's values (after the first
+        # argument's), so what follows is the passed command's: pcm exec s -- wget -qO- url
+        [[ -z "${CLI_PASS[$name]:-}" ]] || (( start == 0 )) || dash_at=$start
+      fi
       pos+=("$v")
     done
   done
@@ -517,7 +523,11 @@ cli_method_argv() {
   printf '%s\0' $name
   [[ ${#opts[@]} -eq 0 ]] || printf '%s\0' "${opts[@]}"
   if $first_dash && [[ -z "${CLI_PASS[$name]:-}" ]]; then printf -- '--\0'; fi
-  [[ ${#pos[@]} -eq 0 ]] || printf '%s\0' "${pos[@]}"
+  if [[ -n "$dash_at" ]]; then
+    printf '%s\0' "${pos[@]:0:dash_at}" -- "${pos[@]:dash_at}"
+  elif [[ ${#pos[@]} -gt 0 ]]; then
+    printf '%s\0' "${pos[@]}"
+  fi
   [[ ${#pass[@]} -eq 0 ]] || printf '%s\0' "${pass[@]}"
 }
 

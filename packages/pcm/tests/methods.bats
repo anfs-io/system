@@ -55,3 +55,14 @@ method() { "$PCM" __schema </dev/null | yq -p json -o json -I0 ".methods[] | sel
   run bash -c "printf '%s' '{\"container\":\"postgres\",\"as\":\"cnfs/app\",\"setting\":[\"database=app\"]}' | '$PCM' __argv container bind | tr '\0' '|'"
   [ "$output" = 'ok|write|600|bind|--as=cnfs/app|postgres|database=app|' ]
 }
+
+@test "pcm.container.exec, run and shell: a -- before the command whose words start with - (cnfs b178c230)" {
+  run bash -c "printf '%s' '{\"container\":\"s\",\"cmd\":[\"wget\",\"-qO-\",\"http://x\"]}' | '$PCM' __argv container exec | tr '\0' '|'"
+  [ "$output" = 'ok|write||exec|s|--|wget|-qO-|http://x|' ]
+  run bash -c "printf '%s' '{\"container\":\"s\",\"cmd\":[\"ls\",\"-l\"]}' | '$PCM' __argv container run | tr '\0' '|'"
+  [ "$output" = 'ok|write||run|s|--|ls|-l|' ]
+  run bash -c "printf '%s' '{\"container\":\"s\",\"user\":\"root\",\"cmd\":[\"id\",\"-u\"]}' | '$PCM' __argv container shell | tr '\0' '|'"
+  [ "$output" = 'ok|terminal||shell|--user=root|s|--|id|-u|' ]
+  run bash -c "printf '%s' '{\"container\":\"s\",\"cmd\":[\"echo\",\"hi\"]}' | '$PCM' __argv container exec | tr '\0' '|'"
+  [ "$output" = 'ok|write||exec|s|echo|hi|' ]
+}

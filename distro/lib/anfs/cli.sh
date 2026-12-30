@@ -43,7 +43,8 @@
 #                                      (64), as the toolkit API's params refuse an array for it
 #   --arg "service..."  "[snapshot]"   positional arguments: [..] is optional, ... is one or more.
 #                                      The word is its kind and its param's name in the toolkit
-#                                      API: [a-z][a-z0-9_-]*, else refused at load (64)
+#                                      API: [a-z][a-z0-9_-]*, else refused at load (64); never
+#                                      streaming or rpc_timeout, the API's own (an option's too)
 #   --passthrough                      options the command does not declare are left for it, in
 #                                      place among its arguments (pcm ps: flags go on to podman).
 #   --writes-source                    the command writes into a source (a resource, a record): it
@@ -108,7 +109,7 @@
 #                                      x-anfs-stability; core AGENTS.md, "The toolkit API")
 #   --timeout 600                      the most seconds a call of its method through the toolkit
 #                                      API may ask to run (the schema's x-anfs-timeout): a caller
-#                                      asks for up to it (the request's timeout); without asking,
+#                                      asks for up to it (the request's rpc_timeout); without asking,
 #                                      the API's default (ANFS_RPC_TIMEOUT). For a command that may
 #                                      outlast the default (a start that pulls an image, waits for
 #                                      health); a streaming call has no limit
@@ -458,7 +459,7 @@ _cli_verbs_short() {
 # --- Declaring ----------------------------------------------------------------------------
 
 cli_cmd() {
-  local name summary="${2:-}" parent="" a tok left short long kind table="" detail="" djson="" grant=""
+  local name summary="${2:-}" parent="" a tok tok2 left short long kind table="" detail="" djson="" grant=""
   local -a spaceopts=()
   _cli_implicit "$1"; name="$REPLY"
   shift
@@ -480,6 +481,10 @@ cli_cmd() {
         for tok in $left; do
           case "$tok" in --*) long="$tok" ;; -*) short="$tok" ;; *) kind="$tok" ;; esac
         done
+        # its param's name is the toolkit API's own for two: streaming and rpc_timeout
+        a="${long#--}" a="${a:-${short#-}}"
+        [[ "${a//-/_}" != streaming && "${a//-/_}" != rpc_timeout ]] ||
+          _cli_decl_err "$name" "--opt '$left': its param would be ${a//-/_}, which is the toolkit API's (anfs rpc)"
         if [[ "$kind" == ?*... ]]; then
           kind="${kind%...}"
           CLI_OPT_MANY[$name$_CLI_US${long:-$short}]=1
@@ -495,6 +500,9 @@ cli_cmd() {
         # its name is its param's in the toolkit API: a word, [..] optional, ... one or more
         [[ "$a" =~ ^(\[[a-z][a-z0-9_-]*(\.\.\.)?\]|[a-z][a-z0-9_-]*(\.\.\.)?)$ ]] ||
           _cli_decl_err "$name" "--arg '$a' is no argument: a word ([a-z][a-z0-9_-]*), [..] when optional, ... for one or more"
+        tok2="${a#[}" tok2="${tok2%]}" tok2="${tok2%...}" tok2="${tok2//-/_}"
+        [[ "$tok2" != streaming && "$tok2" != rpc_timeout ]] ||
+          _cli_decl_err "$name" "--arg '$a': its param would be $tok2, which is the toolkit API's (anfs rpc)"
         CLI_ARGSPEC[$name]+="$a"$'\n'
         CLI_ARGHELP[$name]+="$a$_CLI_US$tok"$'\n'
         shift 2
