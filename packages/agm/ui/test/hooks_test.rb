@@ -25,10 +25,12 @@ class AgmHooksSectionTest < PluginTest
 
   def setup
     super
-    plugin_app(dir) do |method, params|
-      fixtures.fetch(params.empty? ? method : [method, params]) do
-        { "exit" => 1, "error" => "no fixture for #{method} #{params}" }
-      end
+    plugin_app(dir) { |method, params| (@answer || method(:answer)).call(method, params) }
+  end
+
+  def answer(method, params)
+    fixtures.fetch(params.empty? ? method : [method, params]) do
+      { "exit" => 1, "error" => "no fixture for #{method} #{params}" }
     end
   end
 
@@ -39,6 +41,25 @@ class AgmHooksSectionTest < PluginTest
     assert_equal %w[start idle waiting before-edit], section.scan(/data-event="([^"]+)"/).flatten
     assert_has section, "notify", "from mine/marketing", "from mine", 'data-level="block"', "mine/marketing/site",
                "agm skip --space mine/marketing"
+  end
+
+  test "the hooks and the guard are read at once, not one after the other (jersey anfs-6deiy)" do
+    guard_asked = Queue.new
+    @answer = lambda do |method, params|
+      case method
+      when "agm.hook.list"
+        # the guard's read has begun by now only when the two run at once
+        guard_asked.pop(timeout: 5) ? answer(method, params) : { "exit" => 1, "error" => "read in turn" }
+      when "agm.guard.show"
+        guard_asked << true
+        answer(method, params)
+      else answer(method, params)
+      end
+    end
+    get "/admin/spaces/mine/marketing"
+
+    refute_includes section, "read in turn"
+    assert_equal %w[start idle waiting before-edit], section.scan(/data-event="([^"]+)"/).flatten
   end
 
   test "a skip that is live is said, and how to end it" do

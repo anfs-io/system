@@ -47,12 +47,14 @@ Anfs::Plugin.define("harnesses", label: "Harnesses") do
 
   # A space's lifecycle hooks on its page (anfs-1msga: agm hook list, each event's actions and
   # layer) and its guard (anfs-1cmao: agm guard show, the before-edit hook's level, repositories, a
-  # live skip; a skip is a terminal's, shown as the command)
+  # live skip; a skip is a terminal's, shown as the command), both read at once (each a few seconds
+  # cold: jersey anfs-6deiy)
   if respond_to?(:space_section)
     space_section("Hooks") do |space|
       id = space.respond_to?(:space) ? space.space : space.to_h.transform_keys(&:to_s)["space"]
-      hooks = AgmUi.rows(read { it.agm.hook.list }, AgmUi::Hook).select { it.space == id }
-      Views::Hooks::SpaceSection.new(space: id, hooks:, guard: read { it.agm.guard.show(space: id) })
+      list, guard = read_all(->(anfs) { anfs.agm.hook.list }, ->(anfs) { anfs.agm.guard.show(space: id) })
+      hooks = AgmUi.rows(list, AgmUi::Hook).select { it.space == id }
+      Views::Hooks::SpaceSection.new(space: id, hooks:, guard:)
     end
   end
 
