@@ -1,0 +1,181 @@
+# frozen_string_literal: true
+
+# A space's agents for a person with no terminal (rugby, anfs-0pksx): the Agents section on a
+# space's page (Launch agent, its dialog's choices from agm harness check, the sessions), a
+# session's page (its screen, the message box, Stop, Open in Terminal) and their writes, each a
+# job of agm's command. agm's real --json, recorded from agm.bats' stubs (harnesses h1, signed in
+# or not, h2 whose command is missing, h3 not installed; two sessions on a stub host and a headless
+# one). No agm runs here, and no session starts.
+# Run: core/containers/ui/bin/plugin-test <this ui/>
+require "plugin_helper"
+
+class AgmSessionsTest < PluginTest
+  def dir = (@dir ||= File.expand_path("..", __dir__))
+
+  def fixtures
+    @fixtures ||= {
+      "agm.session.list" => fixture("session-list.json"),
+      "agm.harness.list" => fixture("harness-list.json"),
+      "agm.harness.check" => fixture("harness-check.json"),
+      "agm.hook.list" => [],
+      ["agm.guard.show", { "space" => "mine/marketing" }] => fixture("guard-show-mine-marketing.json"),
+      ["agm.session.show", { "session" => "mktid12345-aaaa" }] => fixture("session-show-marketing-1.json"),
+      ["agm.session.logs", { "session" => "mktid12345-aaaa", "lines" => 300 }] => "Harness One\n> what next?\n",
+      ["wsm.space.show", { "space" => "mine/marketing" }] => fixture("wsm-show-mine-marketing.json")
+    }
+  end
+
+  def body = last_response.body
+
+  def section = body[%r{<section [^>]*data-plugin-section="agents".*?</section>}m]
+
+  def organizations!(*names)
+    orgs = names.map do |name|
+      { "organization" => name, "origin" => nil, "resolve" => "auto", "priority" => 1, "layer" => "machine",
+        "ui" => true, "sources" => [] }
+    end
+    ui.opts[:organizations] = Anfs::Organizations.new(rpc: FakeTools.new({ "anfs.organization.list" => orgs }),
+                                                      reserved: [])
+  end
+
+  def setup
+    super
+    plugin_app(dir) do |method, params|
+      fixtures.fetch(params.empty? ? method : [method, params]) do
+        { "exit" => 1, "error" => "no fixture for #{method} #{params}" }
+      end
+    end
+    organizations!("mine")
+  end
+
+  def frame(path, id)
+    header "Turbo-Frame", id
+    get path
+  ensure
+    header "Turbo-Frame", nil
+  end
+
+  def started = plugin_jobs.started.map { [it[:verb], it[:request].method, it[:request].params] }
+
+  test "a space's page: Agents first, what an agent is, Launch agent and its dialog, the sessions in a frame" do
+    get "/admin/spaces/mine/marketing"
+
+    assert_predicate last_response, :ok?
+    assert_equal "agents", body.scan(/data-plugin-section="([^"]+)"/).flatten.first
+    assert_has section, "An agent is an AI assistant", ">Launch agent<", "<dialog", "Launch an agent",
+               'src="/mine/marketing/sessions/new"', 'loading="lazy"', 'id="agm-sessions"',
+               'src="/mine/marketing/sessions"', 'id="plugin-flash"'
+  end
+
+  test "the dialog: the ready ones to choose, the first chosen; a signed-out one's Sign in; the others' fix" do
+    fixtures["agm.harness.check"] = fixture("harness-check-ready.json")
+    get "/mine/marketing/sessions/new"
+
+    assert_predicate last_response, :ok?
+    assert_has body, '<turbo-frame id="agm-launch"', "Choose an agent", 'value="h1"', "checked",
+               "Harness One is signed in", 'action="/mine/marketing/sessions"', ">Start<",
+               "Not installed on this computer: h3",
+               "Ask whoever looks after this computer to run: ppm install -r mine/h2"
+    refute_includes body, "Sign in to"
+
+    fixtures["agm.harness.check"] = fixture("harness-check.json")
+    get "/mine/marketing/sessions/new"
+
+    assert_has body, "No agent is ready to start yet", "Harness One is not signed in: sign in, then try again",
+               'action="/admin/harnesses/h1/login"', "Sign in to Harness One", "takes you to your browser"
+    assert_match(/<button[^>]*disabled[^>]*>Start</, body)
+  end
+
+  test "a space's sessions: its own and those under it, by number, harness, status in plain words; no headless" do
+    frame "/mine/marketing/sessions", "agm-sessions"
+
+    assert_predicate last_response, :ok?
+    assert_equal %w[mktid12345-aaaa], body.scan(/data-session="([^"]+)"/).flatten
+    assert_has body, '<turbo-frame id="agm-sessions"', ">Agent 1<", "Harness One", "Waiting for you",
+               'href="/mine/marketing/sessions/mktid12345-aaaa"', "started 4m ago"
+    frame "/mine/sessions", "agm-sessions"
+
+    assert_equal %w[mktid12345-aaaa acmeid1234-bbbb], body.scan(/data-session="([^"]+)"/).flatten
+    assert_has body, "Working"
+    fixtures["agm.session.list"] = []
+    plugin_app_changed!
+    frame "/mine/marketing/sessions", "agm-sessions"
+
+    assert_has body, "No agents are running here yet. Launch one to get started."
+  end
+
+  test "Agents: every session on this host (Admin's), each linked to its space's page" do
+    get "/admin/sessions"
+
+    assert_predicate last_response, :ok?
+    assert_has body, "Every agent on this computer", 'href="/mine/marketing/sessions/mktid12345-aaaa"',
+               'href="/mine/sessions/acmeid1234-bbbb"'
+  end
+
+  test "a session's page: its agent, Open in Terminal, Stop (confirmed), the screen's frame, the message box" do
+    get "/mine/marketing/sessions/mktid12345-aaaa"
+
+    assert_predicate last_response, :ok?
+    assert_has body, "Agent 1 · Harness One", "Working in mine/marketing", ">Open in Terminal<",
+               'action="/mine/marketing/sessions/mktid12345-aaaa/terminal"', 'method="delete"', "Stop this agent?",
+               'src="/mine/marketing/sessions/mktid12345-aaaa/screen"', 'name="text"', ">Send<", 'id="plugin-flash"'
+  end
+
+  test "its screen: the status now in plain words, then what the agent shows" do
+    frame "/mine/marketing/sessions/mktid12345-aaaa/screen", "agm-screen"
+
+    assert_predicate last_response, :ok?
+    assert_has body, '<turbo-frame id="agm-screen"', "Waiting for you", "waiting for you: send it a message",
+               "&gt; what next?"
+  end
+
+  test "a session that ended, or another space's: not running any more (404)" do
+    get "/mine/marketing/sessions/gone1234-zzzz"
+
+    assert_equal 404, last_response.status
+    assert_has body, "This agent is not running any more."
+    get "/mine/sessions/mktid12345-aaaa"
+
+    assert_equal 404, last_response.status
+  end
+
+  test "the writes: Start, a message (typed), Open in Terminal, Stop, Sign in, each agm's command as a job" do
+    token = csrf_token("/mine/marketing/sessions/mktid12345-aaaa")
+    write "/mine/marketing/sessions", { "harness" => "h1" }, method: :post, token: token
+    write "/mine/marketing/sessions/mktid12345-aaaa/messages", { "text" => "  read the brief  " }, method: :post,
+                                                                                                   token: token
+    write "/mine/marketing/sessions/mktid12345-aaaa/terminal", {}, method: :post, token: token
+    write "/mine/marketing/sessions/mktid12345-aaaa", {}, method: :delete, token: token
+    write "/admin/harnesses/h1/login", {}, method: :post, token: token
+
+    assert_equal [
+      ["launch", "agm.session.create",
+       { "harness" => "h1", "space" => "mine/marketing", "shell" => true, "yes" => true }],
+      ["send", "agm.session.send", { "to" => "mktid12345-aaaa", "text" => ["read the brief"], "typed" => true,
+                                     "yes" => true }],
+      ["open", "agm.session.open", { "session" => "mktid12345-aaaa", "yes" => true }],
+      ["stop", "agm.session.remove", { "session" => "mktid12345-aaaa", "yes" => true }],
+      ["login", "agm.harness.login", { "harness" => "h1", "yes" => true }]
+    ], started
+  end
+
+  test "a write it refuses: an empty message, a harness no path could carry (422); from elsewhere (403)" do
+    token = csrf_token("/mine/marketing/sessions/mktid12345-aaaa")
+    write "/mine/marketing/sessions/mktid12345-aaaa/messages", { "text" => "   " }, method: :post, token: token
+
+    assert_equal 422, last_response.status
+    write "/mine/marketing/sessions", { "harness" => "../x" }, method: :post, token: token
+
+    assert_equal 422, last_response.status
+    custom_request("POST", "/mine/marketing/sessions", { "harness" => "h1" },
+                   { "HTTP_ORIGIN" => "http://evil.example", "HTTP_X_CSRF_TOKEN" => token })
+
+    assert_equal 403, last_response.status
+    assert_empty plugin_jobs.started
+  end
+
+  private
+
+  # A read changed (a test's fixture): the plugin forgets what it kept, as a job's end makes it
+  def plugin_app_changed! = ui.opts[:plugins].each(&:changed!)
+end

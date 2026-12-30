@@ -192,14 +192,14 @@ cmd_session_list() {
 # agm session show <session>: a session's row and whether it holds its space's coordinator; 0
 # found, 1 not (a space's path: agm coordinator show)
 cmd_session_show() {
-  local spec="${1%/}" host="" f n st cr o p h c m
+  local spec="${1%/}" host="" f n st cr o p h c m since
   # a headless one: by its id or the id's last 8
   if _agm_headless_word "$spec"; then _agm_headless_show "$spec"; return; fi
   # (the host found in a subshell, _agm_host exits when there is none: its name, AGM_HOST, brought out too)
   if host=$(_agm_host 2>/dev/null && printf '%s\n%s' "$REPLY" "$AGM_HOST") && AGM_HOST="${host#*$'\n'}" host="${host%%$'\n'*}" && _agm_sessions "$host" --label "org=${spec%%/*}"; then
     while IFS=$'\t' read -r f n st cr o p h c m; do
       [[ -n "$f" && ( "$f" == "$spec" || "$n" == "$spec" ) ]] || continue
-      _agm_since "$cr"
+      _agm_since "$cr"; since="$REPLY"
       anfs_field session "$f"
       anfs_field name "$n"
       anfs_field space "$p"
@@ -207,7 +207,7 @@ cmd_session_show() {
       anfs_field host "$AGM_HOST"
       anfs_field coordinator "${c/#-/no}"
       anfs_field status "$st"
-      anfs_field since "$REPLY"
+      anfs_field since "$since"
       anfs_field model "${m/#-/}"
       anfs_detail
       return 0

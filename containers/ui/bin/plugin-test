@@ -21,7 +21,11 @@ if $host; then
   BUNDLE_GEMFILE="$ui/Gemfile" bundle exec ruby -I "$ui/test" "$ui/test/run_plugin.rb" "$plugin" "$@"
   exec env BUNDLE_GEMFILE="$ui/Gemfile" bundle exec rubocop -c "$config" "$plugin"
 fi
-exec podman run --rm -v "$ui:/app:ro" -v "$plugin:/plugin:ro" -w /app "${_ANFS_UI_IMAGE:-localhost/anfs-ui:dev}" \
+# core's checkout (the ui's ../..) at /core, its docs the ui's, as the ui's own suite has them: the
+# kernel's reserved-names among them (a plugin's organisation page that is no kind: agm's sessions)
+core=()
+[[ ! -f "$ui/../../AGENTS.md" ]] || core=(-v "$(cd "$ui/../.." && pwd):/core:ro" -e _ANFS_UI_DOCS_DIR=/core/docs)
+exec podman run --rm -v "$ui:/app:ro" -v "$plugin:/plugin:ro" "${core[@]}" -w /app "${_ANFS_UI_IMAGE:-localhost/anfs-ui:dev}" \
   sh -c 'bundle exec ruby -I /app/test /app/test/run_plugin.rb /plugin "$@" &&
          config=/plugin/.rubocop.yml && { [ -f $config ] || config=/app/.rubocop.yml; } &&
          bundle exec rubocop --cache false -c $config /plugin' plugin-test "$@"

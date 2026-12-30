@@ -16,12 +16,23 @@ module AgmUi
     DRIFT = "/harnesses/drift"
     # This host's jobs (agm job list, show): Admin's, a branch of the plugin's own (/jobs)
     JOBS = "/jobs"
+    # The agent sessions (rugby): Admin's and an organisation's lists (/sessions, placed), a space's
+    # at its path (/<org>/<space path>/sessions: a space id is its organisation's path), a
+    # session's page under its space's by the host's name (stable while it lives)
+    SESSIONS = "/sessions"
+    SESSION_PATTERN = "[a-z0-9][a-z0-9_-]{0,63}"
 
     module_function
 
     def harnesses(**query) = with_query(HARNESSES, query)
     def drift(**query) = with_query(DRIFT, query)
     def jobs(**query) = with_query(JOBS, query)
+
+    def space_sessions(space) = "/#{space}#{SESSIONS}"
+    def launch(space) = "#{space_sessions(space)}/new"
+    def session(space, name) = "#{space_sessions(space)}/#{name}"
+    # A harness's sign-in (agm harness login): Admin's, the harnesses' place
+    def login(harness) = Anfs.place(nil, "#{HARNESSES}/#{harness}/login")
 
     def with_query(path, query)
       query = query.compact.reject { |_, value| value.to_s.empty? }

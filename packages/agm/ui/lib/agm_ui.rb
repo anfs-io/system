@@ -7,6 +7,7 @@
 require "uri"
 require_relative "paths"
 require_relative "filters"
+require_relative "sessions"
 
 module AgmUi
   # A harness (agm harness list), a drift row (agm installation validate: thing <harness>/<scope>,

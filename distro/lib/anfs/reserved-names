@@ -29,5 +29,8 @@ updates     top
 vendor      top
 
 events      resource  core
+# a space's agent sessions (agm's state kind, which the ui gives no page of its own): its Agents,
+# /<org>/<space path>/sessions/<name> (agm's ui plugin; rugby, anfs-0pksx)
+sessions    resource  agm
 
 all         name      wsm

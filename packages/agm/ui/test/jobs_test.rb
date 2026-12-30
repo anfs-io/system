@@ -75,7 +75,8 @@ class AgmJobsTest < PluginTest
 
     assert_predicate last_response, :ok?
     assert_has body, "/home/me/.cache/anfs/organizations/anfs/jobs/navy/scratch", "2 ahead of main", "Test VMs",
-               "/home/me/.local/share/anfs/organizations/anfs/jobs/navy/machines/deb", "agm job merge navy", "agm job remove navy"
+               "/home/me/.local/share/anfs/organizations/anfs/jobs/navy/machines/deb", "agm job merge navy",
+               "agm job remove navy"
   end
 
   test "the rail: Jobs in Toolkit beside Harnesses" do

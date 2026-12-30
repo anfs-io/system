@@ -1,0 +1,395 @@
+# frozen_string_literal: true
+
+require_relative "../lib/agm_ui"
+require_relative "harnesses"
+
+module Views
+  # A space's agents for a person with no terminal (rugby, anfs-0pksx): on the space's page a
+  # Launch agent button and dialog (agm harness check: the ready harnesses to choose from, the
+  # others with what to do), and its sessions (agm session list); a session's page (agm session
+  # show, its screen from agm session logs, refreshed; a message box sending agm session send
+  # --typed; Stop, agm session remove; Open in Terminal, agm session open). Every write is a job
+  # of the ui's (plugin_act); nothing here decides what agm decides.
+  module Sessions
+    TERM = "text-muted-foreground"
+    # The Turbo frames: a space's sessions, the dialog's choices, a session's screen
+    LIST = "agm-sessions"
+    LAUNCH = "agm-launch"
+    SCREEN = "agm-screen"
+    # How often a list and a screen are read again (seconds)
+    LIST_EVERY = 5
+    SCREEN_EVERY = 3
+
+    # What the pages share: the paths, a status in plain words, a harness's name as people write it
+    module Parts
+      include Views::Harnesses::Parts
+
+      def self.included(base)
+        super
+        base.register_element :turbo_frame
+      end
+
+      def state(status)
+        word, tone = AgmUi.state(status)
+        render Views::Badge.new(word, tone:, title: status.to_s)
+      end
+
+      def harness_title(name, titles) = titles.fetch(name.to_s, name.to_s)
+
+      # Agent 2: its number in its space (its friendly name's last part)
+      def agent_label(session) = "Agent #{session.session.to_s.split("/").last}"
+
+      def refreshing_frame(id, src, every, **attrs, &)
+        turbo_frame(id:, src:, data: { controller: "harnesses--refresh", harnesses__refresh_every_value: every,
+                                       agm_refresh: true }, **attrs, &)
+      end
+    end
+
+    # On a space's page: what an agent is, the Launch agent button and its dialog, the space's
+    # sessions (a frame read again every LIST_EVERY seconds)
+    class SpaceSection < Phlex::HTML
+      include Parts
+
+      def initialize(space:)
+        @space = space
+      end
+
+      def view_template
+        div(class: "agm-agents flex min-w-0 flex-col gap-3 text-sm", data: { controller: "harnesses--launch" }) do
+          div(class: "flex flex-wrap items-center justify-between gap-3") do
+            p(class: "m-0 #{TERM}") do
+              "An agent is an AI assistant that works in this space. Start one, then talk to it here."
+            end
+            render RubyUI::Button.new(type: :button, variant: :primary, class: "agm-launch min-h-10 max-sm:min-h-11",
+                                      data: { action: "harnesses--launch#open" }) { "Launch agent" }
+          end
+          dialog_box
+          refreshing_frame(LIST, AgmUi::Paths.space_sessions(@space), LIST_EVERY) do
+            p(class: "m-0 #{TERM}") { "Looking for agents…" }
+          end
+          render Views::PluginFlash.new
+        end
+      end
+
+      private
+
+      def dialog_box
+        dialog(class: "agm-dialog m-auto w-[min(32rem,calc(100vw-2rem))] rounded-lg border border-border " \
+                      "bg-background p-0 text-foreground shadow-lg backdrop:bg-black/40",
+               aria_labelledby: "agm-launch-title", data: { harnesses__launch_target: "dialog" }) do
+          div(class: "flex flex-col gap-4 p-5") do
+            div(class: "flex items-start justify-between gap-3") do
+              div do
+                h2(id: "agm-launch-title", class: "m-0 text-base font-semibold") { "Launch an agent" }
+                p(class: "m-0 mt-1 #{TERM}") { "It starts in this space and keeps working when you close this page." }
+              end
+              render RubyUI::Button.new(type: :button, variant: :ghost, size: :sm, aria_label: "Close",
+                                        data: { action: "harnesses--launch#close" }) { "✕" }
+            end
+            turbo_frame(id: LAUNCH, src: AgmUi::Paths.launch(@space), loading: "lazy") do
+              p(class: "m-0 #{TERM}") { "Checking which agents are ready…" }
+            end
+          end
+        end
+      end
+    end
+
+    # The dialog's choices (agm harness check): the ready ones to pick, the first chosen; each
+    # installed one that is not, with what to do (Sign in, where agm can); those not installed
+    class Launch < Phlex::HTML
+      include Parts
+
+      FORM = "agm-launch-form"
+
+      def initialize(space:, result:)
+        @space = space
+        @result = result
+        @rows = AgmUi.readiness(result)
+      end
+
+      def view_template
+        turbo_frame(id: LAUNCH) do
+          next failure(@result, "agm harness check") unless @result&.ok?
+
+          ready = @rows.select(&:ready?)
+          waiting = @rows.select { it.installed? && !it.ready? }
+          absent = @rows.reject(&:installed?)
+          div(class: "flex flex-col gap-4") do
+            choices(ready)
+            waiting.each { not_ready(it) }
+            if absent.any?
+              p(class: "m-0 text-xs #{TERM}") { "Not installed on this computer: #{absent.map(&:label).join(", ")}" }
+            end
+            start(ready)
+          end
+        end
+      end
+
+      private
+
+      def choices(ready)
+        if ready.empty?
+          p(class: "agm-none m-0") { "No agent is ready to start yet. See below for what to do." }
+          return
+        end
+        fieldset(class: "m-0 flex flex-col gap-2 border-0 p-0") do
+          legend(class: "mb-2 font-medium") { "Choose an agent" }
+          ready.each_with_index do |row, index|
+            label(class: "agm-choice flex cursor-pointer items-start gap-3 rounded-md border border-border p-3 " \
+                         "hover:bg-accent has-[:checked]:border-primary", data: { harness: row.harness }) do
+              input(type: "radio", name: "harness", value: row.harness, form: FORM, checked: index.zero?,
+                    class: "mt-1")
+              span(class: "flex flex-col") do
+                span(class: "font-medium") { row.label }
+                span(class: "text-xs #{TERM}") { row.detail.to_s }
+              end
+            end
+          end
+        end
+      end
+
+      def not_ready(row)
+        div(class: "agm-not-ready flex flex-col gap-2 rounded-md border border-dashed border-border p-3",
+            data: { harness: row.harness, status: row.status }) do
+          span(class: "font-medium") { row.label }
+          span(class: "text-sm") { row.detail.to_s }
+          if row.login?
+            form(method: "post", action: AgmUi::Paths.login(row.harness), class: "m-0") do
+              render RubyUI::Button.new(type: :submit, variant: :outline, size: :sm,
+                                        class: "min-h-9 max-sm:min-h-11") do
+                "Sign in to #{row.label}"
+              end
+            end
+            span(class: "text-xs #{TERM}") do
+              "A window opens and takes you to your browser to sign in. Come back here when it says Done."
+            end
+          elsif !row.fix.to_s.empty?
+            span(class: "text-xs #{TERM}") { "Ask whoever looks after this computer to run: #{row.fix}" }
+          end
+        end
+      end
+
+      def start(ready)
+        form(id: FORM, method: "post", action: AgmUi::Paths.space_sessions(@space),
+             class: "m-0 flex justify-end gap-2", data: { action: "turbo:submit-end->harnesses--launch#submitted" }) do
+          render RubyUI::Button.new(type: :button, variant: :outline, data: { action: "harnesses--launch#close" }) { "Cancel" }
+          render RubyUI::Button.new(type: :submit, variant: :primary, disabled: ready.empty?, class: "agm-start") { "Start" }
+        end
+      end
+    end
+
+    # A space's sessions (the frame's content): each a link to its page, its agent, its status in
+    # plain words, how long it has run; none, what to do
+    class List < Phlex::HTML
+      include Parts
+
+      def initialize(result:, sessions:, titles:, frame: true)
+        @result = result
+        @sessions = sessions
+        @titles = titles
+        @frame = frame
+      end
+
+      def view_template
+        return turbo_frame(id: LIST) { body } if @frame
+
+        body
+      end
+
+      private
+
+      def body
+        return failure(@result, "agm session list") unless @result&.ok?
+
+        if @sessions.empty?
+          p(class: "agm-empty m-0 #{TERM}") { "No agents are running here yet. Launch one to get started." }
+          return
+        end
+        ul(class: "agm-sessions m-0 flex list-none flex-col gap-2 p-0") { @sessions.each { row(it) } }
+      end
+
+      def row(session)
+        li(class: "agm-session flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border px-3 py-2",
+           data: { session: session.name }) do
+          a(href: AgmUi::Paths.session(session.space, session.name), data: { turbo_frame: "_top" },
+            class: "font-medium underline-offset-2 hover:underline") { agent_label(session) }
+          span { harness_title(session.harness, @titles) }
+          state(session.status)
+          span(class: "text-xs #{TERM}") { "started #{session.age} ago" } unless session.age.to_s.empty?
+          span(class: "text-xs #{TERM}") { "in #{session.space}" }
+          span(class: "text-xs #{TERM}") { "the space's coordinator" } if session.coordinator?
+        end
+      end
+    end
+
+    # Every space's sessions (Admin's /sessions, an organisation's /<org>/sessions): the list, each
+    # linked to its page
+    class Page < Phlex::HTML
+      include Parts
+
+      ALL = "Every agent on this computer."
+
+      def initialize(result:, sessions:, titles:, space:)
+        @result = result
+        @sessions = sessions
+        @titles = titles
+        @space = space
+      end
+
+      def view_template
+        section(class: "panel agm-sessions-page flex max-w-4xl flex-col gap-4") do
+          header(class: "page-head") do
+            h1(class: "m-0 text-lg font-semibold") { "Agents" }
+            p(class: "m-0 text-sm #{TERM}") do
+              plain @space ? "The agents working in #{@space} and the spaces under it." : ALL
+              plain " Launch one from a space's page."
+            end
+          end
+          refreshing_frame(LIST, @space ? AgmUi::Paths.space_sessions(@space) : Anfs.place(nil, AgmUi::Paths::SESSIONS),
+                           LIST_EVERY) do
+            render List.new(result: @result, sessions: @sessions, titles: @titles, frame: false)
+          end
+        end
+      end
+    end
+
+    # A session's page: its agent, status and start; Open in Terminal and Stop; its screen (a frame
+    # read again every SCREEN_EVERY seconds, kept at its end while you read there); the message box
+    class Show < Phlex::HTML
+      include Parts
+
+      def initialize(space:, name:, session:, titles:, result:)
+        @space = space
+        @name = name
+        @session = session
+        @titles = titles
+        @result = result
+      end
+
+      def view_template
+        section(class: "panel agm-session-page flex min-w-0 max-w-5xl flex-col gap-4", data: { session: @name }) do
+          render Views::Crumbs.new(trail: [[@space, "/#{@space}"], ["Agents", AgmUi::Paths.space_sessions(@space)],
+                                           [@session ? agent_label(@session) : @name, nil]])
+          next gone unless @session
+
+          head
+          screen
+          message
+          render Views::PluginFlash.new
+        end
+      end
+
+      private
+
+      def path = AgmUi::Paths.session(@space, @name)
+
+      def gone
+        if @result && !@result.ok? && @result.exit_code != 1
+          failure(@result, "agm session show")
+        else
+          div(class: "agm-gone flex flex-col gap-2") do
+            p(class: "m-0") { "This agent is not running any more." }
+            a(href: "/#{@space}", class: "underline") { "Back to #{@space}" }
+          end
+        end
+      end
+
+      def head
+        header(class: "page-head flex flex-wrap items-start justify-between gap-3") do
+          div(class: "flex flex-col gap-1") do
+            h1(class: "m-0 text-lg font-semibold") do
+              "#{agent_label(@session)} · #{harness_title(@session.harness, @titles)}"
+            end
+            p(class: "m-0 text-sm #{TERM}") do
+              plain "Working in #{@space}"
+              plain ", started #{@session.age} ago" unless @session.age.to_s.empty?
+            end
+          end
+          div(class: "flex flex-wrap gap-2") do
+            form(method: "post", action: "#{path}/terminal", class: "m-0") do
+              render RubyUI::Button.new(type: :submit, variant: :outline,
+                                        class: "agm-terminal min-h-10 max-sm:min-h-11",
+                                        title: "agm session open #{@session.session}") { "Open in Terminal" }
+            end
+            form(method: "delete", action: path, class: "m-0",
+                 data: { turbo_confirm: "Stop this agent? It stops working now. What it saved stays." }) do
+              render RubyUI::Button.new(type: :submit, variant: :destructive,
+                                        class: "agm-stop min-h-10 max-sm:min-h-11",
+                                        title: "agm session remove #{@session.session}") { "Stop" }
+            end
+          end
+        end
+      end
+
+      def screen
+        div(class: "agm-screen-box h-[min(60vh,36rem)] min-h-64 overflow-auto rounded-md border border-border " \
+                   "bg-muted/40",
+            data: { controller: "harnesses--refresh", harnesses__refresh_every_value: SCREEN_EVERY,
+                    harnesses__refresh_bottom_value: true }, aria_label: "What the agent shows", role: "log") do
+          turbo_frame(id: SCREEN, src: "#{path}/screen", data: { harnesses__refresh_target: "frame" }) do
+            p(class: "m-3 text-sm #{TERM}") { "Reading the agent's screen…" }
+          end
+        end
+      end
+
+      def message
+        form(method: "post", action: "#{path}/messages", class: "agm-message m-0 flex flex-col gap-2",
+             data: { controller: "harnesses--message", action: "turbo:submit-end->harnesses--message#sent" }) do
+          label(for: "agm-text", class: "font-medium") { "Message the agent" }
+          textarea(id: "agm-text", name: "text", rows: 3, required: true, maxlength: AgmUi::TEXT_MAX,
+                   placeholder: "Ask it to do something, or answer its question…",
+                   class: "w-full rounded-md border border-border bg-background p-2 text-sm",
+                   data: { harnesses__message_target: "text", action: "keydown->harnesses--message#key" })
+          div(class: "flex flex-wrap items-center justify-between gap-2") do
+            span(class: "text-xs #{TERM}") do
+              "It goes in when the agent is waiting for you. ⌘ Enter sends."
+            end
+            render RubyUI::Button.new(type: :submit, variant: :primary, class: "agm-send min-h-10 max-sm:min-h-11") { "Send" }
+          end
+        end
+      end
+    end
+
+    # A session's screen (the frame's content): its status now (agm session show; none: it ended),
+    # then agm session logs' text, as the agent shows it
+    class Screen < Phlex::HTML
+      include Parts
+
+      def initialize(result:, session:)
+        @result = result
+        @session = session
+      end
+
+      def view_template
+        turbo_frame(id: SCREEN) do
+          div(class: "agm-screen-bar sticky top-0 flex items-center gap-2 border-b border-border bg-background/90 " \
+                     "px-3 py-1.5 text-xs backdrop-blur") do
+            if @session
+              state(@session.status)
+              span(class: TERM) { hint(@session.status) }
+            else
+              span(class: TERM) { "This agent is not running any more." }
+            end
+          end
+          next failure(@result, "agm session logs") unless @result&.ok?
+
+          text = @result.rows.to_s
+          next p(class: "m-3 text-sm #{TERM}") { "Nothing on its screen yet." } if text.strip.empty?
+
+          pre(class: "agm-screen m-0 whitespace-pre-wrap break-words p-3 font-mono text-xs leading-snug") { text }
+        end
+      end
+
+      private
+
+      def hint(status)
+        case status.to_s
+        when "running" then "It is working. Your message goes in when it stops."
+        when "idle" then "It has stopped and is waiting for you: send it a message below."
+        when "blocked" then "It is asking you something. Answer it in the box below, or open it in Terminal."
+        else ""
+        end
+      end
+    end
+  end
+end

@@ -30,10 +30,6 @@ Metrics/AbcSize:
     - "views/**/*"
     - "test/**/*"
 
-Metrics/ClassLength:
-  Exclude:
-    - "views/**/*"
-
 # A view's branches are what it shows when (a property there or not): HTML, read whole.
 Metrics/CyclomaticComplexity:
   Exclude:
@@ -55,4 +51,10 @@ Lint/MissingSuper:
 # A test file is its shared base and a class per group of tests
 Style/OneClassPerFile:
   Exclude:
+    - "test/**/*"
+
+# A plugin's test class holds its pages' tests, a group each (the ui's own tests are long too)
+Metrics/ClassLength:
+  Exclude:
+    - "views/**/*"
     - "test/**/*"

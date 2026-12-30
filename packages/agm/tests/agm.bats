@@ -606,6 +606,9 @@ take() {
   agm session show acme/mkt/2
   [ "$status" -eq 0 ]
   [[ "$output" == *"Coordinator: yes"* ]] || { echo "$output"; false; }
+  # its start as a time, not its status (the detail's REPLY kept)
+  _ANFS_TABLE= agm --json session show acme/mkt/2
+  [[ "$(jr "$output" '.since')" == 1970-01-01T* ]] || { echo "$output"; false; }
   # a space's path: its coordinator's lease, and the session that holds it; session show names it
   agm session show acme/mkt
   [ "$status" -eq 1 ]
