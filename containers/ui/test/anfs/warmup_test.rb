@@ -32,6 +32,11 @@ class WarmupTest < Minitest::Test
     assert_match(/anfs-ui: warm-up: RuntimeError: no bus/, err)
   end
 
+  def test_each_organisations_home_first_then_the_admins
+    orgs = Struct.new(:all).new([Struct.new(:path).new("/anfs"), Struct.new(:path).new("/cnfs")])
+    assert_equal ["/anfs", "/cnfs", "/"], Anfs::Warmup.paths(orgs)
+  end
+
   def test_runs_in_the_background_over_each_path_it_is_given
     asked = []
     Anfs::Warmup.start(app(asked)).join(5)

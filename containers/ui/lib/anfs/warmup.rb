@@ -20,6 +20,10 @@ module Anfs
       Thread.new { Array(paths.respond_to?(:call) ? paths.call : paths).each { visit(app, path: it, host:) } }
     end
 
+    # What a person opens first, first: each organisation's Home (the demo's first page, 13 s cold
+    # behind the admin Home otherwise: jersey anfs-6deiy), then "/" (with no cookie, the admin's)
+    def paths(organizations) = [*organizations.all.map(&:path), "/"]
+
     # The paths it drew, following at most HOPS redirects
     def visit(app, path: "/", host: "127.0.0.1")
       seen = []

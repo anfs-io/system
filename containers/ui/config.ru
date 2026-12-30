@@ -64,5 +64,5 @@ App.record_paths!
 app = defined?(Unreloader) ? Unreloader : App.freeze.app
 # The Home's and each organisation's reads before anyone asks (Anfs::Warmup): the first page after a
 # restart shows at once
-Anfs::Warmup.start(app, paths: -> { ["/", *App.opts[:organizations].all.map(&:path)] })
+Anfs::Warmup.start(app, paths: -> { Anfs::Warmup.paths(App.opts[:organizations]) })
 run app
