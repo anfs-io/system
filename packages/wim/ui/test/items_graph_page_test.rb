@@ -160,6 +160,17 @@ class WimStatsPageTest < WimPagesBase
     assert_equal(["wim.stats.show", { "store" => repo }], reads.select { it.first == "wim.stats.show" }.last)
   end
 
+  test "puts the store's now on the organisation's Home as Items: four figures, each the list filtered" do
+    get "/anfs-dev"
+
+    items = body[%r{<section aria-label="Items" class="org-figures.*?</section>}m]
+    refute_nil(items)
+    assert_has(items, 'href="/anfs-dev/items/stats"', 'href="/anfs-dev/items?needs=person"',
+               'href="/anfs-dev/items?blocked=yes"', 'href="/anfs-dev/items?state=ready"', "1 questions open",
+               "of 6 open")
+    assert_equal(%w[1 3 2 1], items.scan(%r{tabular-nums [^"]*">(\d+)</span>}).flatten)
+  end
+
   test "Admin's is no store's" do
     get "/admin/items/stats"
     assert_predicate(last_response, :ok?)

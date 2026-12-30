@@ -59,6 +59,37 @@ module Views
       end
     end
 
+    # A plugin's figures on an organisation's Home (Anfs::Plugin::Figures: wim's Items, its stats
+    # now): a tile each, its value in its tone, a link where it has one. Its includer has @figures
+    module HomeFigures
+      TONES = { "warning" => "text-warning", "destructive" => "text-destructive", "success" => "text-success" }.freeze
+      FIGURE = "org-figure flex flex-col gap-0.5 rounded-lg border border-border bg-background px-4 py-3 " \
+               "hover:no-underline"
+
+      private
+
+      def figures
+        @figures.each do |group, figures|
+          section(aria_label: group.label, class: "org-figures") do
+            heading(group.label, group.path, nil)
+            div(class: "grid grid-cols-2 gap-3 lg:grid-cols-4") { figures.each { figure(it) } }
+          end
+        end
+      end
+
+      def figure(figure)
+        send(figure.href ? :a : :div, href: figure.href, class: "#{FIGURE} #{"hover:border-ring" if figure.href}") do
+          span(class: "flex items-baseline justify-between gap-2") do
+            span(class: "text-sm text-foreground") { figure.label }
+            span(class: "font-mono text-2xl font-semibold tabular-nums #{tone(figure)}") { figure.value.to_s }
+          end
+          span(class: "truncate font-mono text-xs #{MUTED}") { figure.note.to_s } if figure.note
+        end
+      end
+
+      def tone(figure) = TONES.fetch(figure.tone.to_s, "text-foreground")
+    end
+
     # An organisation's Home (/<org>, anfs-ky0g6): what waits on the person in its stores (the
     # plugins' attention, scoped to it), its running containers as tiles (each a link to its page),
     # then its root space's page (root: the space named as it is, its Home), its other spaces, its
@@ -66,17 +97,22 @@ module Views
     class Home < Phlex::HTML
       include Views::Clock
       include HomeParts
+      include HomeFigures
 
       SHOWN = 3
       RECENT = 8
 
-      # needs: the plugins' attention for it ([[Anfs::Plugin::Attention, [Line]]]); containers,
-      # spaces: its rows (Anfs::CatalogFilters::Row; Spaces' rows); counts: {key => n} of its
-      # catalog; events: its log's entries, newest first
-      def initialize(org:, needs: [], containers: [], spaces: [], counts: {}, events: [], now: Time.now, root: nil) # rubocop:disable Metrics/ParameterLists
+      # needs: the plugins' attention for it ([[Anfs::Plugin::Attention, [Line]]]); figures: the
+      # plugins' figures ([[Anfs::Plugin::Figures, [Figure]]]); containers, spaces: its rows
+      # (Anfs::CatalogFilters::Row; Spaces' rows); counts: {key => n} of its catalog; events: its
+      # log's entries, newest first
+      # rubocop:disable-next Metrics/ParameterLists
+      def initialize(org:, needs: [], figures: [], containers: [], spaces: [], counts: {}, events: [],
+                     now: Time.now, root: nil)
         @org = org
         @root = root
         @needs = needs.reject { |_, lines| lines.empty? }
+        @figures = figures
         @containers = containers
         @spaces = spaces
         @counts = counts
@@ -91,6 +127,7 @@ module Views
             h1(class: "m-0 text-2xl font-semibold") { @org.name }
           end
           div(class: "max-w-4xl space-y-6") do
+            figures
             waiting
             containers
           end

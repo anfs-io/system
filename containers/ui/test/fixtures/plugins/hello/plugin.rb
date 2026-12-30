@@ -17,6 +17,12 @@ Anfs::Plugin.define("hello", label: "Hello") do
     %w[alpha beta gamma delta].map { Anfs::Plugin::Line.new(text: it, href: paths.word_path(it), note: "3 days") }
   end
 
+  # a group of figures on an organisation's Home
+  figures "Greetings", "/hello" do |org|
+    [Anfs::Plugin::Figure.new(label: "Waiting", value: 4, href: "/hello/waiting", note: "for #{org}", tone: "warning"),
+     Anfs::Plugin::Figure.new(label: "Said", value: 12)]
+  end
+
   banner do
     Anfs::Banner.new(key: "hello-new", text: "A new greeting is ready", href: "/hello", button: "Read it")
   end

@@ -27,6 +27,28 @@ module Anfs
       end
     end
 
+    # A group of figures on an organisation's Home (dill anfs-l3ntf: wim's Items, its stats now):
+    # label, the page it links to, and a block given the organisation's name answering Figures,
+    # most telling first (none: the group is not shown)
+    def figures(label, path, &rows) = figure_groups << Plugin::Figures.new(label:, path:, rows:)
+
+    def figure_groups = (@figure_groups ||= [])
+
+    # Each group with its figures for an organisation's Home, kept COUNT_TTL seconds, read at once;
+    # one whose block failed or answered none is left out. Its own paths placed at the organisation
+    def home_figures(org)
+      Concurrent.map(figure_groups) do |group|
+        figures = cached([:figures, group.path, org], Plugin::COUNT_TTL) do
+          Array(group.rows.call(org)).grep(Plugin::Figure).map do |figure|
+            figure.with(href: figure.href && own_path?(figure.href) ? Anfs.place(org, figure.href) : figure.href)
+          end
+        rescue StandardError
+          []
+        end
+        [group.with(path: Anfs.place(org, group.path)), figures]
+      end.reject { it.last.empty? }
+    end
+
     # Whether path is one of its own (/items/x: its name's or a branch's), which the ui places
     def own_path?(path) = prefixes.include?(path.to_s[%r{\A/([^/?#]+)}, 1])
 

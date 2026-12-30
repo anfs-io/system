@@ -415,6 +415,14 @@ class PluginOrganizationPagesTest < PluginTest
     assert_equal 404, last_response.status
   end
 
+  test "puts its figures on the organisation's Home: a tile each, its own links placed there" do
+    get "/lgat"
+
+    figures = last_response.body[%r{<section aria-label="Greetings" class="org-figures.*?</section>}m]
+    refute_nil figures
+    assert_has figures, 'href="/lgat/hello"', 'href="/lgat/hello/waiting"', "for lgat", ">4<", ">12<", "text-warning"
+  end
+
   test "leaves an unscoped attention off the organisation's Home" do
     get "/lgat"
 

@@ -209,14 +209,17 @@ module OrganizationRoutes
   # slowest of them
   def org_home(org)
     events = org_log(org).all
-    needs, root, counts = Anfs::Concurrent.all(-> { org_needs(org) }, -> { root_space(org) },
-                                               -> { catalog_counts(org) })
-    Views::Org::Home.new(org:, needs:, spaces: org_space_links(org), counts:, events:, now:, root:,
+    needs, figures, root, counts = Anfs::Concurrent.all(-> { org_needs(org) }, -> { org_figures(org) },
+                                                        -> { root_space(org) }, -> { catalog_counts(org) })
+    Views::Org::Home.new(org:, needs:, figures:, spaces: org_space_links(org), counts:, events:, now:, root:,
                          containers: catalog_rows("containers", org))
   end
 
   # Its other spaces, each with its page
   def org_space_links(org) = org_rows("spaces", org).map { [it, space_href(it.space)] }
+
+  # Each plugin's figures for the organisation (wim's Items: its stats now), the plugins at once
+  def org_figures(org) = Anfs::Concurrent.map(plugins) { it.home_figures(org.name) }.flatten(1)
 
   # What each plugin says waits on the person in the organisation, the plugins at once
   def org_needs(org) = Anfs::Concurrent.map(plugins) { it.needs_you(org.name) }.flatten(1)

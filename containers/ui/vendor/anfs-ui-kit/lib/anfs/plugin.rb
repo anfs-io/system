@@ -96,6 +96,13 @@ module Anfs
     Line = Data.define(:text, :href, :note) do
       def initialize(text:, href:, note: nil) = super
     end
+    # What a plugin puts among an organisation's Home's figures (figures label, path { [Figure] }):
+    # a heading, its page, and the figures, each {label:, value:, href:, note:, tone:} (tone: warning,
+    # destructive, success: its value's colour)
+    Figures = Data.define(:label, :path, :rows)
+    Figure = Data.define(:label, :value, :href, :note, :tone) do
+      def initialize(label:, value:, href: nil, note: nil, tone: nil) = super
+    end
 
     class Error < StandardError; end
 

@@ -91,6 +91,13 @@ Anfs::Plugin.define("items", label: "Items") do
     end
   end
 
+  # Items on an organisation's Home (dill anfs-l3ntf, elk's NOW tiles): wim stats show's now for
+  # the store at the organisation's place (its root space's, as /<org>/items reads), each figure a
+  # link to the list filtered where a filter says it, else its Stats
+  figures "Items", "/items/stats" do |org|
+    WimUi.home_figures(self, org)
+  end
+
   routes do |r|
     projects, failed, project = WimUi.context(plugin, r, self)
     # Admin's pages are every store's (project WimUi::EVERY): its rows link to their spaces' pages

@@ -22,6 +22,29 @@ module WimUi
     id unless id.empty? || id == ref || !REF.match?(id)
   end
 
+  # An organisation's Home's Items figures (the plugin's figures block): wim stats show's now for
+  # the store at its place, each a link (Anfs::Plugin::Figure); none when it has no store or wim
+  # could not count
+  def home_figures(plugin, org)
+    project = place_store(projects(plugin, org).first, org)
+    return [] unless project
+
+    result = plugin.read { it.wim.stats.show(store: project.repo) }
+    return [] unless result&.ok?
+
+    now_figures(result.rows.now, ->(path) { home_path(org, project, path) })
+  end
+
+  # The four of now: waiting on you, blocked, ready now, active; at: a path at the store's place
+  def now_figures(now, at)
+    figure = Anfs::Plugin::Figure
+    [figure.new(label: "Waiting on you", value: now.waiting, href: at.call("/items?needs=person"),
+                note: "#{now.questions} questions open", tone: "warning"),
+     figure.new(label: "Blocked", value: now.blocked, href: at.call("/items?blocked=yes"), tone: "destructive"),
+     figure.new(label: "Ready now", value: now.ready_now, href: at.call("/items?state=ready"), tone: "success"),
+     figure.new(label: "Active", value: now.active, href: at.call("/items/stats"), note: "of #{now.open} open")]
+  end
+
   # The blocks' values, in order
   def concurrently(*blocks) = defined?(Anfs::Concurrent) ? Anfs::Concurrent.all(*blocks) : blocks.map(&:call)
 end
