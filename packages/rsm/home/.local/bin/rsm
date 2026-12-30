@@ -77,23 +77,24 @@ cli_cmd "report list" "The reports written in the store: REPORT NAME ENTRY FINDI
 Oldest first, by their window's end: REPORT its id (the store's), NAME its
 definition's title and the day it was written, ENTRY the space.yml entry it
 ran for, which narrows them, FINDINGS how many. --json has each one's
-window, counts, scores and items: the rows of its view over the store's
-index (dsm record list --view rsm), as dsmd answers them." \
+window, when it was written (generated_at), counts, scores and items (done,
+dropped and added too): the rows of its view over the store's index (dsm
+record list --view rsm), as dsmd answers them." \
   --arg "[entry]" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --opt "--space id: The document store of this space" \
   --cache store \
   --example "rsm list release-notes --json" \
-  --table "REPORT:id NAME:name ENTRY:entry FINDINGS:findings_count# COVERAGE:coverage# :title :report_definition :space_id :store_id :audience :window_from_at :window_to_at :blocking_count# :minor_count# :claim_accuracy# :docs_accuracy# :misses_count# :item_ids[] :path :url :version"
+  --table "REPORT:id NAME:name ENTRY:entry FINDINGS:findings_count# COVERAGE:coverage# :title :report_definition :space_id :store_id :audience :window_from_at :window_to_at :generated_at :blocking_count# :minor_count# :claim_accuracy# :docs_accuracy# :misses_count# :item_ids[] :done_item_ids[] :dropped_item_ids[] :added_item_ids[] :path :url :version"
 cli_cmd "report show" "One report: its window, counts, scores, findings and items
 
 REPORT is its id (rsm list), or its path. Its fields as written (Quire's
 report type) and its name, derived: its definition's title and the day it
-was written. --json: its fields, path and url." --arg "report" \
+was written, when (generated_at). --json: its fields, path and url." --arg "report" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --opt "--space id: The document store of this space" \
   --example "rsm show anfs-x7k2q --json" \
-  --detail "id:Report name title report_definition entry space_id store_id audience window_from_at window_to_at done_item_ids[] dropped_item_ids[] added_item_ids[] item_ids[] decisions_count# claims_count# backed_count# commits_count# trailered_count# blocking_count# minor_count# claim_accuracy# docs_accuracy# coverage# misses_count# missed_findings[] findings[subject,check,severity,detail,fix] child_report_ids[] path url"
+  --detail "id:Report name title report_definition entry space_id store_id audience window_from_at window_to_at generated_at done_item_ids[] dropped_item_ids[] added_item_ids[] item_ids[] decisions_count# claims_count# backed_count# commits_count# trailered_count# blocking_count# minor_count# claim_accuracy# docs_accuracy# coverage# misses_count# missed_findings[] findings[subject,check,severity,detail,fix] child_report_ids[] path url"
 cli_group report-type "The report type of a store: Quire's, as the store applies it" --default show
 cli_cmd "report-type show" "The report type of a store: its fields and schema
 
@@ -300,8 +301,9 @@ cmd_list() {
   rows=$(dsm record list "$RS_DIR" --view rsm "${w[@]}" --json </dev/null) ||
     anfs_fail 1 "dsm record list --view rsm failed on $(anfs_display "$RS_DIR")"
   jq -r '.[] | [.id, .name, .entry, .findings_count, .coverage, .title, .report_definition, .space_id, .store_id,
-      .audience, .window_from_at, .window_to_at, .blocking_count, .minor_count, .claim_accuracy, .docs_accuracy,
-      .misses_count, ((.item_ids // []) | join(" ")), .path, .url, .version]
+      .audience, .window_from_at, .window_to_at, .generated_at, .blocking_count, .minor_count, .claim_accuracy,
+      .docs_accuracy, .misses_count, ((.item_ids // []) | join(" ")), ((.done_item_ids // []) | join(" ")),
+      ((.dropped_item_ids // []) | join(" ")), ((.added_item_ids // []) | join(" ")), .path, .url, .version]
     | map(if . == null then "" else tostring | gsub("[\u001f\n]"; " ") end) | join("\u001f")' <<< "$rows" |
     tr '\037' "$ANFS_US" | anfs_table
 }
@@ -318,6 +320,8 @@ cmd_show() {
   for k in title report_definition entry space_id store_id audience window_from_at window_to_at; do
     anfs_field "$k" "$(jq -r --arg k "$k" '.[$k] // "" | tostring' <<< "$fm")"
   done
+  # when it was written: generated.at, else created_at (the list's generated_at)
+  anfs_field generated_at "$(jq -r '.generated.at // .created_at // "" | tostring' <<< "$fm")"
   for k in done_item_ids dropped_item_ids added_item_ids item_ids missed_findings; do
     # shellcheck disable=SC2046
     anfs_items "$k" $(jq -r --arg k "$k" '.[$k] // [] | .[] | tostring' <<< "$fm")

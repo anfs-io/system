@@ -5,8 +5,9 @@
 --
 -- A report is a record of type reports (Quire's report type, rsm's kind): the first record of each
 -- id, by path. Its name is derived, never stored: its title, then the date of generated.at (else
--- created_at), "Release notes, 2026-12-29". The order is rsm's, oldest first: by its window's end
--- (else when it was written), then its path.
+-- created_at), "Release notes, 2026-12-29"; when it was written, generated_at, is generated.at (else
+-- created_at) whole. The order is rsm's, oldest first: by its window's end (else when it was
+-- written), then its path.
 
 CREATE TEMP TABLE rsm_reports AS
 SELECT row_number() OVER (ORDER BY coalesce(r.front_matter ->> '$.window_to_at', r.front_matter ->> '$.created_at', ''), r.path) AS n,
@@ -20,6 +21,7 @@ FROM (SELECT min(path) AS path FROM records WHERE type = 'reports' GROUP BY id) 
 CREATE TEMP VIEW rsm_report_list AS
 SELECT n, id, fm, blob,
   nullif(CAST(fm ->> '$.title' AS TEXT), '') AS title,
+  nullif(coalesce(CAST(fm ->> '$.generated.at' AS TEXT), CAST(fm ->> '$.created_at' AS TEXT), ''), '') AS generated_at,
   nullif(substr(coalesce(CAST(fm ->> '$.generated.at' AS TEXT), CAST(fm ->> '$.created_at' AS TEXT), ''), 1, 10), '') AS day,
   CAST(fm ->> '$.blocking_count' AS TEXT) AS blocking_count,
   CAST(fm ->> '$.minor_count' AS TEXT) AS minor_count,
@@ -32,7 +34,7 @@ SELECT n, id, fm, blob,
 FROM rsm_reports;
 
 CREATE TEMP VIEW rsm_report_list_num AS
-SELECT n, id, fm, blob, title, day, path, url,
+SELECT n, id, fm, blob, title, generated_at, day, path, url,
   CASE WHEN blocking_count GLOB '[0-9]*' AND json_valid(blocking_count) THEN blocking_count END AS blocking_count,
   CASE WHEN minor_count GLOB '[0-9]*' AND json_valid(minor_count) THEN minor_count END AS minor_count,
   CASE WHEN coverage GLOB '[0-9]*' AND json_valid(coverage) THEN coverage END AS coverage,
@@ -56,6 +58,7 @@ SELECT n, id, json_object(
   'audience', nullif(CAST(fm ->> '$.audience' AS TEXT), ''),
   'window_from_at', nullif(CAST(fm ->> '$.window_from_at' AS TEXT), ''),
   'window_to_at', nullif(CAST(fm ->> '$.window_to_at' AS TEXT), ''),
+  'generated_at', generated_at,
   'blocking_count', json(blocking_count),
   'minor_count', json(minor_count),
   'claim_accuracy', json(claim_accuracy),
@@ -63,6 +66,12 @@ SELECT n, id, json_object(
   'misses_count', json(misses_count),
   'item_ids', json(CASE json_type(fm, '$.item_ids') WHEN 'array' THEN
     (SELECT json_group_array(CAST(e.value AS TEXT)) FROM json_each(fm, '$.item_ids') e WHERE CAST(e.value AS TEXT) <> '') ELSE '[]' END),
+  'done_item_ids', json(CASE json_type(fm, '$.done_item_ids') WHEN 'array' THEN
+    (SELECT json_group_array(CAST(e.value AS TEXT)) FROM json_each(fm, '$.done_item_ids') e WHERE CAST(e.value AS TEXT) <> '') ELSE '[]' END),
+  'dropped_item_ids', json(CASE json_type(fm, '$.dropped_item_ids') WHEN 'array' THEN
+    (SELECT json_group_array(CAST(e.value AS TEXT)) FROM json_each(fm, '$.dropped_item_ids') e WHERE CAST(e.value AS TEXT) <> '') ELSE '[]' END),
+  'added_item_ids', json(CASE json_type(fm, '$.added_item_ids') WHEN 'array' THEN
+    (SELECT json_group_array(CAST(e.value AS TEXT)) FROM json_each(fm, '$.added_item_ids') e WHERE CAST(e.value AS TEXT) <> '') ELSE '[]' END),
   'path', nullif(path, ''),
   'url', nullif(url, ''),
   'version', nullif(blob, '')) AS json

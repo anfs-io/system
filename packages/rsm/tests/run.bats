@@ -61,6 +61,9 @@ report() {
   run rsm list --json
   [ "$(jf "$output" '.[0] | "\(.id) \(.report_definition) \(.window_to_at) \(.blocking_count) \(.claim_accuracy) \(.item_ids | join(","))"')" = "$id anfs/weekly-summary 2026-12-15T06:00:00+08:00 1 0.5 acme-d0n1,acme-n0ev" ]
   [ "$(jf "$output" '.[0].path')" = "$PWD/$F" ]
+  # when it was written (generated.at) and its window's items done, dropped and added, as written
+  [ "$(jf "$output" '.[0].generated_at')" = "$(fm "$F" | jq -r .generated.at)" ]
+  [ "$(jf "$output" '.[0] | [.done_item_ids, .dropped_item_ids, .added_item_ids] | map(join(",")) | join(" ")')" = "$(fm "$F" | jq -r '[.done_item_ids, .dropped_item_ids, .added_item_ids] | map(. // [] | join(",")) | join(" ")')" ]
   # the rows are the view's, as dsmd answers dsm.record.list {view: rsm}
   [ "$(jq -c . <<< "$output")" = "$(dsm record list --view rsm --json | jq -c .)" ]
   run rsm list nothing
@@ -72,6 +75,7 @@ report() {
   [[ "$output" == *"Report definition: anfs/weekly-summary"* ]]
   run rsm show "$id" --json
   [ "$(jf "$output" '"\(.name) \(.window_from_at) \(.coverage) \(.findings | map(.check) | join(","))"')" = "Weekly summary, 2026-12-15 2026-12-15T00:00:00+08:00 0.67 claim,untrailered" ]
+  [ "$(jf "$output" '.generated_at')" = "$(fm "$F" | jq -r .generated.at)" ]
   run rsm show "$F" --json
   [ "$(jf "$output" '.id')" = "$id" ]
   run rsm show acme-nope
