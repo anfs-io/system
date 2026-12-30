@@ -24,8 +24,18 @@ A type is a noun and a verb: `package.installed`, `source.pulled`, `space.comple
 `failed`, `refused` or `denied` is an error unless the tool says otherwise.
 
 The format is a specification of its own, [anfs-io/events](https://github.com/anfs-io/events),
-so a program in any language can write and read the same events. Other layers built on anfs
-write theirs to the same log under their own names (`io.cnfs.*`), and the readers take them.
+so a program in any language can write and read the same events. Each organisation's tools write
+under its own name: anfs's tools `io.anfs.*`, a tool from cnfs's packages `io.cnfs.*`, from the
+organisation of the source the tool's package comes from (`anfs organization list` names them).
+All of them go to the same log, and the readers take them; `--type` takes the short type
+(`package.installed` for anfs's, `cnfs.release.made` for cnfs's).
+
+## What is an event
+
+A tool writes one event for each change it completed that someone else may act on: a package
+installed, a record filed, a release made, once per thing. Never for a read, a dry run (`-n`), a
+poll, or what the toolkit's service already writes (containers starting and stopping, runs,
+approvals). That keeps the log a list of facts worth reacting to.
 
 ## Where the log is
 

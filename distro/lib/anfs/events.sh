@@ -14,11 +14,20 @@
 # (another layer's producers), never written here and never shipped. The spec (anfsv 1, every
 # layer's events, language-neutral): https://github.com/anfs-io/events (SPEC.md). What this writes:
 #
-#   {"specversion":"1.0","id":"<UUIDv7>","source":"/anfs/spaces/<space id>"|"/anfs/machine",
-#    "type":"io.anfs.<noun>.<verb>","subject":"...","time":"<UTC, ms>Z",
+#   {"specversion":"1.0","id":"<UUIDv7>","source":"/<ns>/spaces/<space id>"|"/<ns>/machine",
+#    "type":"io.<ns>.<noun>.<verb>","subject":"...","time":"<UTC, ms>Z",
 #    "datacontenttype":"application/json","actor":"<who>","spacepath":"<wsm path>",
 #    "host":"<host>","severity":"<level>","anfsv":1,"data":{<string>:<string>...}}
 #
+# THE NAMESPACE (<ns>; the spec's "Types and namespaces", anfs-lhj86 Q2): the calling package's
+# organisation's. The caller is the file that called anfs_event_log: core's own libraries (this
+# directory) are anfs's; any other file the organisation of the source checkout it is in (through
+# its links: ~/.local/bin/<tool>, ~/.local/lib/anfs/tools/<tool>), else of the job whose worktree it
+# is in, else (a test's checkout, bash -c) anfs. A tool of cnfs's package writes io.cnfs.<type> and
+# /cnfs/spaces/<id>, never another's. The namespaces are the organisations (anfs_event_namespaces:
+# the organisations list, `anfs organization list`), never a list of core's: an organisation that
+# is none is refused, and so is a type whose first segment is one (io.anfs.cnfs.* would read as
+# cnfs's short type).
 # subject, spacepath and host are left out when they have no value. The
 # space id is the identity, spacepath only says what wsm called the space when it was written.
 # THE HOST (spec 0.50.0, the host extension): the host the event was written on, ANFS_HOST (the
@@ -87,9 +96,6 @@ ANFS_EVENT_HOME="$ANFS_STATE_HOME/events"
 ANFS_EVENT_MAX=4096
 # What a line written into a run's spool (ANFS_EVENT_SPOOL_DIR) leaves for anfsd's stamp
 ANFS_EVENT_STAMP_RESERVE=512
-# The namespaces other layers own (the spec's REGISTRY.md): io.<ns>.* is theirs, its short type
-# <ns>.<rest>; anfs's own types never start with one
-ANFS_EVENT_NAMESPACES="cnfs lgat rws roteoh"
 # The severity extension's levels (spec 0.50.0), lowest first; the verbs an event with none is an
 # error by
 _ANFS_EVENT_SEVERITIES="debug info warn error"
@@ -387,13 +393,13 @@ _anfs_ev_hostname() {
 # THE ENVELOPE, built here and only here, into REPLY: a CloudEvents 1.0 event in the structured JSON
 # format, our profile version 1 (anfsv). Readers go through _anfs_ev_parse. Arguments: <id> <time>
 # <space id> <space path> <short type> <subject> <actor> <data: the members, already JSON> [<host>
-# [<severity>]]. Empty is absent: an optional attribute with no value
+# [<severity> [<namespace>, default anfs]]]. Empty is absent: an optional attribute with no value
 # is left out. data is last, which the bash reader relies on.
 _anfs_ev_envelope() {
-  local id="$1" t="$2" sid="$3" spath="$4" type="$5" subject="$6" actor="$7" data="$8" host="${9:-}" sev="${10:-}" l
+  local id="$1" t="$2" sid="$3" spath="$4" type="$5" subject="$6" actor="$7" data="$8" host="${9:-}" sev="${10:-}" ns="${11:-anfs}" l
   l="{\"specversion\":\"1.0\",\"id\":\"$id\",\"source\":\""
-  if [[ -n "$sid" ]]; then l+="/anfs/spaces/$sid\""; else l+="/anfs/machine\""; fi
-  l+=",\"type\":\"io.anfs.$type\""
+  if [[ -n "$sid" ]]; then l+="/$ns/spaces/$sid\""; else l+="/$ns/machine\""; fi
+  l+=",\"type\":\"io.$ns.$type\""
   if [[ -n "$subject" ]]; then _anfs_ev_str "$subject"; l+=",\"subject\":$REPLY"; fi
   l+=",\"time\":\"$t\",\"datacontenttype\":\"application/json\""
   _anfs_ev_str "$actor"; l+=",\"actor\":$REPLY"
@@ -408,6 +414,62 @@ _anfs_ev_warn() {
   if declare -F anfs_warn >/dev/null; then anfs_warn "$*"; else echo "${CLI_TOOL:-anfs}: $*" >&2; fi
 }
 
+# The namespaces (the spec's REGISTRY.md: io.<ns>.* is its owner's), into REPLY: " anfs <org>... ",
+# each organisation's name, once a process. From the organisations list: this process's merged view
+# when it read one (sources.sh's gitsrc_collect), else the view the last `anfs organization list`,
+# `source list` or `source pull` recorded ($ANFS_STATE_HOME/sources.view), else `anfs organization
+# list --json` (with the event log off: it records the view, and logs nothing here). anfs is always one.
+_ANFS_EV_NAMESPACES=""
+anfs_event_namespaces() {
+  if [[ -z "$_ANFS_EV_NAMESPACES" ]]; then
+    local names=" anfs " n k f="${GITSRC_STATE_DIR:-${ANFS_STATE_HOME:-}}/sources.view" out re='"organization":"([a-z0-9][a-z0-9._-]*)"'
+    if [[ -n "${GITSRC_O_NAMES[*]:-}" ]]; then
+      for n in "${GITSRC_O_NAMES[@]}"; do [[ "$names" == *" $n "* ]] || names+="$n "; done
+    elif [[ -f "$f" ]]; then
+      while IFS=$'\t' read -r k n _; do
+        [[ "$k" != O || "$names" == *" $n "* ]] || names+="$n "
+      done < "$f"
+    elif out=$(ANFS_EVENT_LOG=off anfs organization list --json </dev/null 2>/dev/null); then
+      while [[ "$out" =~ $re ]]; do
+        n="${BASH_REMATCH[1]}" out="${out#*"${BASH_REMATCH[0]}"}"
+        [[ "$names" == *" $n "* ]] || names+="$n "
+      done
+    fi
+    _ANFS_EV_NAMESPACES="$names"
+  fi
+  REPLY="$_ANFS_EV_NAMESPACES"
+}
+
+# The namespace of the file <file> that logs (a BASH_SOURCE entry), into REPLY: its package's
+# organisation (the header's THE NAMESPACE); anfs for core's libraries and a file in no source
+# checkout or job. Once a file.
+declare -gA _ANFS_EV_NS_OF=()
+_anfs_ev_ns_of() {
+  local f="$1" d c n=0 t root
+  REPLY=anfs
+  [[ -n "$f" && "$f" != main && "${f%/*}" != "${BASH_SOURCE[0]%/*}" ]] || return 0
+  [[ "$f" == /* ]] || f="$PWD/$f"
+  [[ -z "${_ANFS_EV_NS_OF[$f]:-}" ]] || { REPLY="${_ANFS_EV_NS_OF[$f]}"; return 0; }
+  local key="$f"
+  # a tool's command is a link to the file in its package (~/.local/bin/<tool>)
+  while [[ -L "$f" ]] && (( n++ < 8 )); do
+    t=$(readlink -- "$f") || break
+    [[ "$t" == /* ]] || t="${f%/*}/$t"
+    f="$t"
+  done
+  d="${f%/*}"
+  if _anfs_ev_canon "$d"; then c="$REPLY"; else c=""; fi
+  declare -F _anfs_scope_source_org >/dev/null || source "${BASH_SOURCE[0]%/*}/scope.sh"
+  if _anfs_scope_source_org "$d" "$c"; then :
+  elif [[ -n "$c" ]] && anfs_root data.organizations 2>/dev/null && root="$REPLY" &&
+    { _anfs_ev_canon "$root" && root="$REPLY"; true; } && [[ "$c" == "$root"/*/jobs/*/* ]]; then
+    REPLY="${c#"$root"/}" REPLY="${REPLY%%/*}"
+  else
+    REPLY=anfs
+  fi
+  _ANFS_EV_NS_OF[$key]="$REPLY"
+}
+
 anfs_event_log() {
   if [[ "${1:-}" == --strict ]]; then
     shift
@@ -417,13 +479,13 @@ anfs_event_log() {
     return 0
   fi
   [[ "${ANFS_EVENT_LOG:-on}" != off ]] || return 0
-  _anfs_event_log "$@" || _anfs_ev_warn "event ${1:-?} not recorded${_ANFS_EV_WHY:+: $_ANFS_EV_WHY}"
+  _anfs_event_log "$@" || _anfs_ev_warn "event ${_ANFS_EV_TYPE:-${1:-?}} not recorded${_ANFS_EV_WHY:+: $_ANFS_EV_WHY}"
   return 0
 }
 
 _anfs_event_log() {
   local at="" machine=false type subject sid="" spath="" actor data="" kv k v line dir us ms t file n sev=""
-  _ANFS_EV_WHY=""
+  _ANFS_EV_WHY="" _ANFS_EV_TYPE=""
   while [[ "${1:-}" == --* ]]; do
     case "$1" in
       --machine) machine=true; shift ;;
@@ -436,12 +498,19 @@ _anfs_event_log() {
     esac
   done
   [[ $# -ge 2 ]] || { _ANFS_EV_WHY="usage: anfs_event_log [--at DIR|--machine] [--severity LEVEL] <type> <subject> [key=value...]"; return 1; }
-  type="$1" subject="$2"
+  type="$1" subject="$2" _ANFS_EV_TYPE="$1"
   shift 2
   [[ "$type" =~ ^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$ ]] || { _ANFS_EV_WHY="'$type' is not <noun>.<verb>"; return 1; }
+  # The namespace: the calling file's organisation's (the frame above anfs_event_log's)
+  local ns i=1
+  while [[ "${BASH_SOURCE[$i]:-}" == "${BASH_SOURCE[0]}" ]] && (( i < ${#BASH_SOURCE[@]} )); do i=$(( i + 1 )); done
+  _anfs_ev_ns_of "${BASH_SOURCE[$i]:-}"; ns="$REPLY"
+  anfs_event_namespaces
+  [[ "$ns" =~ ^[a-z][a-z0-9-]*$ && "$REPLY" == *" $ns "* ]] ||
+    { _ANFS_EV_WHY="the organisation $ns is no namespace (anfs organization list)"; return 1; }
   # io.anfs.cnfs.* would read as cnfs's short type (the spec, "Types and namespaces")
-  [[ " $ANFS_EVENT_NAMESPACES " != *" ${type%%.*} "* ]] ||
-    { _ANFS_EV_WHY="'$type' starts with ${type%%.*}, another layer's namespace"; return 1; }
+  [[ "$REPLY" != *" ${type%%.*} "* ]] ||
+    { _ANFS_EV_WHY="'$type' starts with ${type%%.*}, an organisation's namespace"; return 1; }
   if [[ -n "$subject" ]]; then _anfs_ev_text_ok "$subject" subject || return 1; fi
 
   # The space
@@ -492,7 +561,7 @@ _anfs_event_log() {
 
   anfs_event_severity "$type" "$sev"; sev="$REPLY"
   anfs_event_host
-  _anfs_ev_envelope "$id" "$t" "$sid" "$spath" "$type" "$subject" "$actor" "$data" "$REPLY" "$sev"
+  _anfs_ev_envelope "$id" "$t" "$sid" "$spath" "$type" "$subject" "$actor" "$data" "$REPLY" "$sev" "$ns"
   line="$REPLY"
 
   local max=$ANFS_EVENT_MAX root="$ANFS_EVENT_HOME"

@@ -4158,6 +4158,15 @@ copying a newer one), and the bats run them.
   filed by it; `spacepath` is only what wsm called the space when the event was written.
 - **`anfs_event_log [--at DIR|--machine] <type> <subject> [key=value...]`**, the one way to write an event:
   `<type>` is short (`source.pulled`; written as `io.anfs.source.pulled`), data values are strings.
+  **The namespace is the calling package's organisation's** (anfs-lhj86 Q2): the file that called
+  it (`BASH_SOURCE`) is in a source's checkout, through its links (`~/.local/bin/<tool>`,
+  `~/.local/lib/anfs/tools/<tool>`), and that source's organisation is the namespace: a tool of
+  cnfs's package writes `io.cnfs.<type>` and `/cnfs/spaces/<id>` (`/cnfs/machine`), never
+  another's. Core's own libraries are anfs's; a file in no checkout, a job's worktree its job's
+  organisation, else (a test's checkout, `bash -c`) anfs. **The namespaces are the
+  organisations** (`anfs_event_namespaces`): the organisations list (`anfs organization list`; the
+  view it last recorded, `$ANFS_STATE_HOME/sources.view`, read without running it), anfs always
+  one; core keeps no list of them.
   The space: `--machine`; `--at DIR` (the nearest `space.yml` at or above it); else `ANFS_SPACE` (a
   space path); else the nearest `space.yml` at or above the current directory; else the machine
   scope. A space with no id: a warning, and the machine scope with its `spacepath`.
@@ -4190,8 +4199,9 @@ copying a newer one), and the bats run them.
   control character, at most 128 bytes) is warned about and the actor detected instead (a detected
   one that is not valid falls to the next way; `shell` at the end); a control character in an
   attribute (`subject`, `actor`, `spacepath`; data values keep theirs, escaped); DEL, a C1 control
-  or bytes that are not UTF-8 anywhere; a type whose first segment is another layer's namespace
-  (`cnfs`, `lgat`, `rws`, `roteoh`: `ANFS_EVENT_NAMESPACES`).
+  or bytes that are not UTF-8 anywhere; a type whose first segment is a namespace (an
+  organisation's name, the caller's own too: `io.anfs.cnfs.*` would read as cnfs's short type);
+  a caller whose organisation is no namespace (a checkout under `sources/<org>` the list does not have).
 - **Atomic, no locks**: a line is at most 4096 bytes (more is refused with a warning) and goes out
   in one `write(2)` with `O_APPEND` (`cat >>`): bash's own `printf` writes through stdio, 1 KB at a
   time on macOS, and parallel writers would interleave.
@@ -4201,6 +4211,13 @@ copying a newer one), and the bats run them.
 - The envelope is built in one function (`_anfs_ev_envelope`) and read through one accessor
   (`_anfs_ev_parse`: any organisation's event in the spec's canonical form, attributes before
   `,"data":`): a change to the profile is one place.
+- **What a tool logs** (the rule, every tool's, anfs's and every organisation's; anfs-lhj86 Q2):
+  **one event per completed change someone else may act on**, to what the tool keeps or makes (a
+  package installed, a record filed, a release made), once per thing (ppm: per package layer,
+  never per file), its type past tense; **never a read, a `-n`, a poll, or what anfsd already
+  logs** (containers' and pods' lifecycle, runs, approvals: below). A change that failed is
+  `<noun>.failed` when someone reacts to it. Declare nothing for it: `anfs tool validate`'s
+  `grammar` row checks each literal type's verb, as below.
 - **Who logs** (02a): `anfs source pull`, and every source pull through
   `gitsrc_update` in a tool that sourced events.sh: `source.pulled` into the machine scope for each
   source whose HEAD moved (subject the source's id, `<org>/<label>`; `from`, `to` the commits; a clone's `from` empty).

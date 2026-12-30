@@ -294,14 +294,69 @@ ev() {
   [[ "$output" == *"not recorded: data.v: is not UTF-8"* ]]
   run emit a.b $'trunc\xc3'
   [[ "$output" == *"not recorded: subject is not UTF-8"* ]]
-  run emit cnfs.report.created x
-  [[ "$output" == *"'cnfs.report.created' starts with cnfs, another layer's namespace"* ]]
+  run emit acme.report.created x
+  [[ "$output" == *"'acme.report.created' starts with acme, an organisation's namespace"* ]]
+  run emit anfs.report.created x
+  [[ "$output" == *"'anfs.report.created' starts with anfs, an organisation's namespace"* ]]
   [ -z "$(all_lines)" ]
   # data keeps C0 controls, escaped; UTF-8 passes everywhere
   emit 'a.b' 'héllo ✓' $'v=a\tb\x01c' 'w=😀'
   [ "$(attr machine .subject)" = 'héllo ✓' ]
   [ "$(attr machine .data.v)" = $'a\tb\x01c' ]
   grep -qF '"v":"a\tb\u0001c","w":"😀"}}' "$EV"/machine/*.jsonl
+}
+
+# A tool of acme's package (acme's source, linked at sources/acme/anfs), its command linked into
+# ~/.local/bin as ppm links one: it logs through the library
+acme_tool() {
+  mkdir -p "$SRC/packages/acmetool/home/.local/bin"
+  printf '#!/usr/bin/env bash\nsource "$ANFS_LIB/paths.sh"; source "$_ANFS_LIB_DIR/log.sh"; source "$_ANFS_LIB_DIR/events.sh"\nanfs_event_log "$@"\n' \
+    > "$SRC/packages/acmetool/home/.local/bin/acmetool"
+  chmod +x "$SRC/packages/acmetool/home/.local/bin/acmetool"
+  ln -sf "../share/anfs/sources/acme/anfs/packages/acmetool/home/.local/bin/acmetool" "$HOME/.local/bin/acmetool"
+}
+
+@test "emit: a tool of another organisation's package writes its organisation's namespace, io.<org>.* and /<org>/... (anfs-lhj86 Q2)" {
+  acme_tool
+  cd "$SRC/spaces/tech"
+  run clean acmetool thing.made t1 k=v
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  [ "$(attr acmetech22 .type)" = io.acme.thing.made ]
+  [ "$(attr acmetech22 .source)" = /acme/spaces/acmetech22 ]
+  clean acmetool --machine thing.made t2
+  [ "$(attr machine .type)" = io.acme.thing.made ]
+  [ "$(attr machine .source)" = /acme/machine ]
+  # the short type is what the reader shows, and what --type takes
+  run --separate-stderr ev ls --type 'acme.thing.*'
+  [[ "$output" == *acme.thing.made* ]]
+  # a type whose first segment is a namespace is refused, its own too
+  run clean acmetool acme.thing.made t3
+  [[ "$output" == *"'acme.thing.made' starts with acme, an organisation's namespace"* ]]
+  # core's library and a file in no source's checkout log anfs's
+  emit --machine thing.made t4
+  [ "$(attr machine .type)" = io.anfs.thing.made ]
+}
+
+@test "emit: the namespaces are the organisations list's, never a list of core's; a package of an organisation that is none is refused (anfs-lhj86 Q2)" {
+  run clean bash -c 'source "$ANFS_LIB/paths.sh"; source "$_ANFS_LIB_DIR/events.sh"; anfs_event_namespaces; echo "$REPLY"'
+  [ "$output" = " anfs acme " ]
+  # cnfs is no organisation here: its name is any type's first segment
+  cd "$T/out"
+  emit --machine cnfs.thing.made t1
+  [ "$(attr machine .type)" = io.anfs.cnfs.thing.made ]
+  # a source's checkout of an organisation the list does not have
+  mkdir -p "$HOME/.local/share/anfs/sources/ghost/anfs/bin"
+  printf '#!/usr/bin/env bash\nsource "$ANFS_LIB/paths.sh"; source "$_ANFS_LIB_DIR/log.sh"; source "$_ANFS_LIB_DIR/events.sh"\nanfs_event_log "$@"\n' \
+    > "$HOME/.local/share/anfs/sources/ghost/anfs/bin/ghosttool"
+  chmod +x "$HOME/.local/share/anfs/sources/ghost/anfs/bin/ghosttool"
+  run clean "$HOME/.local/share/anfs/sources/ghost/anfs/bin/ghosttool" --machine thing.made t2
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"event thing.made not recorded: the organisation ghost is no namespace"* ]]
+  # a job's worktree: its organisation's
+  mkdir -p "$HOME/.local/share/anfs/organizations/acme/jobs/j1/repo"
+  cp "$HOME/.local/share/anfs/sources/ghost/anfs/bin/ghosttool" "$HOME/.local/share/anfs/organizations/acme/jobs/j1/repo/jobtool"
+  clean "$HOME/.local/share/anfs/organizations/acme/jobs/j1/repo/jobtool" --machine thing.made t3
+  [ "$(attr machine .type)" = io.acme.thing.made ]
 }
 
 # The spec's canonical form, and its patterns, for one line: compact (no whitespace outside
