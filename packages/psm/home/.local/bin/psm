@@ -373,12 +373,17 @@ _req_one() {
   anfs_sources skills
   org="${r%%/*}"
   # validating a checkout (a directory: a commit's staged skills, a job's worktree): a name its
-  # own skills/ has is that one, the checkout's as it is now (_REQ_SIBLINGS, psm validate's)
-  if [[ -n "${_REQ_SIBLINGS:-}" && "$r" != *:* && "${r#*/}" != */* && -f "$_REQ_SIBLINGS/${r##*/}/SKILL.md" ]]; then
-    RQ_DIR=$(cd -P -- "$_REQ_SIBLINGS/${r##*/}" && pwd -P) || { RQ_WHY="its directory cannot be read"; return 1; }
+  # own skills/ has is that one, the checkout's as it is now (_REQ_SIBLINGS, psm validate's: the
+  # staged tree's, then the repository's it stands for)
+  local sib
+  local -a sibs=()
+  [[ -z "${_REQ_SIBLINGS:-}" ]] || IFS=$'\x1f' read -ra sibs <<< "$_REQ_SIBLINGS"
+  for sib in "${sibs[@]}"; do
+    [[ "$r" != *:* && "${r#*/}" != */* && -f "$sib/${r##*/}/SKILL.md" ]] || continue
+    RQ_DIR=$(cd -P -- "$sib/${r##*/}" && pwd -P) || { RQ_WHY="its directory cannot be read"; return 1; }
     RQ_HOW=link RQ_NAME="${r##*/}" RQ_ADDR="$r" RQ_IDX="$min"
     return 0
-  fi
+  done
   # a name, or <org>/<name> of an organisation with skills: the dependency rule; else an address
   if [[ "$r" != *:* ]] && { [[ "$r" != */* ]] || { [[ "${r#*/}" != */* ]] && anfs_is_source "$org"; }; }; then
     if _ANFS_RESOLVE_MARKER=SKILL.md _ANFS_NAME_NEST=false anfs_find_into skills "$r" "$min" "$min"; then
@@ -1463,8 +1468,15 @@ cli_validate_skill() {
         anfs_finding "$spec" skill.yml fail "not a skill's directory (no SKILL.md)"
         continue
       fi
-      # what it requires is found beside it first: the checkout's skills as they are
-      _REQ_SIBLINGS="$(cd -P -- "$dir/.." && pwd -P)" _validate_skill "$spec" "$(cd -P -- "$dir" && pwd -P)" 0
+      # what it requires is found beside it first: the checkout's skills as they are (a staged
+      # tree holds the changed ones only: the repository's beside them)
+      local sibs t
+      sibs="$(cd -P -- "$dir/.." && pwd -P)"
+      if [[ -n "${_ANFS_VALIDATE_TREE:-}" && -n "${ANFS_VALIDATE_REAL:-}" ]] && t=$(cd -P -- "$_ANFS_VALIDATE_TREE" && pwd -P) &&
+        [[ "$sibs" == "$t"/* ]]; then
+        sibs+=$'\x1f'"${ANFS_VALIDATE_REAL%/}/${sibs#"$t"/}"
+      fi
+      _REQ_SIBLINGS="$sibs" _validate_skill "$spec" "$(cd -P -- "$dir" && pwd -P)" 0
       continue
     fi
     if ! anfs_skill_parse "$spec" || [[ "$ANFS_SKILL_HOW" != link ]]; then

@@ -326,3 +326,19 @@ space_of() { printf '%b' "$1" | psm __space; }
   run psm validate "$T/work/skills/tool" --json
   [ "$(jq -r '[.[] | select(.rule == "requires")][0].status' <<< "$output")" = fail ]
 }
+
+@test "validate --staged: a requirement the repository has beside the staged skill (not staged itself) is that one" {
+  source_dir acme
+  mkdir -p "$T/work/skills/umbrella" "$T/work/skills/tool"
+  printf -- '---\nname: umbrella\ndescription: t\n---\n' > "$T/work/skills/umbrella/SKILL.md"
+  printf -- '---\nname: tool\ndescription: t\n---\n' > "$T/work/skills/tool/SKILL.md"
+  git -C "$T/work" init -q
+  git -C "$T/work" add skills/umbrella
+  git -C "$T/work" -c user.name=t -c user.email=t@t commit -q -m umbrella
+  printf 'kind: original\nrequires: [umbrella]\n' > "$T/work/skills/tool/skill.yml"
+  git -C "$T/work" add skills/tool
+  cd "$T/work"
+  run psm validate --staged --json
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(jq -r '[.[] | select(.rule == "requires")][0].status' <<< "$output")" = ok ]
+}
