@@ -240,3 +240,16 @@ by_of() { yq -r ".skills[] | select(.address == \"$1\") | .by | join(\",\")" "$R
   run psm validate "$T/srcs/acme/skills/good" --json
   [ "$status" -eq 0 ]
 }
+
+@test "pointer show: two lines naming the anfs skill once it is installed; nothing before" {
+  source_dir acme
+  skill acme anfs
+  run psm pointer show
+  [ "$status" -eq 0 ] && [ -z "$output" ]
+  psm install acme/anfs >/dev/null
+  run psm pointer show
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 2 ]
+  [[ "${lines[0]}" == *"load the anfs skill before building anything"* ]]
+  [[ "${lines[1]}" == "Search the catalog first: anfs catalog list"* ]]
+}

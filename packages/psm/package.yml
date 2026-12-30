@@ -35,4 +35,6 @@ meta:
     # the agents skills are linked for (psm agent list|remove): this machine's, from its installed
     # packages (anfs-gptfs Q8)
     - {name: agents, class: state, noun: agent}
+    # what a starting agent is pointed at (psm pointer show: agm's start hook reads it; anfs-fk39q Q6)
+    - {name: pointers, class: state, noun: pointer}
 

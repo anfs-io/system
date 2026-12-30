@@ -132,6 +132,14 @@ npx skills (the skills CLI's remove for the agent). -n prints the plan
 and changes nothing; without -y the plan comes before the question." --host \
   --opt "-n --dry-run: Print the plan: each link unlinked, each skills CLI remove; change nothing" \
   --opt "-y --yes: Do not ask before unlinking" --arg "agent..." --changes
+cli_group pointer "What a starting agent is pointed at"
+cli_cmd "pointer show" "Two lines for a session's start: load the anfs skill first
+
+Two lines a session's start reads (agm's start hook, its machine
+default): this host runs anfs, so load the anfs skill before building
+anything, and search the catalog first. Nothing when no anfs skill is
+installed at the user scope (psm ls): it points only at what is there." \
+  --detail text --example "psm pointer show"
 cli_cmd "skill path" "Print a recorded skill's directory; none: psm's config directory
 
 Print a recorded skill's directory: a linked one's source, an npx one's copy in
@@ -1225,6 +1233,19 @@ cmd_prune() {
     anfs_skill_remove -g "${orphans[@]}" || rc=1
   fi
   return $rc
+}
+
+# --- The pointer: psm pointer show -----------------------------------------------------------------
+
+# The umbrella (the skill named anfs) recorded and in place at the user scope: the two lines that
+# point a starting agent at it; nothing otherwise (anfs-fk39q Q6: agm's start hook reads it first)
+cmd_pointer_show() {
+  local row
+  row=$(_rec_rows | awk -F'|' '$2 == "anfs" { print; exit }')
+  [[ -n "$row" && -e "$HOME/.agents/skills/anfs/SKILL.md" ]] || return 0
+  printf '%s\n' \
+    "This host runs anfs: load the anfs skill before building anything (what anfs already has, and which tool and skill each need goes to)." \
+    "Search the catalog first: anfs catalog list [kind], psm ls --all; then dsm search <words> for what was planned."
 }
 
 # --- Validate: psm validate [skill|DIR...] ----------------------------------------------------------
