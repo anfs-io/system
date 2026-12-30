@@ -43,7 +43,7 @@ module Anfs
               version: nil
 
         attributes(
-          :layer, :organization, :origin, :priority, :resolve, :sources, :ui
+          :layer, :organization, :origin, :priority, :resolve, :sources, :ui, :name
         )
 
         # Print what an organisation runs here: its directory (anfs.organization.path)
@@ -190,6 +190,35 @@ module Anfs
         end
       end
 
+      # The browsers this host pushes notifications to (anfs subscription: its key id)
+      class Subscription < ::Anfs::Model::Base
+        model "anfs.subscription",
+              key: :id,
+              list: {
+                method: "anfs.subscription.list",
+                filters: %w[id service label created],
+                options: %w[sort columns limit after offset pattern]
+              },
+              create: {
+                method: "anfs.subscription.create",
+                key: nil,
+                params: %w[endpoint p256dh auth label dry_run yes],
+                fields: nil
+              },
+              remove: {
+                method: "anfs.subscription.remove",
+                key: "id",
+                params: %w[dry_run yes id]
+              },
+              scope: [],
+              version: nil
+
+        attributes(
+          :created, :id, :label, :service, :endpoint, :p256dh, :auth,
+          secrets: %w[auth]
+        )
+      end
+
       # The event log's events, oldest first (anfs event: its key event)
       class Event < ::Anfs::Model::Base
         model "anfs.event",
@@ -240,6 +269,24 @@ module Anfs
 
         attributes(
           :author, :commit, :date, :files, :records, :sha, :subject, :time, :trailers, :body
+        )
+      end
+
+      # The notify routes of the installed spaces (space.yml's anfsd.routes) (anfs bus route: its
+      # key route)
+      class BusRoute < ::Anfs::Model::Base
+        model "anfs.bus.route",
+              key: :route,
+              list: {
+                method: "anfs.bus.route.list",
+                filters: %w[route status space on notify reason space_id],
+                options: %w[sort columns limit after offset pattern]
+              },
+              scope: [],
+              version: nil
+
+        attributes(
+          :notify, :on, :reason, :route, :space, :space_id, :status
         )
       end
 

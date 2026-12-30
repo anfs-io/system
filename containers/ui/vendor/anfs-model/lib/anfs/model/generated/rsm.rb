@@ -35,6 +35,26 @@ module Anfs
         end
       end
 
+      # The reports a space runs: ENTRY DEFINITION AUDIENCE READS LAST (rsm entry: its key entry)
+      class Entry < ::Anfs::Model::Base
+        model "rsm.entry",
+              key: :entry,
+              list: {
+                method: "rsm.entry.list",
+                filters: %w[
+                  entry definition audience reads last last_report repos subspaces schedule
+                ],
+                options: %w[store space sort columns limit after offset pattern]
+              },
+              scope: [],
+              version: nil
+
+        attributes(
+          :audience, :definition, :entry, :last, :last_report, :reads, :repos, :schedule,
+          :subspaces
+        )
+      end
+
       # The commits that touched its records, newest first (rsm git history: its key commit)
       class GitHistory < ::Anfs::Model::Base
         model "rsm.git.history",

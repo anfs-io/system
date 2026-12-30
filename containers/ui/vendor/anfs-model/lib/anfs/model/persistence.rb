@@ -10,7 +10,7 @@ module Anfs
       def reload
         fresh = self.class.find(key, **scope.transform_keys(&:to_sym))
         @attributes = fresh.instance_variable_get(:@attributes)
-        @detailed = true
+        @detailed = fresh.detailed?
         clear_changes_information
         self
       end
@@ -83,10 +83,11 @@ module Anfs
         [create.fetch(:method), scope.slice(*names).merge(params).merge(yes(names))]
       end
 
-      # Its attributes as a create's params: its key in the create's key param (none when the
-      # command gives it its key)
+      # Its attributes as a create's params, by their wire names (a renamed one's field): its key
+      # in the create's key param (none when the command gives it its key)
       def create_values(create)
-        values = attributes.compact
+        wire = self.class.renamed.invert
+        values = attributes.compact.transform_keys { wire.fetch(it, it) }
         key = values.delete(self.class.spec.key.to_s)
         create[:key] && key ? values.merge(create[:key] => key) : values
       end
@@ -125,17 +126,9 @@ module Anfs
         message && (message[field] || message["id"])
       end
 
-      # A refusal as its errors: a field error on its field, any other on base; what is no
-      # refusal (a terminal needed, the API's timeout) raises
+      # A refusal as its errors (Refusal)
       def refuse(error)
-        raise error if error.is_a?(::Anfs::SDK::NeedsTerminal) || error.is_a?(::Anfs::SDK::TimedOut)
-
-        if error.field?
-          errors.add(error.field.to_sym, error.field_code.empty? ? :invalid : error.field_code.to_sym,
-                     message: error.message)
-        else
-          errors.add(:base, :refused, message: error.message)
-        end
+        Refusal.add(self, error)
         nil
       end
     end

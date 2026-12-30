@@ -7,6 +7,26 @@ module Anfs
   module Model
     # The dsm tool's records
     module Dsm
+      # The ADRs, newest first: DECISION DATE STATUS UNIT TITLE (dsm decision: its key id)
+      class Decision < ::Anfs::Model::Base
+        model "dsm.decision",
+              key: :id,
+              list: {
+                method: "dsm.decision.list",
+                filters: %w[
+                  id date status unit title ref kind path line by supersedes superseded_by justifies
+                ],
+                options: %w[store space sort columns limit after offset dir]
+              },
+              scope: [],
+              version: nil
+
+        attributes(
+          :by, :date, :id, :justifies, :kind, :line, :path, :ref, :status, :superseded_by,
+          :supersedes, :title, :unit
+        )
+      end
+
       # The records of the types dsm keeps: RECORD TYPE NAME TITLE (dsm record: its key id)
       class Record < ::Anfs::Model::Base
         model "dsm.record",
@@ -54,7 +74,8 @@ module Anfs
           :backlinks, :branches, :commit_log, :created_at, :decision_ids, :decision_makers,
           :description, :documents, :frozen, :generated, :item_ids, :justifies, :kind,
           :linked_from, :links_to, :refs, :sections, :status, :superseded_by, :superseded_ids,
-          :tags, :unit_id, :updated, :verified, :version
+          :tags, :unit_id, :updated, :verified, :version, :from, :body_from, :slug, :words,
+          :message, :items, :trailer, :source
         )
 
         # Where references are: REF STATUS STORE RECORD TYPE (dsm.record.resolve)
@@ -192,6 +213,24 @@ module Anfs
         attributes(
           :author, :commit, :date, :files, :items, :repository, :sha, :store, :subject, :time,
           :body, :records, :trailers
+        )
+      end
+
+      # The branches of the store's repos: REPOSITORY BRANCH COMMIT RECORDS UNMERGED (dsm git
+      # branch: its key branch)
+      class GitBranch < ::Anfs::Model::Base
+        model "dsm.git.branch",
+              key: :branch,
+              list: {
+                method: "dsm.git.branch.list",
+                filters: %w[repository branch commit records unmerged sha],
+                options: %w[source store space sort columns limit after offset id]
+              },
+              scope: [],
+              version: nil
+
+        attributes(
+          :branch, :commit, :records, :repository, :sha, :unmerged
         )
       end
     end

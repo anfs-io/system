@@ -53,21 +53,26 @@ module Anfs
 
         # rsm report: 4 methods
         class Report < ::Anfs::SDK::Tool
-          # The result of rsm.report.list: a row with the fields audience (String, nil), blocking_count
-          # (Numeric, nil), claim_accuracy (Numeric, nil), coverage (Numeric, nil), docs_accuracy (Numeric,
-          # nil), entry (String, nil), findings_count (Numeric, nil), id (String, nil), item_ids
-          # (Array<String>), minor_count (Numeric, nil), misses_count (Numeric, nil), name (String, nil), path
-          # (String, nil), report_definition (String, nil), space_id (String, nil), store_id (String, nil),
-          # title (String, nil), url (String, nil), version (String, nil), window_from_at (String, nil),
+          # The result of rsm.report.list: a row with the fields added_item_ids (Array<String>), audience
+          # (String, nil), blocking_count (Numeric, nil), claim_accuracy (Numeric, nil), coverage (Numeric,
+          # nil), docs_accuracy (Numeric, nil), done_item_ids (Array<String>), dropped_item_ids (Array<String>),
+          # entry (String, nil), findings_count (Numeric, nil), generated_at (String, nil), id (String, nil),
+          # item_ids (Array<String>), minor_count (Numeric, nil), misses_count (Numeric, nil), name (String,
+          # nil), path (String, nil), report_definition (String, nil), space_id (String, nil), store_id (String,
+          # nil), title (String, nil), url (String, nil), version (String, nil), window_from_at (String, nil),
           # window_to_at (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
+            added_item_ids: :array,
             audience: nil,
             blocking_count: nil,
             claim_accuracy: nil,
             coverage: nil,
             docs_accuracy: nil,
+            done_item_ids: :array,
+            dropped_item_ids: :array,
             entry: nil,
             findings_count: nil,
+            generated_at: nil,
             id: nil,
             item_ids: :array,
             minor_count: nil,
@@ -89,11 +94,11 @@ module Anfs
           # (Array<String>), claim_accuracy (Numeric, nil), claims_count (Numeric, nil), commits_count (Numeric,
           # nil), coverage (Numeric, nil), decisions_count (Numeric, nil), docs_accuracy (Numeric, nil),
           # done_item_ids (Array<String>), dropped_item_ids (Array<String>), entry (String, nil), findings
-          # (Array<Hash>), id (String, nil), item_ids (Array<String>), minor_count (Numeric, nil),
-          # missed_findings (Array<String>), misses_count (Numeric, nil), name (String, nil), path (String,
-          # nil), report_definition (String, nil), space_id (String, nil), store_id (String, nil), title
-          # (String, nil), trailered_count (Numeric, nil), url (String, nil), window_from_at (String, nil),
-          # window_to_at (String, nil).
+          # (Array<Hash>), generated_at (String, nil), id (String, nil), item_ids (Array<String>), minor_count
+          # (Numeric, nil), missed_findings (Array<String>), misses_count (Numeric, nil), name (String, nil),
+          # path (String, nil), report_definition (String, nil), space_id (String, nil), store_id (String, nil),
+          # title (String, nil), trailered_count (Numeric, nil), url (String, nil), window_from_at (String,
+          # nil), window_to_at (String, nil).
           #
           # ShowResult::FindingsItem: check (String, nil), detail (String, nil), fix (String, nil), severity
           # (String, nil), subject (String, nil).
@@ -119,6 +124,7 @@ module Anfs
               severity: nil,
               subject: nil
             ),
+            generated_at: nil,
             id: nil,
             item_ids: :array,
             minor_count: nil,
@@ -156,8 +162,9 @@ module Anfs
           # Oldest first, by their window's end: REPORT its id (the store's), NAME its
           # definition's title and the day it was written, ENTRY the space.yml entry it
           # ran for, which narrows them, FINDINGS how many. --json has each one's
-          # window, counts, scores and items: the rows of its view over the store's
-          # index (dsm record list --view rsm), as dsmd answers them.
+          # window, when it was written (generated_at), counts, scores and items (done,
+          # dropped and added too): the rows of its view over the store's index (dsm
+          # record list --view rsm), as dsmd answers them.
           #
           # Method rsm.report.list (rsm list; aliases: ls). Grant: read. Package: anfs/rsm.
           # Experimental: it may change or go in any release.
@@ -185,6 +192,8 @@ module Anfs
           #   (--window_from_at=GLOBS)
           # @param window_to_at [String, Array<String>] Only the rows whose window_to_at matches: globs
           #   (--window_to_at=GLOBS)
+          # @param generated_at [String, Array<String>] Only the rows whose generated_at matches: globs
+          #   (--generated_at=GLOBS)
           # @param blocking_count [String, Array<String>] Only the rows whose blocking_count matches: globs
           #   (--blocking_count=GLOBS)
           # @param minor_count [String, Array<String>] Only the rows whose minor_count matches: globs
@@ -197,6 +206,12 @@ module Anfs
           #   (--misses_count=GLOBS)
           # @param item_ids [String, Array<String>] Only the rows whose item_ids matches: globs
           #   (--item_ids=GLOBS)
+          # @param done_item_ids [String, Array<String>] Only the rows whose done_item_ids matches: globs
+          #   (--done_item_ids=GLOBS)
+          # @param dropped_item_ids [String, Array<String>] Only the rows whose dropped_item_ids matches: globs
+          #   (--dropped_item_ids=GLOBS)
+          # @param added_item_ids [String, Array<String>] Only the rows whose added_item_ids matches: globs
+          #   (--added_item_ids=GLOBS)
           # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
           # @param url [String, Array<String>] Only the rows whose url matches: globs (--url=GLOBS)
           # @param version [String, Array<String>] Only the rows whose version matches: globs (--version=GLOBS)
@@ -228,12 +243,16 @@ module Anfs
             audience: nil,
             window_from_at: nil,
             window_to_at: nil,
+            generated_at: nil,
             blocking_count: nil,
             minor_count: nil,
             claim_accuracy: nil,
             docs_accuracy: nil,
             misses_count: nil,
             item_ids: nil,
+            done_item_ids: nil,
+            dropped_item_ids: nil,
+            added_item_ids: nil,
             path: nil,
             url: nil,
             version: nil,
@@ -261,12 +280,16 @@ module Anfs
               "audience" => audience,
               "window_from_at" => window_from_at,
               "window_to_at" => window_to_at,
+              "generated_at" => generated_at,
               "blocking_count" => blocking_count,
               "minor_count" => minor_count,
               "claim_accuracy" => claim_accuracy,
               "docs_accuracy" => docs_accuracy,
               "misses_count" => misses_count,
               "item_ids" => item_ids,
+              "done_item_ids" => done_item_ids,
+              "dropped_item_ids" => dropped_item_ids,
+              "added_item_ids" => added_item_ids,
               "path" => path,
               "url" => url,
               "version" => version,
@@ -284,7 +307,7 @@ module Anfs
           #
           # REPORT is its id (rsm list), or its path. Its fields as written (Quire's
           # report type) and its name, derived: its definition's title and the day it
-          # was written. --json: its fields, path and url.
+          # was written, when (generated_at). --json: its fields, path and url.
           #
           # Method rsm.report.show (rsm show). Grant: read. Package: anfs/rsm.
           # Experimental: it may change or go in any release.

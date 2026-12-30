@@ -42,10 +42,12 @@ module Anfs
         # The model's spec (Spec's keywords); the generator's
         def model(noun, **) = @spec = Spec.new(noun:, **)
 
-        # Its attributes, the fields of its list's rows and its show's, untyped (as the SDK typed
-        # them); renamed: a field named as a record's own method (RESERVED) => its attribute
-        def attributes(*names, renamed: {})
+        # Its attributes, the fields of its list's rows and its show's and its create's own params,
+        # untyped (as the SDK typed them); renamed: a field named as a record's own method
+        # (RESERVED) => its attribute; secrets: those that hold a secret (Base.secrets)
+        def attributes(*names, renamed: {}, secrets: [])
           @renamed = renamed.to_h { |field, name| [field.to_s, name.to_s] }.freeze
+          @secrets = secrets.map(&:to_s).freeze
           names.each do |name|
             raise ArgumentError, "#{self.name}: #{name} is a record's own method" if RESERVED.include?(name.to_sym)
 
@@ -64,6 +66,10 @@ module Anfs
         def create(**attributes) = new(**attributes).tap(&:save)
         def create!(**attributes) = new(**attributes).tap(&:save!)
 
+        # Its attributes that hold a secret (a param of its create the API marks x-anfs-sensitive,
+        # the generator's secrets:), never shown by inspect or as JSON
+        def secrets = @secrets || (superclass.respond_to?(:secrets) ? superclass.secrets : [])
+
         # The params of a verb's call, from keywords: a Ruby name as its wire one
         def wire(params) = params.compact.transform_keys(&:to_s)
 
@@ -79,8 +85,17 @@ module Anfs
         super(**attributes.except(*names))
       end
 
-      # The params its show, save and destroy send beside its key (the scope it was read or made in)
-      def scope = @scope || {}
+      # The params its show, save and destroy send beside its key (the scope it was read or made
+      # in; a parent it was given none of, its attribute of that name: an instance's tenant)
+      def scope
+        own = @scope || {}
+        missing = self.class.spec.parents - own.keys
+        return own if missing.empty?
+
+        names = self.class.attribute_names
+        given = missing.select { names.include?(it) }.to_h { [it, public_send(it)] }.compact
+        own.merge(given)
+      end
 
       # Its key: the value its show finds it by
       def key = public_send(self.class.spec.key)
@@ -107,8 +122,15 @@ module Anfs
 
       def hash = [self.class, key, scope].hash
 
+      # Its attributes as JSON has them (ActiveModel's), a secret's (Base.secrets) MASKED
+      def serializable_hash(...)
+        hash = super
+        self.class.secrets.each { |name| hash[name] = ::Anfs::SDK::MASKED if hash[name] }
+        hash
+      end
+
       def inspect
-        shown = attributes.compact
+        shown = attributes.compact.to_h { |name, value| [name, self.class.secrets.include?(name) ? ::Anfs::SDK::MASKED : value] }
         fields = shown.first(6).map { |name, value| "#{name}: #{value.inspect}" }.join(", ")
         "#<#{self.class.name} #{fields}#{", ..." if shown.size > 6}>"
       end

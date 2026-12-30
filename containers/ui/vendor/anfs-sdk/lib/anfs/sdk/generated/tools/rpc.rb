@@ -10,12 +10,21 @@ module Anfs
       class Rpc < ::Anfs::SDK::Tool
         # This document: the API's methods and every tool's
         #
+        # With method, only the methods it names (a name, or a glob: pcm.*, *.list), and the tools they are of
+        #
         # Method rpc.discover. Grant: read.
         # Experimental: it may change or go in any release.
         #
+        # @param method [String, Array<String>] A method's name or a glob (* any characters), or a list of
+        #   them: only those methods
         # @return [Hash] as the JSON has it (no result declared)
-        def discover
-          _call("rpc.discover", {})
+        def discover(
+          method: nil
+        )
+          params = {
+            "method" => method
+          }
+          _call("rpc.discover", params)
         end
       end
     end

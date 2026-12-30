@@ -96,6 +96,34 @@ module Anfs
         end
       end
 
+      # A machine's snapshots: SNAPSHOT BUILD (pmm snapshot: its key name)
+      class Snapshot < ::Anfs::Model::Base
+        model "pmm.snapshot",
+              key: :name,
+              list: {
+                method: "pmm.snapshot.list",
+                filters: %w[name build],
+                options: %w[all sort columns limit after offset machine]
+              },
+              create: {
+                method: "pmm.snapshot.create",
+                key: "snapshot",
+                params: %w[yes all stop dry_run machine snapshot],
+                fields: nil
+              },
+              remove: {
+                method: "pmm.snapshot.remove",
+                key: "snapshot",
+                params: %w[yes dry_run machine snapshot]
+              },
+              scope: %w[machine],
+              version: nil
+
+        attributes(
+          :build, :name, :all, :stop
+        )
+      end
+
       # Images, a row per built arch: IMAGE STATUS ARCH BUILT HELD (pmm image: its key image)
       class Image < ::Anfs::Model::Base
         model "pmm.image",
@@ -128,7 +156,7 @@ module Anfs
 
         attributes(
           :arch, :backend, :built, :disk, :held, :image, :key_field, :sshkey, :status, :tested,
-          :user,
+          :user, :from, :copy, :source, :name,
           renamed: {
             key: "key_field"
           }

@@ -70,6 +70,41 @@ module Anfs
         end
       end
 
+      # The software the installed packages bring in, and what waits (ppm software: its key
+      # software)
+      class Software < ::Anfs::Model::Base
+        model "ppm.software",
+              key: :software,
+              list: {
+                method: "ppm.software.list",
+                filters: %w[software status kind version latest packages by_ppm],
+                options: %w[greedy sort columns limit after offset pattern]
+              },
+              scope: [],
+              version: :version
+
+        attributes(
+          :by_ppm, :kind, :latest, :packages, :software, :status, :version
+        )
+      end
+
+      # Each category, with its number of packages (ppm category: its key category)
+      class Category < ::Anfs::Model::Base
+        model "ppm.category",
+              key: :category,
+              list: {
+                method: "ppm.category.list",
+                filters: %w[category packages],
+                options: %w[sort columns limit after offset pattern]
+              },
+              scope: [],
+              version: nil
+
+        attributes(
+          :category, :packages
+        )
+      end
+
       # The commits that touched its records, newest first (ppm git history: its key commit)
       class GitHistory < ::Anfs::Model::Base
         model "ppm.git.history",

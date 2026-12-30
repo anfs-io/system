@@ -55,6 +55,23 @@ module Anfs
         end
       end
 
+      # A space's records: RECORD DATE SUMMARY (cxm record: its key record)
+      class Record < ::Anfs::Model::Base
+        model "cxm.record",
+              key: :record,
+              list: {
+                method: "cxm.record.list",
+                filters: %w[record date summary digest file],
+                options: %w[sort columns limit after offset space]
+              },
+              scope: [],
+              version: nil
+
+        attributes(
+          :date, :digest, :file, :record, :summary
+        )
+      end
+
       # The commits that touched its records, newest first (cxm git history: its key commit)
       class GitHistory < ::Anfs::Model::Base
         model "cxm.git.history",

@@ -33,7 +33,7 @@ module Anfs
 
         attributes(
           :container, :description, :from, :license, :memory, :status, :toolkit, :upstream, :url,
-          :version, :also_in, :container_mounts, :containers, :data, :data_size, :declared,
+          :version, :also_in, :bind, :container_mounts, :containers, :data, :data_size, :declared,
           :depends_on, :env, :images, :ingress, :mounts, :oneoffs, :packages, :path, :plugins,
           :privileges, :provides, :running_from, :secrets, :settings, :shadowed_by, :snapshots,
           :state_env, :used_by
@@ -114,6 +114,34 @@ module Anfs
         def validate(**params, &)
           run_verb("pcm.container.validate", "container", [], params, &)
         end
+      end
+
+      # A service's snapshots: SNAPSHOT STATUS (active) (pcm snapshot: its key name)
+      class Snapshot < ::Anfs::Model::Base
+        model "pcm.snapshot",
+              key: :name,
+              list: {
+                method: "pcm.snapshot.list",
+                filters: %w[name status],
+                options: %w[sort columns limit after offset container]
+              },
+              create: {
+                method: "pcm.snapshot.create",
+                key: "snapshot",
+                params: %w[dry_run yes container snapshot],
+                fields: nil
+              },
+              remove: {
+                method: "pcm.snapshot.remove",
+                key: "snapshot",
+                params: %w[dry_run yes container snapshot]
+              },
+              scope: %w[container],
+              version: nil
+
+        attributes(
+          :name, :status
+        )
       end
 
       # The commits that touched its records, newest first (pcm git history: its key commit)

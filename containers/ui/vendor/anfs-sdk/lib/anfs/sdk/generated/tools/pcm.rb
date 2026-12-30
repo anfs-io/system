@@ -91,11 +91,11 @@ module Anfs
             version: nil
           )
 
-          # The result of pcm.container.show: the object with the fields also_in (Array<String>), container
-          # (String, nil), container_mounts (Array<Hash>), containers (Array<Hash>), data (String, nil),
-          # data_size (String, nil), declared (Array<Hash>), depends_on (Array<Hash>), description (String,
-          # nil), env (Array<String>), from (String, nil), images (Array<Hash>), ingress (Hash), license
-          # (String, nil), memory (String, nil), mounts (Array<Hash>), oneoffs (Array<String>), packages
+          # The result of pcm.container.show: the object with the fields also_in (Array<String>), bind (Hash),
+          # container (String, nil), container_mounts (Array<Hash>), containers (Array<Hash>), data (String,
+          # nil), data_size (String, nil), declared (Array<Hash>), depends_on (Array<Hash>), description
+          # (String, nil), env (Array<String>), from (String, nil), images (Array<Hash>), ingress (Hash),
+          # license (String, nil), memory (String, nil), mounts (Array<Hash>), oneoffs (Array<String>), packages
           # (Array<String>), path (String, nil), plugins (Array<Hash>), privileges (Array<Hash>), provides
           # (String, nil), running_from (String, nil), secrets (Array<String>), settings (String, nil),
           # shadowed_by (String, nil), snapshots (Array<Hash>), state_env (String, nil), status (String, nil),
@@ -128,6 +128,7 @@ module Anfs
           # ShowResult::UsedByItem: container (String, nil), state (String, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             also_in: :array,
+            bind: nil,
             container: nil,
             container_mounts: ::Anfs::SDK::Result.many(
               container: nil,
@@ -821,13 +822,18 @@ module Anfs
           # A one-off container of a service (compose run): its image, env,
           # network, mounts and labels; removed on exit. No command runs what the service
           # runs. Starts what it requires (x-pcm.depends_on, compose depends_on) as up
-          # does. For a stock image, plain podman run --rm <image> is the tool
+          # does. --setting NAME=VALUE sets one of its .env.schema's variables for this
+          # run alone (a secret or one pcm sets is refused): through the toolkit API the
+          # caller's environment never reaches the run, its settings are this param.
+          # For a stock image, plain podman run --rm <image> is the tool
           #
           # Method pcm.container.run (pcm run). Grant: write. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
           # @param keep [Boolean] Keep the container when it exits
           # @param user [String, Numeric] As that user (USER)
+          # @param setting [String, Numeric, Array<String, Numeric>] A variable its .env.schema declares, for
+          #   this run (once each) (NAME=VALUE; repeatable)
           # @param service [String, Numeric] Of that compose service (needed when there are several) (NAME)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param container [String, Numeric] (required; the argument container; container)
@@ -840,6 +846,7 @@ module Anfs
             container:,
             keep: nil,
             user: nil,
+            setting: nil,
             service: nil,
             yes: nil,
             cmd: nil,
@@ -849,6 +856,7 @@ module Anfs
             params = {
               "keep" => keep,
               "user" => user,
+              "setting" => setting && Array(setting),
               "service" => service,
               "yes" => yes,
               "container" => container,

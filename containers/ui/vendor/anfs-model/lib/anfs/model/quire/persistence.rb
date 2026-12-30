@@ -56,16 +56,7 @@ module Anfs
           end
         end
 
-        def refuse(record, error)
-          raise error if error.is_a?(::Anfs::SDK::NeedsTerminal) || error.is_a?(::Anfs::SDK::TimedOut)
-
-          if error.field?
-            record.errors.add(error.field.to_sym, error.field_code.empty? ? :invalid : error.field_code.to_sym,
-                              message: error.message)
-          else
-            record.errors.add(:base, :refused, message: error.message)
-          end
-        end
+        def refuse(record, error) = Refusal.add(record, error)
       end
     end
   end

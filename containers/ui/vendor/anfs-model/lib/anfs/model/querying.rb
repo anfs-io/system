@@ -15,12 +15,20 @@ module Anfs
       def preload(...) = all.preload(...)
 
       # The record of key (its show), in scope (space:, store: as the list's command takes them);
-      # RecordNotFound when its show fails and its list has no row of that key
+      # RecordNotFound when its show says not found (66) or fails and its list has no row of that
+      # key, StoreNotReachable when its store is not there (68). A noun with no show: its list's
+      # row of that key (by its key's filter when the list has one)
       def find(key, **scope)
+        return find_listed(key, scope) unless spec.show
+
         show = spec.show
         params = scope_params(scope).merge(show.fetch(:key) => key.to_s)
         result = begin
           client.call(show.fetch(:method), params)
+        rescue ::Anfs::SDK::NotFound
+          raise not_found(key, scope)
+        rescue ::Anfs::SDK::NoStore => e
+          raise StoreNotReachable, "#{spec.noun}: #{e.message}"
         rescue ::Anfs::SDK::CallFailed => e
           raise not_found(key, scope) if missing?(e, key, scope)
 
@@ -78,6 +86,13 @@ module Anfs
       def plain(result)
         hash = result.respond_to?(:to_h) ? result.to_h : {}
         hash.to_h { |field, value| [renamed.fetch(field.to_s, field.to_s), value] }
+      end
+
+      def find_listed(key, scope)
+        rows = spec.filter?(spec.key) ? where(**scope, spec.key => key.to_s) : where(**scope)
+        rows.to_a.find { it.key.to_s == key.to_s } or raise not_found(key, scope)
+      rescue ::Anfs::SDK::NotFound
+        raise not_found(key, scope)
       end
 
       def missing?(error, key, scope)

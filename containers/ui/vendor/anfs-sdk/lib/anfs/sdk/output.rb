@@ -6,9 +6,14 @@ module Anfs
   module SDK
     # One line of a streaming call (a call.output JSON-RPC notification): out, a line of its text, or data,
     # an action's JSON object (core's log.sh: item, info, note, warning, summary, next; table.sh:
-    # result)
-    Output = Data.define(:out, :data) do
-      def self.from(params) = new(out: params["out"], data: params["data"])
+    # result); stream, the tool's stream it came on ("stdout" or "stderr"; nil from an anfs before
+    # 0.52)
+    Output = Data.define(:out, :data, :stream) do
+      def self.from(params) = new(out: params["out"], data: params["data"], stream: params["stream"])
+
+      def initialize(out: nil, data: nil, stream: nil) = super
+
+      def stderr? = stream == "stderr"
 
       # The line the tool prints for a person at a terminal
       def line

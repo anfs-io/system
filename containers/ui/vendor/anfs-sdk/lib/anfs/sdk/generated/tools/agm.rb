@@ -2575,7 +2575,7 @@ module Anfs
           end
         end
 
-        # agm job: 10 methods
+        # agm job: 11 methods
         class Job < ::Anfs::SDK::Tool
           # The result of agm.job.list: a row with the fields branch (String, nil), item (String, nil), job
           # (String, nil), number (String, nil), repos (Array<String>), status (String, nil).
@@ -2586,6 +2586,15 @@ module Anfs
             number: nil,
             repos: :array,
             status: nil
+          )
+
+          # The result of agm.job.overlap: a row with the fields items (Array<String>), jobs (Array<String>),
+          # path (String, nil), repo (String, nil).
+          OverlapResult = ::Anfs::SDK::Result.define(
+            items: :array,
+            jobs: :array,
+            path: nil,
+            repo: nil
           )
 
           # The result of agm.job.show: the object with the fields created (String, nil), dir (String, nil), env
@@ -2792,6 +2801,65 @@ module Anfs
               "pattern" => pattern
             }
             _call("agm.job.list", params, &)
+          end
+
+          # The files two or more jobs change
+          #
+          # The work that may conflict as they merge. Each job's changes in each repo: its
+          # branch's commits since it left main and its worktree's uncommitted ones. A row
+          # a file that two or more jobs change, the jobs and their items; a merged job
+          # changes nothing. Read before starting work beside a job, or before merging one:
+          # a file in a row merges after the other.
+          #
+          # Method agm.job.overlap (agm job overlap). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param repo [String, Array<String>] Only the rows whose repo matches: globs (--repo=GLOBS)
+          # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
+          # @param jobs [String, Array<String>] Only the rows whose jobs matches: globs (--jobs=GLOBS)
+          # @param items [String, Array<String>] Only the rows whose items matches: globs (--items=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<OverlapResult>, Anfs::SDK::Page] a row each: the fields are OverlapResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def overlap(
+            yes: nil,
+            repo: nil,
+            path: nil,
+            jobs: nil,
+            items: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "repo" => repo,
+              "path" => path,
+              "jobs" => jobs,
+              "items" => items,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "pattern" => pattern
+            }
+            _call("agm.job.overlap", params, &)
           end
 
           # One job: its repos' worktrees and branches, its number and variables

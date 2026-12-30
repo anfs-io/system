@@ -70,7 +70,8 @@ module Anfs
           :age, :coordinator, :harness, :host, :job, :model, :name, :org, :reason, :route,
           :session, :since, :space, :spent, :spent_usd, :state, :status, :approvals, :attempt,
           :command, :cwd, :ended, :event, :event_record, :events, :files, :held, :land, :landed,
-          :pid, :redispatch, :repos, :space_id, :started, :submitted, :summary
+          :pid, :redispatch, :repos, :space_id, :started, :submitted, :summary, :dir, :keep,
+          :shell, :continue, :again, :note
         )
 
         # Join a session at your terminal (a space: its coordinator's) (agm.session.attach)
@@ -93,6 +94,23 @@ module Anfs
 
         # A message to a session: on the bus, in when it is idle (agm.session.send)
         def self.send_(**params, &) = client.call("agm.session.send", wire(params), &)
+      end
+
+      # Each MCP server an installed space declares (agm.mcp) (agm mcp: its key name)
+      class Mcp < ::Anfs::Model::Base
+        model "agm.mcp",
+              key: :name,
+              list: {
+                method: "agm.mcp.list",
+                filters: %w[server space kind name dir entry],
+                options: %w[all sort columns limit after offset spec]
+              },
+              scope: [],
+              version: nil
+
+        attributes(
+          :dir, :entry, :kind, :name, :server, :space
+        )
       end
 
       # Each installed space's guard: SPACE LEVEL FROM REPOS (agm guard: its key space)
@@ -176,6 +194,31 @@ module Anfs
         )
       end
 
+      # The routes of the installed spaces (space.yml's agm.routes) (agm route: its key route)
+      class Route < ::Anfs::Model::Base
+        model "agm.route",
+              key: :route,
+              list: {
+                method: "agm.route.list",
+                filters: %w[
+                  route status space on harness tools reason job space_id tools_from
+                ],
+                options: %w[sort columns limit after offset pattern]
+              },
+              scope: [],
+              version: nil
+
+        attributes(
+          :harness, :job, :on, :reason, :route, :space, :space_id, :status, :tools, :tools_from
+        )
+
+        # Publish each installed space's coordinator and routes on the bus (agm.route.apply)
+        def self.apply(**params, &) = client.call("agm.route.apply", wire(params), &)
+
+        # What each route would do with an event, starting and writing nothing (agm.route.check)
+        def self.check(**params, &) = client.call("agm.route.check", wire(params), &)
+      end
+
       # The messages of a space, or the person's: MESSAGE KIND SPACE FOR WHAT AGE STATUS (agm
       # message: its key id)
       class Message < ::Anfs::Model::Base
@@ -248,8 +291,12 @@ module Anfs
               version: nil
 
         attributes(
-          :branch, :item, :job, :number, :repos, :status, :created, :dir, :env, :scratch, :vms
+          :branch, :item, :job, :number, :repos, :status, :created, :dir, :env, :scratch, :vms,
+          :from, :name, :space, :repo
         )
+
+        # The files two or more jobs change (agm.job.overlap)
+        def self.overlap(**params, &) = client.call("agm.job.overlap", wire(params), &)
 
         # The job's directory, one repo's worktree in it, its scratch or its VMs' (agm.job.path)
         def path(**params, &)
@@ -275,6 +322,34 @@ module Anfs
         def merge(**params, &)
           run_verb("agm.job.merge", "job", [], params, &)
         end
+      end
+
+      # A job's worktrees: REPO PATH BRANCH AHEAD STATUS (agm worktree: its key repo)
+      class Worktree < ::Anfs::Model::Base
+        model "agm.worktree",
+              key: :repo,
+              list: {
+                method: "agm.worktree.list",
+                filters: %w[repo path branch ahead status origin main base],
+                options: %w[job sort columns limit after offset pattern]
+              },
+              create: {
+                method: "agm.worktree.create",
+                key: "repo",
+                params: %w[job dry_run yes repo],
+                fields: nil
+              },
+              remove: {
+                method: "agm.worktree.remove",
+                key: "repo",
+                params: %w[job dry_run force yes repo]
+              },
+              scope: %w[job],
+              version: nil
+
+        attributes(
+          :ahead, :base, :branch, :main, :origin, :path, :repo, :status
+        )
       end
     end
   end

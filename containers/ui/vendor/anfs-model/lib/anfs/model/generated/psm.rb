@@ -63,6 +63,28 @@ module Anfs
         end
       end
 
+      # Agent ids detected from installed ppm packages (psm agent: its key agent)
+      class Agent < ::Anfs::Model::Base
+        model "psm.agent",
+              key: :agent,
+              list: {
+                method: "psm.agent.list",
+                filters: %w[agent],
+                options: %w[sort columns limit after offset pattern]
+              },
+              remove: {
+                method: "psm.agent.remove",
+                key: "agent",
+                params: %w[dry_run yes agent]
+              },
+              scope: [],
+              version: nil
+
+        attributes(
+          :agent
+        )
+      end
+
       # The commits that touched its records, newest first (psm git history: its key commit)
       class GitHistory < ::Anfs::Model::Base
         model "psm.git.history",

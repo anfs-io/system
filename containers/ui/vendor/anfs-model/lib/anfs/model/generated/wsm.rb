@@ -43,7 +43,8 @@ module Anfs
           :coordinator, :coordinator_holder, :coordinator_kind, :dir, :file, :harness, :id,
           :in_the_way, :lease, :lease_summary, :leftover, :missing, :next, :next_summary, :note,
           :parent, :reason, :sections, :sources, :space, :stamp, :state, :status, :version,
-          :wrong, :files, :links, :merged, :recorded, :repos, :settings, :skills, :space_yml
+          :wrong, :files, :links, :merged, :recorded, :repos, :settings, :skills, :space_yml,
+          :answers
         )
 
         # Link spaces and clone their repositories (wsm.space.install)
@@ -70,6 +71,26 @@ module Anfs
 
         # Move a space to another source, with its history (wsm.space.move)
         def self.move(**params, &) = client.call("wsm.space.move", wire(params), &)
+      end
+
+      # What wsm create would ask for a space: each package's block (wsm section: its key section)
+      class Section < ::Anfs::Model::Base
+        model "wsm.section",
+              key: :section,
+              list: {
+                method: "wsm.section.list",
+                filters: %w[key tool from default questions package space section],
+                options: %w[sort columns limit after offset space_arg]
+              },
+              scope: [],
+              version: nil
+
+        attributes(
+          :default, :from, :key_field, :package, :questions, :section, :space, :tool,
+          renamed: {
+            key: "key_field"
+          }
+        )
       end
 
       # Each repository under SPEC, and its git state (wsm repo: its key repository)
@@ -179,6 +200,23 @@ module Anfs
 
         attributes(
           :actor, :by, :domain, :event, :host, :severity, :source, :space, :subject, :type
+        )
+      end
+
+      # Each space's policies, as the spaces above it merge them (wsm policy: its key id)
+      class Policy < ::Anfs::Model::Base
+        model "wsm.policy",
+              key: :id,
+              list: {
+                method: "wsm.policy.list",
+                filters: %w[space field value from declared by id],
+                options: %w[sort columns limit after offset spec]
+              },
+              scope: [],
+              version: nil
+
+        attributes(
+          :by, :declared, :field, :from, :id, :space, :value
         )
       end
 

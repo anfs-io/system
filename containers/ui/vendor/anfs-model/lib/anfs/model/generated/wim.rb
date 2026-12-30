@@ -58,7 +58,7 @@ module Anfs
           :catalog, :commit_log, :decision_ids, :decision_makers, :description, :documents,
           :features, :fields, :files, :frozen, :generated, :items, :justifies, :linked_from,
           :links_to, :refs, :sections, :status, :superseded_by, :superseded_ids, :type, :updated,
-          :verified
+          :verified, :unit, :blocked_by, :message, :trailer, :source
         )
 
         # Make an item a plan: kind plan, and the plan's sections it lacks (wim.item.promote)
@@ -73,6 +73,48 @@ module Anfs
 
         # Items against their own rules: front matter, type, id, title, kind, state (wim.item.validate)
         def self.validate(**params, &) = client.call("wim.item.validate", wire(params), &)
+      end
+
+      # A unit's feature catalog, one row per feature in build order (wim feature: its key feature)
+      class Feature < ::Anfs::Model::Base
+        model "wim.feature",
+              key: :feature,
+              list: {
+                method: "wim.feature.list",
+                filters: %w[
+                  item unit n priority state progress feature area slug what ref done deferred p
+                  file line
+                ],
+                options: %w[source store space sort columns limit after offset unit_arg]
+              },
+              scope: [],
+              version: nil
+
+        attributes(
+          :area, :deferred, :done, :feature, :file, :item, :line, :n, :p, :priority, :progress,
+          :ref, :slug, :state, :unit, :what
+        )
+      end
+
+      # The units' decisions, newest first: DECISION DATE STATUS UNIT TITLE (wim decision: its key
+      # id)
+      class Decision < ::Anfs::Model::Base
+        model "wim.decision",
+              key: :id,
+              list: {
+                method: "wim.decision.list",
+                filters: %w[
+                  id date status unit title ref kind path line by supersedes superseded_by
+                ],
+                options: %w[store space sort columns limit after offset dir]
+              },
+              scope: [],
+              version: nil
+
+        attributes(
+          :by, :date, :id, :kind, :line, :path, :ref, :status, :superseded_by, :supersedes,
+          :title, :unit
+        )
       end
 
       # The units: UNIT STATE ITEMS OPEN DONE OBJECTIVE (wim unit: its key unit)

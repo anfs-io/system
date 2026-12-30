@@ -1,9 +1,13 @@
 # anfs-model (Ruby)
 
 anfs's records as ActiveModel models over [anfs-sdk](../ruby/README.md) (anfs-io/docs item
-anfs-sbfx0): one model per noun of the toolkit API whose commands list and show it, generated
-from the same schema as the SDK. An app keeps only its routes, permissions and controllers; the
-records are these.
+anfs-sbfx0): one model per noun of the toolkit API whose commands list it, generated from the
+same schema as the SDK. An app keeps only its routes, permissions and controllers; the records
+are these. Its key is its show's last argument; one before it is a parent the record keeps as its
+scope (`ctm instance show <tenant> <name>`: `Instance.find("web", tenant: "acme")`, a row read
+across tenants keeping its own). A noun with no show is found by its list (and has no `Anfs::`
+alias). Its attributes are its rows' fields and its create's own params; one the API marks
+`x-anfs-sensitive` is a secret (`Model.secrets`), masked by `inspect` and as JSON.
 
 ```ruby
 require "anfs/model"
@@ -65,8 +69,11 @@ lacks raises `UnknownFilter`. `limit`, `offset`, `after` and `order` are the com
 
 The commands are the authority: a model validates nothing. A write the command refuses is the
 record's `errors` and `false` (`save!` raises `RecordInvalid`): a field error (core's
-`cli_field_err`: the SDK's `field` and `field_code`) on its field, any other on `:base`. The API's
-own errors (`Refused` under the read grant, `ConnectionError`, `NeedsTerminal`) raise as the SDK's.
+`cli_field_err`: the SDK's `field` and `field_code`, `:invalid` when it gives no code) on its
+field; a field the model has no attribute of, and any other refusal, on `:base` (the field named:
+`tenant: no tenant acme`). The API's own errors (`Refused` under the read grant,
+`ConnectionError`, `NeedsTerminal`) raise as the SDK's. `find` raises `RecordNotFound` when the
+show says not found (66) and `StoreNotReachable` when its store is not there (68).
 
 A record carries its `version` when its noun's results do; save sends it as the update's `--if`
 when the command takes one, and a record changed since it was read raises `StaleObjectError`
