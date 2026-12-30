@@ -54,6 +54,9 @@ module Anfs
           end
           # a field the view lacks is read through [] (its front matter, when not read yet)
           klass.reader.stored_only.each { |name| klass.define_method(name) { self[name] } }
+          # a field named store_id (a report's: the store it names, none when written by hand) is read
+          # through []; store_id stays the store the record is read from (what its reads and gid use)
+          klass.define_method(:store_id) { @store_id } if kind.field("store_id")
           # where and order take an association's name for its field (unit: for unit_id)
           kind.associations.each { |a| klass.field_aliases[a.name] = a.field unless a.name == a.field }
         end
