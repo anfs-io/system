@@ -61,6 +61,10 @@
 #   anfs_link_src_state <link> <src>                        a link to a path outside any tree: ok,
 #                                                           missing, missing src, wrong, in the way
 #                                                           (_reply: into REPLY, no subshell)
+#   anfs_link_src_one <src> <link>                          a link out of a tree: anfs_link_one, or
+#                                                           <src> as given when a link is on its way
+#   anfs_link_src_alias <src>                               true when a link is on <src>'s way
+#                                                           (REPLY: <src> normalized)
 #   anfs_unlink_src  <link> <src>                           remove <link> while it resolves to <src>
 #
 # The check prints "<state><TAB><path>" per file, in the list's order, and changes nothing:
@@ -648,8 +652,9 @@ anfs_link_one() {
 # --- Links out of a tree ------------------------------------------------------------------------
 #
 # A link to a path outside any tree (space.yml's and package.yml's links: {src, dest}): made with
-# anfs_link_one, so relative (absolute with _ANFS_LINK_ABSOLUTE). Judged on canonical paths: a relative or an absolute link that
-# resolves to <src> is the same link.
+# anfs_link_one, so relative (absolute with _ANFS_LINK_ABSOLUTE); ppm's with anfs_link_src_one,
+# which keeps a <src> reached through a link as given. Judged on canonical paths: a relative or an
+# absolute link that resolves to <src> is the same link.
 
 # The state of <link> as a link to <src>: ok (it resolves to <src>, which exists), missing (nothing
 # there), missing src (<src> is not there; the link may be, pointing at it), wrong (a link that
@@ -687,6 +692,35 @@ anfs_link_src_state_reply() {
   else
     REPLY="missing src"
   fi
+}
+
+# Whether a link is on the way of <src> (its canonical path is not the path as given): an alias
+# that stays while what it points at changes, as Homebrew's <prefix>/lib/anfs into the versioned
+# keg (Cellar/<formula>/<version>/lib/anfs) does. REPLY: <src> normalized, the text to link with.
+# Usage: anfs_link_src_alias <src>
+anfs_link_src_alias() {
+  local n
+  _anfs_link_norm "$1"; n="$_ANFS_P"
+  _anfs_link_canon "$1"
+  REPLY="$n"
+  [ "$_ANFS_P" != "$n" ]
+}
+
+# One link out of a tree: <link> to <src>, as anfs_link_one makes it (relative), but to <src> as
+# given (absolute) when a link is on its way (anfs_link_src_alias): a link to where it resolved
+# would name the keg of the day, and go stale at the next upgrade (report 7c7e22a7). Refuses as
+# anfs_link_one does.
+# Usage: anfs_link_src_one <src> <link>
+anfs_link_src_one() {
+  local REPLY d
+  anfs_link_src_alias "$1" || { anfs_link_one "$1" "$2"; return; }
+  if [ -e "$2" ] || [ -L "$2" ]; then
+    echo "anfs: link: something is already at $2" >&2
+    return 1
+  fi
+  case "$2" in */*) d="${2%/*}" ;; *) d=. ;; esac
+  mkdir -p -- "${d:-/}" || return 1
+  ln -s -- "$REPLY" "$2"
 }
 
 # Remove <link> only while it resolves to <src> (live or dangling); one the user repointed stays

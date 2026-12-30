@@ -127,6 +127,14 @@ that package's live link at the same path with no `-f`, and takes the path off t
 tracker, so the other package's next version (without the file) has nothing to clear (anfs-7834
 was the first: `anfs-work`, from anfs-dev/dev). A dangling link into the sources is replaced anyway.
 
+A link out of the tree (`{src, dest}`) names its `src` as given when a link is on the way to it
+(Homebrew's `<prefix>/lib/anfs`, a link into the versioned keg), so an upgrade does not leave it
+pointing at the old keg; anfs/core's `~/.local/lib/anfs-git-hooks` is one. A link at its `dest`
+that resolves elsewhere is taken over with no `-f` when it is ppm's (the package's tracker holds it:
+an earlier install's, to another install of anfs) or dangles; `-n` says `relink`. A live link no
+tracker holds stays, and stops the run as anything in the way does: the run says what it did not
+install and exits 1, and `-r` has not unlinked a package it had not reached yet (report 7c7e22a7).
+
 `ppm installation validate [pkg...]` (the validate group's, core's `lib/anfs/validate.sh`) verifies
 what is placed, host-wide and read-only: every path an installed package's tracker holds, a row
 (THING the package, RULE `link`): `ok`, a `fail` when it is missing, wrong (a link elsewhere), in

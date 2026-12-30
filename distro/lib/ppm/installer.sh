@@ -151,9 +151,6 @@ cmd_install() {
   $dry || update_ppm_if_needed
   $dry || update_brew_if_needed
   expand_packages "install" "$@"
-  # Reinstall only re-stows files: bypass pre_remove guards, and keep trackers and dependencies
-  if ! $dry && $reinstall; then force=true keep_tracker=true remover "${EXPANDED_PACKAGES[@]}"; fi
-
   collect_repos
 
   if ! $skip_deps; then
@@ -210,17 +207,33 @@ cmd_install() {
   fi
 
   # Install in topological order
-  local idx=0 prev_name=""
+  local idx=0 prev_name="" spec _PPM_STOPPED=false
+  local -a again
   for qualified in "${RESOLVE_ORDER[@]}"; do
     local package_name="${qualified##*/}"
 
     # Layers of the same package name share one skip list
     if [[ "$package_name" != "$prev_name" ]]; then
+      # -r: a package asked for is unlinked right before it is linked again, not at the start, so
+      # a run that stops earlier (a dependency's link in the way) leaves it as it was (report
+      # 7c7e22a7). Reinstall only re-stows files: bypass pre_remove guards, and keep trackers
+      if $reinstall; then
+        again=()
+        for spec in "${EXPANDED_PACKAGES[@]}"; do
+          [[ "${spec##*/}" != "$package_name" ]] || again+=("$spec")
+        done
+        [[ ${#again[@]} -eq 0 ]] || force=true keep_tracker=true remover "${again[@]}"
+      fi
       _reset_skip_file
       prev_name="$package_name"
     fi
 
     install_single_package "${qualified%%/*}" "$package_name" "${RESOLVE_DIRS[$idx]}"
+    if $_PPM_STOPPED; then
+      echo "Not installed: ${RESOLVE_ORDER[*]:idx}" >&2
+      flush_user_messages
+      exit 1
+    fi
     idx=$((idx + 1))
   done
 
@@ -402,7 +415,8 @@ _remove_undo_say() {
 
 # Install a single resolved package: pre_install, stow, install_<os>, post_install, track
 # Hooks are skipped with -c (config only). A package whose package.yml is invalid (links:, files:)
-# is not installed, every error said; the run goes on.
+# is not installed, every error said; the run goes on. Something in the way (said) sets
+# _PPM_STOPPED: the run stops there.
 # Arguments: repo_name package_name package_dir
 install_single_package() {
   local repo_name="$1" pkg_name="$2" pkg_dir="$3"
@@ -429,10 +443,12 @@ install_single_package() {
       { hook_rc=$?; why="pre_install exited $hook_rc"; }
   fi
 
-  # something in the way stops the run (stow_package said what): no hook, no tracker
+  # something in the way stops the run (stow_package said what): no hook, no tracker;
+  # _PPM_STOPPED tells cmd_install, which says what is not installed
   if ! stow_package "$pkg_dir" read; then
     _ppm_event_log failed "$repo_name" "$pkg_name" step=link "error=something is in the way"
-    exit 1
+    _PPM_STOPPED=true
+    return 0
   fi
   meta_cleanup_stale "$repo_name" "$pkg_name" "$pkg_dir" "$STOWED_FILES" "$STOWED_SRCS"
   _ppm_home_places "$repo_name" "$pkg_name" "$STOWED_FILES"
@@ -1294,6 +1310,42 @@ _pkg_layer_keep() {
   _tracker_add_file "$1" "$2" "" "$3" || true
 }
 
+# Whether the link at <rel>, which resolves elsewhere than its src: entry says (link.sh's wrong), is
+# ppm's to take over with no -f (report 7c7e22a7): one the current layer's tracker holds among its
+# links (an earlier install made it: to another install of anfs, a keg brew has upgraded since),
+# or one whose target is gone (nothing there to lose). A live link no tracker holds stays the
+# person's, as a file there does (-f moves it aside). REPLY says which, for the plan.
+# Usage: _pkg_src_ours <rel>
+_pkg_src_ours() {
+  local l="$_PPM_ROOT/$1" t gone="" dest
+  REPLY=""
+  [[ -L "$l" ]] || return 1
+  t=$(readlink -- "$l") || return 1
+  [[ -e "$l" ]] && gone=", an earlier install's" || gone=", which is gone"
+  if [[ -n "${_PPM_CURRENT_PACKAGE:-}" ]] && declare -F meta_installed_links >/dev/null; then
+    while IFS=$'\t' read -r dest _; do
+      if [[ "$dest" == "$1" ]]; then
+        REPLY="ppm's link to $t$gone"
+        return 0
+      fi
+    done < <(meta_installed_links "${_PPM_CURRENT_PACKAGE%%/*}" "${_PPM_CURRENT_PACKAGE#*/}")
+  fi
+  [[ ! -e "$l" ]] || return 1
+  REPLY="a link to $t$gone"
+}
+
+# Whether the link at <rel>, right today (link.sh's ok), is pinned: its src is reached through a link
+# (anfs_link_src_alias: brew's <prefix>/lib/anfs) and the link names where that pointed when it was
+# made (the keg), not the src as given, so the next upgrade leaves it dangling. REPLY: its text.
+# Usage: _pkg_src_pinned <rel> <src>
+_pkg_src_pinned() {
+  local t
+  anfs_link_src_alias "$2" || return 1
+  t=$(readlink -- "$_PPM_ROOT/$1") || return 1
+  [[ "$t" != "$REPLY" ]] || return 1
+  REPLY="$t"
+}
+
 # Whether <why>, the owner of a live link in the way (link.sh's other: "<org>/<path in its source>"), is
 # the same path <rel> of a package <pkg_dir>'s package.yml `replaces:` names: a file that moved
 # here from that package (anfs-7834 was the first: anfs-work, from anfs-dev/dev). An entry is a
@@ -1348,7 +1400,7 @@ _pkg_tracker_drop() {
 # invalid (said with ppm_fail). <read>: the manifest is read already (install_single_package).
 # Usage: stow_package <package_dir> [read]
 stow_package() {
-  local pkg_dir="$1" home="$1/home" kind class rel why bad="" made="" over=""
+  local pkg_dir="$1" home="$1/home" kind class rel why bad="" made="" over="" retake=""
   STOWED_FILES="" STOWED_SRCS="" STOWED_HOME=""
   [[ -n "${_PPM_SKIP_FILE:-}" ]] || _reset_skip_file
   if [[ "${2:-}" != read ]] && ! _pkg_manifest "$pkg_dir"; then
@@ -1378,6 +1430,7 @@ stow_package() {
         ;;
       src:wrong|"src:in the way")
         if ${force:-false}; then _backup_file "$rel"
+        elif [[ "$class" == wrong ]] && _pkg_src_ours "$rel"; then retake+="$rel"$'\n'
         else bad+="  * existing target is in the way ($class; a link to $why goes there): $rel"$'\n'; fi
         ;;
     esac
@@ -1420,9 +1473,15 @@ stow_package() {
     fi
     STOWED_SRCS+="$rel"$'\t'"$why"$'\n'
     case "$class" in
-      ok) ;;
+      ok)
+        # one an earlier install pinned to where an alias pointed then (_pkg_src_pinned)
+        ! _pkg_src_pinned "$rel" "$why" || { rm -f -- "$_PPM_ROOT/$rel"; anfs_link_src_one "$why" "$_PPM_ROOT/$rel" || return 1; }
+        ;;
       "missing src") echo "  missing src $_PPM_ROOT_DISP/$rel -> $why (not linked)" ;;
-      *) anfs_link_one "$why" "$_PPM_ROOT/$rel" || return 1 ;;
+      *)
+        ! grep -qxF -- "$rel" <<< "$retake" || rm -f -- "$_PPM_ROOT/$rel"
+        anfs_link_src_one "$why" "$_PPM_ROOT/$rel" || return 1
+        ;;
     esac
   done <<< "$_PPM_PLAN"
 
@@ -1591,12 +1650,20 @@ plan_package() {
         ;;
       copy:missing) word=copy ;;
       copy:differs) why="yours; left as is" ;;
-      src:ok) word=keep why="-> $why" ;;
+      src:ok)
+        word=keep
+        if _pkg_src_pinned "$rel" "$why"; then word=relink why="-> $why; was a link to $REPLY"
+        else why="-> $why"; fi
+        ;;
       src:missing) word=link why="-> $why" ;;
       "src:missing src") why="-> $why; not linked" ;;
       src:wrong|"src:in the way")
-        why="a link to $why goes there; -f moves it aside"
-        ${force:-false} || stop=true
+        if ! ${force:-false} && [[ "$class" == wrong ]] && _pkg_src_ours "$rel"; then
+          word=relink why="-> $why; $REPLY"
+        else
+          why="a link to $why goes there; -f moves it aside"
+          ${force:-false} || stop=true
+        fi
         ;;
       src:skip) why="" ;;
       src:invalid) why="$why; skipped" ;;

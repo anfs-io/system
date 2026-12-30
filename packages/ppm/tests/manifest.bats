@@ -248,7 +248,9 @@ op_pkg() {
 # --- links out of the tree ---------------------------------------------------------------------
 
 @test "src: a link out of the tree, relative, in the tracker's links; removed only while it points at src" {
-  local vault="$BATS_TEST_TMPDIR/outside/apex"
+  # canonical: a src reached through a link (macOS's /var) is linked as given, absolute
+  local vault
+  vault="$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)/outside/apex"
   mkdir -p "$vault"
   pkg user gadget "links: [{src: '$vault', dest: vaults/apex, platforms: [macos]}]"
   run cmd_install user/gadget
@@ -281,6 +283,116 @@ op_pkg() {
   [ -x "$HOME/.local/lib/anfs-git-hooks/run" ]
   # the path a repo's core.hooksPath names is that link (paths.sh)
   [ "$(HOME="$HOME" bash -c 'source "$1/paths.sh" >/dev/null 2>&1; echo "$_ANFS_GIT_HOOKS"' _ "$_ANFS_LIB_INSTALLED")" = "$HOME/.local/lib/anfs-git-hooks" ]
+}
+
+# A Homebrew-like install: <prefix>/lib/anfs a link into the versioned keg, as brew makes it
+_brew_keg() {
+  local prefix="$1" v="$2"
+  mkdir -p "$prefix/Cellar/anfs-core/$v/lib/anfs/git-hooks" "$prefix/lib"
+  printf '#!/bin/sh\n' > "$prefix/Cellar/anfs-core/$v/lib/anfs/git-hooks/run"
+  chmod +x "$prefix/Cellar/anfs-core/$v/lib/anfs/git-hooks/run"
+  rm -f "$prefix/lib/anfs"
+  ln -s "../Cellar/anfs-core/$v/lib/anfs" "$prefix/lib/anfs"
+}
+
+@test "src: a link through brew's prefix names the prefix, so an upgrade keeps it (report 7c7e22a7)" {
+  local core="$BATS_TEST_DIRNAME/../../core/package.yml" prefix entry
+  prefix="$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)/linuxbrew"
+  _brew_keg "$prefix" 0.51.0
+  export _ANFS_LIB_INSTALLED="$prefix/lib/anfs"
+  entry=$(yq -o json -I0 '[.links[] | select(has("src"))]' "$core")
+  pkg user coreish "links: $entry"
+  pkg user tool "depends: [coreish]"
+  file user tool .toolrc t
+  run cmd_install user/tool
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  # the declared path, not the keg it resolved to that day
+  [ "$(readlink "$HOME/.local/lib/anfs-git-hooks")" = "$prefix/lib/anfs/git-hooks" ]
+  # brew upgrade: the new keg linked, the old one cleaned up
+  _brew_keg "$prefix" 0.52.0
+  rm -rf "$prefix/Cellar/anfs-core/0.51.0"
+  dry_run=true run cmd_install user/coreish
+  [[ "$output" == *"keep      ~/.local/lib/anfs-git-hooks  (-> $prefix/lib/anfs/git-hooks)"* ]] || { echo "$output"; false; }
+  reinstall=true run cmd_install user/tool
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(cd -P "$HOME/.local/lib/anfs-git-hooks" && pwd -P)" = "$prefix/Cellar/anfs-core/0.52.0/lib/anfs/git-hooks" ]
+  [ -L "$HOME/.toolrc" ]
+}
+
+@test "src: core's own link left at another install of anfs (its keg gone, or a checkout) is taken over, no -f (report 7c7e22a7)" {
+  local core="$BATS_TEST_DIRNAME/../../core/package.yml" prefix entry
+  prefix="$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)/linuxbrew"
+  _brew_keg "$prefix" 0.51.0
+  export _ANFS_LIB_INSTALLED="$prefix/lib/anfs"
+  entry=$(yq -o json -I0 '[.links[] | select(has("src"))]' "$core")
+  pkg user coreish "links: $entry"
+  pkg user tool "depends: [coreish]"
+  file user tool .toolrc t
+  cmd_install user/tool >/dev/null
+  # what an earlier release left: the link to the keg itself, and its keg cleaned up since
+  mkdir -p "$HOME/.local/lib"
+  rm -f "$HOME/.local/lib/anfs-git-hooks"
+  ln -s "$prefix/Cellar/anfs-core/0.50.0/lib/anfs/git-hooks" "$HOME/.local/lib/anfs-git-hooks"
+  dry_run=true run cmd_install user/coreish
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"relink    ~/.local/lib/anfs-git-hooks  (-> $prefix/lib/anfs/git-hooks; ppm's link to $prefix/Cellar/anfs-core/0.50.0/lib/anfs/git-hooks, which is gone)"* ]] || { echo "$output"; false; }
+  reinstall=true run cmd_install user/tool
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(readlink "$HOME/.local/lib/anfs-git-hooks")" = "$prefix/lib/anfs/git-hooks" ]
+  [ -L "$HOME/.toolrc" ]
+
+  # a live link to another install's runner (a source checkout's), that this package's tracker holds
+  local checkout="$BATS_TEST_TMPDIR/checkout/distro/lib/anfs"
+  mkdir -p "$checkout/git-hooks"
+  export _ANFS_LIB_INSTALLED="$checkout"
+  cmd_install user/coreish >/dev/null
+  [ "$(cd -P "$HOME/.local/lib/anfs-git-hooks" && pwd -P)" = "$(cd -P "$checkout/git-hooks" && pwd -P)" ]
+  export _ANFS_LIB_INSTALLED="$prefix/lib/anfs"
+  run cmd_install user/coreish
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(readlink "$HOME/.local/lib/anfs-git-hooks")" = "$prefix/lib/anfs/git-hooks" ]
+}
+
+@test "src: a link an earlier release pinned to today's keg is relinked to brew's prefix before an upgrade breaks it (report 7c7e22a7)" {
+  local core="$BATS_TEST_DIRNAME/../../core/package.yml" prefix entry
+  prefix="$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)/linuxbrew"
+  _brew_keg "$prefix" 0.52.0
+  export _ANFS_LIB_INSTALLED="$prefix/lib/anfs"
+  entry=$(yq -o json -I0 '[.links[] | select(has("src"))]' "$core")
+  pkg user coreish "links: $entry"
+  cmd_install user/coreish >/dev/null
+  rm -f "$HOME/.local/lib/anfs-git-hooks"
+  ln -s "$prefix/Cellar/anfs-core/0.52.0/lib/anfs/git-hooks" "$HOME/.local/lib/anfs-git-hooks"
+  dry_run=true run cmd_install user/coreish
+  [[ "$output" == *"relink    ~/.local/lib/anfs-git-hooks  (-> $prefix/lib/anfs/git-hooks; was a link to $prefix/Cellar/anfs-core/0.52.0/lib/anfs/git-hooks)"* ]] || { echo "$output"; false; }
+  [ "$(readlink "$HOME/.local/lib/anfs-git-hooks")" = "$prefix/Cellar/anfs-core/0.52.0/lib/anfs/git-hooks" ]
+  run cmd_install user/coreish
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(readlink "$HOME/.local/lib/anfs-git-hooks")" = "$prefix/lib/anfs/git-hooks" ]
+}
+
+@test "src: a live link of no package's in the way stops the run, says what is not installed, and -r leaves the asked package linked (report 7c7e22a7)" {
+  local core="$BATS_TEST_DIRNAME/../../core/package.yml" prefix entry
+  prefix="$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)/linuxbrew"
+  _brew_keg "$prefix" 0.52.0
+  export _ANFS_LIB_INSTALLED="$prefix/lib/anfs"
+  entry=$(yq -o json -I0 '[.links[] | select(has("src"))]' "$core")
+  pkg user coreish "links: $entry"
+  pkg user tool "depends: [coreish]"
+  file user tool .toolrc t
+  cmd_install user/tool >/dev/null
+  # the person's own link there, which no tracker holds
+  yq -i '.links = []' "$_PPM_INSTALLED_DIR/user/coreish.yml"
+  rm -f "$HOME/.local/lib/anfs-git-hooks"
+  mkdir -p "$BATS_TEST_TMPDIR/mine"
+  ln -s "$BATS_TEST_TMPDIR/mine" "$HOME/.local/lib/anfs-git-hooks"
+  reinstall=true run cmd_install user/tool
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"existing target is in the way (wrong; a link to $prefix/lib/anfs/git-hooks goes there): .local/lib/anfs-git-hooks"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"Not installed: user/coreish user/tool"* ]] || { echo "$output"; false; }
+  # -r took nothing of the asked package's away before the run stopped
+  [ -L "$HOME/.toolrc" ]
+  [ "$(readlink "$HOME/.local/lib/anfs-git-hooks")" = "$BATS_TEST_TMPDIR/mine" ]
 }
 
 @test "src: a missing src is said and not made; on another platform it is off" {

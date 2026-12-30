@@ -575,6 +575,26 @@ state_of() { awk -F'\t' -v p="$1" '$2 == p { print $1 }' <<< "$output"; }
   [ ! -L "$T/space/v" ]
 }
 
+@test "anfs_link_src_one: relative to a src with no link on its way; the src as given through one (brew's prefix: report 7c7e22a7)" {
+  mkdir -p "$T/vault" "$T/brew/Cellar/f/1/lib/x" "$T/brew/lib"
+  ln -s ../Cellar/f/1/lib/x "$T/brew/lib/x"
+  ! anfs_link_src_alias "$T/vault"
+  anfs_link_src_alias "$T/brew/lib/./x"
+  [ "$REPLY" = "$T/brew/lib/x" ]
+  anfs_link_src_one "$T/vault" "$T/space/v"
+  [ "$(readlink "$T/space/v")" = ../vault ]
+  anfs_link_src_one "$T/brew/lib/x" "$T/space/h"
+  [ "$(readlink "$T/space/h")" = "$T/brew/lib/x" ]
+  [ "$(anfs_link_src_state "$T/space/h" "$T/brew/lib/x")" = ok ]
+  run anfs_link_src_one "$T/brew/lib/x" "$T/space/h"
+  [ "$status" -eq 1 ]
+  # the keg changes under the alias: the link still resolves to the src
+  mkdir -p "$T/brew/Cellar/f/2/lib/x"
+  rm "$T/brew/lib/x"; ln -s ../Cellar/f/2/lib/x "$T/brew/lib/x"
+  rm -rf "$T/brew/Cellar/f/1"
+  [ "$(anfs_link_src_state "$T/space/h" "$T/brew/lib/x")" = ok ]
+}
+
 @test "anfs_unlink never removes through a directory link into the sources (a source's own link)" {
   mkdir -p "$FROM/.local/lib/tool"
   ln -s a.sh "$FROM/.local/lib/tool/b.sh"

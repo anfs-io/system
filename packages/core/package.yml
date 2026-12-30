@@ -20,7 +20,9 @@ brew: [gum]
 # pre-push (versions are set at a release: anfs-0iq1y).
 # ~/.local/lib/anfs-git-hooks is the runner's fixed place (paths.sh's _ANFS_GIT_HOOKS): a link to the
 # installed library's git-hooks/, the path a repo's core.hooksPath names, so moving core makes
-# this one link again and no repo's config goes stale (anfs-3ba3w)
+# this one link again and no repo's config goes stale (anfs-3ba3w). Through Homebrew the link names
+# <prefix>/lib/anfs, never the keg, so an upgrade keeps it; one an earlier install of anfs left is
+# ppm's to take over (report 7c7e22a7)
 links:
   - .local/lib/anfs.d/anfs/
   - {src: "${_ANFS_LIB_INSTALLED}/git-hooks", dest: .local/lib/anfs-git-hooks}
