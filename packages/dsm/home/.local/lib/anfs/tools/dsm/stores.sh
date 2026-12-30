@@ -71,7 +71,8 @@ _pj_lists() {
   PJ_SH="$sh"
   PJ_WATCH+=("$_ANFS_MACHINE_FILE" "$ANFS_ORGS_DIR" ${_ANFS_MACHINE_DEFAULT:+"$_ANFS_MACHINE_DEFAULT"} "$_ANFS_SOURCES_DIR" "$sh")
   if command -v anfs >/dev/null 2>&1; then
-    if out=$(anfs source ls --json </dev/null 2>/dev/null); then
+    # only the ids and paths: no clone's git asked (jersey anfs-6deiy)
+    if out=$(anfs source ls --json --columns source,path </dev/null 2>/dev/null); then
       while IFS=$'\t' read -r id dir; do
         [[ -n "$id" ]] || continue
         [[ -n "$dir" && -d "$dir" ]] || dir=""
@@ -103,7 +104,8 @@ _pj_lists() {
     done < <(jq -r '.[]? | .space as $s | (.dir // "") as $d | ((.sources // {}) | to_entries) as $e |
       if ($e | length) == 0 then [$s, $d, "", "", "", "", ""] | join("\u001f")
       else $e[] | [$s, $d, .key, (.value.source // ""), (.value.name // ""), (.value.dir // ""), (.value.status // "")] | map(tostring) | join("\u001f") end' <<< "$ls" 2>/dev/null)
-    if out=$(wsm repo list --json </dev/null 2>/dev/null); then
+    # only what is read below: no clone's git status asked (jersey anfs-6deiy)
+    if out=$(wsm repo list --json --columns repository,dir,space,path,name,source </dev/null 2>/dev/null); then
       local last="" e
       local -A seen_sp=()
       # fields joined by US, not a tab: an empty one (a repository not cloned has no dir) is kept

@@ -30,7 +30,7 @@ setup() {
 #!/usr/bin/env bash
 # a test makes wsm fail (fx/fail: ls, fx/fail-repos: repo ls) or see nothing (fx/empty)
 case "\$*" in
-  "ls --space all --json") [[ ! -f "$FX/fail" ]] || { echo 'wsm: broken' >&2; exit 1; }
+  "ls --space all --json --columns space,id,dir,file,parent,sections,sources") [[ ! -f "$FX/fail" ]] || { echo 'wsm: broken' >&2; exit 1; }
     [[ ! -f "$FX/empty" ]] || { echo '[]'; exit 0; }
     "$BATS_TEST_DIRNAME/ls-sections" "$FX/ls.json" ;;
   "repo ls --space all --json") [[ ! -f "$FX/fail-repos" ]] || { echo 'wsm: broken' >&2; exit 1; }

@@ -142,12 +142,12 @@ _ah_spaces() {
 }
 
 # `wsm ls --space all --json`, once a process (guard.sh's, when it is not sourced: the same, its
-# failure said in _AGM_WSM_LS_ERR)
+# columns and its failure said in _AGM_WSM_LS_ERR)
 declare -F _agm_wsm_spaces_json >/dev/null || _agm_wsm_spaces_json() {
   local st=0
   if [[ -z "${_AGM_WSM_LS+x}" ]]; then
     _AGM_WSM_LS_ERR=""
-    _AGM_WSM_LS=$(wsm ls --space all --json </dev/null 2>/dev/null) || st=$?
+    _AGM_WSM_LS=$(wsm ls --space all --json --columns space,id,dir,file,parent,sections,sources </dev/null 2>/dev/null) || st=$?
     if (( st )); then _AGM_WSM_LS_ERR="wsm ls --space all --json failed (exit $st)"
     elif ! jq -e 'type == "array"' <<< "$_AGM_WSM_LS" >/dev/null 2>&1; then _AGM_WSM_LS_ERR="wsm ls --space all --json gave no list"
     fi

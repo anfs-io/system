@@ -146,12 +146,13 @@ _ag_json() {
 
 # `wsm ls --space all --json`, once a process, into REPLY (hooks.sh's _ah_spaces reads it too: agm
 # check reads both; anfs-jk1v0); [] when it failed or gave no JSON array, and _AGM_WSM_LS_ERR then
-# says how (the guard does not take that for no spaces: anfs-h054w)
+# says how (the guard does not take that for no spaces: anfs-h054w). Only the columns agm reads,
+# so wsm reads none of the disk's state (each space's skills' links: 3 s of 3.5, jersey anfs-6deiy)
 _agm_wsm_spaces_json() {
   local st=0
   if [[ -z "${_AGM_WSM_LS+x}" ]]; then
     _AGM_WSM_LS_ERR=""
-    _AGM_WSM_LS=$(wsm ls --space all --json </dev/null 2>/dev/null) || st=$?
+    _AGM_WSM_LS=$(wsm ls --space all --json --columns space,id,dir,file,parent,sections,sources </dev/null 2>/dev/null) || st=$?
     if (( st )); then _AGM_WSM_LS_ERR="wsm ls --space all --json failed (exit $st)"
     elif ! jq -e 'type == "array"' <<< "$_AGM_WSM_LS" >/dev/null 2>&1; then _AGM_WSM_LS_ERR="wsm ls --space all --json gave no list"
     fi

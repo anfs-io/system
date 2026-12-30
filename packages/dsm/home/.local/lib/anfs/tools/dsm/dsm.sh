@@ -743,12 +743,15 @@ _now() { REPLY="${_DSM_NOW:-$EPOCHSECONDS}"; }
 _iso() { TZ=UTC printf -v REPLY '%(%Y-%m-%dT%H:%M:%SZ)T' "$1"; }
 
 # wsm ls --json, once a process, into REPLY ("[]" when wsm is missing or fails): each space's
-# parent, id, dir, file and sections (stores, notices, as written: wsm's, anfs-860hm), so dsm reads
-# no space.yml itself
+# parent, id, dir, file, sections (stores, notices, as written: wsm's, anfs-860hm) and sources, so
+# dsm reads no space.yml itself; only those columns, so wsm reads none of the disk's state (each
+# space's skills' links: most of its time, jersey anfs-6deiy)
 _dsm_ls() {
   if [[ -z "${_DSM_LS+x}" ]]; then
     _DSM_LS='[]'
-    if command -v wsm >/dev/null 2>&1; then _DSM_LS=$(wsm ls --json </dev/null 2>/dev/null) || _DSM_LS='[]'; fi
+    if command -v wsm >/dev/null 2>&1; then
+      _DSM_LS=$(wsm ls --json --columns space,id,dir,file,parent,sections,sources </dev/null 2>/dev/null) || _DSM_LS='[]'
+    fi
     [[ -n "$_DSM_LS" ]] || _DSM_LS='[]'
   fi
   REPLY="$_DSM_LS"
