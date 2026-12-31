@@ -659,19 +659,15 @@ module Anfs
 
           # A new document at its kind's home, its front matter written
           #
-          # A document of Quire's (type: document, kind: --kind's; quire show document):
-          # --kind adr (adr/, or .anfs/store.yml's docs.adr: the next number, <prefix>-
-          # NNN-<slug>.md or the project's pattern's, status proposed, today's date,
-          # MADR's sections), standard (standards/, status draft), guide (guides/),
-          # glossary (GLOSSARY.md at the root: FORMAT.md 2.13), note (notes/), or the
-          # project's (docs.types, at docs.<kind>.dir). --from: the document whole, as a
-          # tool writes it (also a generated kind: release, context: releases/,
-          # context/), checked by Quire's rules for its kind; --name its file (default:
-          # the title's slug). Prints its path, then its ui link with ANFS_DSM_UI_URL set
+          # Quire's document of --kind's kind: adr (adr/, or docs.adr: the next number,
+          # status proposed, today's date, MADR's sections), standard (standards/, draft),
+          # guide (guides/), glossary (GLOSSARY.md: FORMAT.md 2.13), note (notes/), or the
+          # project's (docs.types). --from: the document whole, as a tool writes it (a
+          # generated kind too: release, context), checked by Quire's rules for its kind;
+          # --name its file (default: the title's slug). Prints its path, then its ui link
           # (--json: path, kind, url, commit). -n: where it would write, nothing written
           # (--json: exists too; 73 as the write). --attach <kind> <id> [description]:
-          # the record's attachment beside it, a document as above (-n, --from: its front
-          # matter merged, --replace, --commit: Dsm-Item: <id>).
+          # the record's attachment beside it (-n, --from, --replace, --commit as above).
           #
           # Method dsm.doc.create (dsm doc create; aliases: new). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
