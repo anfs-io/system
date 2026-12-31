@@ -26,11 +26,13 @@ module WimUi
   end
 
   # A record's page on a Home (an attention's line, outside a request): on an organisation's at its
-  # store's space's path (/anfs/items/x; anfs/ui places a path that is not one of the plugin's own as
-  # it is), on Admin's under /admin (its record's page there goes to its space's)
+  # store's space's path (/anfs/items/x), else placed here, whole (Anfs.place: Admin's /admin/items/x, whose
+  # page goes to its space's; an organisation's /<org>/items/x for a store no space names). Whole,
+  # never left for the ui to place: it places only the plugin's own paths, and a path of another
+  # plugin's (dsm's line to an item, wim's page) was left bare, a 404
   def self.home_path(org, project, path)
     space = org && project && store_space(project.repo)
-    space ? "/#{space}#{path}" : path
+    space ? "/#{space}#{path}" : Anfs.place(org, path)
   end
 
   # The store the request's place reads (WimUi.context keeps it on the request): nil in Admin

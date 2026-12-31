@@ -79,4 +79,11 @@ class DsmQuestionsInboxTest < DsmQuestionsBase
     assert_has(body, "Questions for you", "anfs-skck Q1: Ship it behind a flag?",
                'href="/admin/items/anfs-skck#qa-Q1"')
   end
+
+  test "a Home's line links to its item's page whole, never a bare /items/<id> (a 404)" do
+    # the ui places only the plugin's own paths (docs, register, questions): an item's is wim's
+    assert_equal "/admin/items/anfs-skck", DsmUi.home_path(nil, nil, "/items/anfs-skck")
+    # a store no space names, on an organisation's Home: at the organisation's place
+    assert_equal "/anfs/items/anfs-skck", DsmUi.home_path("anfs", nil, "/items/anfs-skck")
+  end
 end

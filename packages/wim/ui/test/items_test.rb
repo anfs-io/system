@@ -1474,8 +1474,10 @@ class WimOrganizationTest < WimItemsBase
   test "an attention line on the organisation's Home links to the record at its store's space" do
     project = WimUi.projects(ui.opts[:plugins].first).first.find { |row| row.repo == rws }
     assert_equal "/rws/items/rws-a1b2", WimUi.home_path("rws", project, "/items/rws-a1b2")
-    # Admin's Home: under /admin (anfs/ui places it), whose page goes to the space's
-    assert_equal "/items/x", WimUi.home_path(nil, project, "/items/x")
+    # Admin's Home: under /admin, whole (its page goes to the space's)
+    assert_equal "/admin/items/x", WimUi.home_path(nil, project, "/items/x")
+    # a store no space names: at the organisation's place, never bare (/items/x: a 404)
+    assert_equal "/rws/items/x", WimUi.home_path("rws", nil, "/items/x")
   end
 end
 
