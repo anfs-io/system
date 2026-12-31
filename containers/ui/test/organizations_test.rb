@@ -91,8 +91,31 @@ class OrganizationsTest < UiTest
 
     assert_equal 2, orgs.all.size
     clock.advance(Anfs::Organizations::TTL)
+    assert_equal 2, orgs.all.size # served while it is read again
+    clock.settle
     assert_equal 2, orgs.all.size
     assert_has orgs.error, "no API"
+  end
+
+  # Every page asks for them: read in the request when older than TTL, a page waited 0.3-1.4 s on
+  # it under load (harvest, anfs-qypns)
+  test "serves the list while it is read again, the new one once read" do
+    clock = ManualClock.new
+    gate = Queue.new
+    answers = [ORGS, ORGS + [ORGS.first.merge("organization" => "rws")]]
+    tools = FakeTools.new do
+      gate.pop if answers.size == 1
+      answers.shift
+    end
+    orgs = Anfs::Organizations.new(rpc: tools, clock:)
+
+    assert_equal %w[lgat anfs], orgs.all.map(&:name)
+    clock.advance(Anfs::Organizations::TTL)
+    assert_equal %w[lgat anfs], orgs.all.map(&:name), "served at once while the tool is asked"
+    gate << :go
+    clock.settle
+    assert_equal %w[lgat anfs rws], orgs.all.map(&:name)
+    assert_equal 2, tools.calls.size
   end
 
   test "owns an address in its namespace only" do

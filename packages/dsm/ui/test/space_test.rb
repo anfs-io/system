@@ -76,6 +76,17 @@ class DsmSpaceSectionTest < DsmSpaceBase
     assert_equal(1, reads.count { it == ["dsm.store.show", { "space" => "lone" }] })
   end
 
+  # anfs/technical's tree's top keeps no register: dsm says so, anfsd keeps no failure, and every
+  # draw of its page asked again (harvest, anfs-qypns)
+  test "asks dsm once for the notices of a space whose tree keeps no register" do
+    fixtures[["dsm.notice.list", { "space" => "anfs-dev", "in_force" => true }]] =
+      { "exit" => 68, "error" => "dsm: space anfs-dev has no register" }
+    2.times { get "/admin/spaces/anfs-dev" }
+
+    assert_predicate(last_response, :ok?)
+    assert_equal(1, reads.count { it == ["dsm.notice.list", { "space" => "anfs-dev", "in_force" => true }] })
+  end
+
   test "adds nothing for a space with no docs store" do
     get "/admin/spaces/lone"
 

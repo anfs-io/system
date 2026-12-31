@@ -25,8 +25,17 @@ module DsmUi
       project = stores.find { it.repo == docs["repository"] }
       return Facts.new(space: id, docs:, project: nil, detail:, notices: nil) unless project
 
-      Facts.new(space: id, docs:, project:, detail:,
-                notices: plugin.read { it.dsm.notice.list(space: id, in_force: true) })
+      Facts.new(space: id, docs:, project:, detail:, notices: notices(plugin, id))
+    end
+
+    # The notices in force for the space, kept as a read is and its failure too (as store_show's):
+    # a space whose tree's top keeps no register (anfs/technical: anfs's root has no store) is said
+    # so by dsm, which anfsd never keeps, and every page of the space asked again (harvest,
+    # anfs-qypns)
+    def notices(plugin, id)
+      plugin.cached([:notices, id], Anfs::ReadCache::READ_TTL) do
+        plugin.read { it.dsm.notice.list(space: id, in_force: true) }
+      end
     end
 
     # The store show of the space and every store (DsmUi.projects), at once

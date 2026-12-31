@@ -62,7 +62,9 @@ App.opts[:jobs] = Anfs::Jobs.new(hub: App.opts[:hub], on_finish: lambda { |owner
 App.record_paths!
 
 app = defined?(Unreloader) ? Unreloader : App.freeze.app
-# The Home's and each organisation's reads before anyone asks (Anfs::Warmup): the first page after a
-# restart shows at once
-Anfs::Warmup.start(app, paths: -> { Anfs::Warmup.paths(App.opts[:organizations]) })
+# The Home's, each organisation's and each of their spaces' reads before anyone asks (Anfs::Warmup):
+# the first page after a restart shows at once
+Anfs::Warmup.start(app, paths: lambda {
+  Anfs::Warmup.paths(App.opts[:organizations], spaces: -> { App.opts[:store].rows("spaces").map(&:space) })
+})
 run app

@@ -35,7 +35,27 @@ class WarmupTest < Minitest::Test
 
   def test_each_organisations_home_first_then_the_admins
     orgs = Struct.new(:all).new([Struct.new(:path).new("/anfs"), Struct.new(:path).new("/cnfs")])
-    assert_equal ["/anfs", "/cnfs", "/"], Anfs::Warmup.paths(orgs)
+    assert_equal ["/anfs", "/cnfs", "/"], Anfs::Warmup.paths(orgs).to_a
+  end
+
+  # A space's page and an item's were 10.9 s and 7.2 s the first time after a restart (harvest,
+  # anfs-qypns): each space of the organisations' (never a root, nor another's) and its Items, read
+  # once the homes are drawn
+  def test_then_each_space_and_its_items_read_after_the_homes
+    orgs = Struct.new(:all).new([Struct.new(:path).new("/anfs"), Struct.new(:path).new("/cnfs")])
+    spaces = -> { %w[anfs anfs/technical cnfs/technical/x lgat/next anfs/technical] }
+    drawn = Anfs::Warmup.paths(orgs, spaces:).to_a
+
+    assert_equal ["/anfs", "/cnfs", "/", "/anfs/technical", "/anfs/technical/items", "/cnfs/technical/x",
+                  "/cnfs/technical/x/items"], drawn
+  end
+
+  def test_the_spaces_are_asked_for_only_after_the_homes_are_drawn
+    orgs = Struct.new(:all).new([Struct.new(:path).new("/anfs")])
+    drawn = []
+    seen = nil
+    Anfs::Warmup.paths(orgs, spaces: -> { (seen = drawn.dup) && %w[anfs/technical] }).each { drawn << it }
+    assert_equal ["/anfs", "/"], seen
   end
 
   def test_runs_in_the_background_over_each_path_it_is_given

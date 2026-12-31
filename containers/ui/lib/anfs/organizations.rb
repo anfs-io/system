@@ -16,8 +16,9 @@ module Anfs
   #                         # kernel's reserved-names, which `anfs organization create` refuses too)
   #   Anfs::Organizations.owns?("lgat", "lgat/next")   # true: an address in its namespace
   #
-  # Read again after TTL seconds (the read is a fraction of a second); a failed read keeps the
-  # last good list, and says why (error).
+  # Read again after TTL seconds, served meanwhile (Anfs::ReadCache: stale while revalidate, as
+  # Catalog's): every page asks for it, and a read in the request was a page's 0.3-1.4 s under load
+  # (harvest, anfs-qypns). A failed read keeps the last good list, and says why (error).
   class Organizations
     # The cookie that remembers the last organisation, for /
     COOKIE = "anfs_ui.org"
@@ -53,11 +54,10 @@ module Anfs
     # reserved: the words no organisation's pages can start with
     def initialize(rpc: RPC.new, clock: Clock::REAL, reserved: ReservedNames.all)
       @rpc = rpc
-      @clock = clock
+      @cache = ReadCache.new(clock:)
       @reserved = reserved
       @mutex = Mutex.new
       @rows = nil
-      @at = nil
       @error = nil
     end
 
@@ -75,7 +75,7 @@ module Anfs
     def remembered(cookie) = self[cookie] || all.first
 
     # Forget the list: read it again on the next use (an organisation was added)
-    def changed! = @mutex.synchronize { @at = nil }
+    def changed! = @cache.clear
 
     private
 
@@ -83,22 +83,22 @@ module Anfs
       "#{name} is one of the ui's own words (#{@reserved.join(", ")})" if @reserved.include?(name)
     end
 
-    def declared
-      @mutex.synchronize do
-        read if @at.nil? || @clock.now - @at >= TTL
-        @rows || []
-      end
-    end
+    def declared = @cache.cached([:organizations], TTL) { read }
 
+    # The list read, else the last good one (none); error says why
     def read
       result = @rpc.list { it.anfs.organization.list }
-      @at = @clock.now
+      @mutex.synchronize { remember(result) }
+    end
+
+    def remember(result)
       if result.ok?
         @error = nil
         @rows = Array(result.rows).filter_map { of(it) }
       else
         @error = result.error
       end
+      @rows || []
     end
 
     def of(row)

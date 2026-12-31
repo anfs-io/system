@@ -15,14 +15,32 @@ module Anfs
     module_function
 
     # paths: what to draw, or something that answers them when called (in the thread: the
-    # organisations' homes are read there)
+    # organisations' homes are read there); each drawn as it comes (an Enumerator's later paths are
+    # read after the first are drawn)
     def start(app, paths: ["/"], host: "127.0.0.1")
-      Thread.new { Array(paths.respond_to?(:call) ? paths.call : paths).each { visit(app, path: it, host:) } }
+      Thread.new { (paths.respond_to?(:call) ? paths.call : Array(paths)).each { visit(app, path: it, host:) } }
     end
 
     # What a person opens first, first: each organisation's Home (the demo's first page, 13 s cold
-    # behind the admin Home otherwise: jersey anfs-6deiy), then "/" (with no cookie, the admin's)
-    def paths(organizations) = [*organizations.all.map(&:path), "/"]
+    # behind the admin Home otherwise: jersey anfs-6deiy), then "/" (with no cookie, the admin's),
+    # then each space of theirs and its Items (spaces: called once those are drawn, by when the
+    # poller has read them): a space's page was 10.9 s and an item's 7.2 s the first time after a
+    # restart, under load (harvest, anfs-qypns); its Items builds its store's models, an item's
+    # page's first reads
+    def paths(organizations, spaces: -> { [] })
+      Enumerator.new do |out|
+        homes = organizations.all
+        [*homes.map(&:path), "/"].each { out << it }
+        space_paths(homes, spaces.call).each { out << it }
+      end
+    end
+
+    # Each space below an organisation's root, of the organisations given: its page, then its Items
+    def space_paths(homes, spaces)
+      names = homes.map { it.path.delete_prefix("/") }
+      ids = Array(spaces).map(&:to_s).select { |id| id.include?("/") && names.include?(id.split("/").first) }
+      ids.uniq.flat_map { ["/#{it}", "/#{it}/items"] }
+    end
 
     # The paths it drew, following at most HOPS redirects
     def visit(app, path: "/", host: "127.0.0.1")
