@@ -80,7 +80,7 @@ WM_TABLE_ITEM="ITEM:id NAME:name KIND:kind STATE:state PROGRESS:progress UNIT:un
 WM_TABLE_UNIT="UNIT:unit STATE:state ITEMS:items OPEN:open DONE:done OBJECTIVE:objective :kind :path :url"
 WM_TABLE_FEATURE="ITEM:item UNIT:unit RANK:n# PRIORITY:priority# STATE:state PROGRESS:progress FEATURE:feature AREA:area :kind :slug :what :ref :deferred? :p :path :line#"
 WM_TABLE_DECISION="DECISION:id DATE:date STATUS:status UNIT:unit TITLE:title :ref :kind :path :line# :by :supersedes[] :superseded_by[]"
-cli_cmd "item list" "The records of a document store: ITEM NAME KIND STATE PROGRESS UNIT TITLE
+cli_cmd "item list" "A document store's records: ITEM NAME KIND STATE PROGRESS UNIT TITLE
 
 The store is DIR, --store's or --space's, else the current directory's (FORMAT.md).
 Its items, or with --kind the records of a kind of Quire's document that wim
