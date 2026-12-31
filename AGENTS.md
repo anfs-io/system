@@ -1536,18 +1536,21 @@ them; an entry's shape:
 
 ```yaml
 lab:
-  kind: nat               # nat | isolated | bridged
-  subnet: 10.20.0.0/24    # nat, isolated: required
+  kind: nat               # nat | open | isolated | bridged
+  subnet: 10.20.0.0/24    # nat, open, isolated: required
   interface: br0          # bridged: a bridge the host already has
   domain: lab             # optional
-  dns: false              # nat, isolated, optional: libvirt's DNS off, its DHCP kept
+  dns: false              # nat, open, isolated, optional: libvirt's DNS off, its DHCP kept
   dns_servers: [10.20.0.1]  # with dns: false: what DHCP names (default the host address)
 ```
 
-- **libvirt is used for networks only.** A nat or isolated network is a libvirt network
+- **libvirt is used for networks only.** A nat, open or isolated network is a libvirt network
   `pmm-<name>` on a bridge of the same name (`net_lv`: a name over 11 characters, as a project's
   `<project>_<name>` often is, is `pmm-<8 hex of its sha256>`), with libvirt's
-  dnsmasq for DHCP and DNS. pmm starts every qemu itself and attaches each interface with
+  dnsmasq for DHCP and DNS. nat is `<forward mode='nat'/>` (libvirt's rules let in only
+  answers, and out only the subnet's sources), open `<forward mode='open'/>` (libvirt adds no
+  rules at all: the host's routing and firewall decide, so a site's public addresses can be routed
+  to a nested router; rws-xno2, anfs-vevwm), isolated no `<forward>`. pmm starts every qemu itself and attaches each interface with
   `-netdev bridge`, through qemu's setuid bridge helper. A bridged network defines nothing: it is
   the name of a host bridge, and **pmm never creates or changes a host bridge**.
 - **The host setup is `anfs/pmm-network`**, one sudo: the libvirt packages, the `libvirt` and
@@ -1590,6 +1593,17 @@ lab:
   when the record agrees (a second up). `pmm network validate` (a project's: `machine validate`)
   warns while it differs. An external network's DNS is its owner's to set; one made by `network
   create` has no definition to follow.
+- **A changed `kind:` on an installed network** (between nat, open and isolated; anfs-vevwm) is
+  applied only by `pmm network install <network> -y` (a project's own network too, by its
+  installed name: `net_def` reads its definition from the pmm.yml a machine of its project on it
+  was made from): `net_kind_apply` stops the machines on it that run (`mach_stop_all`, any
+  project's), defines it again from its record (`net_redefine`, as the DNS change does: uuid, MAC
+  and reservations kept) and restarts it, then `net_make`, then `pmm up` of each machine it
+  stopped. `-n` is `plan_net_kind`'s rows (stop, define, restart, start); without `-y` the same
+  plan and a refusal naming what would stop. A change of kind opens or closes the machines to the
+  host's LAN, so up never does it: `net_make` refuses, naming the command (`net_drift`: `kind`),
+  and validate warns. To or from bridged, or another subnet, domain or bridge, is still `pmm
+  network remove`, then install.
 - **ssh goes to the first interface whose address pmm knows**, and that machine has no user-mode
   nic (`qemu_argv` with no port; `_PMM_SSH_HOST` in ssh.sh). A machine whose interfaces are
   all bridged keeps the user-mode nic and its forwarded port; `pmm show` asks the guest agent for

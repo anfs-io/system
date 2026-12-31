@@ -75,9 +75,21 @@ machine of a project at once.
 
 ## Networks
 
-On Linux a machine can be on networks (`networks.yml`: bridged to the LAN, NAT, isolated), with
-fixed addresses (`pmm help networks`; the `pmm-network` package installs what a host needs). On
-macOS a qemu machine forwards ports, and a tart one has tart's own address.
+On Linux a machine can be on networks (`networks.yml`), with fixed addresses (`pmm help
+networks`; the `pmm-network` package installs what a host needs). On macOS a qemu machine
+forwards ports, and a tart one has tart's own address.
+
+| Kind | libvirt | What passes |
+| --- | --- | --- |
+| `nat` | `<forward mode='nat'/>` | out through the host's address; nothing in but answers |
+| `open` | `<forward mode='open'/>` | routed by the host both ways; libvirt adds no firewall rules, so the host's routing and firewall decide (its DHCP and DNS too) |
+| `isolated` | no `<forward>` | the machines and the host only |
+| `bridged` | none: a bridge the host has | the LAN's: its addresses and names |
+
+An installed network's kind changes between `nat`, `open` and `isolated` with `pmm network
+install <network> -y`: the machines on it that run are stopped, the network is defined again
+(its reservations kept) and restarted, and they are started again. `-n` prints that plan; without
+`-y` it is refused, naming what would stop.
 
 ## Where it keeps things
 

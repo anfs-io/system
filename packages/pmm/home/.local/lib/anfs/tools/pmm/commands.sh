@@ -237,7 +237,7 @@ cli_group network "Networks machines are on: names, fixed addresses, bridges (Li
 cli_cmd "network list" "Networks: NETWORK STATUS KIND SUBNET MACHINES" \
   --table "NETWORK:network STATUS:status KIND:kind SUBNET:subnet MACHINES:machines"
 cli_cmd "network create" "Make a network now; recorded with pmm's data, not in networks.yml" --host \
-  --opt "--kind KIND: nat, isolated or bridged" --opt "--subnet CIDR: For nat and isolated: 10.20.0.0/24" \
+  --opt "--kind KIND: nat, open, isolated or bridged" --opt "--subnet CIDR: For nat, open and isolated: 10.20.0.0/24" \
   --opt "--interface BRIDGE: For bridged: a bridge the host has" \
   --opt "--domain DOMAIN: Names resolve under it: web1.lab" \
   --opt "-n --dry-run: Print the plan: the libvirt network, bridge, record" --arg "network" --changes
@@ -245,9 +245,15 @@ cli_cmd "network show" "Settings, bridge, addresses, the machines on it" --arg "
 cli_cmd "network path" "Print the file a host's networks are in (networks.yml)" --arg "network" --result text --file
 cli_cmd "network install" "Make the host's networks from networks.yml
 
-Make the host's networks from ~/.config/anfs/tools/pmm/networks.yml. A machine's
-networks are made with it; a project's own with its machines" --host \
-  --opt "-n --dry-run: Print the plan: each network made or kept; change nothing" --arg "network..." --changes
+Make the host's networks from ~/.config/anfs/tools/pmm/networks.yml, and give
+an installed one (a project's own too) what its definition says. A machine's
+networks are made with it; a project's own with its machines. A change of
+kind (nat, open, isolated) stops the machines on the network that run,
+defines it again and restarts it, then starts them again: -n plans it, -y
+does it; without -y it is refused" --host \
+  --opt "-y --yes: Change an installed network's kind, stopping what runs on it" \
+  --opt "-n --dry-run: Print the plan: each network made, kept or changed; change nothing" --arg "network..." \
+  --example "pmm network install -n pve_mgmt" --changes
 cli_cmd "network remove" "Take networks away
 
 Take networks away; refused while machines are on one. networks.yml

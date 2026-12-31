@@ -80,4 +80,4 @@ complete_network() {
   } | awk '!seen[$0]++'
 }
 complete_network_spec() { complete_network; }
-complete_kind() { printf '%s\n' nat isolated bridged; }
+complete_kind() { printf '%s\n' $PMM_NET_KINDS; }

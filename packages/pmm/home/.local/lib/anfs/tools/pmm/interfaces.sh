@@ -258,8 +258,10 @@ ifaces_sync() {
 
 # Give a machine's networks the DNS their resources say (net_dns_apply): a network made since
 # is so already, one whose dns: changed is defined again and restarted, unless a machine on it
-# runs. A host network is its config's; a project's own is the file's (an external one is its
-# owner's to change); one `pmm network create` made has no definition to follow.
+# runs. One whose kind: changed is refused, naming `pmm network install -y` (net_kind_refuse): a
+# change of kind is never made at an up. A host network is its config's; a project's own is the
+# file's (an external one is its owner's to change); one `pmm network create` made has no
+# definition to follow.
 # Usage: ifaces_dns_sync <id>
 ifaces_dns_sync() {
   local id="$1" key _a _m net f nid want
@@ -270,8 +272,11 @@ ifaces_dns_sync() {
     net_installed "$net" || continue
     if mach_is_file "$id" && f=$(mach_yml "$id") && project_net_declared "$f" "$key" && ! project_net_external "$f" "$key"; then
       want=$(project_net_dns "$f" "$key") || continue
+      net_kind_refuse "$net" "$(project_net_get "$f" "$key" .kind)" "$(project_net_get "$f" "$key" .subnet)" \
+        "$(project_net_get "$f" "$key" .domain)" "$(project_net_get "$f" "$key" .interface)"
     elif nid=$(net_canon "$net"); then
       want=$(net_dns_want "$(net_get "$nid" .dns)" "$(net_get "$nid" "$PMM_NET_SERVERS_Q")" "$(net_get "$nid" .subnet)") || continue
+      net_kind_refuse "$net" "$(net_get "$nid" .kind)" "$(net_get "$nid" .subnet)" "$(net_get "$nid" .domain)" "$(net_get "$nid" .interface)"
     else continue
     fi
     net_dns_apply "$net" "$want"

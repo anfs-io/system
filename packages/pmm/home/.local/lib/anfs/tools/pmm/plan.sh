@@ -303,3 +303,17 @@ plan_net_make() {
     plan_line allow "$bridge in $(tilde "$_PMM_BRIDGE_CONF") (qemu's bridge helper)"
   plan_line record "$(tilde "$(net_state_file "$name")")"
 }
+
+# The plan's rows for net_kind_apply: what stops, the definition, the restart, what starts again
+# Usage: plan_net_kind <name> <kind> <want>
+plan_net_kind() {
+  local name="$1" kind="$2" want="$3" m dns=""
+  local -a on=()
+  while IFS= read -r m; do [[ -z "$m" ]] || on+=("$m"); done < <(net_on "$name")
+  for m in "${on[@]}"; do plan_line stop "$m: it runs on $name, whose bridge is made again"; done
+  [[ "$(net_dns_have "$name")" == "$want" ]] ||
+    dns=", DNS $(net_dns_text "$(net_dns_have "$name")") -> $(net_dns_text "$want")"
+  plan_line define "$name again: kind $(net_state_get "$name" .kind) -> $kind$dns (its uuid, bridge MAC and reservations kept)"
+  [[ "$(net_status "$name")" != active ]] || plan_line restart "$name: its bridge is made again (its DHCP is down a moment)"
+  for m in "${on[@]}"; do plan_line start "$m again"; done
+}

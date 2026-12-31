@@ -371,7 +371,11 @@ validate_project_file() {
       validate_network_settings "$(project_net_real "$f" "$p" "$n")" "$(project_net_get "$f" "$n" .kind)" \
         "$(project_net_get "$f" "$n" .subnet)" "$(project_net_get "$f" "$n" .interface)" "$(project_net_get "$f" "$n" .domain)" \
         "$(project_net_get "$f" "$n" .dns)" "$(project_net_get "$f" "$n" "$PMM_NET_SERVERS_Q")"
-      [[ "$V_ERRORS" -gt "$errs" ]] || net_dns_drift_warn "networks.$n.dns" "$(project_net_real "$f" "$p" "$n")" "$(project_net_dns "$f" "$n")"
+      [[ "$V_ERRORS" -gt "$errs" ]] || {
+        net_dns_drift_warn "networks.$n.dns" "$(project_net_real "$f" "$p" "$n")" "$(project_net_dns "$f" "$n")"
+        net_kind_drift_warn "networks.$n.kind" "$(project_net_real "$f" "$p" "$n")" "$(project_net_get "$f" "$n" .kind)" \
+          "$(project_net_get "$f" "$n" .subnet)" "$(project_net_get "$f" "$n" .domain)" "$(project_net_get "$f" "$n" .interface)"
+      }
     fi
   done < <(yq -r '.networks | keys | .[]' "$f" 2>/dev/null)
   return 0

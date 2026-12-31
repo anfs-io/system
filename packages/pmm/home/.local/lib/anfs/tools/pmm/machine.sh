@@ -356,8 +356,9 @@ cmd_up() {
     mach_find "$spec"
     project_adopt "$M_NAME" "$M_ID"
     if mach_running "$M_NAME"; then
-      # a network's dns: changed: it says it waits for the machines on it to be down
-      [[ -z "$M_ID" ]] || ifaces_dns_sync "$M_ID"
+      # a network's dns: changed: it says it waits for the machines on it to be down; its kind:
+      # changed: it says what changes it
+      [[ -z "$M_ID" ]] || _PMM_NET_KIND_WARN=true ifaces_dns_sync "$M_ID"
       echo "$M_NAME is running ($(mach_address "$M_NAME"); pmm shell $M_NAME)"
       ! ${CLI_OPT[provision]:-false} || mach_provision "$M_NAME" "$M_ID"
       continue

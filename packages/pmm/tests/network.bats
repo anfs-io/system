@@ -107,6 +107,131 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [ "$(net_status lan)" = active ]
 }
 
+@test "open: forward mode open, validated as nat is, in help and completion; a kind change of a host network is planned, refused without -y, done with it" {
+  network pub "$(printf 'kind: open\nsubnet: 10.50.0.0/24')"
+  network nosub "kind: open"
+  load_machines
+  run pmm_validate network
+  echo "$output"
+  [[ "$output" == *"local/pub"$'\tnetwork\tok\t'* ]]
+  [[ "$output" == *"subnet: is required for an open network"* ]]
+  [ "$(complete_kind | paste -sd' ' -)" = "nat open isolated bridged" ]
+  [[ "$(topic_networks)" == *"open (routed by the host both ways"* ]]
+  run cli_run "network install" pub
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Installed network pub (open, 10.50.0.0/24)"* ]]
+  grep -q "<forward mode='open'/>" "$VIRSH_STUB/pmm-pub.xml"
+  grep -q "<range start='10.50.0.128' end='10.50.0.254'/>" "$VIRSH_STUB/pmm-pub.xml"
+  [ "$(net_state_get pub .kind)" = open ]
+  # nat now: no machine on it, still -y only
+  network pub "$(printf 'kind: nat\nsubnet: 10.50.0.0/24')"
+  run pmm_validate network pub
+  [[ "$output" == *$'\twarn\t'"kind: kind open -> nat: applies only at pmm network install pub -y"* ]]
+  : > "$PMM_CALLS"
+  run cli_run "network install" -n pub
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"define   pub again: kind open -> nat (its uuid, bridge MAC and reservations kept)"* ]]
+  [[ "$output" == *"restart  pub: its bridge is made again"* ]]
+  [[ "$output" != *"stop "* ]]
+  run cli_run "network install" pub
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"pub: kind open -> nat restarts it: not without -y"* ]]
+  [[ "$output" == *"pmm network install -y pub"* ]]
+  not grep -q "net-define\|net-destroy" "$PMM_CALLS"
+  run cli_run "network install" -y pub
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Network pub: kind open -> nat; defining it again and restarting it"* ]]
+  grep -q "<forward mode='nat'/>" "$VIRSH_STUB/pmm-pub.xml"
+  [ "$(net_state_get pub .kind)" = nat ]
+  [ "$(cat "$VIRSH_STUB/pmm-pub.state")" = active ]
+  [ "$(grep -o "net-define\|net-destroy pmm-pub\|net-start pmm-pub" "$PMM_CALLS" | paste -sd' ' -)" = "net-define net-destroy pmm-pub net-start pmm-pub" ]
+  # to bridged is another network: remove it, then install it again
+  host_bridge br0
+  network pub "$(printf 'kind: bridged\ninterface: br0')"
+  run cli_run "network install" -y pub
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"installed with other settings"* ]]
+}
+
+@test "kind: changed on a project's installed network: up refuses, -n plans stop, define, restart, start; -y stops what runs on it, defines it again (reservations kept), and starts them again" {
+  P="$T/work/pve"
+  mkdir -p "$P"
+  printf '%s\n' 'machines:' '  pve1: {image: deb, networks: {mgmt: {ipv4_address: 10.40.0.11}}}' \
+    '  pve2: {image: deb, networks: [mgmt]}' \
+    'networks:' '  mgmt: {kind: nat, subnet: 10.40.0.0/24, dns: false, name: pve_mgmt}' > "$P/pmm.yml"
+  cd "$P" && load_machines
+  run cli_run up pve1
+  [ "$status" -eq 0 ]
+  cli_run up pve2 >/dev/null
+  cli_run down pve2 >/dev/null
+  x="$VIRSH_STUB/pmm-pve_mgmt.xml"
+  grep -q "<forward mode='nat'/>" "$x"
+  mac=$(state_get pve/pve1 '.interfaces[0].mac')
+  M="$mac" perl -i -pe 's|^(  <name>pmm-pve_mgmt</name>)$|$1\n  <uuid>4d6f0c1e-0000-4000-8000-000000000002</uuid>|;
+    s|^(      <range .*/>)$|$1\n      <host mac=\x27$ENV{M}\x27 name=\x27pve1.pve\x27 ip=\x2710.40.0.11\x27/>|' "$x"
+  sed -i.bak 's/kind: nat,/kind: open,/' "$P/pmm.yml"
+  load_machines
+  run pmm_validate machine
+  echo "$output"
+  [[ "$output" == *$'\twarn\t'"networks.mgmt.kind: kind nat -> open: applies only at pmm network install pve_mgmt -y, which stops pve/pve1 (started again after)"* ]]
+  # up of the stopped one: refused, naming the command
+  run cli_run up pve2
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"network pve_mgmt is nat here and open in its definition: pmm network install pve_mgmt -y changes it, which stops pve/pve1"* ]]
+  : > "$PMM_CALLS"
+  run cli_run "network install" -n pve_mgmt
+  echo "$output"
+  [ "$status" -eq 0 ]
+  plan=$(grep -E '^  (stop|define|restart|start) ' <<< "$output" | awk '{print $1}' | paste -sd' ' -)
+  [ "$plan" = "stop define restart start" ]
+  [[ "$output" == *"stop     pve/pve1: it runs on pve_mgmt, whose bridge is made again"* ]]
+  [[ "$output" == *"define   pve_mgmt again: kind nat -> open (its uuid, bridge MAC and reservations kept)"* ]]
+  [[ "$output" == *"start    pve/pve1 again"* ]]
+  [[ "$output" != *"pve/pve2"* ]]
+  ANFS_JSON=true run cli_run "network install" -n pve_mgmt
+  [ "$status" -eq 0 ]
+  echo "$output"
+  [ "$(grep '^{' <<< "$output" | yq -p json -r 'select(.item) | .status' | grep -vx -- --- | paste -sd' ' -)" = "stop define restart start" ]
+  run cli_run "network install" pve_mgmt
+  echo "$output"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"pve_mgmt: kind nat -> open restarts it and stops pve/pve1 (started again after): not without -y"* ]]
+  not grep -q "net-define\|net-destroy\|qemu-system" "$PMM_CALLS"
+  mach_running pve/pve1
+  run cli_run "network install" -y pve_mgmt
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Stopping pve/pve1"* ]]
+  [[ "$output" == *"Network pve_mgmt: kind nat -> open; defining it again and restarting it"* ]]
+  cat "$x"
+  grep -q "<forward mode='open'/>" "$x"
+  grep -q "<dns enable='no'/>" "$x"
+  grep -q "<uuid>4d6f0c1e-0000-4000-8000-000000000002</uuid>" "$x"
+  grep -q "<host mac='$mac' name='pve1.pve' ip='10.40.0.11'/>" "$x"
+  [ "$(net_state_get pve_mgmt .kind)" = open ]
+  # defined, stopped and started, and only then the machine again
+  calls=$(grep "net-define\|net-destroy pmm-pve_mgmt\|net-start pmm-pve_mgmt\|qemu-system" "$PMM_CALLS" | awk '/qemu-system/ {print "qemu"; next} {print $4}' | paste -sd' ' -)
+  echo "$calls"
+  [[ "$calls" == "net-define net-destroy net-start "* ]]
+  [[ "$calls" == *" qemu"* ]]
+  mach_running pve/pve1
+  not mach_running pve/pve2
+  [ "$(state_get pve/pve1 '.interfaces[0].mac + " " + .interfaces[0].address')" = "$mac 10.40.0.11" ]
+  run pmm_validate machine
+  [[ "$output" != *"kind nat -> open"* ]]
+  # again: nothing to change
+  : > "$PMM_CALLS"
+  run cli_run "network install" pve_mgmt
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"pve_mgmt is installed (open, active)"* ]]
+  not grep -q "net-define" "$PMM_CALLS"
+}
+
 @test "a host that is not set up: install says what is missing; with no backend, that" {
   lab
   load_machines
@@ -117,7 +242,7 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   [ "$status" -ne 0 ]
   [[ "$output" == *"bridge helper is not setuid"* ]]
   [[ "$output" == *"pmm-bridge.conf is missing or not writable"* ]]
-  [[ "$output" == *"ppm install core/pmm-network"* ]]
+  [[ "$output" == *"ppm install anfs/pmm-network"* ]]
   _PMM_NET_BACKEND=none
   run cli_run "network install" lab
   [[ "$output" == *"Linux only so far"* ]]

@@ -194,16 +194,20 @@ config, ~/.config/anfs/tools/pmm/networks.yml ($_PMM_NETWORKS_FILE), a name each
 these settings, or made with `pmm network create` (`pmm network show`
 prints its settings):
 
-  kind: nat            nat (out through the host), isolated (machines and the
-                       host only), bridged (onto a bridge the host already has)
-  subnet: 10.20.0.0/24 nat and isolated: required. The host is .1, DHCP hands
-                       out the upper half, machines get the lowest free
-                       address unless they name one
+  kind: nat            nat (out through the host; nothing in but answers),
+                       open (routed by the host both ways, with no firewall
+                       rules of libvirt's: the host's routing and firewall
+                       decide what passes, its DHCP and DNS too), isolated
+                       (machines and the host only), bridged (onto a bridge
+                       the host already has)
+  subnet: 10.20.0.0/24 nat, open and isolated: required. The host is .1,
+                       DHCP hands out the upper half, machines get the
+                       lowest free address unless they name one
   interface: br0       bridged: the host's bridge. Addresses and names are the
                        LAN's
   domain: lab          optional: web1.lab as well as web1
-  dns: false          nat and isolated, optional: libvirt's dnsmasq stops
-                       answering DNS (it listens on the host address, .1,
+  dns: false           nat, open and isolated, optional: libvirt's dnsmasq
+                       stops answering DNS (it listens on the host address, .1,
                        port 53, by default) and keeps DHCP, so the host's
                        own DNS server can listen there, as a real site's.
                        DHCP then names dns_servers: as the DNS server
@@ -217,8 +221,18 @@ on it (or `pmm network install`) defines it again in libvirt, keeping its
 reservations and MACs, and restarts it, which deletes and remakes its bridge
 and so drops the links of machines on it: it is done only when none of them
 runs (else up warns, naming them: pmm down them, then pmm up), and only when
-the setting changed. `pmm network validate` warns until then. Networks are Linux's
-(libvirt) only: on macOS dns: is checked by validate and nothing else.
+the setting changed. `pmm network validate` warns until then.
+
+A network's kind can change between nat, open and isolated, only by `pmm
+network install <network> -y` (a project's own too, by its name here,
+<project>_<name>): it stops the machines on it that run, defines it again
+(reservations and MACs kept), restarts it, and starts them again. `-n` plans
+it; without -y it is refused, naming what would stop; up refuses, naming the
+command, and validate warns. To or from bridged, or another subnet or domain:
+pmm network remove, then install it again.
+
+Networks are Linux's (libvirt) only: on macOS dns: is checked by validate
+and nothing else.
 
 A pmm.yml's top-level networks: are the project's own (the same settings),
 made with its machines and named <project>_<name>; `external: true` (and
