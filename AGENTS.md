@@ -3330,6 +3330,13 @@ cmd_device_list() { { anfs_row "$name" "$status" "$tags" "$serial"; ... } | anfs
 `anfs_table "<HEADERS>" "<keys>"` is only for a command that prints several tables (a status
 screen).
 
+A list whose rows may be of several kinds (wim list: items, and `--kind unit|feature|decision`)
+declares each other kind's columns beside its own, `--table-kind <kind>=<columns>` (repeatable):
+the declaration is every kind's keys (the filters, the schema's rows, `x-anfs-kinds` each kind's
+for a client's models), and the command picks one at run time with `cli_table_as <kind>
+[<what>]` before it prints (a filter on a key the kind lacks: 64; the kind's own columns and
+sort unless given). A kind is data, never a tool's own table code.
+
 **Every such list takes the same flags, and no tool writes its own filter, glob, match or
 sort** (cli.sh and table.sh have the detail):
 

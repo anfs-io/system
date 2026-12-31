@@ -154,9 +154,9 @@ params: `core/containers/ui/bin/plugin-test packages/wim/ui`.
   time (kinds, fields, required ones, references, lifecycles, capabilities), no list of wim's own
   (the unit's states and fields, update's fields, the validates, the store's model). A unit is a
   document of kind unit (`type: document, kind: unit`): `wim migrate [-n]` moves a store's units
-  once, and `validate` fails one not moved. The per-type commands folded into the verbs and the
+  once, and `validate` warns on one not moved. The per-type commands folded into the verbs and the
   kinds' capabilities, none kept: `unit list`, `feature list`, `decision list` are `wim list
-  --kind unit|feature|decision` (each its kind's columns, cli.sh's `cli_table_as`; a decision's
+  --kind unit|feature|decision` (each its kind's columns, `--table-kind` and `cli_table_as`; a decision's
   `kind` is `decision`, a feature's `file` its `path`, its `done` gone: its state says it);
   `unit show` is `wim show <unit>`; `unit render` is `wim render`; `item-type show` is `wim type
   show [item|document]` (`wim.type.show`); `promote <id>` is `wim update <id> kind=plan` (the

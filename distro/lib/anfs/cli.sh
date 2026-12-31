@@ -428,7 +428,7 @@ declare -gA CLI_TABLE=() CLI_TABLE_HEADS=() CLI_TABLE_KEYS=() CLI_TABLE_TYPES=()
 # name -> the kinds its rows may be of (cli_cmd --table-kind <kind>=<columns>, its arguments choosing
 # one: wim list --kind unit): each kind and its columns, a line each (<kind> US <columns>), and its
 # own rows' kind first, the noun's, as --table declares them. Its --table is then every kind's keys
-# (the filters, the schema's rows); cli_table_as --kind <kind> narrows a run to one kind's
+# (the filters, the schema's rows); cli_table_as <kind> narrows a run to one kind's
 declare -gA CLI_TABLE_KINDS=()
 # action -> the list it selects from, with that list's flags (cli_cmd --selects "package list --all")
 declare -gA CLI_SELECTS=()
