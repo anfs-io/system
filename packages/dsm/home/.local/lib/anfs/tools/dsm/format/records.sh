@@ -532,14 +532,36 @@ _rec_aliases_fix() {
 
 # --- dsm record create ----------------------------------------------------------------------------
 
+# The record kind <t>'s place in Quire (its noun a type of Quire's, item; else a kind of the
+# document type, unit), through core's reflection library: RQ_TYPE the type: its records are
+# written with, RQ_KIND their kind: when the noun is a kind ("" when it is a type: its records'
+# kind is theirs, kind=), once a process per type; a noun Quire has neither of: its own, as declared
+_rec_quire_of() {
+  local t="$1" noun="${REC_NOUN[$1]}" rc=0
+  [[ "$(declare -p _RQ_TYPE 2>/dev/null)" == "declare -A"* ]] || declare -gA _RQ_TYPE=() _RQ_KIND=()
+  if [[ -n "${_RQ_TYPE[$t]+x}" ]]; then RQ_TYPE="${_RQ_TYPE[$t]}" RQ_KIND="${_RQ_KIND[$t]}"; return 0; fi
+  RQ_TYPE="$noun" RQ_KIND=""
+  ANFS_QUIRE_STORE="${FMT_SRC:-}"
+  anfs_quire_load "$noun" || rc=$?
+  if (( rc == 1 )); then
+    rc=0
+    if anfs_quire_kind_type "$noun" document; then RQ_TYPE=document RQ_KIND="$noun"; else rc=$?; fi
+    (( rc != 1 )) || rc=0
+  fi
+  (( rc != 69 )) || anfs_fail 69 "${ANFS_QUIRE_WHY:-quire is not installed}: dsm writes a record's type and kind as Quire has them"
+  _RQ_TYPE[$t]="$RQ_TYPE" _RQ_KIND[$t]="$RQ_KIND"
+}
+
 # dsm record create --type <t> [key=value...] [--body-from <file> | --from <file>] [--slug s]
 # [--name n] [--commit -m --items ids]: a new record of a type dsm keeps, from its values (key=value:
-# _rec_values; the engine writes the front matter, type: first, the keys in the order given) and
+# _rec_values; the engine writes the front matter, type: first and Quire's (kind: next when its noun
+# is a kind of the document type: a unit's type: document, kind: unit), the keys in the order given) and
 # its body, or its text whole (--from: front matter and body, the values set on it), placed by the
 # type's place:, its id given by its id: rule (the store's prefix and a hash; or --name, else its
 # front matter's id), its name by its alias: rule, generated: written for an agent. Its front
-# matter must be YAML; type: names the type's noun. 73 when its file is there, or a given name is
-# held. --json: {id, type, name, path, url, commit}
+# matter must be YAML; its type: and kind: Quire's for the type (_rec_quire_of; written when
+# missing). 73 when its file is there, or a given name is held. --json: {id, type, name, path, url,
+# commit}
 _rec_cmd_create() {
   local t="${CLI_OPT[type]:-}" from="${CLI_OPT[from]:-}" bfrom="${CLI_OPT[body-from]:-}" text body="" id slug name file rel dir given commit=false a k
   local -a sets=()
@@ -566,9 +588,14 @@ _rec_cmd_create() {
   _rec_types
   [[ -n "${REC_DIR[$t]:-}" ]] || t="${REC_OF_NOUN[$t]:-$t}"
   [[ -n "${REC_DIR[$t]:-}" ]] || cli_usage_err "--type $t: no record type dsm keeps (${REC_TYPES[*]:-none})"
-  # its values (KEY=VALUE, in the order given, after type:) and its body, written by the engine
+  _rec_quire_of "$t"
+  if [[ -n "$RQ_KIND" ]]; then
+    for a in "${sets[@]}"; do [[ "${a%%=*}" != kind ]] || cli_usage_err "kind: a ${REC_NOUN[$t]}'s is $RQ_KIND, written by dsm"; done
+  fi
+  # its values (KEY=VALUE, in the order given, after type: and kind:) and its body, written by the engine
   if [[ -z "$from" ]]; then
-    FL=("---" "type: ${REC_NOUN[$t]}" "---") FL_END=2
+    FL=("---" "type: $RQ_TYPE" "---") FL_END=2
+    [[ -z "$RQ_KIND" ]] || { FL=("---" "type: $RQ_TYPE" "kind: $RQ_KIND" "---"); FL_END=3; }
     _rec_values "${sets[@]}"
     for a in "${REC_SET[@]}"; do _rec_fm_set "${a%%=*}" "${a#*=}"; done
     while [[ "$body" == $'\n'* ]]; do body="${body#$'\n'}"; done
@@ -583,9 +610,10 @@ _rec_cmd_create() {
     text=$(printf '%s\n' "${FL[@]}")
   fi
   _rec_fm_of "$text" || anfs_fail 65 "its front matter is not YAML that opens and closes (---)"
-  local ty
-  ty=$(jq -r '.type // ""' <<< "$REC_FM")
-  [[ -z "$ty" || "$ty" == "${REC_NOUN[$t]}" ]] || anfs_fail 65 "--from: type: $ty, not ${REC_NOUN[$t]}"
+  local ty ki
+  ty=$(jq -r '.type // "" | tostring' <<< "$REC_FM") ki=$(jq -r '.kind // "" | tostring' <<< "$REC_FM")
+  [[ -z "$ty" || "$ty" == "$RQ_TYPE" ]] || anfs_fail 65 "--from: type: $ty, not $RQ_TYPE${RQ_KIND:+ (a ${REC_NOUN[$t]} is type: $RQ_TYPE, kind: $RQ_KIND)}"
+  [[ -z "$RQ_KIND" || -z "$ki" || "$ki" == "$RQ_KIND" ]] || anfs_fail 65 "--from: kind: $ki, not $RQ_KIND"
   _index_lib
   _idx_ready
   # its id: the store's prefix and a hash, or its name
@@ -618,6 +646,9 @@ _rec_cmd_create() {
   printf '%s\n' "$text" > "$tmp"
   _fmt_lines "$tmp" || { rm -f -- "$tmp"; anfs_fail 65 "--from: its front matter does not close"; }
   rm -f -- "$tmp"
+  # its type: and kind:, Quire's, when its text has none
+  if [[ -z "$ty" ]]; then FL=("${FL[0]}" "type: $RQ_TYPE" "${FL[@]:1}"); FL_END=$(( FL_END + 1 )); fi
+  [[ -z "$RQ_KIND" || -n "$ki" ]] || _rec_fm_set kind "$RQ_KIND" type
   [[ "${REC_IDRULE[$t]}" != prefix ]] || _rec_fm_set id "$id" type
   _rec_fm_aliases "$t"; given="$REPLY"
   _rec_aliases_fix "$t" "$id" "$given"

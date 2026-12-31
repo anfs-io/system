@@ -153,9 +153,9 @@ research; a document lists what links to it).
 | `note` | anything else | `notes/` |
 
 ```sh
-dsm doc create --type adr "Invoices are immutable"          # adr/myapp-001-invoices-are-immutable.md
+dsm doc create --kind adr "Invoices are immutable"          # adr/myapp-001-invoices-are-immutable.md
 dsm doc create --attach research myapp-7k3q "PDFKit fits"  # the item's research; its description is the conclusion
-dsm doc list --type research                                 # DOCUMENT TYPE DATE STATUS UNIT TITLE
+dsm doc list --kind research                                 # DOCUMENT KIND DATE STATUS UNIT TITLE
 dsm decision list                                            # every ADR, newest first
 wim list --kind decision                                            # every unit's decision (D<n>), newest first
 ```

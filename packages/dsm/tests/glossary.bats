@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # dsm's glossaries (FORMAT.md 2.13): the store's developers' GLOSSARY.md (type glossary, at its root,
-# dsm doc create --type glossary), a consumers' glossary in a repository of its tree
+# dsm doc create --kind glossary), a consumers' glossary in a repository of its tree
 # (docs/concepts/glossary.md, or glossary.consumers), [lint: glossary] (the shape, a term in one
 # glossary only, an avoided word never a term, Decided and See resolve) and [lint: vocabulary] (an
 # avoided word in an open item, a unit, a standard, a guide or a consumers' page; its severity
@@ -19,7 +19,7 @@ setup() {
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Decisions\n\n### D1. The words\n\n*Decided 2026-12-01 by human:person.*\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\n" "# One\n\nThe words.\n"
   item acme-d0n3-old "id: acme-d0n3\ntitle: Old\nkind: plan\nstate: done\nunit_id: alpha\n" "# Old\n\nThe Resource hub was here.\n"
-  file docs/GLOSSARY.md "---\ntype: glossary\ntitle: Glossary\n---\n\n# Glossary\n\nFor developers.\n\n## The store\n\n### item\n\nOne piece of work, one file.\n\n- Old names: plan directory\n- Decided: [D1](units/alpha.md#d1), acme-k3q7\n\n### voice\n\nA named agent. Each session is one sitting of it.\n\n- Avoid: agent instance\n"
+  file docs/GLOSSARY.md "---\ntype: document\nkind: glossary\ntitle: Glossary\n---\n\n# Glossary\n\nFor developers.\n\n## The store\n\n### item\n\nOne piece of work, one file.\n\n- Old names: plan directory\n- Decided: [D1](units/alpha.md#d1), acme-k3q7\n\n### voice\n\nA named agent. Each session is one sitting of it.\n\n- Avoid: agent instance\n"
   repo kernel
   file kernel/docs/README.md "# Docs\n\nThe Help pages.\n"
   file kernel/docs/concepts/sources.md "# Sources\n\nA source.\n"
@@ -31,8 +31,8 @@ setup() {
   cd "$HOME/docs"
 }
 
-@test "glossary: GLOSSARY.md at the root is a document of type glossary; both glossaries validate clean" {
-  run dsm doc list --type glossary
+@test "glossary: GLOSSARY.md at the root is a document of kind glossary; both glossaries validate clean" {
+  run dsm doc list --kind glossary
   [ "$status" -eq 0 ]
   [[ "$output" == *$'GLOSSARY.md\tglossary'* ]]
   run dsm validate
@@ -57,7 +57,7 @@ setup() {
   printf '\n### Item\n\nAgain.\n\n### help\n\nThe store'"'"'s help.\n\n### agent instance\n\nA run.\n' >> GLOSSARY.md
   run dsm validate
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'glossary\tfail\tItem again (line 12): a term is defined once'* ]]
+  [[ "$output" == *$'glossary\tfail\tItem again (line 13): a term is defined once'* ]]
   [[ "$output" == *$'glossary\tfail\tHelp is a term of GLOSSARY.md too'* ]]
   [[ "$output" == *$'glossary\tfail\tvoice: it avoids agent instance, which is a term (GLOSSARY.md:'* ]]
 }
@@ -79,7 +79,7 @@ setup() {
 @test "validate vocabulary: an avoided word in an open item, a unit, a guide and a consumers' page; not in code, links, quotes, a done item" {
   item acme-n3w0-new "id: acme-n3w0\ntitle: New\nkind: idea\nstate: draft\nname: heron\n" "# New\n\nOpen the resource hub.\n\nNot \`Resource hub\`, nor [Resource hub](../README.md), nor \"the resource hub\".\n\n> the resource hub, quoted\n\n\`\`\`\nresource hub\n\`\`\`\n"
   printf '\nEach agent instance works.\n' >> units/alpha.md
-  file docs/guides/words.md "---\ntype: guide\ntitle: Words\n---\n\n# Words\n\nTwo agent instances.\n"
+  file docs/guides/words.md "---\ntype: document\nkind: guide\ntitle: Words\n---\n\n# Words\n\nTwo agent instances.\n"
   printf '\nOpen the Resources page.\n' >> "$HOME/kernel/docs/README.md"
   run dsm validate
   [ "$status" -eq 0 ]
@@ -126,23 +126,23 @@ setup() {
   [[ "$output" == *$'~/kernel/guide/words.md\tglossary\tfail\tHelp is a term of GLOSSARY.md too'* ]]
 }
 
-@test "validate doc-type: type glossary elsewhere than GLOSSARY.md, and GLOSSARY.md typed otherwise" {
-  file docs/notes/words.md "---\ntype: glossary\ntitle: Words\n---\n\n# Words\n"
-  sed -i.bak 's/^type: glossary/type: note/' GLOSSARY.md && rm -f GLOSSARY.md.bak
+@test "validate doc-type: kind glossary elsewhere than GLOSSARY.md, and GLOSSARY.md of another kind" {
+  file docs/notes/words.md "---\ntype: document\nkind: glossary\ntitle: Words\n---\n\n# Words\n"
+  sed -i.bak 's/^kind: glossary/kind: note/' GLOSSARY.md && rm -f GLOSSARY.md.bak
   run dsm validate
   [ "$status" -eq 1 ]
-  [[ "$output" == *$'notes/words.md\tdoc-type\tfail\ttype: glossary: a store'"'"'s glossary is GLOSSARY.md at its root'* ]]
-  [[ "$output" == *$'GLOSSARY.md\tdoc-type\tfail\ttype: note: GLOSSARY.md is the store'"'"'s glossary'* ]]
+  [[ "$output" == *$'notes/words.md\tdoc-type\tfail\tkind: glossary: a store'"'"'s glossary is GLOSSARY.md at its root'* ]]
+  [[ "$output" == *$'GLOSSARY.md\tdoc-type\tfail\tkind: note: GLOSSARY.md is the store'"'"'s glossary'* ]]
 }
 
-@test "new doc --type glossary: GLOSSARY.md at the root, its shape's first lines; a second is refused" {
+@test "new doc --kind glossary: GLOSSARY.md at the root, its shape's first lines; a second is refused" {
   git rm -q GLOSSARY.md && git commit -qm gone
-  run dsm doc create --type glossary "Glossary"
+  run dsm doc create --kind glossary "Glossary"
   [ "$status" -eq 0 ]
   [[ "$output" == *"/docs/GLOSSARY.md"* ]]
   run cat GLOSSARY.md
-  [[ "$output" == *$'type: glossary\ntitle: "Glossary"'* ]]
+  [[ "$output" == *$'type: document\nkind: glossary\ntitle: "Glossary"'* ]]
   [[ "$output" == *"### <term>"* && "$output" == *"- Avoid:"* ]]
-  run dsm doc create --type glossary "Glossary"
+  run dsm doc create --kind glossary "Glossary"
   [ "$status" -eq 73 ]
 }

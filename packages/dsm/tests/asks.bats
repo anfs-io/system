@@ -20,8 +20,8 @@ setup() {
   # the file says ready, the tool done: not read; the file says done, the tool draft: read
   item acme-k3q7-one "id: acme-k3q7\ntitle: One\nkind: plan\nstate: ready\nunit_id: alpha\nname: robin\n" "# One\n\nThe resource hub.\n"
   item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: plan\nstate: done\nunit_id: alpha\n" "# Two\n\nThe resource hub.\n"
-  file docs/GLOSSARY.md "---\ntype: glossary\ntitle: Glossary\n---\n\n# Glossary\n\nFor developers.\n\n## The store\n\n### Help\n\nThe documentation.\n\n- Avoid: resource hub\n"
-  file docs/standards/files.md "---\ntype: standard\ntitle: Files\nunit_id: alpha\ndecision_ids: [units/alpha.md#d1]\n---\n\n# Files\n"
+  file docs/GLOSSARY.md "---\ntype: document\nkind: glossary\ntitle: Glossary\n---\n\n# Glossary\n\nFor developers.\n\n## The store\n\n### Help\n\nThe documentation.\n\n- Avoid: resource hub\n"
+  file docs/standards/files.md "---\ntype: document\nkind: standard\ntitle: Files\nunit_id: alpha\ndecision_ids: [units/alpha.md#d1]\n---\n\n# Files\n"
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
   cat > "$BATS_TEST_TMPDIR/bin/wim" <<'SH'
@@ -64,7 +64,7 @@ SH
   [ "$(cat "$HOME/wim.calls")" = "list --json" ]
   rm "$BATS_TEST_TMPDIR/bin/wim"
   ! command -v wim
-  printf -- '---\ntype: standard\ntitle: Files\nunit_id: alpha\ndecision_ids: [units/alpha.md#d2, units/alpha.md#d9]\n---\n\n# Files\n' > standards/files.md
+  printf -- '---\ntype: document\nkind: standard\ntitle: Files\nunit_id: alpha\ndecision_ids: [units/alpha.md#d2, units/alpha.md#d9]\n---\n\n# Files\n' > standards/files.md
   git add -A && git commit -qm refs
   run dsm validate
   # the file is there: either ref holds; both items read

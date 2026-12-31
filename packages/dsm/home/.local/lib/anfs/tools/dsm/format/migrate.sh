@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # dsm migrate --to 3.1: a format 3 store's after_ids made blocked_by_ids and its **Blocked by:**
 # markers **Waiting on:** (hawk, anfs-2zt2u), by the one name map's 3.1 rows (format/names3.tsv);
-# -n prints what it would do and changes nothing. Sourced by dsm for its migrate command only,
+# --to 3.2: its documents written before Quire 3 (type: <kind>) made Quire's document (type:
+# document, kind: <kind>; okra, anfs-blxeo). -n prints what it would do and changes nothing. Sourced by dsm for its migrate command only,
 # after format.sh. (The moves to 2.1, the documents typed by front matter, to 2.6, the items'
 # aliases, and to 3, format 3's names, were done by every store: gone, anfs-rp3dk Q7, anfs-gzh5w,
 # anfs-89xei. The map's format 3 rows stay: the history indexer reads old commits through them.)
@@ -57,7 +58,8 @@ _mg_cmd() {
   _mg_items_check
   case "${CLI_OPT[to]:-}" in
     3.1) _mg31_cmd "$@" ;;
-    *) cli_usage_err "--to 3.1 (a format 3 store: blocked_by_ids, Waiting on; FORMAT.md 11)" ;;
+    3.2) _mg32_cmd "$@" ;;
+    *) cli_usage_err "--to 3.1 (a format 3 store: blocked_by_ids, Waiting on) or 3.2 (a 3.1 store's documents: type: document, kind; FORMAT.md 11)" ;;
   esac
 }
 
@@ -162,4 +164,57 @@ _mg31_cmd() {
   fi
   anfs_summary "$($MG_DRY && echo "would migrate" || echo migrated) $(anfs_display "$FMT_SRC") to format 3.1: $n files"
   $MG_DRY || anfs_next "dsm index --rebuild $(anfs_display "$FMT_SRC") && dsm validate $(anfs_display "$FMT_SRC") && wim validate"
+}
+
+# --- To 3.2: a document is Quire's (FORMAT.md 11; okra, anfs-blxeo) -------------------------------
+
+# dsm migrate --to 3.2 [dir] [-n] [--commit] [--item id]: a format 3.1 store's documents whose front
+# matter says type: <kind> (written before Quire 3: D_OLD) written type: document, kind: <kind>, the
+# one line made two, nothing else changed; format: "3.2"; one commit with --commit. The units are
+# wim's to move (wim migrate). A store below 3.1 is refused (--to 3.1 first); again: nothing to do
+_mg32_cmd() {
+  local n=0 p tmp commit=${CLI_OPT[commit]:-false}
+  local -a todo=() changed=()
+  MG_DRY=${CLI_OPT[dry-run]:-false}
+  _fmt_source "${1:-}"
+  git -C "$FMT_SRC" rev-parse --git-dir >/dev/null 2>&1 ||
+    anfs_fail 1 "$(anfs_display "$FMT_SRC"): not a git repository"
+  _fmt_require_v2
+  _doc_declared
+  [[ -z "$FMT_DECLARED" ]] || _fmt_at_least "$FMT_DECLARED" 3.1 ||
+    anfs_fail_next 1 "dsm migrate --to 3.1 $(anfs_display "$FMT_SRC") --commit" "$(anfs_display "$FMT_SRC") is format $FMT_DECLARED: --to 3.2 moves a 3.1 store"
+  _fmt_load
+  _doc_ready
+  for p in "${DOCS[@]}"; do [[ -z "${D_OLD[$p]}" ]] || todo+=("$p"); done
+  if [[ ${#todo[@]} -eq 0 ]] && [[ -n "$FMT_DECLARED" ]] && _fmt_at_least "$FMT_DECLARED" 3.2; then
+    anfs_info "$(anfs_display "$FMT_SRC"): format $FMT_DECLARED already, every document Quire's: nothing to do"
+    return 0
+  fi
+  if $commit && ! $MG_DRY; then
+    [[ -z "$(git -C "$FMT_SRC" status --porcelain 2>/dev/null)" ]] ||
+      anfs_fail 1 "the source has changes not committed: commit or put them aside first (--commit commits only what it changes)"
+  fi
+  _dsm_tmpdir dsm-mg32; tmp="$REPLY"
+  for p in "${todo[@]}"; do
+    n=$(( n + 1 )); changed+=("$p")
+    if $MG_DRY; then anfs_item "$p" "would write" "type: document, kind: ${D_TYPE[$p]}"; continue; fi
+    # the front matter's type: line (its first, outside any nested value) made type: document and
+    # kind: <kind>; the rest byte for byte
+    LC_ALL=C awk -v K="${D_TYPE[$p]}" 'NR == 1 && /^---[ \t\r]*$/ { fm = 1; print; next }
+      fm && /^(---|\.\.\.)[ \t\r]*$/ { fm = 0 }
+      fm && !done && /^type[ \t]*:/ { print "type: document"; print "kind: " K; done = 1; next }
+      { print }' "$FMT_SRC/$p" > "$tmp/doc" && mv -f -- "$tmp/doc" "$FMT_SRC/$p" ||
+      { rm -rf -- "$tmp"; anfs_fail 1 "cannot write $(anfs_display "$FMT_SRC/$p")"; }
+    anfs_item "$p" written "type: document, kind: ${D_TYPE[$p]}"
+  done
+  rm -rf -- "$tmp"
+  if $MG_DRY; then anfs_item "$DSM_STORE_FILE" "would write" 'format: "3.2"'
+  else _mgd_set_format 3.2; anfs_item "$DSM_STORE_FILE" written 'format: "3.2"'
+  fi
+  changed+=("$DSM_STORE_FILE")
+  if $commit && ! $MG_DRY; then
+    _mg_commit "dsm migrate --to 3.2: documents are Quire's (type: document, kind) ($n files)" "${changed[@]}"
+  fi
+  anfs_summary "$($MG_DRY && echo "would migrate" || echo migrated) $(anfs_display "$FMT_SRC") to format 3.2: $n documents"
+  $MG_DRY || anfs_next "dsm validate $(anfs_display "$FMT_SRC") && wim migrate -n"
 }

@@ -35,7 +35,7 @@ program.
 2. `wim list --kind unit`: each unit's objective and state, the store's map. For a store above:
    `wim list --kind unit --store <its source id>`.
 3. `wim list --kind decision` (the units' decisions, newest first), `dsm decision list` (the
-   ADRs) and `dsm doc list --type adr,standard,guide`: what was settled and how things are done. Read a decision before you work against it.
+   ADRs) and `dsm doc list --kind adr,standard,guide`: what was settled and how things are done. Read a decision before you work against it.
 4. The latest report or digest, when the store keeps them (`rsm list`, the last row; `rsm show
    <id>`): what happened recently, in a page.
 

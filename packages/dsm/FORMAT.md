@@ -1,10 +1,11 @@
 ---
-type: note
-title: Format 3.1
-format: "3.1"
+type: document
+kind: note
+title: Format 3.2
+format: "3.2"
 ---
 
-# Format 3.1
+# Format 3.2
 
 The one source of the rules for a document store that dsm reads (its *source*): its units, items,
 documents, questions, notices and the progress derived from git. Version 2, decided 2026-12-15
@@ -449,16 +450,20 @@ git) or a **document** (it has a type and, where it matters, a status, a date an
 store that declares its format (2.1 and later, every store 3 now: `.anfs/store.yml`, 2.6) is
 checked by the rules below marked **[lint]**.
 
-**A document** is a `.md` file of the source that is not a unit's or an item's own file and has a
-type: its front matter's `type`, else the one its place gives it (the table's Where), so one scan
-finds every document wherever it lives. Its path, relative to the source, is its identity (no ids:
+**A document** is a `.md` file of the source that is not a unit's or an item's own file and is a
+document of Quire's (format 3.2: `type: document` and its `kind:`, a kind of Quire's document type,
+`quire show document`; its fields, their values, its lifecycle and its kind's capabilities are
+Quire's, read by dsm through core's reflection library): its kind is its front matter's `kind`,
+else the one its place gives it (the table's Where), so one scan finds every document wherever it
+lives. One written before Quire 3 (`type: <kind>`) is read as its kind, with a warning, until
+`dsm migrate --to 3.2` moves the store's (11). Its path, relative to the source, is its identity (no ids:
 OKF); it is moved with `git mv`, and **[lint: link]** finds every link it broke. A file in an
 attachment's directory, or in the directory beside a document of the same name (`notes/x/` beside
 `notes/x.md`), is part of that one, never a document of its own.
 
-#### 2.9.1 The types
+#### 2.9.1 The kinds
 
-| Class | `type` | What | Where | |
+| Class | `kind` | What | Where | |
 |---|---|---|---|---|
 | decision | `adr` | a decision that crosses units, layers or projects (MADR 4) | `adr/` (`docs.adr`) | standalone; a unit's own decisions stay `### D<n>.` (3) |
 | norm | `standard` | a living rule developers follow: a convention, a contract, a style | `standards/` (`docs.standard`) | standalone, owned by its `unit_id` |
@@ -479,15 +484,18 @@ attachment's directory, or in the directory beside a document of the same name (
   part name (the Where column). `dsm doc create --attach research|review|findings <id>` writes one.
 - **A proposal is not a type**: it is a plan item with `needs: person`; its long form is the item's
   `.research.md`, its decisions land in the item's log, then in a unit's `D<n>` or an ADR. A legacy
-  standalone proposal is `type: note` with `tags: [proposal]`.
-- A type not in the list is a warning, not an error (OKF: a consumer accepts unknown types); a
-  project adds its own in `docs.types` (2.6).
+  standalone proposal is `kind: note` with `tags: [proposal]`.
+- The kinds and their behaviours are Quire's document type's (its capabilities: `attached`, the
+  snapshots; `generated`, a tool's records; `frozen`, an accepted ADR; `raw`, a log and a
+  transcript, kept as written and never checked): a kind not Quire's is an error; a project adds
+  its own in `docs.types` (2.6), its fields its own.
 
 #### 2.9.2 Front matter
 
 | Field | On | Rule |
 |---|---|---|
-| `type` | every document | 2.9.1's, or the project's; a document's place gives it when absent (an attachment's part name, a home). Quire 3's `type: document` with `kind: <kind>` is a document of that kind's type (vrm's releases: `kind: release`) |
+| `type` | every document | `document` (Quire's document type) |
+| `kind` | every document | 2.9.1's, or the project's; a document's place gives it when absent (an attachment's part name, a home) |
 | `title` | standalone | SHOULD; else its `#` heading, else its file name |
 | `description` | every typed document | SHOULD: one sentence. For research, a review or findings, **what it concluded**: the line the ui lists |
 | `created_at` | adr, research, review, findings, release, context | required on these: when it was decided or written, a datetime, quoted. A living document's "updated" is derived from git, never written |
@@ -534,19 +542,23 @@ matter is what dsm and the ui read. There is no single `docs/` directory.
 | note | free | |
 
 A standard SHOULD open with one line naming who it is for ("For developers of anfs's web apps").
-Agents find standards by `dsm doc list --type standard`.
+Agents find standards by `dsm doc list --kind standard`.
 
 #### 2.9.5 Checks (2.1)
 
-- **[lint: doc-type]** a document's `type` is 2.9.1's or the project's (warning); `adr/` holds only
-  `adr` and an `adr` lives there, `standards/` only `standard` and a `standard` lives there
-  (errors); an attachment's front matter type agrees with its part name when both are known
-  (warning).
-- **[lint: doc-required]** `created_at` on an adr, research, review, findings, release or context that has front
-  matter (an attachment without any is typed by its name and not asked); a title or a `#` heading
-  on a standalone document (warnings).
-- **[lint: enum]** `status` by type (2.9.2), or the project's words (`docs.status`); a status on a
-  snapshot is a warning.
+- A document's own rules are Quire's, by reflection over its kind (core's
+  `anfs_quire_record_rules`): its `type` and `kind` (**[lint: doc-type]**, errors), the fields its
+  kind requires (**[lint: doc-required]**, errors: `created_at` on a dated kind, the adr,
+  research, review, findings, release and context), each value by its field's schema and its
+  kind's lifecycle (**[lint: enum]**, errors: `status`, or the project's words, `docs.status`; a
+  title of at most 100 characters), a field its kind has not or Quire does not declare (**[lint:
+  field]**, warnings: a status on a snapshot). A document written before Quire 3 (`type: <kind>`)
+  is a **[lint: doc-type]** warning (an error in a store at 3.2).
+- **[lint: doc-type]** where it lives: `adr/` holds only the kind `adr` and an `adr` lives there,
+  `standards/` only `standard` and a `standard` lives there (errors); an attachment's kind agrees
+  with its part name when both are known (warning).
+- **[lint: doc-required]** a title or a `#` heading on a standalone document; `created_at` on a
+  standalone document of a dated kind with no front matter (warnings).
 - **[lint: ref]** `unit_id`, `item_ids`, `decision_ids`, `superseded_ids` and `superseded_by` resolve (errors):
   a unit, an item (or an old name), a file of the source, a unit's `### D<n>.` (as the units' tool
   gives them, `decisions:`, wim's `list --kind decision --json`: the store engine parses no unit's
@@ -557,13 +569,12 @@ Agents find standards by `dsm doc list --type standard`.
   a standard another's `superseded_ids` names is `deprecated` (warnings).
 - **[lint: untyped]** a `.md` under `notes/`, `adr/`, `standards/`, `guides/`, `releases/` or `context/` (a
   README or index.md aside) with no front matter (warning).
-- **[lint: field]** extends to documents: a key outside 2.9.2's table, but `x-*`, is a warning.
-  A log or a transcript is a record and is not checked.
+- A log or a transcript (Quire's `raw` capability) is kept as written and is not checked.
 
 #### 2.9.6 The command line, and the ui
 
-- `dsm doc list [--type t] [--unit u] [--status s] [--tags x]`: `DOCUMENT TYPE DATE STATUS UNIT TITLE`
-  (DATE the day of `created_at`); logs and transcripts only when `--type` names them (or `--all`).
+- `dsm doc list [--kind k] [--unit u] [--status s] [--tags x]`: `DOCUMENT KIND DATE STATUS UNIT TITLE`
+  (DATE the day of `created_at`); logs and transcripts only when `--kind` names them (or `--all`).
   `--json`'s keys are the fields' names (`unit_id`); it adds `created_at`, `description`,
   `item_ids`, `attached_to`, `attached_kind`, `decision_ids`, `superseded_ids`, `superseded_by`,
   `justifies`, `linked_from`, `updated` (git), `generated`, `verified`, `tags`, `typed`, `frozen`,
@@ -572,8 +583,8 @@ Agents find standards by `dsm doc list --type standard`.
   `### D<n>.`, and a list numbered under `## Decisions` before format 2), newest first.
 - `dsm show <path>`: a document, its fields and both directions of every relation; `dsm show`
   and `wim show` of an item or a unit list its `documents`.
-- `dsm doc create --type adr|standard|guide|glossary|note "<title>"` writes the front matter at the
-  type's home; an ADR gets the next `<prefix>-NNN` (or the project's `docs.adr.pattern` numbering)
+- `dsm doc create --kind adr|standard|guide|glossary|note "<title>"` writes the front matter
+  (`type: document`, its `kind`) at the kind's home; an ADR gets the next `<prefix>-NNN` (or the project's `docs.adr.pattern` numbering)
   and `status: proposed`; the glossary is `GLOSSARY.md` at the root, its shape's first lines (2.13). `dsm doc create --attach research|review|findings <id>` writes a
   typed attachment of an item: its skeleton, or with `--from` the document given, its front matter
   merged (type, created_at, the description); `-n`, `--replace` and `--commit` as a document's.
@@ -1099,6 +1110,17 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
 
 ## 11. Changes
 
+- **3.2**, 2026-12-31 (okra anfs-blxeo; yardstick anfs-6blnc): a document is Quire's document
+  (`type: document`, `kind: <its kind>`; Quire 3, cove anfs-cfjg3), its kinds, fields, lifecycles
+  and capabilities read by dsm through core's reflection library (`lib/anfs/quire.sh`), none listed
+  in dsm; Quire's document type gains the kinds `log` and `transcript` (the `raw` capability) and
+  `created_at` required on its dated kinds. The commands say kind: `dsm doc list --kind`, `dsm doc
+  create --kind`, `KIND` and `--json`'s `kind` (and a document's `documents` entries' `kind`;
+  `dsm show <path>`'s `type` is `document`). `dsm record create` writes a kind's records with
+  Quire's type and kind (a unit's `type: document`, `kind: unit`). `dsm migrate --to 3.2` moves a
+  3.1 store's documents once (their `type: <kind>` line made `type: document`, `kind: <kind>`,
+  nothing else), `format: "3.2"`, one commit; until then a document not moved is read as its kind,
+  a warning (an error at 3.2). A store's units are wim's to move (`wim migrate`).
 - **3.1**, 2026-12-31 (garden anfs-ithec): a document of Quire 3's document type (`type: document`,
   `kind: <kind>`) is a document of its kind's type here (2.9.2's `type`): listed, shown, checked and
   written (`dsm doc create --type <kind> --from`) as one. vrm writes a release's record so

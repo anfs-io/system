@@ -14,7 +14,7 @@ setup() {
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   rec acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\nblocked_by_ids: [acme-x9z2]\ncreated_at: 2026-12-01\n" "# One\n\n## Tasks\n\n- [x] a\n- [ ] b\n"
   rec acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: done\nclosed_at: 2026-12-02\nunit_id: alpha\nneeds: person\nname: heron\n" "**Needs the person:** a key\nand more.\n\n**Decided:** yes.\n"
-  file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: research\n---\n\n# R\n"
+  file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: document\nkind: research\n---\n\n# R\n"
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
   cd "$HOME/docs"
@@ -37,7 +37,7 @@ setup() {
   [ "$(jf "$output" '.[1].markers["Needs the person"] | "\(.line) \(.text)"')" = "13 **Needs the person:** a key and more." ]
   [ "$(jf "$output" '.[1] | has("body")')" = false ]
   run dsm record list --type items --keys text,files --json
-  [ "$(jf "$output" '.[0] | "\(.file) \(.text | split("\n")[2]) \(.files | map("\(.file):\(.part):\(.text | split("\n")[1])") | join(","))"')" = "items/acme-k3q7-build-the-one.md id: acme-k3q7 items/acme-k3q7-build-the-one.research.md:research:type: research" ]
+  [ "$(jf "$output" '.[0] | "\(.file) \(.text | split("\n")[2]) \(.files | map("\(.file):\(.part):\(.text | split("\n")[1])") | join(","))"')" = "items/acme-k3q7-build-the-one.md id: acme-k3q7 items/acme-k3q7-build-the-one.research.md:research:type: document" ]
   run dsm record list --type items --keys text
   [ "$status" -eq 64 ]
   run dsm record list --type items --keys state,body --json
@@ -180,7 +180,7 @@ setup() {
   [ "$(jf "$output" .id)" = acme-x9z2 ]
   # an attachment's path: the document it is, attached to its record
   run dsm record show items/acme-k3q7-build-the-one.research.md --json
-  [ "$(jf "$output" '"\(.kind) \(.attached_to)"')" = "document acme-k3q7" ]
+  [ "$(jf "$output" '"\(.type) \(.kind) \(.attached_to)"')" = "document research acme-k3q7" ]
   run dsm record show alpha --text
   [ "${lines[1]}" = "type: unit" ]
   run dsm record show nothing
@@ -220,13 +220,47 @@ DOC
   # a named type: --name its id
   run dsm record create --type unit --name beta --from - --commit -m "beta: new" --json <<'DOC'
 ---
-type: unit
 objective: The second
 ---
 DOC
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.result.path | sub(".*/docs/"; "")')" = units/beta.md ]
   [ "$(git log -1 --format="%(trailers:key=Dsm-Item,valueonly)" | head -1)" = beta ]
+  # a kind of Quire's document type: its type and kind as Quire has them (cove, anfs-cfjg3)
+  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind, .objective]' units/beta.md)" = '["document","unit","The second"]' ]
+  run dsm record create --type units --name gamma objective=Third --json
+  [ "$status" -eq 0 ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind]' units/gamma.md)" = '["document","unit"]' ]
+  run dsm record create --type units --name delta --from - --json <<'DOC'
+---
+type: document
+kind: unit
+objective: The fourth
+---
+DOC
+  [ "$status" -eq 0 ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind]' units/delta.md)" = '["document","unit"]' ]
+  run dsm record create --type units --name eps --from - <<'DOC'
+---
+type: document
+kind: adr
+---
+DOC
+  [ "$status" -eq 65 ]
+  # written before Quire 3 (type: unit): refused, its type Quire's
+  run dsm record create --type units --name eps --from - <<'DOC'
+---
+type: unit
+---
+DOC
+  [ "$status" -eq 65 ]
+  [[ "$output" == *"a unit is type: document, kind: unit"* ]]
+  run dsm record create --type units --name eps kind=adr
+  [ "$status" -eq 64 ]
+  # an item is Quire's item type: no kind of the document's
+  run dsm record create --type items title=Plain kind=task state=draft --json
+  [ "$status" -eq 0 ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind]' "$(jf "$output" .result.path)")" = '["item","task"]' ]
 }
 
 @test "record update: keys set and taken out, the body or the text replaced, --if stale 75; commit: several in one" {

@@ -51,7 +51,7 @@ synth_store() {
     # the store: its settings, its glossary
     printf "prefix: syn\nformat: \"3.1\"\nglossary:\n  vocabulary: info\n" > (D "/.anfs/store.yml")
     printf "syn0store1\n" > (D "/.anfs/id")
-    printf "---\ntype: glossary\ntitle: Glossary\ndescription: The words of the synthetic store\n---\n\n# Glossary\n\n## Words\n\n### store\n\nWhere the items are.\n\n- Avoid: repository of docs, the backlog database\n\n### unit\n\nA part of the work.\n\n- Avoid: epic, workstream\n" > (D "/GLOSSARY.md")
+    printf "---\ntype: document\nkind: glossary\ntitle: Glossary\ndescription: The words of the synthetic store\n---\n\n# Glossary\n\n## Words\n\n### store\n\nWhere the items are.\n\n- Avoid: repository of docs, the backlog database\n\n### unit\n\nA part of the work.\n\n- Avoid: epic, workstream\n" > (D "/GLOSSARY.md")
     close(D "/.anfs/store.yml"); close(D "/.anfs/id"); close(D "/GLOSSARY.md")
     ops = "M 100644 :" blob("prefix: syn\nformat: \"3.1\"\nglossary:\n  vocabulary: info\n") " .anfs/store.yml\n"
     ops = ops "M 100644 :" blob("syn0store1\n") " .anfs/id\n"
@@ -89,7 +89,7 @@ synth_store() {
       ops = "M 100644 :" blob(draft) " " path "\n"
       if (rnd(10) == 0) {
         ap = "items/" id "-" slugof(i) ".findings.md"
-        at = "---\ntype: findings\ncreated_at: \"" created "T11:00:00+00:00\"\ndescription: What item " i " found\n---\n\n# Findings of item " i "\n\n" para(80) "\n"
+        at = "---\ntype: document\nkind: findings\ncreated_at: \"" created "T11:00:00+00:00\"\ndescription: What item " i " found\n---\n\n# Findings of item " i "\n\n" para(80) "\n"
         printf "%s", at > (D "/" ap); close(D "/" ap)
         ops = ops "M 100644 :" blob(at) " " ap "\n"
       }
@@ -106,13 +106,13 @@ synth_store() {
     ops = ""
     for (k = 1; k <= int(N / 50) + 1; k++) {
       f = "notes/note-" k ".md"
-      t = "---\ntype: note\ntitle: Note " k "\ndescription: On " W[k % NW + 1] "\n---\n\n# Note " k "\n\n" para(50) " See " ID[rnd(N) + 1] " and [an item](../" P[rnd(N) + 1] ").\n\n" para(60) "\n"
+      t = "---\ntype: document\nkind: note\ntitle: Note " k "\ndescription: On " W[k % NW + 1] "\n---\n\n# Note " k "\n\n" para(50) " See " ID[rnd(N) + 1] " and [an item](../" P[rnd(N) + 1] ").\n\n" para(60) "\n"
       printf "%s", t > (D "/" f); close(D "/" f)
       ops = ops "M 100644 :" blob(t) " " f "\n"
     }
     for (k = 1; k <= int(N / 200) + 1; k++) {
       f = sprintf("adr/syn-%03d-decision-%d.md", k, k)
-      t = "---\ntype: adr\ntitle: Decision " k "\ncreated_at: \"2026-01-01T09:00:00+00:00\"\nstatus: accepted\ndecision_makers: [person]\nitem_ids: [" ID[rnd(N) + 1] "]\n---\n\n# Decision " k "\n\n## Context\n\n" para(40) "\n\n## Decision\n\n" para(30) "\n"
+      t = "---\ntype: document\nkind: adr\ntitle: Decision " k "\ncreated_at: \"2026-01-01T09:00:00+00:00\"\nstatus: accepted\ndecision_makers: [person]\nitem_ids: [" ID[rnd(N) + 1] "]\n---\n\n# Decision " k "\n\n## Context\n\n" para(40) "\n\n## Decision\n\n" para(30) "\n"
       printf "%s", t > (D "/" f); close(D "/" f)
       ops = ops "M 100644 :" blob(t) " " f "\n"
     }

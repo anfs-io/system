@@ -32,7 +32,7 @@ explains the ideas; every command has `--help`.
 - `dsm show <id|name|path>`: any record or document, its commits, its documents, what it names
   and what names it (an item's progress and what blocks it: `wim show`). An id with another
   store's prefix is read from that store; `--up` looks in the stores above too.
-- `dsm list [--type t]`: the store's records of every type (`--up` adds the stores above).
+- `dsm list [--kind k]`: the store's records of every type (`--up` adds the stores above).
 - `dsm doc list`, `dsm decision list` (the ADRs; the units' decisions are `wim list --kind decision`).
 - `dsm store list` (`STORE SPACE KIND SOURCE REPOS`), `dsm store show [store]`, `dsm store path
   [store]`: the stores, one store, its directory (a store by its name or a space; none: the current
@@ -49,10 +49,11 @@ ask` read and ask about them as any record.
 
 ## Documents
 
-What you write down that is not work is a document, typed in its front matter (FORMAT.md 2.9). A
+What you write down that is not work is a document, Quire's (`type: document` and its `kind:` in
+its front matter: `quire show document`; FORMAT.md 2.9). A
 review or an evaluation done for an item is its attachment: `dsm doc create --attach
 research|review|findings <id> "<what it concluded>"`, then the text under it (its `description`
-is the conclusion, one sentence). An ADR, a standard, a guide or a note: `dsm doc create --type
+is the conclusion, one sentence). An ADR, a standard, a guide or a note: `dsm doc create --kind
 adr|standard|guide|note [--unit u] "<title>"`. An accepted ADR is not edited: a new one
 supersedes it.
 

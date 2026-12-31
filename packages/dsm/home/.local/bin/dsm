@@ -49,7 +49,8 @@ if [[ ! -f "$_ANFS_LIB_DIR/table.sh" ]]; then
   echo "dsm: $_ANFS_LIB_DIR is out of date: upgrade anfs, or set ANFS_LIB" >&2
   exit 69
 fi
-for _dsm_lib in log cli table files; do
+# quire: Quire by reflection (a document's kinds, fields, lifecycles, capabilities; their checks)
+for _dsm_lib in log cli table files quire; do
   # shellcheck source=/dev/null
   source "$_ANFS_LIB_DIR/$_dsm_lib.sh"
 done
@@ -74,12 +75,13 @@ CLI_NOUN=record
 CLI_COMMON="list show search doc validate"
 
 cli_group doc "The source's documents" --default list
-cli_cmd "doc list" "The source's documents: DOCUMENT TYPE DATE STATUS UNIT TITLE
+cli_cmd "doc list" "The source's documents: DOCUMENT KIND DATE STATUS UNIT TITLE
 
-Every document of the source (FORMAT.md 2.9): a .md file with a type, in its
-front matter or by its place (an item's .research.md, adr/, standards/,
-notes/, reports/). Logs and transcripts only when --type names them, or with
---all. Filter by any key, a comma list each: --type review --unit records
+Every document of the source (FORMAT.md 2.9): a .md file of Quire's document
+type (type: document; quire show document), its kind in its front matter or
+by its place (an item's .research.md, adr/, standards/, notes/). Logs and
+transcripts (kept as written: raw) only when --kind names them, or with
+--all. Filter by any key, a comma list each: --kind review --unit records
 --status accepted --tags proposal; --sort=-date. --json adds created_at,
 description, item_ids, attached_to and attached_kind (the record it is an
 attachment of), decision_ids, superseded_ids, superseded_by, justifies,
@@ -92,7 +94,7 @@ only), frozen (an accepted ADR), file and url (its page in the anfs ui);
   --opt "--front-matter: Each one's front matter whole, in --json's fields" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
-  --table "DOCUMENT:path TYPE:type DATE:date STATUS:status UNIT:unit_id TITLE:title :created_at :description :item_ids[] :attached_to :attached_kind :decision_ids[] :superseded_ids[] :superseded_by[] :justifies[] :linked_from[] :updated :generated :verified :tags[] :typed? :frozen? :file :url :fields{}"
+  --table "DOCUMENT:path KIND:kind DATE:date STATUS:status UNIT:unit_id TITLE:title :created_at :description :item_ids[] :attached_to :attached_kind :decision_ids[] :superseded_ids[] :superseded_by[] :justifies[] :linked_from[] :updated :generated :verified :tags[] :typed? :frozen? :file :url :fields{}"
 cli_group attachment "The files of the records' attachments and the documents' directories"
 cli_cmd "attachment show" "One file of a record or a document: its type, size and bytes
 
@@ -199,23 +201,21 @@ nothing." \
   --opt "--store store: From anywhere: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store"
 
-cli_cmd "doc create" "A new document at its type's home, its front matter written
+cli_cmd "doc create" "A new document at its kind's home, its front matter written
 
---type adr (adr/, or .anfs/store.yml's docs.adr: the next number, <prefix>-NNN-
-<slug>.md or the project's pattern's, status proposed, today's date, MADR's
-sections), standard (standards/, status draft), guide (guides/), glossary
-(GLOSSARY.md at the root: FORMAT.md 2.13), note (notes/), or the project's
-(docs.types, at docs.<type>.dir). --from: the document whole, as a tool writes
-it (also report, release, context: reports/, releases/, context/), checked;
+Quire's document of --kind's kind: adr (adr/, or docs.adr: the next number,
+status proposed, today's date, MADR's sections), standard (standards/, draft),
+guide (guides/), glossary (GLOSSARY.md: FORMAT.md 2.13), note (notes/), or the
+project's (docs.types). --from: the document whole, as a tool writes it (a
+generated kind too: release, context), checked by Quire's rules for its kind;
 --name its file (default: the title's slug). Prints its path, then its ui link
-with ANFS_DSM_UI_URL set (--json: path, type, url, commit). -n: where it would
-write, nothing written (--json: exists too; 73 as the write). --attach <type>
-<id> [description]: the record's attachment beside it, a document as above (-n,
---from: its front matter merged, --replace, --commit: Dsm-Item: <id>)." \
-  --opt "--type type: adr standard guide glossary note, the project's" \
-  --opt "--attach type: research, review or findings: of the id given" \
+(--json: path, kind, url, commit). -n: where it would write, nothing written
+(--json: exists too; 73 as the write). --attach <kind> <id> [description]:
+the record's attachment beside it (-n, --from, --replace, --commit as above)." \
+  --opt "--kind kind: adr standard guide glossary note, the project's" \
+  --opt "--attach kind: research, review or findings: of the id given" \
   --opt "--from file: The whole document, front matter too (- is stdin)" \
-  --opt "--name name: Its file's name at its type's home (<name>.md)" \
+  --opt "--name name: Its file's name at its kind's home (<name>.md)" \
   --opt "--replace: Write over the document of that name" \
   --opt "-n --dry-run: Say where it would write; write nothing" \
   --opt "--commit: Commit it, Dsm-Item: per --items id or --attach's" \
@@ -228,9 +228,9 @@ write, nothing written (--json: exists too; 73 as the write). --attach <type>
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
   --arg "[title...]" \
-  --example "dsm doc create --type adr 'Sessions are leases'" \
-  --example "dsm doc create --type report --from - --name weekly.md < r.md" \
-  --example "dsm doc create --type standard --unit toolkit-api 'Roda apps'"
+  --example "dsm doc create --kind adr 'Sessions are leases'" \
+  --example "dsm doc create --kind release --from - --name acme-1.0.md < r.md" \
+  --example "dsm doc create --kind standard --unit toolkit-api 'Roda apps'"
 
 # The store layer of the record types dsm keeps (their declarations: a kind's store: dsm; core's
 # lib/anfs/kinds.sh; ~/.local/lib/anfs/tools/dsm/format/records.sh): what a tool above writes and reads its
@@ -284,7 +284,7 @@ gives it). --text: its file as it is." --arg "ref" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
   --cache store \
-  --detail "id name kind path url:URL type status title description created_at updated frozen?:- unit_id attached_to generated verified decision_makers blob commit tags[] branches[] commit_log[sha,repo,subject,merged?]:Commits files[] item_ids[] decision_ids[] justifies[] superseded_ids[] superseded_by[] linked_from[] links_to[] documents[path,type,created_at,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{} version:-"
+  --detail "id name kind path url:URL type status title description created_at updated frozen?:- unit_id attached_to generated verified decision_makers blob commit tags[] branches[] commit_log[sha,repo,subject,merged?]:Commits files[] item_ids[] decision_ids[] justifies[] superseded_ids[] superseded_by[] linked_from[] links_to[] documents[path,kind,created_at,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{} version:-"
 cli_cmd "record create" "A new record of a type dsm keeps, placed by its declaration
 
 KEY=VALUE: its front matter's values (as update's), written by dsm after
@@ -559,14 +559,16 @@ The poster's (or a space above it). One commit, then notice.withdrawn." \
   --opt "--no-commit: Write the file; commit nothing" \
   --opt "--trailer text...: Another trailer for the commit (give it once per trailer)"
 
-cli_cmd migrate "Move a format 3 store to 3.1's names, once
+cli_cmd migrate "Move a store to a later format's names, once
 
 --to 3.1 (FORMAT.md 11), on a format 3 store: the items' after_ids made
 blocked_by_ids and the items' and units' **Blocked by:** markers **Waiting
 on:** (the one name map's 3.1 rows, format/names3.tsv; nothing else
-changes), and format: \"3.1\". Again: nothing to do. -n says what it would
-do." \
-  --opt "--to version: 3.1 (blocked by)" \
+changes), and format: \"3.1\". --to 3.2, on a 3.1 store: each document
+written before Quire 3 (type: <kind>) made Quire's document (type: document,
+kind: <kind>; its units are wim migrate's), and format: \"3.2\". Again:
+nothing to do. -n says what it would do." \
+  --opt "--to version: 3.1 (blocked by) or 3.2 (a document is Quire's)" \
   --opt "-n --dry-run: Say what it would do; change nothing" --changes \
   --opt "--commit: Commit it, one commit of only the paths it changed" \
   --opt "--trailer text...: A trailer for the commit's message (give it once per trailer)" \

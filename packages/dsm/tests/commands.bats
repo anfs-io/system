@@ -50,53 +50,60 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 
 @test "doc create --from: a tool's document whole, at its type's home by --name; checked; --replace; --commit; show --front-matter reads it back" {
   doc=$'---\ntitle: acme 1.0\ndescription: "acme 1.0: 2 parts"\nrelease: acme\nversion: "1.0"\nparts: [{name: a, commit: abc}]\n---\n\n# acme 1.0\n\nFrozen.\n'
-  run dsm doc create --json --type release --name acme-1.0.md --from - <<< "$doc"
+  run dsm doc create --json --kind release --name acme-1.0.md --from - <<< "$doc"
   [ "$status" -eq 0 ]
   [ "$(jf "$output" .result.path)" = "$HOME/docs/releases/acme-1.0.md" ]
   f=releases/acme-1.0.md
-  # its type: first, the date (a dated type's) added; the rest as written
-  [ "$(cat "$f")" = "$(printf -- '---\ntype: release\ntitle: acme 1.0\ndescription: "acme 1.0: 2 parts"\nrelease: acme\nversion: "1.0"\nparts: [{name: a, commit: abc}]\ncreated_at: "2026-12-15T00:00:00+00:00"\n---\n\n# acme 1.0\n\nFrozen.')" ]
-  [ "$(dsm show "$f" --json | jq -r '.type + " " + .title')" = "release acme 1.0" ]
+  # type: document and its kind first, the date (a dated kind's) added; the rest as written
+  [ "$(cat "$f")" = "$(printf -- '---\ntype: document\nkind: release\ntitle: acme 1.0\ndescription: "acme 1.0: 2 parts"\nrelease: acme\nversion: "1.0"\nparts: [{name: a, commit: abc}]\ncreated_at: "2026-12-15T00:00:00+00:00"\n---\n\n# acme 1.0\n\nFrozen.')" ]
+  [ "$(dsm show "$f" --json | jq -r '.type + " " + .kind + " " + .title')" = "document release acme 1.0" ]
   # read back whole, its own keys nested (show --front-matter: a document's only)
   [ "$(dsm show "$f" --front-matter | jq -c '[.version, .parts]')" = '["1.0",[{"name":"a","commit":"abc"}]]' ]
   run dsm show acme-k3q7 --front-matter
   [ "$status" -eq 64 ]
   # there already: refused; --replace writes over it; --commit commits it with its trailers
-  run dsm doc create --type release --name acme-1.0.md --from - <<< "$doc"
+  run dsm doc create --kind release --name acme-1.0.md --from - <<< "$doc"
   [ "$status" -eq 73 ]
-  run dsm doc create --json --type release --name acme-1.0.md --replace --commit -m "release: acme 1.0" --trailer "Dsm-Item: acme-k3q7" --from - <<< "${doc/Frozen./Frozen again.}"
+  run dsm doc create --json --kind release --name acme-1.0.md --replace --commit -m "release: acme 1.0" --trailer "Dsm-Item: acme-k3q7" --from - <<< "${doc/Frozen./Frozen again.}"
   [ "$status" -eq 0 ]
   [ -n "$(jf "$output" .result.commit)" ]
   grep -q 'Frozen again' "$f"
   [ "$(last_files)" = "releases/acme-1.0.md " ]
   [ "$(last_msg)" = "$(printf 'release: acme 1.0\n\nDsm-Item: acme-k3q7')" ]
-  # a person's type: the format's fields only; the type: must be --type's; YAML; a name, not a path
-  run dsm doc create --type note --from - <<< $'---\ntitle: N\nversion: 1\n---\n\n# N\n'
+  # a person's kind: Quire's fields only; the kind: must be --kind's, the type: document (Quire 2's
+  # type: <kind> refused); YAML; a name, not a path
+  run dsm doc create --kind note --from - <<< $'---\ntitle: N\nversion: 1\n---\n\n# N\n'
   [ "$status" -eq 65 ]
-  [[ "$output" == *"version: no field of a note"* ]]
-  run dsm doc create --type note --from - <<< $'---\ntype: adr\ntitle: N\n---\n'
+  [[ "$output" == *"version: kind note has none"* ]]
+  run dsm doc create --kind note --from - <<< $'---\ntype: document\nkind: adr\ntitle: N\n---\n'
   [ "$status" -eq 64 ]
-  run dsm doc create --type context --from - <<< $'---\ntitle: [unclosed\n---\n'
+  run dsm doc create --kind note --from - <<< $'---\ntype: note\ntitle: N\n---\n'
   [ "$status" -eq 65 ]
-  run dsm doc create --type context --name ../x.md --from - <<< $'# R\n'
+  [[ "$output" == *"type: note is Quire 2's"* ]]
+  run dsm doc create --json --kind note --name n2.md --from - <<< $'---\ntype: document\ntitle: N2\n---\n'
+  [ "$status" -eq 0 ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind]' notes/n2.md)" = '["document","note"]' ]
+  run dsm doc create --kind context --from - <<< $'---\ntitle: [unclosed\n---\n'
+  [ "$status" -eq 65 ]
+  run dsm doc create --kind context --name ../x.md --from - <<< $'# R\n'
   [ "$status" -eq 64 ]
   # no front matter: one made from its heading (a context: dated)
-  run dsm doc create --json --type context --name r.md --from - <<< $'# The weekly\n\nText.\n'
+  run dsm doc create --json --kind context --name r.md --from - <<< $'# The weekly\n\nText.\n'
   [ "$status" -eq 0 ]
-  [ "$(yq --front-matter=extract -o json -I0 '[.type, .title, .created_at]' context/r.md)" = '["context","The weekly","2026-12-15T00:00:00+00:00"]' ]
-  # Quire 3's shape (type: document, its kind --type's: cxm's context): read as its kind
-  run dsm doc create --type context --name q.md --from - <<< $'---\ntype: document\nkind: context\ntitle: Q\n---\n\n# Q\n'
+  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind, .title, .created_at]' context/r.md)" = '["document","context","The weekly","2026-12-15T00:00:00+00:00"]' ]
+  # Quire 3's shape (type: document, its kind --kind's: cxm's context): read as its kind
+  run dsm doc create --kind context --name q.md --from - <<< $'---\ntype: document\nkind: context\ntitle: Q\n---\n\n# Q\n'
   [ "$status" -eq 0 ]
   [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind]' context/q.md)" = '["document","context"]' ]
-  [ "$(dsm doc list --type context --json | jq -r '[.[].path] | sort | join(" ")')" = "context/q.md context/r.md" ]
-  run dsm doc create --type context --name k.md --from - <<< $'---\ntype: document\nkind: release\ntitle: K\n---\n'
+  [ "$(dsm doc list --kind context --json | jq -r '[.[].path] | sort | join(" ")')" = "context/q.md context/r.md" ]
+  run dsm doc create --kind context --name k.md --from - <<< $'---\ntype: document\nkind: release\ntitle: K\n---\n'
   [ "$status" -eq 64 ]
-  [[ "$output" == *"its type: is release, not --type's context"* ]]
+  [[ "$output" == *"its kind: is release, not --kind's context"* ]]
   # a report is no document: rsm's record kind (dsm record create)
-  run dsm doc create --type report --name r.md --from - <<< $'# R\n'
+  run dsm doc create --kind report --name r.md --from - <<< $'# R\n'
   [ "$status" -eq 64 ]
   # without --from a tool's type is not made
-  run dsm doc create --type release 'x'
+  run dsm doc create --kind release 'x'
   [ "$status" -eq 64 ]
   run dsm validate
   [ "$status" -eq 0 ]
@@ -151,38 +158,38 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 }
 
 @test "doc create -n: where it would write and whether a document is there, the write's checks made, nothing written" {
-  run dsm doc create -n --json --type context --name weekly.md
+  run dsm doc create -n --json --kind context --name weekly.md
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" '.result | "\(.path) \(.type) \(.exists)"')" = "$HOME/docs/context/weekly.md context false" ]
+  [ "$(jf "$output" '.result | "\(.path) \(.kind) \(.exists)"')" = "$HOME/docs/context/weekly.md context false" ]
   [ ! -e context/weekly.md ]
-  run dsm doc create -n --type note 'A note'
+  run dsm doc create -n --kind note 'A note'
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "~/docs/notes/a-note.md" ]
   [ ! -e notes/a-note.md ]
-  dsm doc create --type context --name weekly.md --from - <<< $'# W\n' >/dev/null
+  dsm doc create --kind context --name weekly.md --from - <<< $'# W\n' >/dev/null
   # there: 73 as the write is, unless --replace (exists true); with --from the document is checked
-  run dsm doc create -n --type context --name weekly.md
+  run dsm doc create -n --kind context --name weekly.md
   [ "$status" -eq 73 ]
-  run dsm doc create -n --json --type context --name weekly.md --replace
+  run dsm doc create -n --json --kind context --name weekly.md --replace
   [ "$status" -eq 0 ]
   [ "$(jf "$output" .result.exists)" = true ]
-  run dsm doc create -n --type note --from - <<< $'---\ntitle: N\nversion: 1\n---\n'
+  run dsm doc create -n --kind note --from - <<< $'---\ntitle: N\nversion: 1\n---\n'
   [ "$status" -eq 65 ]
-  run dsm doc create -n --type context
+  run dsm doc create -n --kind context
   [ "$status" -eq 64 ]
-  [ "$(cat context/weekly.md)" = "$(printf -- '---\ntype: context\ntitle: "W"\ncreated_at: "2026-12-15T00:00:00+00:00"\n---\n\n# W')" ]
+  [ "$(cat context/weekly.md)" = "$(printf -- '---\ntype: document\nkind: context\ntitle: "W"\ncreated_at: "2026-12-15T00:00:00+00:00"\n---\n\n# W')" ]
   # its grant is the command's: a write (cli.sh has no read-if); the reads rsm calls are reads
-  [ "$(dsm __grant doc create -n --type context --name x.md | tr '\0' ' ')" = "write doc create " ]
+  [ "$(dsm __grant doc create -n --kind context --name x.md | tr '\0' ' ')" = "write doc create " ]
   for c in "doc list --front-matter" "list --at HEAD" "store show" "git history list acme-k3q7"; do
     [ "$(dsm __grant $c | tr '\0' ' ')" = "read $(sed -E 's/ (-|acme-).*//' <<< "$c") " ]
   done
 }
 
 @test "doc --front-matter: each document's front matter whole in fields, nested keys too; none: {}; without it null" {
-  dsm doc create --type context --name r1.md --from - <<< $'---\ntitle: R1\nentry: weekly\nwindow: {to: {at: "2026-12-15T06:00:00+08:00"}}\n---\n\n# R1\n' >/dev/null
-  dsm doc create --type context --name r2.md --from - <<< $'# R2\n' >/dev/null
+  dsm doc create --kind context --name r1.md --from - <<< $'---\ntitle: R1\nentry: weekly\nwindow: {to: {at: "2026-12-15T06:00:00+08:00"}}\n---\n\n# R1\n' >/dev/null
+  dsm doc create --kind context --name r2.md --from - <<< $'# R2\n' >/dev/null
   file docs/notes/plain.md "# Plain\n"
-  run dsm doc list --type context --front-matter --json
+  run dsm doc list --kind context --front-matter --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '[.[] | [.path, .fields.entry, .fields.window.to.at, .fields.title]] | sort | map(join(" ")) | join(",")')" = \
     "context/r1.md weekly 2026-12-15T06:00:00+08:00 R1,context/r2.md   R2" ]

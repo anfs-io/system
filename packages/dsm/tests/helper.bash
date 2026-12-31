@@ -49,6 +49,9 @@ dsm_setup() {
   ln -s "$PKG/home/.local/bin/dsm" "$HOME/.local/bin/dsm"
   DSM="$HOME/.local/bin/dsm"
   stubs
+  # quire, the document type dsm's documents are (quire show document), linked as ppm links it,
+  # and found on the test's PATH
+  dsm_quire_link "${QUIRE_TEST_PKG:-$PKG/../quire}"
   PATH="$BATS_TEST_TMPDIR/bin:$(dirname "$(command -v bash)"):$(dirname "$(command -v git)"):$(dirname "$(command -v yq)"):$(dirname "$(command -v jq)"):/usr/bin:/bin:/usr/sbin:/sbin"
   export PATH
   # the kinds register's cache, as ppm's installs write it: dsm's kinds, and the record types a
@@ -61,6 +64,18 @@ dsm_setup() {
 }
 
 dsm() { "$DSM" "$@"; }
+
+# quire's command and its data, from the package <dir>, into the test's HOME as ppm links them,
+# and a quire on the stubs' PATH that runs it (its data is found beside its command's path)
+dsm_quire_link() {
+  local q
+  q=$(cd -P "$1" && pwd -P)
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/share/anfs/tools" "$BATS_TEST_TMPDIR/bin"
+  ln -sfn "$q/home/.local/bin/quire" "$HOME/.local/bin/quire"
+  ln -sfn "$q/home/.local/share/anfs/tools/quire" "$HOME/.local/share/anfs/tools/quire"
+  printf '#!/usr/bin/env bash\nexec "%s/.local/bin/quire" "$@"\n' "$HOME" > "$BATS_TEST_TMPDIR/bin/quire"
+  chmod +x "$BATS_TEST_TMPDIR/bin/quire"
+}
 
 # A file in the test HOME: <path relative to ~> <content, \n-escaped>
 file() {

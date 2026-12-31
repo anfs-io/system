@@ -33,18 +33,18 @@ the index off, use it.
 
 | Command | What it does |
 | --- | --- |
-| `dsm list [dir] [--type t] [--where key=values...] [--keys k] [--up] [--at rev]` | The records of the types dsm keeps (every kind a tool declares `store: dsm`: wim's items and units among them): `RECORD TYPE ALIAS TITLE`; `--json` every field, with what git says of each (`dsm record list`). The work's list, with its progress and what `after:` derives, is `wim list` |
+| `dsm list [dir] [--kind k] [--where key=values...] [--keys k] [--up] [--at rev]` | The records of the types dsm keeps (every kind a tool declares `store: dsm`: wim's items and units among them): `RECORD TYPE ALIAS TITLE`; `--json` every field, with what git says of each (`dsm record list`). The work's list, with its progress and what `after:` derives, is `wim list` |
 | `dsm show <id\|name\|path> [--url]` | One record (by its id or its name: `falcon`) or document: its fields, its files, its documents, what it names and what names it (`dsm record show`); an item's progress and graph: `wim show` |
-| `dsm doc list [--type t] [--unit u] [--status s]` | The store's documents: `DOCUMENT TYPE DATE STATUS UNIT TITLE` |
+| `dsm doc list [--kind k] [--unit u] [--status s]` | The store's documents: `DOCUMENT KIND DATE STATUS UNIT TITLE` |
 | `dsm attachment show <path>` | One file of a record's attachment or a document's directory (an image a document links), inside the store only: its media type by its extension, its size (at most `ANFS_DSM_ATTACHMENT_MAX`), its bytes base64 in `--json` |
 | `dsm decision list` | The ADRs, newest first (the units' decisions, `### D<n>.`: `wim list --kind decision`) |
-| `dsm doc create --type adr\|standard\|guide\|glossary\|note "<title>"` | A new document at its type's home |
-| `dsm doc create --attach research\|review\|findings <id> ["<description>"]` | A typed attachment of a record, beside it (`<id>-<slug>.<type>.md`); `--from <file>` writes the document given, its front matter merged; `-n`, `--replace`, `--commit` as a document's |
+| `dsm doc create --kind adr\|standard\|guide\|glossary\|note "<title>"` | A new document of Quire's (`type: document`, its kind) at its kind's home |
+| `dsm doc create --attach research\|review\|findings <id> ["<description>"]` | An attachment of a record, beside it (`<id>-<slug>.<kind>.md`); `--from <file>` writes the document given, its front matter merged; `-n`, `--replace`, `--commit` as a document's |
 | `dsm record create\|update\|commit\|resolve` | The store layer a tool writes its records through (wim's items and units): a record placed, given its id and name by its kind's declaration; its front matter's values (`KEY=VALUE`, a list or map as JSON or YAML, written in dsm's one form, a reference a `{store_id, record_id}` map) and its body set; records committed with their `Dsm-Item:` trailers; references resolved across stores |
 | `dsm search <words>` | Look for words in every store you see: `MATCH TYPE STORE SNIPPET`; every match unless `--limit` |
 | `dsm count --store <store>... [--limit n]` | What waits on the person in many stores, in one call: per store the open questions and the notices owed, each a count (`count(*)` on its index) and its first rows, with the store's version (`src_head`, then a hash of what differs from it and of the repos' branches) and `indexed_at`; the ui's rail and Home read it (anfs-tfja3). The items waiting are `wim count`'s |
 | `dsm index [stats]` | Bring the store's index current; `stats`, what it holds |
-| `dsm ask <id> --question TEXT [--type t]` | Ask the person questions about a record, answered beside it in the ui (`dsm record ask`) |
+| `dsm ask <id> --question TEXT [--kind k]` | Ask the person questions about a record, answered beside it in the ui (`dsm record ask`) |
 | `dsm answer <id> <Q> [value]` | Answer one (the ui's answer panel writes through this too) |
 | `dsm wait <id> [--answered all\|any] [--timeout S]` | Wait until a record's questions are answered |
 | `dsm question list [id] [--state s]`, `dsm question show` | The open (or any) questions of the store or a record; one question |
@@ -79,7 +79,7 @@ glossary:             # optional (FORMAT.md 2.13)
 ```
 
 **Glossaries** (FORMAT.md 2.13): one per audience, each term in one only. The developers' is the
-store's `GLOSSARY.md` (`dsm doc create --type glossary`); the consumers' is a page of the user docs
+store's `GLOSSARY.md` (`dsm doc create --kind glossary`); the consumers' is a page of the user docs
 of a repository in the store's tree, `docs/concepts/glossary.md` (or `glossary.consumers`). `dsm
 validate` checks their shape (`glossary`: one or two sentences a term, `- Avoid:`, `- Old names:`,
 `- Decided:`, `- See:`, a term defined once, in one glossary, no avoided word a term) and warns
@@ -353,7 +353,7 @@ anfs/ui's, tested there).
   no body read; `bench/scale` and `tests/synth.bash`; the index's schema 8 (`afters`, `ref_bad`,
   the documents' `unit` and `items`).
 - **0.51.0-dev.5**, 2026-12-23 (anfs-ix0ql): glossaries (FORMAT.md 2.13): the type `glossary`
-  (`GLOSSARY.md` at a store's root, `dsm doc create --type glossary`), the consumers' glossary of the
+  (`GLOSSARY.md` at a store's root, `dsm doc create --kind glossary`), the consumers' glossary of the
   tree (`glossary.consumers`), `[lint: glossary]` and `[lint: vocabulary]`
   (`glossary.vocabulary`); the `info` severity and `dsm lint --info`.
 - **0.51.0-dev.4**, 2026-12-22 (anfs-lpqdz): `bench/profile`; `dsm list --json` with filters and

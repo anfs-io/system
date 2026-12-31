@@ -16,17 +16,68 @@
 # is part of that one, never a document of its own. Its path, relative to the source, is its id.
 
 # shellcheck disable=SC2034 # the globals here are read by format.sh, migrate.sh and dsm
-FMT_DOC_TYPES="adr standard guide glossary research review findings release context log transcript note roadmap deliverable"
-# The types a person or an agent writes with dsm doc create, at their homes
-FMT_DOC_NEW="adr standard guide glossary note"
-# The snapshots: dated, read-only, no status (their item's state is their lifecycle)
-FMT_DOC_SNAPSHOTS="research review findings"
-FMT_DOC_DATED="adr research review findings release context"
-FMT_ADR_STATUS="proposed accepted rejected deprecated superseded"
-FMT_DOC_STATUS="draft stable deprecated"
-FMT_DOC_FIELDS="type title description created_at status unit_id item_ids decision_ids superseded_ids superseded_by decision_makers generated verified tags refs"
-# The types an item's attachment may be written as (dsm create --attach)
-FMT_ATTACH_TYPES="research review findings"
+# A document is Quire's document type (type: document, kind: <its kind>; quire show document): its
+# kinds, their fields, lifecycles and capabilities are read from it at run time through core's
+# reflection library (lib/anfs/quire.sh), never listed here. dsm keeps where each lives (its place,
+# its home) and what it does with them: the store engine's behaviour, never their fields.
+#
+# _doc_quire, once a process (after _fmt_source: the store's quire.yml is its model over Quire's):
+#   FMT_DOC_TYPES      the kinds dsm keeps as documents: every kind of the document type but a
+#                      unit's and its parts' (the index and part capabilities: wim's)
+#   FMT_DOC_RAW        the kinds kept as written (raw: logs, transcripts): never checked, listed
+#                      only when asked for
+#   FMT_ATTACH_TYPES   the kinds an attachment is written as (attached: research, review, findings)
+#   FMT_DOC_DATED      the kinds created_at is required on (x-quire-required)
+#   FMT_DOC_GENERATED  the kinds a tool writes whole (generated: rsm's, vrm's, cxm's)
+#   FMT_DOC_FROZEN, FMT_DOC_FROZEN_WHEN  the kinds whose body is frozen, and at which of their
+#                      lifecycle's values (frozen: an accepted ADR)
+#   FMT_DOC_NEW        the kinds a person or an agent writes with dsm doc create: those with a
+#                      home here (_doc_home), not generated
+#   FMT_DOC_TOOLS      the generated kinds with a home here: written whole (dsm doc create --from)
+_doc_quire() {
+  [[ -z "${_DOC_QUIRE_DONE:-}" ]] || return 0
+  local k rc=0
+  ANFS_QUIRE_STORE="${FMT_SRC:-}"
+  anfs_quire_load document || rc=$?
+  (( rc == 0 )) || anfs_fail "$(( rc == 1 ? 69 : rc ))" "${ANFS_QUIRE_WHY:-quire is not installed}: dsm reads a document's kinds from Quire"
+  FMT_DOC_TYPES="" FMT_DOC_RAW="" FMT_ATTACH_TYPES="" FMT_DOC_GENERATED="" FMT_DOC_FROZEN="" FMT_DOC_NEW="" FMT_DOC_TOOLS=""
+  anfs_quire_kinds document
+  for k in $REPLY; do
+    ! anfs_quire_capable document index "$k" && ! anfs_quire_capable document part "$k" || continue
+    FMT_DOC_TYPES+="${FMT_DOC_TYPES:+ }$k"
+    ! anfs_quire_capable document raw "$k" || FMT_DOC_RAW+="${FMT_DOC_RAW:+ }$k"
+    ! anfs_quire_capable document attached "$k" || FMT_ATTACH_TYPES+="${FMT_ATTACH_TYPES:+ }$k"
+    ! anfs_quire_capable document frozen "$k" || FMT_DOC_FROZEN+="${FMT_DOC_FROZEN:+ }$k"
+    if anfs_quire_capable document generated "$k"; then
+      FMT_DOC_GENERATED+="${FMT_DOC_GENERATED:+ }$k"
+      ! _doc_home "$k" || FMT_DOC_TOOLS+="${FMT_DOC_TOOLS:+ }$k"
+    elif _doc_home "$k"; then
+      FMT_DOC_NEW+="${FMT_DOC_NEW:+ }$k"
+    fi
+  done
+  anfs_quire_attr document created_at required; FMT_DOC_DATED="$REPLY"
+  FMT_DOC_FROZEN_WHEN=""
+  if anfs_quire_capability document frozen when; then FMT_DOC_FROZEN_WHEN="$REPLY"; fi
+  _DOC_QUIRE_DONE=1
+}
+
+# Where a new document of <kind> goes, into REPLY (the store's root: .): the store's homes (adr/,
+# standards/, or .anfs/store.yml's docs), the kinds' own (guides/, notes/, releases/, context/, the
+# glossary at the root) and a project's (docs.<kind>.dir); 1 when the kind has none (an
+# attachment's is its record's; a roadmap is the root's ROADMAP*.md)
+_doc_home() {
+  REPLY=""
+  case "$1" in
+    adr) REPLY="${_CFG_ADR_DIR:-adr}" ;;
+    standard) REPLY="${_CFG_STD_DIR:-standards}" ;;
+    guide) REPLY=guides ;;
+    glossary) REPLY=. ;;
+    note) REPLY=notes ;;
+    release) REPLY=releases ;;
+    context) REPLY=context ;;
+    *) [[ -n "${CFG_HOME[$1]:-}" ]] || return 1; REPLY="${CFG_HOME[$1]}" ;;
+  esac
+}
 
 # --- The format a source declares ------------------------------------------------------------
 
@@ -156,8 +207,8 @@ _doc_place() {
 # --- Loading ----------------------------------------------------------------------------------
 
 # Every document of the source (after _fmt_load and _fmt_config), into:
-#   DOCS (paths relative to the source, sorted), D_TYPE[p] (its type), D_TYPED[p] (1: front
-#   matter's), D_FM[p] (1: it has front matter), D_PLACE[p] (the type its place gives), D_DOC[p]
+#   DOCS (paths relative to the source, sorted), D_TYPE[p] (its kind: Quire's document's), D_TYPED[p]
+#   (1: its front matter's), D_OLD[p] (1: written type: <its kind>, before Quire 3), D_FM[p] (1: it has front matter), D_PLACE[p] (the type its place gives), D_DOC[p]
 #   (its DOC_* index; "" none), D_TITLE D_DESC D_DATE D_STATUS D_UNIT (written, else its item's or
 #   unit's) D_ATT D_ATTKIND (what it is attached to) D_ITEMS D_DECISIONS D_SUPERSEDES D_SUPBY
 #   (written) D_MAKERS D_TAGS (space-separated) D_GEN (generated's actor) D_GENAT D_VERIFIED
@@ -168,7 +219,7 @@ _doc_load() {
   local f rel i v base
   local -a files=() cand=()
   DOCS=() DOC_UNTYPED=() DOC_ALL=()
-  declare -gA D_TYPE=() D_TYPED=() D_FM=() D_PLACE=() D_DOC=() D_TITLE=() D_DESC=() D_DATE=() D_STATUS=()
+  declare -gA D_TYPE=() D_TYPED=() D_OLD=() D_FM=() D_PLACE=() D_DOC=() D_TITLE=() D_DESC=() D_DATE=() D_STATUS=()
   declare -gA D_UNIT=() D_ATT=() D_ATTKIND=() D_ITEMS=() D_DECISIONS=() D_SUPERSEDES=() D_SUPBY=() D_MAKERS=()
   declare -gA D_TAGS=() D_GEN=() D_GENAT=() D_VERIFIED=() D_H1=() D_HEAD=()
   declare -gA _DC_PLACE=() _DC_ATT=() _DC_ATTKIND=()
@@ -204,12 +255,22 @@ _doc_load() {
   done < <(awk -v US="$US" "$_DOC_AWK_HEAD" "${files[@]}")
   for rel in "${cand[@]}"; do
     i="${idx[$rel]:-}"
-    local type="" typed=""
-    if [[ -n "$i" ]]; then _val_doc_type "$i"; type="$REPLY"; [[ -z "$type" ]] || typed=1; fi
+    # its kind: type: document's kind:, else (written before Quire 3: type: <its kind>) its type:,
+    # D_OLD (validate's warning, dsm migrate --to 3.2's to move), else its place's
+    local type="" typed="" old=""
+    if [[ -n "$i" ]]; then
+      _val "$i" type
+      if [[ "$REPLY" == document ]]; then
+        typed=1; _val "$i" kind; type="$REPLY"
+        [[ -n "$type" ]] || type="${_DC_PLACE[$rel]:-${QQ_KIND_DEFAULT[document]:-}}"
+      elif [[ -n "$REPLY" ]]; then
+        type="$REPLY" typed=1 old=1
+      fi
+    fi
     [[ -n "$type" ]] || type="${_DC_PLACE[$rel]}"
     if [[ -z "$type" ]]; then DOC_UNTYPED+=("$rel"); continue; fi
     DOCS+=("$rel")
-    D_TYPE[$rel]="$type" D_TYPED[$rel]="$typed" D_DOC[$rel]="$i" D_PLACE[$rel]="${_DC_PLACE[$rel]}"
+    D_TYPE[$rel]="$type" D_TYPED[$rel]="$typed" D_OLD[$rel]="$old" D_DOC[$rel]="$i" D_PLACE[$rel]="${_DC_PLACE[$rel]}"
     D_FM[$rel]=""; [[ -z "$i" ]] || D_FM[$rel]=1
     D_ATT[$rel]="${_DC_ATT[$rel]}" D_ATTKIND[$rel]="${_DC_ATTKIND[$rel]}"
     D_H1[$rel]="${H1[$rel]:-}"
@@ -452,29 +513,22 @@ _doc_find() {
   return 1
 }
 
-# How many documents there are into REPLY, records (logs, transcripts) left out
+# How many documents there are into REPLY, those kept as written (raw: logs, transcripts) left out
 _doc_count() {
   local p n=0
-  for p in "${DOCS[@]}"; do case "${D_TYPE[$p]}" in log|transcript) ;; *) n=$(( n + 1 )) ;; esac; done
+  _doc_quire
+  for p in "${DOCS[@]}"; do _fmt_in "${D_TYPE[$p]}" "$FMT_DOC_RAW" || n=$(( n + 1 )); done
   REPLY=$n
 }
 
-# Whether ADR <path> is frozen (accepted: its body is not edited, FORMAT.md 2.9.4)
-_doc_frozen() { [[ "${D_TYPE[$1]}" == adr && "${D_STATUS[$1]}" == accepted ]]; }
+# Whether document <path> is frozen: of a kind whose body is frozen at its lifecycle's value (the
+# frozen capability: an accepted ADR's body is not edited, FORMAT.md 2.9.4)
+_doc_frozen() {
+  _doc_quire
+  _fmt_in "${D_TYPE[$1]}" "$FMT_DOC_FROZEN" && [[ -n "${D_STATUS[$1]}" ]] && _fmt_in "${D_STATUS[$1]}" "$FMT_DOC_FROZEN_WHEN"
+}
 
 # --- The 2.1 rules ----------------------------------------------------------------------------
-
-# The project's types and status words: _CFG_TYPES (space-separated), CFG_STATUS[type]
-# The status words of <type> into REPLY ("" none checked)
-_doc_status_words() {
-  local t="$1"
-  REPLY=""
-  if [[ -n "${CFG_STATUS[$t]:-}" ]]; then REPLY="${CFG_STATUS[$t]}"; return 0; fi
-  case "$t" in
-    adr) REPLY="$FMT_ADR_STATUS" ;;
-    standard|guide|note|roadmap|deliverable) REPLY="$FMT_DOC_STATUS" ;;
-  esac
-}
 
 # Whether <ref> (a path, with an #anchor maybe) names something of the source: a file; a unit's
 # decision (units/<unit>.md#d<n>) that the units' tool gives (_doc_unit_decisions; its file's
@@ -496,45 +550,60 @@ _doc_ref_ok() {
   return 0
 }
 
-# FORMAT.md 2.9's rules over the documents, into LINT (after _doc_load, _doc_relations)
+# FORMAT.md 2.9's rules over the documents, into LINT (after _doc_load, _doc_relations). A
+# document's own rules are Quire's, by reflection (core's anfs_quire_record_rules over its front
+# matter: its type and kind, the fields its kind has and requires, each value's check, its
+# lifecycle's values): their rows named as dsm's (doc-type, doc-required, field, enum). One written
+# before Quire 3 (type: <its kind>) is read as moved, with a warning (an error in a store at 3.2:
+# dsm migrate --to 3.2 moves a store's). dsm's own are where a document lives (its place, its home),
+# what it references (ref), and its lifecycle's history (frozen, superseded)
 _doc_lint() {
-  local p t i key a typed place known rel wt
-  local -a keys=()
-  known="$FMT_DOC_TYPES ${_CFG_TYPES:-}"
+  local p t i a typed place rel wt f rule lvl msg fm moved=false
+  _doc_quire
+  ! _fmt_at_least "${FMT_DECLARED:-0}" 3.2 || moved=true
   local -A named_sup=()
+  local -a withfm=()
   for p in "${DOCS[@]}"; do
     for a in ${D_SUPERSEDES[$p]}; do named_sup[${a#./}]=1; done
+    [[ -z "${D_DOC[$p]}" ]] || _fmt_in "${D_TYPE[$p]}" "$FMT_DOC_RAW" || withfm+=("$p")
   done
+  # their front matter as JSON, one yq for them all (Quire's rules read it)
+  declare -gA DOC_FM=()
+  [[ ${#withfm[@]} -eq 0 ]] || _doc_front_matters "${withfm[@]}"
   for p in "${DOCS[@]}"; do
     t="${D_TYPE[$p]}" typed="${D_TYPED[$p]}" place="${D_PLACE[$p]}" i="${D_DOC[$p]}"
-    # a log or a transcript is a record: no front matter needed, and its own when it has some
-    [[ "$t" != log && "$t" != transcript ]] || continue
-    # [lint: doc-type]
+    # a log or a transcript is kept as written (raw): no front matter needed, and its own when it
+    # has some
+    ! _fmt_in "$t" "$FMT_DOC_RAW" || continue
+    # [lint: doc-type] where it lives
     if [[ -n "$typed" ]]; then
-      _fmt_in "$t" "$known" || _lint "$p" 1 doc-type warning "type: $t is none of the format's ($FMT_DOC_TYPES) nor the project's (docs.types)"
-      if [[ "$place" == adr && "$t" != adr ]]; then _lint "$p" 1 doc-type error "type: $t in $DOC_ADR_DIR/: it holds ADRs only (type: adr)"
-      elif [[ "$place" == standard && "$t" != standard ]]; then _lint "$p" 1 doc-type error "type: $t in $DOC_STD_DIR/: it holds standards only (type: standard)"
-      elif [[ -n "${D_ATTKIND[$p]}" && -n "$place" && "$place" != "$t" ]]; then
-        _lint "$p" 1 doc-type warning "type: $t, and its part name says $place"
+      if [[ -n "${D_OLD[$p]}" ]]; then
+        if $moved; then _lint "$p" 1 doc-type error "type: $t is Quire 2's: a document is type: document, kind: $t"
+        else _lint "$p" 1 doc-type warning "type: $t is Quire 2's: a document is type: document, kind: $t (dsm migrate --to 3.2 moves the store's)"
+        fi
       fi
-      [[ "$t" != adr || "$place" == adr ]] || _lint "$p" 1 doc-type error "type: adr outside $DOC_ADR_DIR/: an ADR lives there"
-      [[ "$t" != standard || "$place" == standard ]] || _lint "$p" 1 doc-type error "type: standard outside $DOC_STD_DIR/: a standard lives there"
+      if [[ "$place" == adr && "$t" != adr ]]; then _lint "$p" 1 doc-type error "kind: $t in $DOC_ADR_DIR/: it holds ADRs only (kind: adr)"
+      elif [[ "$place" == standard && "$t" != standard ]]; then _lint "$p" 1 doc-type error "kind: $t in $DOC_STD_DIR/: it holds standards only (kind: standard)"
+      elif [[ -n "${D_ATTKIND[$p]}" && -n "$place" && "$place" != "$t" ]]; then
+        _lint "$p" 1 doc-type warning "kind: $t, and its part name says $place"
+      fi
+      [[ "$t" != adr || "$place" == adr ]] || _lint "$p" 1 doc-type error "kind: adr outside $DOC_ADR_DIR/: an ADR lives there"
+      [[ "$t" != standard || "$place" == standard ]] || _lint "$p" 1 doc-type error "kind: standard outside $DOC_STD_DIR/: a standard lives there"
       # a store's glossary is one, its builders': GLOSSARY.md at its root (FORMAT.md 2.13)
-      [[ "$t" != glossary || "$p" == GLOSSARY.md ]] || _lint "$p" 1 doc-type error "type: glossary: a store's glossary is GLOSSARY.md at its root, one a store"
-      [[ "$p" != GLOSSARY.md || "$t" == glossary ]] || _lint "$p" 1 doc-type error "type: $t: GLOSSARY.md is the store's glossary (type: glossary)"
+      [[ "$t" != glossary || "$p" == GLOSSARY.md ]] || _lint "$p" 1 doc-type error "kind: glossary: a store's glossary is GLOSSARY.md at its root, one a store"
+      [[ "$p" != GLOSSARY.md || "$t" == glossary ]] || _lint "$p" 1 doc-type error "kind: $t: GLOSSARY.md is the store's glossary (kind: glossary)"
     fi
     # [lint: untyped]
     if [[ -z "${D_FM[$p]}" && -z "${D_ATTKIND[$p]}" ]]; then
       case "$place" in
         note|adr|standard|guide|release|context)
-          _lint "$p" 1 untyped warning "no front matter: a document in ${p%/*}/ opens with its type (FORMAT.md 2.9.2)" ;;
+          _lint "$p" 1 untyped warning "no front matter: a document in ${p%/*}/ opens with type: document and its kind (FORMAT.md 2.9.2)" ;;
       esac
     fi
-    # [lint: doc-required]
-    if _fmt_in "$t" "$FMT_DOC_DATED" && [[ -z "${D_DATE[$p]}" ]] && { [[ -n "${D_FM[$p]}" ]] || [[ -z "${D_ATTKIND[$p]}" ]]; }; then
-      if [[ "$t" == adr ]]; then _lint "$p" 1 doc-required warning "no created_at: an adr says when it was decided"
-      else _lint "$p" 1 doc-required warning "no created_at: a $t says when it was written"
-      fi
+    # [lint: doc-required] a standalone document of a dated kind with no front matter: when it was
+    # written (with front matter, Quire's required fields below)
+    if [[ -z "${D_FM[$p]}" && -z "${D_ATTKIND[$p]}" && -z "${D_DATE[$p]}" ]] && _fmt_in "$t" "$FMT_DOC_DATED"; then
+      _lint "$p" 1 doc-required warning "no created_at: a $t says when it was written"
     fi
     # its title as written (_doc_title_written's, in no subshell: one a document is seconds over
     # thousands): none, or newlines only (what $(...) made empty)
@@ -543,15 +612,27 @@ _doc_lint() {
       _lint "$p" 1 doc-required warning "no title and no # heading"
     fi
     [[ -n "$i" ]] || continue
-    # [lint: enum] status by type
-    _doc_status_words "$t"
-    if [[ -n "${D_STATUS[$p]}" ]]; then
-      if _fmt_in "$t" "$FMT_DOC_SNAPSHOTS" && [[ -z "${CFG_STATUS[$t]:-}" ]]; then
-        _lint "$p" 1 enum warning "status: a $t has none (its item's state is its lifecycle)"
-      elif [[ -n "$REPLY" ]] && ! _fmt_in "${D_STATUS[$p]}" "$REPLY"; then
-        _lint "$p" 1 enum error "status: ${D_STATUS[$p]} is not one of $REPLY"
-      fi
+    # Quire's rules over its front matter (as moved, when written before Quire 3): a kind of the
+    # project's (docs.types) is no kind of Quire's, its status the project's words (docs.status)
+    fm="${DOC_FM[$p]:-"{}"}"
+    [[ -z "${D_OLD[$p]}" ]] || fm=$(jq -c '.kind = .type | .type = "document"' <<< "$fm")
+    if [[ -n "${CFG_STATUS[$t]:-}" && -n "${D_STATUS[$p]}" ]] && ! _fmt_in "${D_STATUS[$p]}" "${CFG_STATUS[$t]}"; then
+      _lint "$p" 1 enum error "status: ${D_STATUS[$p]} is not one of ${CFG_STATUS[$t]}"
     fi
+    while IFS="$US" read -r f rule lvl msg; do
+      [[ -n "$f" ]] || continue
+      if ! _fmt_in "$t" "$FMT_DOC_TYPES" && _fmt_in "$t" "${_CFG_TYPES:-}"; then
+        [[ "$f" != kind && "$rule" != field ]] || continue
+      fi
+      # the project's words for its status (docs.status), above; an x- key is an extension's (OKF)
+      [[ "$f" != status || -z "${CFG_STATUS[$t]:-}" ]] || continue
+      [[ "$rule" != field || "$f" != x-* ]] || continue
+      case "$rule" in
+        type|kind) rule=doc-type ;;
+        required) rule=doc-required ;;
+      esac
+      _lint "$p" 1 "$rule" "$lvl" "$msg"
+    done < <(anfs_quire_record_rules document "$fm")
     # [lint: ref]
     [[ -z "${D_UNIT[$p]:-}" || -n "${U_FILE[${D_UNIT[$p]}]:-}" ]] || _lint "$p" 1 ref error "unit_id: ${D_UNIT[$p]} is no unit of the store"
     for a in ${D_ITEMS[$p]}; do
@@ -567,14 +648,6 @@ _doc_lint() {
     if [[ "$t" == standard && -n "${named_sup[$p]:-}" && "${D_STATUS[$p]}" != deprecated ]]; then
       _lint "$p" 1 superseded warning "superseded by ${D_SUPBYD[$p]:-another}: a superseded standard is deprecated"
     fi
-    # [lint: field]; a release's or a context's fields beyond 2.9.2's are the tool's that wrote it
-    # (vrm's, cxm's: FORMAT.md 2.9.2)
-    IFS="$US" read -ra keys <<< "${DOC_KEYS[$i]:-}" || true
-    [[ "$t" != release && "$t" != context ]] || keys=()
-    for key in "${keys[@]}"; do
-      [[ "$key" != x-* ]] || continue
-      _fmt_in "$key" "$FMT_DOC_FIELDS" || _lint "$p" 1 field warning "unknown field: $key"
-    done
   done
   # [lint: untyped], a file in a home with no type at all
   for p in "${DOC_UNTYPED[@]}"; do
@@ -582,7 +655,7 @@ _doc_lint() {
     [[ "$p" == */* ]] || continue
     case "$rel" in notes|guides|releases|context|"$DOC_ADR_DIR"|"$DOC_STD_DIR")
       case "${p##*/}" in README.md|readme.md|index.md) continue ;; esac
-      _lint "$p" 1 untyped warning "no type: a document here opens with front matter and its type" ;;
+      _lint "$p" 1 untyped warning "no type: a document here opens with front matter, type: document and its kind" ;;
     esac
   done
   _doc_lint_frozen
@@ -707,16 +780,18 @@ _doc_body_text() {
 _doc_ready() {
   [[ -z "${_DOC_READY:-}" ]] || return 0
   _fmt_config
+  _doc_quire
   _doc_load
   _doc_relations "${1:-}"
   _DOC_READY=1
 }
 
-# dsm doc list [dir]: the documents, DOCUMENT TYPE DATE STATUS UNIT TITLE; --json every key. Logs and
-# transcripts (records, by the hundred) only when --type names them, or with --all. --front-matter:
-# each one's front matter whole in fields (a tool's own keys, nested: vrm's releases), one yq for all
+# dsm doc list [dir]: the documents, DOCUMENT KIND DATE STATUS UNIT TITLE; --json every key. Those
+# kept as written (raw: logs and transcripts, by the hundred) only when --kind names them, or with
+# --all. --front-matter: each one's front matter whole in fields (a tool's own keys, nested: vrm's
+# releases), one yq for all
 _fmt_cmd_doc() {
-  local p rows=() all="${CLI_OPT[all]:-false}" want="${CLI_FILTER[type]:-}" fm=""
+  local p rows=() all="${CLI_OPT[all]:-false}" want="${CLI_FILTER[kind]:-}" fm=""
   local -a ps=()
   _fmt_source "${1:-}"
   _fmt_require_v2
@@ -724,9 +799,9 @@ _fmt_cmd_doc() {
   _doc_ready
   [[ "${CLI_OPT[front-matter]:-false}" != true ]] || fm=true
   for p in "${DOCS[@]}"; do
-    case "${D_TYPE[$p]}" in
-      log|transcript) [[ "$all" == true || "$want" == *"${D_TYPE[$p]}"* ]] || continue ;;
-    esac
+    if _fmt_in "${D_TYPE[$p]}" "$FMT_DOC_RAW"; then
+      [[ "$all" == true || ",$want," == *",${D_TYPE[$p]},"* ]] || continue
+    fi
     ps+=("$p")
   done
   declare -gA DOC_FM=()
@@ -786,7 +861,7 @@ _fmt_cmd_decision() {
   if [[ ${#rows[@]} -gt 0 ]]; then printf '%s\n' "${rows[@]}" | anfs_table; else anfs_table < /dev/null; fi
 }
 
-# The documents of a unit or an item, as show's documents entries (path, type, date, status, title,
+# The documents of a unit or an item, as show's documents entries (path, kind, date, status, title,
 # description, relation: attached, names it, of its items)
 _doc_show_documents() {
   local id="$1" kind="$2" p rel
@@ -801,8 +876,9 @@ _doc_show_documents() {
       for p in ${DOCS_OF[$it]:-}; do [[ " ${ps[*]} " == *" $p "* ]] || ps+=("$p"); done
     done
   fi
+  [[ ${#ps[@]} -eq 0 ]] || _doc_quire
   for p in "${ps[@]}"; do
-    case "${D_TYPE[$p]}" in log|transcript) continue ;; esac
+    ! _fmt_in "${D_TYPE[$p]}" "$FMT_DOC_RAW" || continue
     if [[ "${D_ATT[$p]}" == "$id" ]]; then rel=attached
     elif [[ " ${D_ITEMS[$p]} " == *" $id "* ]]; then rel=names
     elif [[ "$kind" == unit && "${D_ATTKIND[$p]}" == item ]]; then rel=item
@@ -810,7 +886,7 @@ _doc_show_documents() {
     else rel=item
     fi
     anfs_entry --text "${D_TYPE[$p]}: ${D_TITLE[$p]}" documents "$p" "${D_DATE[$p]:-${D_UPDATED[$p]:-}}" \
-      "type=${D_TYPE[$p]}" "created_at=${D_DATE[$p]}" "status=${D_STATUS[$p]}" "title=${D_TITLE[$p]}" \
+      "kind=${D_TYPE[$p]}" "created_at=${D_DATE[$p]}" "status=${D_STATUS[$p]}" "title=${D_TITLE[$p]}" \
       "description=${D_DESC[$p]}" "relation=$rel" "attached_to=${D_ATT[$p]}"
   done
 }
@@ -820,10 +896,10 @@ _doc_show() {
   local p="$1" url="${2:-}" i a
   local -a items=()
   anfs_field id "$p"
-  anfs_field kind document
+  anfs_field kind "${D_TYPE[$p]}" "$([[ -n "${D_TYPED[$p]}" ]] || echo "by its place")"
   anfs_field path "$FMT_SRC/$p"
   anfs_field url "$url"
-  anfs_field type "${D_TYPE[$p]}" "$([[ -n "${D_TYPED[$p]}" ]] || echo "by its place")"
+  anfs_field type document
   anfs_field title "${D_TITLE[$p]}"
   anfs_field description "${D_DESC[$p]}"
   anfs_field created_at "${D_DATE[$p]}"
@@ -981,16 +1057,16 @@ _doc_adr_name() {
   printf -v REPLY '%s%0*d-%s.md' "$pre" "$width" $(( max + 1 )) "$slug"
 }
 
-# dsm doc create --type adr|standard|guide|glossary|note <title...>: the document at its type's home,
-# its front matter written (an ADR: the next number, status proposed, and MADR's sections; the
+# dsm doc create --kind adr|standard|guide|glossary|note <title...>: the document at its kind's home,
+# its front matter written (type: document, its kind; an ADR: the next number, status proposed, and
+# MADR's sections; the
 # glossary: GLOSSARY.md at the root, its shape's first lines, FORMAT.md 2.13). -n: where it would
 # be written, and whether a document is there (a tool's document: its path before it is written), the
 # checks the write makes made (an existing one without --replace: 73), nothing written
 _fmt_cmd_new_doc() {
-  local title="$*" type="${CLI_OPT[type]:-}" unit="${CLI_OPT[unit]:-}" ids="${CLI_OPT[items]:-}"
+  local title="$*" type="${CLI_OPT[kind]:-}" unit="${CLI_OPT[unit]:-}" ids="${CLI_OPT[items]:-}"
   local desc="${CLI_OPT[description]:-}" dir file today body q a name from="${CLI_OPT[from]:-}" text="" commit=false
   local dry=false
-  [[ -n "$type" ]] || cli_usage_err "--type: one of $FMT_DOC_NEW"
   [[ "${CLI_OPT[commit]:-false}" != true ]] || commit=true
   [[ "${CLI_OPT[dry-run]:-false}" != true ]] || dry=true
   $commit || [[ -z "${CLI_OPT[message]:-}${CLI_OPT[trailer]:-}" ]] || cli_usage_err "-m and --trailer are --commit's"
@@ -1010,24 +1086,17 @@ _fmt_cmd_new_doc() {
   _fmt_load
   _fmt_config
   _doc_homes
+  _doc_quire
   if [[ -n "$from" ]] || $dry; then
-    _fmt_in "$type" "$FMT_DOC_NEW $FMT_DOC_TOOLS ${_CFG_TYPES:-}" || cli_usage_err "--type: one of $FMT_DOC_NEW $FMT_DOC_TOOLS${_CFG_TYPES:+ (or of the project: $_CFG_TYPES)}"
+    _fmt_in "$type" "$FMT_DOC_NEW $FMT_DOC_TOOLS ${_CFG_TYPES:-}" || cli_usage_err "--kind: one of $FMT_DOC_NEW $FMT_DOC_TOOLS${_CFG_TYPES:+ (or of the project: $_CFG_TYPES)}"
   else
-    _fmt_in "$type" "$FMT_DOC_NEW ${_CFG_TYPES:-}" || cli_usage_err "--type: one of $FMT_DOC_NEW${_CFG_TYPES:+ (or of the project: $_CFG_TYPES)} ($FMT_DOC_TOOLS: --from)"
+    _fmt_in "$type" "$FMT_DOC_NEW ${_CFG_TYPES:-}" || cli_usage_err "--kind: one of $FMT_DOC_NEW${_CFG_TYPES:+ (or of the project: $_CFG_TYPES)} ($FMT_DOC_TOOLS: --from)"
   fi
   [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next 1 "dsm unit list" "$unit: no such unit"
   ids="${ids//,/ }"
   for a in $ids; do [[ -n "${I_FILE[$a]:-}" || -n "${ALIAS[$a]:-}" ]] || anfs_fail_next 1 "dsm list" "--items $a: no such item"; done
-  case "$type" in
-    adr) dir="$DOC_ADR_DIR" ;;
-    standard) dir="$DOC_STD_DIR" ;;
-    guide) dir=guides ;;
-    glossary) dir=. ;;
-    note) dir=notes ;;
-    release) dir=releases ;;
-    context) dir=context ;;
-    *) dir="${CFG_HOME[$type]:-notes}" ;;
-  esac
+  _doc_home "$type" || REPLY=notes
+  dir="$REPLY"
   _now; printf -v today '%(%Y-%m-%d)T' "$REPLY"
   if [[ -n "$from" ]]; then
     _doc_from "$text" "$type" "$title"; body="$REPLY"
@@ -1051,18 +1120,21 @@ _fmt_cmd_new_doc() {
     [[ ! -e "$file" ]] || exists=true
     [[ "$dir" != . ]] || at="$name"
     _fmt_url doc "$at"
-    if anfs_json_on; then anfs_result path "$file" type "$type" exists? "$exists" url "$REPLY"; return 0; fi
+    if anfs_json_on; then anfs_result path "$file" kind "$type" exists? "$exists" url "$REPLY"; return 0; fi
     printf '%s\n' "$(anfs_display "$file")"
     if $exists; then anfs_info "would write over it (-n: nothing written)"; else anfs_info "would write it (-n: nothing written)"; fi
     return 0
   fi
   if [[ -z "$from" ]]; then
     q="${title//\\/\\\\}"; q="${q//\"/\\\"}"
-    body="---"$'\n'"type: $type"$'\n'"title: \"$q\""$'\n'
+    body="---"$'\n'"type: document"$'\n'"kind: $type"$'\n'"title: \"$q\""$'\n'
     if [[ -n "$desc" ]]; then q="${desc//\\/\\\\}"; q="${q//\"/\\\"}"; body+="description: \"$q\""$'\n'; fi
+    # a dated kind's created_at; a lifecycle's first value (an ADR's proposed, a standard's or a
+    # guide's draft; a note is free: its lifecycle starts unsaid)
+    if _fmt_in "$type" "$FMT_DOC_DATED"; then _now; _rp_iso_now "$REPLY"; body+="created_at: \"$REPLY\""$'\n'; fi
     case "$type" in
-      adr) _now; _rp_iso_now "$REPLY"; body+="created_at: \"$REPLY\""$'\n'"status: proposed"$'\n' ;;
-      standard|guide) body+="status: draft"$'\n' ;;
+      adr|standard|guide)
+        if anfs_quire_lifecycle document "$type" && [[ "$REPLY" == status ]]; then body+="status: ${QL_VALUES%% *}"$'\n'; fi ;;
     esac
     [[ -z "$unit" ]] || body+="unit_id: $unit"$'\n'
     [[ -z "$ids" ]] || body+="item_ids: [${ids// /, }]"$'\n'
@@ -1081,7 +1153,7 @@ _fmt_cmd_new_doc() {
   if $commit; then _doc_commit "$at" "${CLI_OPT[message]:-$type: $title}" $ids; sha="$REPLY"; fi
   _fmt_url doc "$at"
   if anfs_json_on; then
-    if $commit; then anfs_result path "$file" type "$type" url "$REPLY" commit "$sha"; else anfs_result path "$file" type "$type" url "$REPLY"; fi
+    if $commit; then anfs_result path "$file" kind "$type" url "$REPLY" commit "$sha"; else anfs_result path "$file" kind "$type" url "$REPLY"; fi
     return 0
   fi
   printf '%s\n' "$(anfs_display "$file")"
@@ -1091,19 +1163,18 @@ _fmt_cmd_new_doc() {
   fi
 }
 
-# The types a tool writes whole (dsm doc create --from): vrm's release, cxm's context (a tool's
-# record kind, as rsm's reports, is dsm record create's)
-FMT_DOC_TOOLS="release context"
-
-# A document given whole (new doc --from), checked, into REPLY: <text> <type> [<title>
-# [<description>]]. Its front matter must be YAML, a map; its type: is <type> (written first when
-# missing); a dated type's date: is today when missing; <description> its description: when it has
-# none (one there and one given: 64); one of the types a person writes (FMT_DOC_NEW) holds only the
-# format's fields (FMT_DOC_FIELDS), a tool's its own too (FORMAT.md 2.9.2). No front matter: one is
-# made (type, title, description, date, generated). The title: <title>, else its title:, else its
-# first # heading, into DOC_FROM_TITLE; its description into DOC_FROM_DESC
+# A document given whole (new doc --from), checked, into REPLY: <text> <kind> [<title>
+# [<description>]]. Its front matter must be YAML, a map; its type: document and its kind: <kind>
+# (written first when missing; another type or kind refused, 65: one written before Quire 3,
+# type: <kind>, too); a dated kind's created_at: now when missing; <description> its description:
+# when it has none (one there and one given: 64). Then Quire's rules for its kind (core's
+# anfs_quire_record_rules: the fields its kind has and requires, their values): an error refused
+# (65), and for a kind a person writes (not generated) a field its kind has not too (a generated
+# kind's tool writes the fields Quire declares for it). No front matter: one is made (type, kind,
+# title, description, date, generated). The title: <title>, else its title:, else its first #
+# heading, into DOC_FROM_TITLE; its description into DOC_FROM_DESC
 _doc_from() {
-  local text="$1" type="$2" title="$3" desc="${4:-}" fm="" rest json t k bad="" q
+  local text="$1" type="$2" title="$3" desc="${4:-}" fm="" rest json t k q f rule lvl msg
   DOC_FROM_TITLE="" DOC_FROM_DESC=""
   [[ -n "${desc//[[:space:]]/}" ]] || desc=""
   if [[ "$text" == "---"$'\n'* ]]; then
@@ -1113,17 +1184,19 @@ _doc_from() {
     rest="${rest#"$fm"$'\n'---}"
     json=$(yq -p yaml -o json -I=0 '.' <<< "$fm" 2>/dev/null) || anfs_fail 65 "--from: its front matter is not YAML"
     [[ "$(jq -r 'type' <<< "$json")" == object ]] || anfs_fail 65 "--from: its front matter is not a map of fields"
-    # its type: (Quire 3's type: document, its kind:)
-    t=$(jq -r 'if .type == "document" then .kind // "document" else .type // "" end | tostring' <<< "$json")
-    [[ -z "$t" || "$t" == "$type" ]] || cli_usage_err "--from: its type: is $t, not --type's $type"
-    if _fmt_in "$type" "$FMT_DOC_NEW"; then
-      for k in $(jq -r 'keys[]' <<< "$json"); do _fmt_in "$k" "$FMT_DOC_FIELDS" || bad+="${bad:+, }$k"; done
-      [[ -z "$bad" ]] || anfs_fail 65 "--from: $bad: no field of a $type (FORMAT.md 2.9.2: $FMT_DOC_FIELDS)"
+    t=$(jq -r '.type // "" | tostring' <<< "$json") k=$(jq -r '.kind // "" | tostring' <<< "$json")
+    if [[ -n "$t" && "$t" != document ]]; then
+      if [[ "$t" == "$type" ]]; then anfs_fail 65 "--from: type: $t is Quire 2's: a document is type: document, kind: $t"; fi
+      anfs_fail 65 "--from: type: $t: a document is type: document (kind: $type)"
     fi
+    [[ -z "$k" || "$k" == "$type" ]] || cli_usage_err "--from: its kind: is $k, not --kind's $type"
     DOC_FROM_TITLE=$(jq -r '.title // "" | tostring' <<< "$json")
     DOC_FROM_DESC=$(jq -r '.description // "" | tostring' <<< "$json")
     [[ -z "$desc" || -z "$DOC_FROM_DESC" ]] || cli_usage_err "--from: its front matter has a description: give none"
-    [[ -n "$t" ]] || fm="type: $type"$'\n'"$fm"
+    # type: document and its kind, first (kind: after type: when it has one)
+    if [[ -z "$t" ]]; then fm="type: document"$'\n'"kind: $type"$'\n'"$fm"
+    elif [[ -z "$k" ]]; then fm=$(awk -v K="$type" '{ print } !d && /^type[ \t]*:/ { print "kind: " K; d = 1 }' <<< "$fm")
+    fi
     if [[ -n "$desc" ]]; then
       q="${desc//\\/\\\\}"; q="${q//\"/\\\"}"; fm+=$'\n'"description: \"$q\""; DOC_FROM_DESC="$desc"
     fi
@@ -1139,13 +1212,26 @@ _doc_from() {
   [[ -n "${title//[[:space:]]/}" ]] || cli_usage_err "--from: no title (give one, or a title: or a # heading in it)"
   if [[ -z "$fm" ]]; then
     q="${title//\\/\\\\}"; q="${q//\"/\\\"}"
-    fm="type: $type"$'\n'"title: \"$q\""
+    fm="type: document"$'\n'"kind: $type"$'\n'"title: \"$q\""
     if [[ -n "$desc" ]]; then
       q="${desc//\\/\\\\}"; q="${q//\"/\\\"}"; fm+=$'\n'"description: \"$q\""; DOC_FROM_DESC="$desc"
     fi
     if _fmt_in "$type" "$FMT_DOC_DATED"; then _now; _rp_iso_now "$REPLY"; fm+=$'\n'"created_at: \"$REPLY\""; fi
     _dsm_generated; [[ -z "$REPLY" ]] || fm+=$'\n'"$REPLY"
   fi
+  # Quire's rules for its kind, over the front matter as it will be written (a kind of the
+  # project's, docs.types, is no kind of Quire's: its own fields are its)
+  json=$(yq -p yaml -o json -I=0 '.' <<< "$fm" 2>/dev/null) || anfs_fail 65 "--from: its front matter is not YAML"
+  while IFS="$US" read -r f rule lvl msg; do
+    [[ -n "$f" ]] || continue
+    if ! _fmt_in "$type" "$FMT_DOC_TYPES" && _fmt_in "$type" "${_CFG_TYPES:-}"; then
+      [[ "$f" != kind && "$rule" != field ]] || continue
+    fi
+    [[ "$f" != status || -z "${CFG_STATUS[$type]:-}" ]] || continue
+    [[ "$rule" != field || "$f" != x-* ]] || continue
+    [[ "$lvl" == error ]] || { [[ "$rule" == field ]] && ! _fmt_in "$type" "$FMT_DOC_GENERATED"; } || continue
+    anfs_fail 65 "--from: $msg (a $type: quire show document --kind $type)"
+  done < <(anfs_quire_record_rules document "$json")
   while [[ "$rest" == *$'\n' ]]; do rest="${rest%$'\n'}"; done
   REPLY="---"$'\n'"$fm"$'\n'"---"$'\n'
   [[ -z "$rest" ]] || REPLY+=$'\n'"$rest"$'\n'
@@ -1162,8 +1248,9 @@ _doc_commit() {
   _dsm_commit "$msg" "$tr" "$rel"
 }
 
-# dsm doc create --attach research|review|findings <id> [description...]: a typed attachment of
-# an item, items/<id>-<slug>.<type>.md, its front matter written (type, date, the description: what
+# dsm doc create --attach research|review|findings <id> [description...]: an attachment of an item
+# (a kind with the attached capability), items/<id>-<slug>.<kind>.md, its front matter written
+# (type: document, its kind, date, the description: what
 # it concluded). --from: the document whole, its front matter merged or made (_doc_from: type,
 # date, the description given); --replace writes over one there (--from's); -n: where it would
 # write, the checks made, nothing written; --commit: committed, Dsm-Item: <id>. Its type is
@@ -1173,8 +1260,8 @@ _fmt_cmd_new_attach() {
   local from="${CLI_OPT[from]:-}" text="" dry=false commit=false replace=false sha=""
   shift || true
   desc="$*"
-  for o in type name unit items; do
-    [[ -z "${CLI_OPT[$o]:-}" ]] || cli_usage_err "--$o is not --attach's: its type is --attach's, its place and unit its record's"
+  for o in kind name unit items; do
+    [[ -z "${CLI_OPT[$o]:-}" ]] || cli_usage_err "--$o is not --attach's: its kind is --attach's, its place and unit its record's"
   done
   if [[ -n "${CLI_OPT[description]:-}" ]]; then
     [[ -z "${desc//[[:space:]]/}" ]] || cli_usage_err "--attach: a description or --description, not both"
@@ -1184,7 +1271,6 @@ _fmt_cmd_new_attach() {
   [[ "${CLI_OPT[commit]:-false}" != true ]] || commit=true
   [[ "${CLI_OPT[replace]:-false}" != true ]] || replace=true
   $commit || [[ -z "${CLI_OPT[message]:-}${CLI_OPT[trailer]:-}" ]] || cli_usage_err "-m and --trailer are --commit's"
-  _fmt_in "$type" "$FMT_ATTACH_TYPES" || cli_usage_err "--attach: one of $FMT_ATTACH_TYPES"
   [[ -n "$ref" ]] || cli_usage_err "--attach $type <id>: the item it is an attachment of"
   if [[ -n "$from" ]]; then
     if [[ "$from" == - ]]; then text=$(cat)
@@ -1195,6 +1281,9 @@ _fmt_cmd_new_attach() {
   fi
   _fmt_source "${CLI_OPT[source]:-}" "$ref"
   _fmt_require_v2
+  _fmt_config
+  _doc_quire
+  _fmt_in "$type" "$FMT_ATTACH_TYPES" || cli_usage_err "--attach: one of $FMT_ATTACH_TYPES"
   _fmt_load
   _fmt_find "$ref" && [[ "$FOUND" == item ]] || anfs_fail_next 1 "dsm list" "$ref: no such item"
   id="$REPLY"
@@ -1207,14 +1296,14 @@ _fmt_cmd_new_attach() {
     local exists=false
     [[ ! -e "$file" ]] || exists=true
     _fmt_url doc "$rel"
-    if anfs_json_on; then anfs_result id "$id" path "$file" type "$type" exists? "$exists" url "$REPLY"; return 0; fi
+    if anfs_json_on; then anfs_result id "$id" path "$file" kind "$type" exists? "$exists" url "$REPLY"; return 0; fi
     printf '%s\n' "$(anfs_display "$file")"
     if $exists; then anfs_info "would write over it (-n: nothing written)"; else anfs_info "would write it (-n: nothing written)"; fi
     return 0
   fi
   if [[ -z "$from" ]]; then
     _now; _rp_iso_now "$REPLY"
-    body="---"$'\n'"type: $type"$'\n'"created_at: \"$REPLY\""$'\n'
+    body="---"$'\n'"type: document"$'\n'"kind: $type"$'\n'"created_at: \"$REPLY\""$'\n'
     if [[ -n "${desc//[[:space:]]/}" ]]; then q="${desc//\\/\\\\}"; q="${q//\"/\\\"}"; body+="description: \"$q\""$'\n'; fi
     _dsm_generated; [[ -z "$REPLY" ]] || body+="$REPLY"$'\n'
     local word="${type^}"
@@ -1224,8 +1313,8 @@ _fmt_cmd_new_attach() {
   if $commit; then _doc_commit "$rel" "$type: ${I_TITLE[$id]}" "$id"; sha="$REPLY"; fi
   _fmt_url doc "$rel"
   if anfs_json_on; then
-    if $commit; then anfs_result id "$id" path "$file" type "$type" url "$REPLY" commit "$sha"
-    else anfs_result id "$id" path "$file" type "$type" url "$REPLY"; fi
+    if $commit; then anfs_result id "$id" path "$file" kind "$type" url "$REPLY" commit "$sha"
+    else anfs_result id "$id" path "$file" kind "$type" url "$REPLY"; fi
     return 0
   fi
   printf '%s\n' "$(anfs_display "$file")"

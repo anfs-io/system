@@ -36,7 +36,7 @@ machine() {
   store beta bet bbbbbbbbb1 \
     items/bet-b1b1-beta-plan.md "$(item bet-b1b1 'Beta plan' 'Alpha asked for it: alp-a1a1.')" \
     items/bet-b2b2-beta-base.md "$(item bet-b2b2 'Beta base' 'The base.' 'refs:\n  - store_id: aaaaaaaaa1\n    record_id: alp-a1a1\n')" \
-    notes/guide.md '---\ntype: note\ntitle: The guide\n---\n\n# The guide\n'
+    notes/guide.md '---\ntype: document\nkind: note\ntitle: The guide\n---\n\n# The guide\n'
   store gamma dup ccccccccc1 items/dup-0001-gamma-one.md "$(item dup-0001 'Gamma one' 'One.')" \
     items/dup-0003-gamma-three.md "$(item dup-0003 'Gamma three' 'Three.')"
   store delta dup ddddddddd1 items/dup-0002-delta-two.md "$(item dup-0002 'Delta two' 'Two.')" \
@@ -99,7 +99,7 @@ machine() {
 # (a guideline every department follows) was missing
 @test "show of a document: its backlinks from every store, and its own refs" {
   machine
-  file spaces/beta/docs/notes/guide.md '---\ntype: note\ntitle: The guide\nrefs: [{store_id: aaaaaaaaa1, record_id: alp-a2a2}]\n---\n\n# The guide\n'
+  file spaces/beta/docs/notes/guide.md '---\ntype: document\nkind: note\ntitle: The guide\nrefs: [{store_id: aaaaaaaaa1, record_id: alp-a2a2}]\n---\n\n# The guide\n'
   git -C spaces/beta/docs commit -qam "guide: refs"
   run dsm show notes/guide.md --store beta/docs --json
   [ "$status" -eq 0 ]
@@ -147,7 +147,7 @@ machine() {
   dsm index --rebuild spaces/beta/docs >/dev/null
   [ "$(sqlite3 "$db" 'SELECT * FROM links ORDER BY path, line, target_id')" = "$before" ]
   # a new store's prefix: the bare ids of it are links from then on
-  file spaces/beta/docs/notes/new.md '---\ntype: note\ntitle: New\n---\n\nAbout eps-e1e1.\n'
+  file spaces/beta/docs/notes/new.md '---\ntype: document\nkind: note\ntitle: New\n---\n\nAbout eps-e1e1.\n'
   git -C spaces/beta/docs add -A && git -C spaces/beta/docs commit -q -m new
   dsm index spaces/beta/docs >/dev/null
   [ "$(sqlite3 "$db" "SELECT count(*) FROM links WHERE target_id = 'eps-e1e1'")" = 0 ]

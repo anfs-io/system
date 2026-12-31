@@ -2,10 +2,12 @@ version: 0.52.0
 author: rjayroach
 description: "dsm, the document store manager: a space's records, documents and register"
 categories: [ai]
-# anfs: its library and shell helpers; wsm: the spaces the stores are found through
+# anfs: its library and shell helpers; wsm: the spaces the stores are found through; quire: the
+# document type its documents are (quire show document, read through core's lib/anfs/quire.sh)
 depends:
   - core
   - wsm
+  - quire
 # ~/.local/lib/anfs/tools/dsm is one link: dsm's own library (dsm.sh, stores.sh, format/, index/), no other
 # tool's: a tool above dsm reads the stores through dsm's commands (--json; anfs-860hm Q5: commands
 # only, core's library the only shared one). Its commit-msg check is dsm git check commit-msg,
@@ -62,12 +64,15 @@ meta:
     - {name: records, class: state, noun: record}
     # the questions asked of the person about a record (FORMAT.md 2.10): <id>.qa.yml beside it
     - {name: questions, class: record, noun: question, files: ["*/*.qa.yml"]}
+    # the documents: Quire's document type (type: document, its kinds, their fields, lifecycles and
+    # capabilities: quire show document, read through core's lib/anfs/quire.sh), each kind at its
+    # home (files:); none of them listed here
     - name: docs
       class: record
       noun: doc
       files: ["adr/*.md", "standards/*.md", "guides/*.md", "notes/*.md", "releases/*.md",
         "context/*.md", GLOSSARY.md]
-      # its references (FORMAT.md 2.9): dsm's own, though a report's item_ids is a field of the
+      # the references only dsm writes (FORMAT.md 2.9), though a report's item_ids is a field of the
       # same name (the store side, lib/anfs/ownership.sh: a field the store tool declares is its own)
       fields: [item_ids, decision_ids, superseded_ids]
     # roles: the fields dsm reads for what they are (a notice's state; anfs-89xei: one way to read

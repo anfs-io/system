@@ -18,14 +18,14 @@ setup() {
   file docs/README.md "# Docs\n"
   file docs/.anfs/store.yml "format: \"3.1\"\n"
   file docs/items/acme-k3q7-build-the-one.md "---\ntype: item\nid: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\n---\n\n# One\n"
-  file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: research\n---\n\n# Research\n\n![flow](acme-k3q7-build-the-one.research/flow.png)\n"
+  file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: document\nkind: research\n---\n\n# Research\n\n![flow](acme-k3q7-build-the-one.research/flow.png)\n"
   png docs/items/acme-k3q7-build-the-one.research/flow.png
   png docs/items/acme-k3q7-build-the-one.sketch.png
   file docs/items/acme-k3q7-build-the-one.research/plan.svg '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>\n'
   file docs/items/acme-k3q7-build-the-one.research/notes.txt "not an image\n"
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first\nstate: active\n---\n\n# Alpha\n"
   png docs/units/alpha.map.png
-  file docs/notes/idea.md "---\ntype: note\ntitle: An idea\n---\n\n# An idea\n"
+  file docs/notes/idea.md "---\ntype: document\nkind: note\ntitle: An idea\n---\n\n# An idea\n"
   png docs/notes/idea/one.PNG
   png docs/notes/loose.png
   png docs/.anfs/hidden.png

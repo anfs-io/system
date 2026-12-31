@@ -532,7 +532,8 @@ BEGIN {
   nid = split(stem, ip, "-"); fid = (nid >= 2) ? ip[1] "-" ip[2] : stem
   ref = ""; title = ""; kind = ""; state = ""; unit = ""; date = ""; url = ""
   if (type == "doc") {
-    ref = rel; title = (M["title"] != "") ? M["title"] : H; kind = M["type"]
+    # its kind: the kind of a Quire document (type document), else (before Quire 3) its type
+    ref = rel; title = (M["title"] != "") ? M["title"] : H; kind = (M["type"] == "document") ? M["kind"] : M["type"]
     if (BASE != "") url = BASE "/docs/" rel Q
   } else if (type == "qa") {
     it = (M["record_id"] != "") ? M["record_id"] : fid

@@ -32,7 +32,7 @@ small() {
   file s/items/tst-a1b2-brand-kit.md '---\ntype: item\nid: tst-a1b2\ntitle: The brand kit\nkind: plan\nstate: ready\nunit_id: brand\nname: falcon\n---\n\n# The brand kit\n\nThe logo and its backlog. Code: `_sr_cmd` and a->>b.\n'
   file s/items/tst-c3d4-backlog.md '---\ntype: item\nid: tst-c3d4\ntitle: The backlog\nkind: bug\nstate: draft\nunit_id: brand\n---\n\n# The backlog\n\nIt names tst-a1b2, the kit.\n'
   file s/units/brand.md '---\ntype: unit\nid: brand\nobjective: One brand\nstate: active\n---\n\n# brand\n\nThe kit lives here.\n'
-  file s/notes/voice.md '---\ntype: note\ntitle: Our voice\n---\n\n# Our voice\n\nPlain words; the brand speaks like a person.\n'
+  file s/notes/voice.md '---\ntype: document\nkind: note\ntitle: Our voice\n---\n\n# Our voice\n\nPlain words; the brand speaks like a person.\n'
   file s/items/tst-a1b2.qa.yml "type: qa\nitem: tst-a1b2\nrounds:\n  - round: 1\n    questions:\n      - id: Q1\n        prompt: 'Q1: which logo?'\n        type: text\n        state: open\n      - id: Q2\n        prompt: 'Q2: which typeface for the kit?'\n        type: text\n        state: open\n"
   git init -q "$d"
   git -C "$d" add -A

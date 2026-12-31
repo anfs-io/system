@@ -780,8 +780,8 @@ _idx_bodies() {
   printf '%s\0' "$@" | xargs -0 awk -v US="$US" -v RSEP="$RS" "$_IDX_AWK_BODY"
 }
 
-# The documents <path>...: type (the front matter's, else the one an attachment's part name gives
-# it), title (the front matter's, else the first # heading), description, body; an attachment
+# The documents <path>...: type (their kind: the front matter's, else the one an attachment's part
+# name gives it), title (the front matter's, else the first # heading), description, body; an attachment
 # names its item
 _idx_docs_script() {
   local i rel base type title desc item
