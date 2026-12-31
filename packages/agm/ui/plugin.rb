@@ -6,7 +6,8 @@
 # (plugin.read { it.agm.harness.list }; agm's package.yml opens it, meta: {rpc: true}):
 # agm.harness.list, agm.harness.show, agm.installation.validate, agm.hook.list and agm.guard.show (a
 # space's Hooks section), agm.job.list, agm.job.overlap and agm.job.show (Jobs), agm.session.list,
-# show and logs and agm.harness.check (Agents), all --grant read. Its writes are agm's, each a job
+# show and logs and agm.harness.check --space (Agents: Launch agent's choices and its Remote Control
+# box), all --grant read. Its writes are agm's, each a job
 # of the ui's (plugin_act: the ui's checks, then the call): agm.session.create (Start), send
 # (--typed: the message box), open (Open in Terminal) and remove (Stop), agm.harness.login (Sign
 # in). What needs a terminal (agm skip) is shown as the command to run, never called.
@@ -86,7 +87,7 @@ Anfs::Plugin.define("harnesses", label: "Harnesses") do
     r.get "new" do
       next unless here
 
-      Views::Sessions::Launch.new(space: here, result: plugin.read("agm.harness.check"))
+      Views::Sessions::Launch.new(space: here, result: plugin.read("agm.harness.check", { "space" => here }))
     end
     r.on :session_name do |name|
       next unless here
@@ -148,12 +149,14 @@ Anfs::Plugin.define("harnesses", label: "Harnesses") do
 
   # The writes (rugby), each agm's own command; nil refuses (422): a name no path could carry, an
   # empty message. Start: agm session create <harness> --space <space> --shell (the login shell's
-  # environment, as a terminal's), in the space's directory
+  # environment, as a terminal's), in the space's directory, --remote-control as its box says, else
+  # --no-remote-control (by name: the SDK's typed create has neither until its next build)
   action "launch" do |params, anfs|
     harness = params["harness"].to_s
     next unless AgmUi.name?(harness)
 
-    anfs.agm.session.create(harness:, space: params["subject"], shell: true, yes: true)
+    anfs.call("agm.session.create", harness:, space: params["subject"], shell: true,
+                                    **AgmUi.remote_control(params, harness), yes: true)
   end
   # Stop: agm session remove <name> -y (what it started ends too)
   action("stop") { |params, anfs| anfs.agm.session.remove(session: params["subject"], yes: true) }

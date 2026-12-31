@@ -6,17 +6,27 @@
 # status means is agm's word; only its plain words for a person are here.
 module AgmUi
   # A session (agm session list): name is the host's (stable while it lives), session its friendly
-  # name (<space>/<n>, renumbered as others end)
-  Session = Data.define(:session, :name, :space, :harness, :host, :coordinator, :status, :age, :since, :model) do
+  # name (<space>/<n>, renumbered as others end); remote_control (agm session show's) whether it
+  # was started with Remote Control on, remote_control_name its name there
+  Session = Data.define(:session, :name, :space, :harness, :host, :coordinator, :status, :age, :since, :model,
+                        :remote_control, :remote_control_name) do
     def coordinator? = coordinator.to_s == "yes"
     def headless? = host.to_s == "headless"
+    def remote_control? = AgmUi.true?(remote_control) && !remote_control_name.to_s.empty?
   end
 
-  # A harness's readiness (agm harness check): status ready, signed-out, missing, not-installed or
-  # no-host; detail agm's plain words; login whether agm harness login signs it in
-  Ready = Data.define(:harness, :status, :detail, :title, :ready, :login, :fix, :package, :priority) do
-    def ready? = ready == true || ready.to_s == "true"
-    def login? = login == true || login.to_s == "true"
+  # A harness's readiness (agm harness check --space): status ready, signed-out, missing,
+  # not-installed or no-host; detail agm's plain words; login whether agm harness login signs it in;
+  # remote_control whether it declares Remote Control (its title and help the harness's words for
+  # a person), remote_control_default whether agm turns it on for a session of it in the space now
+  # (it would take the coordinator), remote_control_name its name there
+  Ready = Data.define(:harness, :status, :detail, :title, :ready, :login, :fix, :package, :priority,
+                      :remote_control, :remote_control_default, :remote_control_name,
+                      :remote_control_title, :remote_control_help) do
+    def ready? = AgmUi.true?(ready)
+    def login? = AgmUi.true?(login)
+    def remote_control? = AgmUi.true?(remote_control)
+    def remote_control_default? = AgmUi.true?(remote_control_default)
     def installed? = status.to_s != "not-installed"
     def label = title.to_s.empty? ? harness.to_s : title.to_s
   end
@@ -89,4 +99,14 @@ module AgmUi
   end
 
   def name?(value) = NAME.match?(value.to_s)
+
+  # A --json boolean, as RPC gives it (true, or "true")
+  def true?(value) = value == true || value.to_s == "true"
+
+  # What Start asks of agm for Remote Control: on for the harness whose box was ticked
+  # (remote_control[] holds the harnesses ticked), off otherwise, so agm's default is the box's
+  def remote_control(params, harness)
+    ticked = Array(params["remote_control"]).map(&:to_s).include?(harness)
+    ticked ? { remote_control: true } : { no_remote_control: true }
+  end
 end

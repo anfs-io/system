@@ -144,6 +144,27 @@ module Views
                 span(class: "text-xs #{TERM}") { row.detail.to_s }
               end
             end
+            remote_control(row)
+          end
+        end
+      end
+
+      # Remote Control, for a harness that declares it (agm harness check's remote_control): its
+      # box, ticked when agm would turn it on (the session would take the space's coordinator),
+      # the harness's words for it, and the name it goes by
+      def remote_control(row)
+        return unless row.remote_control?
+
+        id = "agm-remote-control-#{row.harness}"
+        div(class: "agm-remote-control -mt-1 ml-7 flex flex-col gap-1", data: { harness: row.harness }) do
+          label(for: id, class: "flex min-h-9 cursor-pointer items-center gap-2 text-sm") do
+            input(type: "checkbox", id:, name: "remote_control[]", value: row.harness, form: FORM,
+                  checked: row.remote_control_default?, aria_describedby: "#{id}-help")
+            span { row.remote_control_title.to_s.empty? ? "Remote Control" : row.remote_control_title }
+          end
+          p(id: "#{id}-help", class: "m-0 text-xs #{TERM}") do
+            plain row.remote_control_help.to_s
+            plain " It is called #{row.remote_control_name} there." unless row.remote_control_name.to_s.empty?
           end
         end
       end
@@ -304,6 +325,7 @@ module Views
               plain "Working in #{@space}"
               plain ", started #{@session.age} ago" unless @session.age.to_s.empty?
             end
+            remote_control
           end
           div(class: "flex flex-wrap gap-2") do
             form(method: "post", action: "#{path}/terminal", class: "m-0") do
@@ -318,6 +340,17 @@ module Views
                                         title: "agm session remove #{@session.session}") { "Stop" }
             end
           end
+        end
+      end
+
+      # Remote Control, when the session was started with it (agm session show's remote_control): the
+      # name to find it by from a phone or the web
+      def remote_control
+        return unless @session.remote_control?
+
+        p(class: "agm-remote m-0 text-sm", title: "Remote Control: #{@session.remote_control_name}") do
+          plain "Remote Control is on: open it from your phone or the web as "
+          strong { @session.remote_control_name }
         end
       end
 

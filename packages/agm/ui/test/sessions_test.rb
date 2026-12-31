@@ -10,13 +10,16 @@
 require "plugin_helper"
 
 class AgmSessionsTest < PluginTest
+  # The Launch dialog's read: agm harness check for the space (its Remote Control there)
+  CHECK = ["agm.harness.check", { "space" => "mine/marketing" }].freeze
+
   def dir = (@dir ||= File.expand_path("..", __dir__))
 
   def fixtures
     @fixtures ||= {
       "agm.session.list" => fixture("session-list.json"),
       "agm.harness.list" => fixture("harness-list.json"),
-      "agm.harness.check" => fixture("harness-check.json"),
+      CHECK => fixture("harness-check.json"),
       "agm.hook.list" => [],
       ["agm.guard.show", { "space" => "mine/marketing" }] => fixture("guard-show-mine-marketing.json"),
       ["agm.session.show", { "session" => "mktid12345-aaaa" }] => fixture("session-show-marketing-1.json"),
@@ -68,7 +71,7 @@ class AgmSessionsTest < PluginTest
   end
 
   test "the dialog: the ready ones to choose, the first chosen; a signed-out one's Sign in; the others' fix" do
-    fixtures["agm.harness.check"] = fixture("harness-check-ready.json")
+    fixtures[CHECK] = fixture("harness-check-ready.json")
     get "/mine/marketing/sessions/new"
 
     assert_predicate last_response, :ok?
@@ -78,12 +81,64 @@ class AgmSessionsTest < PluginTest
                "Ask whoever looks after this computer to run: ppm install -r mine/h2"
     refute_includes body, "Sign in to"
 
-    fixtures["agm.harness.check"] = fixture("harness-check.json")
+    fixtures[CHECK] = fixture("harness-check.json")
+    plugin_app_changed!
     get "/mine/marketing/sessions/new"
 
     assert_has body, "No agent is ready to start yet", "Harness One is not signed in: sign in, then try again",
                'action="/admin/harnesses/h1/login"', "Sign in to Harness One", "takes you to your browser"
     assert_match(/<button[^>]*disabled[^>]*>Start</, body)
+  end
+
+  test "the dialog's Remote Control: a box for a harness that declares it, ticked when agm turns it on" do
+    fixtures[CHECK] = fixture("harness-check-ready.json")
+    get "/mine/marketing/sessions/new"
+
+    box = body[%r{<div class="agm-remote-control.*?</div>}m]
+
+    assert box, body
+    assert_has box, 'data-harness="h1"', 'type="checkbox"', 'name="remote_control[]"', 'value="h1"',
+               'form="agm-launch-form"', "checked", "Remote Control (use it from your phone)",
+               "answer it in the message box.", "It is called mine-marketing there.",
+               'aria-describedby="agm-remote-control-h1-help"'
+    assert_equal 1, body.scan("agm-remote-control ").size
+
+    # not the coordinator's session (another holds it): the box, not ticked
+    rows = fixture("harness-check-ready.json")
+    rows[0]["remote_control_default"] = false
+    fixtures[CHECK] = rows
+    plugin_app_changed!
+    get "/mine/marketing/sessions/new"
+    box = body[%r{<div class="agm-remote-control.*?</div>}m]
+
+    refute_includes box, "checked"
+
+    # a harness that declares none: no box
+    rows[0]["remote_control"] = false
+    plugin_app_changed!
+    get "/mine/marketing/sessions/new"
+
+    refute_includes body, "agm-remote-control"
+    assert_has body, 'value="h1"', ">Start<"
+  end
+
+  # (the view itself: the SDK's typed agm.session.show carries remote_control from its next build,
+  # anfs-ts6zw; until then the route's session has none, and the page says nothing of it)
+  test "a session's page says Remote Control is on, and its name; off: nothing said" do
+    get "/mine/marketing/sessions/mktid12345-aaaa"
+
+    refute_includes body, "Remote Control is on"
+    show = fixture("session-show-marketing-1.json").merge("remote_control" => true,
+                                                          "remote_control_name" => "mine-marketing", "age" => "4m")
+    session = AgmUi.row(show, AgmUi::Session)
+    html = Views::Sessions::Show.new(space: "mine/marketing", name: "mktid12345-aaaa", session:,
+                                     titles: { "h1" => "Harness One" }, result: nil).call
+
+    assert_has html, "Remote Control is on: open it from your phone or the web as", "<strong>mine-marketing</strong>"
+    off = AgmUi.row(show.merge("remote_control" => false, "remote_control_name" => nil), AgmUi::Session)
+
+    refute_includes Views::Sessions::Show.new(space: "mine/marketing", name: "mktid12345-aaaa", session: off,
+                                              titles: {}, result: nil).call, "Remote Control is on"
   end
 
   test "a space's sessions: its own and those under it, by number, harness, status in plain words; no headless" do
@@ -142,6 +197,7 @@ class AgmSessionsTest < PluginTest
   test "the writes: Start, a message (typed), Open in Terminal, Stop, Sign in, each agm's command as a job" do
     token = csrf_token("/mine/marketing/sessions/mktid12345-aaaa")
     write "/mine/marketing/sessions", { "harness" => "h1" }, method: :post, token: token
+    write "/mine/marketing/sessions", { "harness" => "h1", "remote_control" => ["h1"] }, method: :post, token: token
     write "/mine/marketing/sessions/mktid12345-aaaa/messages", { "text" => "  read the brief  " }, method: :post,
                                                                                                    token: token
     write "/mine/marketing/sessions/mktid12345-aaaa/terminal", {}, method: :post, token: token
@@ -150,7 +206,9 @@ class AgmSessionsTest < PluginTest
 
     assert_equal [
       ["launch", "agm.session.create",
-       { "harness" => "h1", "space" => "mine/marketing", "shell" => true, "yes" => true }],
+       { "harness" => "h1", "space" => "mine/marketing", "shell" => true, "no_remote_control" => true, "yes" => true }],
+      ["launch", "agm.session.create",
+       { "harness" => "h1", "space" => "mine/marketing", "shell" => true, "remote_control" => true, "yes" => true }],
       ["send", "agm.session.send", { "to" => "mktid12345-aaaa", "text" => ["read the brief"], "typed" => true,
                                      "yes" => true }],
       ["open", "agm.session.open", { "session" => "mktid12345-aaaa", "yes" => true }],
