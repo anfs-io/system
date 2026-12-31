@@ -163,6 +163,31 @@ _wim_lint_validates() {
   done < <(_wim_validates "$f")
 }
 
+# What the item type's declarations derive, over the loaded store (_wim_derive): [lint: inherit]
+# an item whose own value of an inherited field (x-quire-inherit: epic_id) is not the one its
+# parent has (its subtasks inherit its own: a warning); [lint: rollup] a rollup record (an epic)
+# written done that is not done by what is under it (done is derived, never written: a warning)
+_wim_lint_derived() {
+  local id f via p own up
+  _wim_derive
+  for id in "${ITEMS[@]}"; do
+    for f in "${!WM_INHERIT[@]}"; do
+      via="${WM_INHERIT[$f]}"
+      _wim_link_of "$id" "$f"; own="$REPLY"
+      [[ -n "$own" ]] || continue
+      _wim_link_of "$id" "$via"; p="$REPLY"
+      [[ -n "$p" && -n "${I_FILE[$p]:-}" ]] || continue
+      _wim_value_of "$p" "$f"; up="$REPLY"
+      [[ -z "$up" || "$up" == "$own" ]] ||
+        _lint "${I_FILE[$id]}" 1 inherit warning "$f: $own, not its $via $p's ($up): its own stands; wim update $id $f=- to inherit it"
+    done
+    [[ -n "${RU_TOTAL[$id]+x}" ]] || continue
+    [[ "${WM_CATEGORY[${I_STATE[$id]}]:-}" == "done" ]] || continue
+    (( RU_TOTAL[$id] > 0 && RU_DONE[$id] == RU_TOTAL[$id] )) && continue
+    _lint "${I_FILE[$id]}" 1 rollup warning "state: ${I_STATE[$id]}, written; a ${I_KIND[$id]}'s done is derived (${RU_DONE[$id]} of ${RU_TOTAL[$id]} under it done or dropped): wim update $id state=<an open state>"
+  done
+}
+
 # The store's quire.yml (egret, anfs-ucbxp), [lint: quire]: what _wim_quire found wrong in it, an
 # error each (that key is not applied: Quire's own values stand)
 _wim_lint_quire() {
@@ -330,6 +355,8 @@ _wim_lint() {
       fi
     done
   done
+  # what Quire's declarations derive (crag Q2, Q5), [lint: inherit] and [lint: rollup], warnings
+  _wim_lint_derived
   # the store's model (its quire.yml's item.validates), [lint: validates]: each item that breaks a
   # rule, a fail naming it
   _wim_lint_validates

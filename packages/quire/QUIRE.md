@@ -34,7 +34,9 @@ An item is a unit of work in a document store: a plan, a bug, an idea, a task or
 outcome that crosses units (crag, anfs-e1zqi, Q1: an item kind, since it moves through the
 workflow). An epic has no unit of its own; the items in it name it in `epic_id`, the narrowest
 (a child epic, when it has them), and a child epic names its epic in `parent_id` (Q2: `parent_id`
-for the same kind, `<kind>_id` for another). An epic is done when its items are (derived: crag).
+for the same kind, `<kind>_id` for another). A subtask with no `epic_id` is in its parent's epic
+(`x-quire-inherit`). An epic is done when the items under it are, its progress theirs: the
+`rollup` capability (below), derived, never written.
 
 | Field | Required | What it means |
 |---|---|---|
@@ -184,8 +186,8 @@ name no record of a store: plain values.
   the item), backlinks; a report's name, an item's reports.
 - **The store engine's**: `path`, `sections`, `url`, `files`, `links_to`, the id's grammar, where a
   record's file is and how its front matter is written.
-- **Not yet**: units and their catalogs (FORMAT.md 2.2, 2.7), an epic's derived progress and
-  order (crag, anfs-e1zqi), questions (2.10), references' resolving and attachments.
+- **Not yet**: units and their catalogs (FORMAT.md 2.2, 2.7), questions (2.10), references'
+  resolving and attachments.
 
 ## Associations: x-quire-association
 
@@ -203,7 +205,30 @@ ignores; the `quire` namespace keeps it apart from other tools' keys. Its keys a
 | `kind` | the target is of this kind of its type (STI's role: `epic_id`'s `epic`), checked on write |
 | `same_kind` | the target is of the record's own kind (a self-reference, `parent_id`); a chain back to the record is refused |
 
-Beside it, `x-quire-kinds: [<kind>...]` on a field: the kinds that have it (none: every kind).
+Beside it, `x-quire-kinds: [<kind>...]` on a field: the kinds that have it (none: every kind);
+and `x-quire-inherit: <field>`: a record with no value of its own has the value of the record that
+`<field>` names, up the chain (`epic_id`'s `parent_id`: a subtask is in its parent's epic; crag
+Q2), derived by the tool, never written, and present to a store's `validates`.
+
+## Capabilities
+
+A type's `<type>.yml` declares its kinds' behaviours as **capabilities** (crag Q10), so a tool
+binds to the capability, never to a kind's name:
+
+```yaml
+capabilities:
+  rollup:
+    kinds: [epic]
+    under: [epic_id, parent_id]
+```
+
+- `rollup`: a record of these kinds is done when every record under it is done or dropped (none
+  under it: not done), its progress `n/m` counted over them, both derived and never written
+  (crag Q5: the person sets its intent, an open state or dropped; a done set by hand is refused).
+  A record is under the first record its `under:` fields name, in that order (an inherited value
+  included), and so on up; a record of a rollup kind counts none of its own (its records count).
+
+`quire show <type> --json` gives them as `capabilities`.
 
 The macro is never declared: it comes from the field's shape. An id is `belongs_to`; an array of
 ids has many by ids; their inverses are has many, and has many by who lists me. The item declares:

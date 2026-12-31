@@ -57,8 +57,12 @@ _wim_in() { [[ " $2 " == *" $1 "* ]]; }
 # validates, the SDK's models read the same). The schema's references to items, by reflection
 # (x-quire-association, class_name item, one id): WM_REF[<field>] (what its target must be: a kind,
 # @same the item's own kind, "" any); WM_FIELD_KINDS[<field>] (x-quire-kinds: the kinds that have
-# it; none: every kind). quire missing or failing: 69
-declare -A WM_CATEGORY=() WM_MOVES=() WM_REF=() WM_FIELD_KINDS=()
+# it; none: every kind); WM_INHERIT[<field>] (x-quire-inherit: the field through which a record
+# with none of its own inherits it). The kinds' capabilities (item.yml's capabilities, crag Q10):
+# WM_ROLLUP_KINDS (rollup's kinds, space-separated), WM_ROLLUP_UNDER (its under: fields, in
+# order); WM_DONE_STATE, the first state of the done category (a derived done's). quire missing
+# or failing: 69
+declare -A WM_CATEGORY=() WM_MOVES=() WM_REF=() WM_FIELD_KINDS=() WM_INHERIT=()
 WM_QPROB=()
 # jq: the store's quire.yml ($q, null none) over Quire's type (.): P lines (its problems), then M
 # (the merged type, JSON)
@@ -148,7 +152,8 @@ _wim_quire() {
     WM_QPROB+=("quire.yml: words: ${WM_WORDS#"$WM_SRC/"}: no such file in the store"); WM_WORDS=""
   fi
   WM_ITEM_SCHEMA="" WM_QUIRE_JSON="$json" WM_CLOSED="" WM_QUEUE="" WM_VALIDATES="{}"
-  WM_CATEGORY=() WM_MOVES=() WM_REF=() WM_FIELD_KINDS=()
+  WM_ROLLUP_KINDS="" WM_ROLLUP_UNDER="" WM_DONE_STATE=""
+  WM_CATEGORY=() WM_MOVES=() WM_REF=() WM_FIELD_KINDS=() WM_INHERIT=()
   while IFS=$'\t' read -r t v; do
     case "$t" in
       K) WM_KINDS="$v" ;;
@@ -162,6 +167,9 @@ _wim_quire() {
       VV) WM_VALIDATES="$v" ;;
       R) WM_REF[${v%%=*}]="${v#*=}" ;;
       O) WM_FIELD_KINDS[${v%%=*}]="${v#*=}" ;;
+      H) WM_INHERIT[${v%%=*}]="${v#*=}" ;;
+      RK) WM_ROLLUP_KINDS="$v" ;;
+      RU) WM_ROLLUP_UNDER="$v" ;;
     esac
   done < <(jq -r '"K\t" + (.kinds | join(" ")), "S\t" + (.states | map(.name) | join(" ")),
       "F\t" + (.fields | join(" ")), "DK\t" + (.default_kind // ""), "DS\t" + (.default_state // ""),
@@ -170,10 +178,13 @@ _wim_quire() {
       (.schema.properties // {} | to_entries[] | .key as $k | .value as $f | ($f["x-quire-association"] // {}) as $a
         | (select($a.class_name == "item" and ($f.type // "string") != "array" and ($a.external // false) == false)
             | "R\t\($k)=" + (if $a.same_kind == true then "@same" else ($a.kind // "") end)),
-          (select(($f["x-quire-kinds"] // null) | type == "array") | "O\t\($k)=" + ($f["x-quire-kinds"] | join(" "))))' <<< "$json" 2>/dev/null)
+          (select(($f["x-quire-kinds"] // null) | type == "array") | "O\t\($k)=" + ($f["x-quire-kinds"] | join(" "))),
+          (select(($f["x-quire-inherit"] // null) | type == "string") | "H\t\($k)=" + $f["x-quire-inherit"])),
+      "RK\t" + ((.capabilities.rollup.kinds // []) | join(" ")), "RU\t" + ((.capabilities.rollup.under // []) | join(" "))' <<< "$json" 2>/dev/null)
   [[ -n "${WM_KINDS:-}" && -n "${WM_STATES:-}" && -n "${WM_ITEM_FIELDS:-}" ]] ||
     anfs_fail 69 "quire's item type has no kinds, states or fields: ppm install anfs/quire"
   for t in $WM_STATES; do
+    [[ -n "$WM_DONE_STATE" || "${WM_CATEGORY[$t]}" != "done" ]] || WM_DONE_STATE="$t"
     case "${WM_CATEGORY[$t]}" in
       done|dropped) WM_CLOSED+="${WM_CLOSED:+ }$t" ;;
       open) WM_QUEUE="$t" ;;
@@ -190,6 +201,75 @@ _wim_link_of() {
   local w
   REPLY=""
   for w in ${I_LINKS[$1]:-}; do [[ "${w%%=*}" != "$2" ]] || { REPLY="${w#*=}"; return 0; }; done
+}
+
+# What the item type's declarations derive of the loaded store's items (crag Q2, Q5), never
+# written, as views.sql derives it: WM_INH[<id>] the values an item inherits (field=value words:
+# each x-quire-inherit field its kind has and it has none of, from the first record up the chain
+# its through field names that has one); for each record of a rollup kind (capabilities.rollup),
+# RU_TOTAL[<id>] the records under it of no rollup kind (a record is under the first record its
+# under: fields name, an inherited value included, and so on up) and RU_DONE[<id>] those done or
+# dropped. Once a load (WM_DERIVED, _wim_reset clears it)
+_wim_derive() {
+  [[ -z "${WM_DERIVED:-}" ]] || return 0
+  _wim_quire
+  declare -gA WM_INH=() RU_TOTAL=() RU_DONE=()
+  local id f via n seen
+  for id in "${ITEMS[@]}"; do
+    for f in "${!WM_INHERIT[@]}"; do
+      via="${WM_INHERIT[$f]}"
+      _wim_link_of "$id" "$f"; [[ -z "$REPLY" ]] || continue
+      [[ -z "${WM_FIELD_KINDS[$f]:-}" ]] || _wim_in "${I_KIND[$id]}" "${WM_FIELD_KINDS[$f]}" || continue
+      _wim_link_of "$id" "$via"; n="$REPLY" seen=" $id "
+      while [[ -n "$n" && -n "${I_FILE[$n]:-}" && "$seen" != *" $n "* ]]; do
+        seen+="$n "
+        _wim_link_of "$n" "$f"
+        if [[ -n "$REPLY" ]]; then WM_INH[$id]+="${WM_INH[$id]:+ }$f=$REPLY"; break; fi
+        _wim_link_of "$n" "$via"; n="$REPLY"
+      done
+    done
+  done
+  if [[ -n "$WM_ROLLUP_KINDS" ]]; then
+    for id in "${ITEMS[@]}"; do
+      if _wim_in "${I_KIND[$id]}" "$WM_ROLLUP_KINDS"; then RU_TOTAL[$id]="${RU_TOTAL[$id]:-0}" RU_DONE[$id]="${RU_DONE[$id]:-0}"; continue; fi
+      n="$id" seen=" $id "
+      while _wim_up_of "$n" && n="$REPLY" && [[ -n "${I_FILE[$n]:-}" && "$seen" != *" $n "* ]]; do
+        seen+="$n "
+        _wim_in "${I_KIND[$n]}" "$WM_ROLLUP_KINDS" || continue
+        RU_TOTAL[$n]=$(( ${RU_TOTAL[$n]:-0} + 1 ))
+        RU_DONE[$n]="${RU_DONE[$n]:-0}"
+        ! _wim_in "${I_STATE[$id]}" "$WM_CLOSED" || RU_DONE[$n]=$(( ${RU_DONE[$n]} + 1 ))
+      done
+    done
+  fi
+  WM_DERIVED=1
+}
+
+# Item <id>'s value of <field>, its own or inherited (WM_INH: _wim_derive), into REPLY
+_wim_value_of() {
+  local w
+  _wim_link_of "$1" "$2"
+  [[ -z "$REPLY" ]] || return 0
+  for w in ${WM_INH[$1]:-}; do [[ "${w%%=*}" != "$2" ]] || { REPLY="${w#*=}"; return 0; }; done
+}
+
+# The record item <id> is under (the first of the rollup capability's under: fields it has a
+# value of, its own or inherited), into REPLY; 1 none
+_wim_up_of() {
+  local f
+  for f in $WM_ROLLUP_UNDER; do
+    _wim_value_of "$1" "$f"
+    [[ -z "$REPLY" ]] || return 0
+  done
+  return 1
+}
+
+# Whether item <id> is of a rollup kind whose done is derived now: an open state, records under
+# it, every one done or dropped (_wim_derive's)
+_wim_rollup_done() {
+  local id="$1"
+  [[ -n "${RU_TOTAL[$id]+x}" ]] && (( RU_TOTAL[$id] > 0 && RU_DONE[$id] == RU_TOTAL[$id] )) &&
+    ! _wim_in "${I_STATE[$id]}" "$WM_CLOSED"
 }
 
 # Whether item <id> (of kind <kind>; "" a new one) may name <value> in <field>, a reference to an
@@ -226,10 +306,12 @@ _wim_ref_check() {
 }
 
 # jq: the store's validations (its quire.yml's item.validates, $v) over records [{id, file,
-# fields}] (dsm record list's rows), each state's category $cat and the kinds that have each
-# field $fk (x-quire-kinds): a line for each rule an item breaks, id US file US field US message
-# US the rule (Rails' messages, as the SDK's models give them). A field is validated on the kinds
-# that have it, a rule only while if: or unless: holds (the state's category)
+# fields}] (dsm record list's rows), each state's category $cat, the kinds that have each
+# field $fk (x-quire-kinds) and the values each record inherits $inh ({id: {field: value}},
+# x-quire-inherit: a subtask's epic is present): a line for each rule an item breaks, id US file
+# US field US message US the rule (Rails' messages, as the SDK's models give them). A field is
+# validated on the kinds that have it, a rule only while if: or unless: holds (the state's
+# category), on its value or, with none of its own, the one it inherits
 # shellcheck disable=SC2016
 _WIM_JQ_VALIDATES='
 def blank: . == null or . == "" or (type == "array" and length == 0);
@@ -239,7 +321,7 @@ def len: if type == "string" then length else tostring | length end;
 | $v | to_entries[] | .key as $k | .value as $rule
 | select(($fk[$k] // null) == null or ($fk[$k] | index([$f.kind | tostring])) != null)
 | select(($rule.if == null or $rule.if == $c) and ($rule.unless == null or $rule.unless != $c))
-| ($f[$k]) as $x
+| ($f[$k] // (($inh[$r.id // "" | tostring] // {})[$k])) as $x
 | ([(if $rule.if then "if \($rule.if)" else empty end), (if $rule.unless then "unless \($rule.unless)" else empty end)] | join(" ")) as $when
 | ((if ($rule.presence // false) and ($x | blank) then ["presence", "can'"'"'t be blank"] else empty end),
    (if ($x | blank) then empty else
@@ -253,15 +335,32 @@ def len: if type == "string" then length else tostring | length end;
 | [$r.id, ($r.file // ""), $k, .[1], (.[0] + (if $when != "" then ", " + $when else "" end))] | join("\u001f")'
 
 # The store's validations (WM_VALIDATES) over the records of JSON file <f> (dsm record list's
-# rows): _WIM_JQ_VALIDATES's lines on stdout; none when the store declares none
+# rows), [inh] what they inherit (JSON, {id: {field: value}}; default the loaded store's,
+# _wim_derive's): _WIM_JQ_VALIDATES's lines on stdout; none when the store declares none
 _wim_validates() {
   _wim_quire
   [[ "$WM_VALIDATES" != "{}" ]] || return 0
+  local inh="${2:-}"
+  if [[ -z "$inh" ]]; then _wim_inherited_json; inh="$REPLY"; fi
   local st cat="{}"
   for st in $WM_STATES; do cat=$(jq -c --arg s "$st" --arg c "${WM_CATEGORY[$st]}" '.[$s] = $c' <<< "$cat"); done
   local fk="{}" k
   for k in "${!WM_FIELD_KINDS[@]}"; do fk=$(jq -c --arg k "$k" --arg v "${WM_FIELD_KINDS[$k]}" '.[$k] = ($v | split(" "))' <<< "$fk"); done
-  jq -r --argjson v "$WM_VALIDATES" --argjson cat "$cat" --argjson fk "$fk" "$_WIM_JQ_VALIDATES" "$1"
+  jq -r --argjson v "$WM_VALIDATES" --argjson cat "$cat" --argjson fk "$fk" --argjson inh "$inh" "$_WIM_JQ_VALIDATES" "$1"
+}
+
+# What the loaded store's items inherit (_wim_derive's WM_INH) as JSON, {id: {field: value}}, into
+# REPLY ({} when the store is not loaded)
+_wim_inherited_json() {
+  local id w out=""
+  REPLY="{}"
+  [[ -n "${WM_LOADED:-}" ]] || return 0
+  _wim_derive
+  for id in "${!WM_INH[@]}"; do
+    for w in ${WM_INH[$id]}; do out+="$id"$'\t'"${w%%=*}"$'\t'"${w#*=}"$'\n'; done
+  done
+  [[ -n "$out" ]] || return 0
+  REPLY=$(jq -Rsc 'split("\n") | map(select(. != "") | split("\t")) | reduce .[] as $e ({}; .[$e[0]][$e[1]] = $e[2])' <<< "$out")
 }
 
 # The store's categories as SQL rows for the views (temp.wim_cat: views.sql), into REPLY: an
@@ -274,6 +373,11 @@ _wim_cat_sql() {
     n=$(( n + 1 ))
     _wim_sqlq "$st"; a="$REPLY"
     _wim_sqlq "${WM_CATEGORY[$st]}"; out+="INSERT OR REPLACE INTO wim_cat VALUES ($q, $a, $REPLY, $n);"$'\n'
+  done
+  # the kinds with the rollup capability (a row says the store's: none read as Quire's default)
+  out+="INSERT OR REPLACE INTO wim_rollup VALUES ($q, '');"$'\n'
+  for st in $WM_ROLLUP_KINDS; do
+    _wim_sqlq "$st"; out+="INSERT OR REPLACE INTO wim_rollup VALUES ($q, $REPLY);"$'\n'
   done
   REPLY="$out"
 }
@@ -458,6 +562,7 @@ _wim_views_run() {
   shift 3
   _wim_dsm record list "${WM_LARGS[@]}" "$@" --sql - > "$f" <<< "CREATE TEMP TABLE wim_ext(entry TEXT PRIMARY KEY, kind TEXT, own TEXT);
 CREATE TEMP TABLE wim_cat(source TEXT, state TEXT, category TEXT, n INTEGER, PRIMARY KEY (source, state));
+CREATE TEMP TABLE wim_rollup(source TEXT, kind TEXT, PRIMARY KEY (source, kind));
 ${WM_VEXT:-}
 $cat
 SELECT '%', value FROM dsm_params WHERE key = 'source';
@@ -470,7 +575,7 @@ _wim_sqlq() { REPLY="'${1//\'/\'\'}'"; }
 
 # The globals of _wim_load, empty
 _wim_reset() {
-  UNITS=() ITEMS=() LINT=() WM_DUP=() WM_UCOMMITS=() GR_UNK=() GR_FEED=""
+  UNITS=() ITEMS=() LINT=() WM_DUP=() WM_UCOMMITS=() GR_UNK=() GR_FEED="" WM_DERIVED=""
   declare -gA U_FILE=() U_PATH=() U_URL=() U_STATE=() U_OBJ=() U_TAGS=() U_KEYS=() U_TITLE=() U_BLOB=() U_COMMIT=()
   declare -gA I_FILE=() I_PATH=() I_URL=() I_BLOB=() I_TITLE=() I_KIND=() I_STATE=() I_UNIT=() I_BLOCKED_BY=() I_NEEDS=()
   declare -gA I_ALIAS=() I_WORD=() I_CREATED=() I_CLOSED=() I_PRIORITY=() I_TAGS=() I_REPOS=() I_KEYS=() I_LINKS=()

@@ -55,14 +55,16 @@ cli_cmd "type show" "A document type: its kinds, workflow states, tags and field
 A standard document type of Quire (QUIRE.md): its kinds, its workflow states
 each in one of the four categories (open, active, done, dropped: a tool binds
 to the category, never the state's name), the defaults, the tag namespaces
-with a meaning, and its fields. --json adds schema: the JSON Schema of its
+with a meaning, its kinds' capabilities (a behaviour declared, as rollup:
+its kinds and the fields that put a record under another, as declared), and
+its fields. --json adds schema: the JSON Schema of its
 stored front matter, whole (its x-quire-association keys, the fields that hold
 references, and its \$defs). A document store's own values are applied by the
 tool that keeps the type (wim for items, rsm for reports), never here." --arg "type" \
   --example "quire show item  # the item, as text" \
   --example "quire show item --json  # with its schema" \
   --example "quire show report  # a report: no kinds, no workflow" \
-  --detail "name:Name title version# description kinds[] default_kind states[name,category] default_state categories[] tags[tag,on,means] fields[] schema{}:-"
+  --detail "name:Name title version# description kinds[] default_kind states[name,category] default_state categories[] tags[tag,on,means] capabilities{} fields[] schema{}:-"
 anfs_config_declare
 cli_standard
 
@@ -89,7 +91,7 @@ cmd_show() {
   [[ " $types " == *" $type "* ]] || anfs_fail_next 1 "quire show item" "no document type $type: one of ${types// /, }"
   [[ -f "$_QUIRE_DATA/$type.yml" ]] || anfs_fail 69 "$(anfs_display "$_QUIRE_DATA/$type.yml") is missing: install anfs/quire again (ppm install anfs/quire)"
   local -a kinds=() states=() cats=() tags=() fields=()
-  local name="" title="" version="" desc="" dkind="" dstate="" schema="" rows
+  local name="" title="" version="" desc="" dkind="" dstate="" schema="" caps="{}" rows
   # one yq over both files: a row per value, the schema as one line of JSON last
   rows=$(yq ea -r '
       (select(fi == 0) | "N\t" + (.name // "")),
@@ -102,6 +104,7 @@ cmd_show() {
       (select(fi == 0) | "DS\t" + (.default_state // "")),
       (select(fi == 0) | .categories[] | "C\t" + .),
       (select(fi == 0) | .tags[] | "G\t" + .tag + "\t" + .on + "\t" + .means),
+      (select(fi == 0) | "PJ\t" + ((.capabilities // {}) | @json)),
       (select(fi == 1) | .properties | keys | .[] | "F\t" + .),
       (select(fi == 1) | "J\t" + @json)' "$_QUIRE_DATA/$type.yml" "$_QUIRE_DATA/$type.schema.yml" 2>/dev/null) ||
     anfs_fail 69 "the document type $type's files do not read: install anfs/quire again (ppm install anfs/quire)"
@@ -117,6 +120,7 @@ cmd_show() {
       DS) dstate="$k" ;;
       C) cats+=("$k") ;;
       G) tags+=("$k$ANFS_US$v$ANFS_US$n") ;;
+      PJ) caps="$k" ;;
       F) fields+=("$k") ;;
       J) schema="$k" ;;
     esac
@@ -138,6 +142,7 @@ cmd_show() {
     IFS="$ANFS_US" read -r tag on means <<< "$t"
     anfs_entry tags "$tag" "$means" on="$on" means="$means"
   done
+  anfs_block capabilities "$caps" --json
   anfs_items fields "${fields[@]}"
   anfs_block schema "$schema" --json
   anfs_detail

@@ -134,8 +134,11 @@ that crosses units, ordered against other epics and done when its items are (der
 one unit and at most one epic, and the groups inside an epic are **child epics** (anfs-pfjaa Q30).
 An epic is an item of kind `epic` (2.3; crag, anfs-e1zqi, Q1): in `items/`, it moves through the
 workflow as any item, has no unit of its own (it crosses them), and its items name it in `epic_id`;
-a child epic names its epic in `parent_id`. DELIVERABLE.md's milestones (5) fold into epics
-(crag Q8).
+a child epic names its epic in `parent_id`. A subtask with no `epic_id` is in its parent's epic
+(up the chain: Quire's `x-quire-inherit`), derived, never written. An epic's progress is the items
+under it (through `epic_id`, inherited or its own, and its child epics) done or dropped of all, and
+it is done when they all are: derived from Quire's `rollup` capability, never written (crag Q5).
+DELIVERABLE.md's milestones (5) fold into epics (crag Q8).
 
 Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `## Decisions` (3);
 `## Open questions`; `## Completion criteria`; and the generated list of its items, between two comment lines that `wim unit render` rewrites (the marker's words are the format's, from before the command's name changed):

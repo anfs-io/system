@@ -410,6 +410,12 @@ _wim_cmd_list() {
   _wim_needs_filter
   _wim_ref_filter epic_id
   _wim_ref_filter parent_id
+  # --epic_id: the epic an item is in, its own or inherited from its parent (x-quire-inherit:
+  # the list's effective_epic_id)
+  if [[ -n "${CLI_FILTER[epic_id]:-}" ]]; then
+    CLI_FILTER[effective_epic_id]="${CLI_FILTER[effective_epic_id]:+${CLI_FILTER[effective_epic_id]}$'\n'}${CLI_FILTER[epic_id]}"
+    unset 'CLI_FILTER[epic_id]'
+  fi
   if [[ "${CLI_OPT[up]:-false}" == true ]]; then
     [[ -z "${CLI_OPT[at]:-}" ]] || cli_usage_err "--at reads one store's past: not with --up"
     if [[ -z "${CLI_COLUMNS:-}" ]] && ! anfs_json_on && [[ "${_ANFS_TABLE:-}" != json ]]; then
@@ -434,7 +440,7 @@ SELECT '!', $src FROM wim_row_commits LIMIT 1;"
   if [[ "$1" == json ]]; then
     REPLY+=$'\n'"SELECT '=', $src;"$'\n'"SELECT coalesce(group_concat(json, ','), '') FROM (SELECT json FROM wim_list_json ORDER BY n);"
   else
-    REPLY+=$'\n'"SELECT '@', $src;"$'\n'"SELECT id, name, kind, state, progress, unit_id, title, path, needs, needs_line, needs_at, blocked_by_ids, blocks, created_at, closed_at, priority, tags, repo_names, merged, unmerged, branches, commits, done_tasks_count, tasks_count, url, store, blocked, depth, unblocks_count, version, epic_id, parent_id FROM wim_list_rows ORDER BY n;"
+    REPLY+=$'\n'"SELECT '@', $src;"$'\n'"SELECT id, name, kind, state, progress, unit_id, title, path, needs, needs_line, needs_at, blocked_by_ids, blocks, created_at, closed_at, priority, tags, repo_names, merged, unmerged, branches, commits, done_tasks_count, tasks_count, url, store, blocked, depth, unblocks_count, version, epic_id, parent_id, effective_epic_id, rollup_count, rollup_done_count FROM wim_list_rows ORDER BY n;"
   fi
 }
 
@@ -563,24 +569,40 @@ _wim_rows() {
 
 # The list's rows of the loaded store, one anfs_row each
 _wim_list_rows() {
-  local id progress ep pa
+  local id progress ep pa ee
+  # what Quire's declarations derive (an epic's done and progress, an inherited epic), before the
+  # graph: a derived done satisfies what it blocks
+  _wim_derive_states
   _wim_blocks
   _gr_derive
   # _wim_progress_of and _wim_commit_words, inline (a row each: no call)
   for id in "${ITEMS[@]}"; do
-    if [[ -n "${PG_BRANCH[$id]:-}" || ${PG_OPEN[$id]:-0} -gt 0 ]]; then progress=active
+    if [[ -n "${RU_TOTAL[$id]+x}" ]]; then progress="${RU_DONE[$id]}/${RU_TOTAL[$id]}"
+    elif [[ -n "${PG_BRANCH[$id]:-}" || ${PG_OPEN[$id]:-0} -gt 0 ]]; then progress=active
     elif [[ ${PG_MERGED[$id]:-0} -gt 0 ]]; then progress=merged
     else progress=""
     fi
     _wim_link_of "$id" epic_id; ep="$REPLY"
     _wim_link_of "$id" parent_id; pa="$REPLY"
+    _wim_value_of "$id" epic_id; ee="$REPLY"
     REPLY="${PG_WORDS[$id]:-}"
     anfs_row "$id" "${I_WORD[$id]}" "${I_KIND[$id]}" "${I_STATE[$id]}" "$progress" "${I_UNIT[$id]}" "${I_TITLE[$id]}" \
       "${I_PATH[$id]}" "${I_NEEDS[$id]}" "${B_NEEDS[$id]:-}" "${B_NEEDS_AT[$id]:-}" "${I_BLOCKED_BY[$id]}" "${BLOCKS[$id]:-}" \
       "${I_CREATED[$id]}" "${I_CLOSED[$id]}" "${I_PRIORITY[$id]}" \
       "${I_TAGS[$id]}" "${I_REPOS[$id]}" "${PG_MERGED[$id]:-0}" "${PG_OPEN[$id]:-0}" "${PG_BRANCH[$id]:-}" \
       "$REPLY" "${B_DONE[$id]:-}" "${B_TOTAL[$id]:-}" "${I_URL[$id]}" "${_WM_RSTORE:-}" \
-      "${DV_BLOCKED[$id]}" "${DV_DEPTH[$id]}" "${DV_UNBLOCKS[$id]}" "${I_BLOB[$id]:-}" "$ep" "$pa"
+      "${DV_BLOCKED[$id]}" "${DV_DEPTH[$id]}" "${DV_UNBLOCKS[$id]}" "${I_BLOB[$id]:-}" "$ep" "$pa" \
+      "$ee" "${RU_TOTAL[$id]:-}" "${RU_DONE[$id]:-}"
+  done
+}
+
+# The loaded store's derived values (_wim_derive), and each rollup record whose done is derived
+# shown in the done state (I_STATE: what a read shows; never written)
+_wim_derive_states() {
+  local id
+  _wim_derive
+  for id in "${!RU_TOTAL[@]}"; do
+    ! _wim_rollup_done "$id" || I_STATE[$id]="$WM_DONE_STATE"
   done
 }
 
@@ -650,9 +672,10 @@ SELECT DISTINCT '?', x.e FROM wim_entries x WHERE $c AND x.e IN (SELECT entry FR
 SELECT 'I', l.id, l.name, l.kind, l.path, substr(l.path, length($src) + 1), l.version, l.url, l.state, l.progress, l.title,
   l.unit_id, l.priority, l.needs, replace(coalesce(i.markers ->> '\$.\"Needs the person\".text', ''), char(10), char(30)),
   l.needs_at, l.created_at, l.closed_at, l.done_tasks_count, l.tasks_count, l.merged, l.unmerged, l.blocked_by_ids, l.blocks,
-  l.tags, l.repo_names, l.branches, l.commits, l.blocked, l.depth, l.unblocks_count, l.store, l.epic_id, l.parent_id
+  l.tags, l.repo_names, l.branches, l.commits, l.blocked, l.depth, l.unblocks_count, l.store, l.epic_id, l.parent_id,
+  l.effective_epic_id, l.rollup_count, l.rollup_done_count
 FROM wim_list l JOIN wim_items i ON i.id = l.id WHERE $ic;
-SELECT 'N', i.id, t.id, t.name, t.title FROM wim_items i JOIN wim_items t ON t.id IN (i.epic_id, i.parent_id) WHERE $ic;
+SELECT 'N', i.id, t.id, t.name, t.title FROM wim_items i JOIN wim_items t ON t.id IN (i.epic_id, i.parent_id, i.effective_epic_id) WHERE $ic;
 SELECT 'H', h.x, h.rel, h.id, h.state, h.title FROM (
   SELECT epic_id AS x, 'items' AS rel, id, state, title, n FROM wim_items WHERE epic_id <> ''
   UNION ALL SELECT parent_id, 'children', id, state, title, n FROM wim_items WHERE parent_id <> '') h
@@ -673,13 +696,15 @@ _wim_views_one_read() {
   local -a v=()
   _wim_reset
   declare -gA DV_BLOCKED=() DV_BY=() DV_DEPTH=() DV_UNBLOCKS=() DV_CYCLE=() BLOCKS=() WM_HAS=()
+  declare -gA WM_INH=() RU_TOTAL=() RU_DONE=()
+  WM_DERIVED=1
   while IFS= read -r line; do
     IFS="$US" read -ra v <<< "$line" || true
     [[ "${v[1]:-}" == "$id" ]] || continue
     case "${v[0]}" in
       I)
         found=true
-        v+=("" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "")
+        v+=("" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "" "")
         I_WORD[$id]="${v[2]}" I_ALIAS[$id]="${v[2]}" I_KIND[$id]="${v[3]}" I_PATH[$id]="${v[4]}" I_FILE[$id]="${v[5]}"
         I_BLOB[$id]="${v[6]}" I_URL[$id]="${v[7]}" I_STATE[$id]="${v[8]}" I_TITLE[$id]="${v[10]}" I_UNIT[$id]="${v[11]}"
         I_PRIORITY[$id]="${v[12]}" I_NEEDS[$id]="${v[13]}" B_NEEDS[$id]="${v[14]//$'\x1e'/$'\n'}" B_NEEDS_AT[$id]="${v[15]}"
@@ -691,7 +716,10 @@ _wim_views_one_read() {
         [[ -z "${v[27]}" ]] || PG_WORDS[$id]="${v[27]}"
         DV_BLOCKED[$id]="${v[28]}" DV_DEPTH[$id]="${v[29]}" DV_UNBLOCKS[$id]="${v[30]}" DV_CYCLE[$id]=false
         _WM_RSTORE="${v[31]}"
-        I_LINKS[$id]="${v[32]:+epic_id=${v[32]}}${v[33]:+${v[32]:+ }parent_id=${v[33]}}" ;;
+        I_LINKS[$id]="${v[32]:+epic_id=${v[32]}}${v[33]:+${v[32]:+ }parent_id=${v[33]}}"
+        # what the views derive: an inherited epic, a rollup's counts (_wim_derive's arrays)
+        [[ -n "${v[32]}" || -z "${v[34]}" ]] || WM_INH[$id]="epic_id=${v[34]}"
+        [[ -z "${v[35]}" ]] || RU_TOTAL[$id]="${v[35]}" RU_DONE[$id]="${v[36]}" ;;
       N) I_WORD[${v[2]}]="${v[3]:-}" I_TITLE[${v[2]}]="${v[4]:-}" ;;
       H) WM_HAS[${v[2]}]+="${v[3]}$US${v[4]:-}$US${v[5]:-}$GS" ;;
       E)
@@ -811,7 +839,7 @@ _wim_show_fields() {
 _wim_show_item() {
   local id="$1" url="$2" json="$3" note="" progress bn e key
   # the views' values (_wim_load_views_one), else derived from wim's load
-  if [[ "${WM_VIEWS_ONE:-}" != "$id" ]]; then _wim_blocks; _gr_derive "$id"; fi
+  if [[ "${WM_VIEWS_ONE:-}" != "$id" ]]; then _wim_derive_states; _wim_blocks; _gr_derive "$id"; fi
   anfs_field id "$id"
   anfs_field name "${I_WORD[$id]}"
   anfs_field kind "${I_KIND[$id]}"
@@ -819,18 +847,40 @@ _wim_show_item() {
   # its version: its file's blob, what update --if takes (core AGENTS.md, "The toolkit API")
   anfs_field version "${I_BLOB[$id]:-}"
   anfs_field url "$url"
-  anfs_field state "${I_STATE[$id]}"
-  _wim_progress_of "$id"; progress="$REPLY"
-  [[ "$progress" != - ]] || progress=""
-  (( ${PG_MERGED[$id]:-0} == 0 )) || note="${PG_MERGED[$id]} merged"
-  (( ${PG_OPEN[$id]:-0} == 0 )) || note="${note:+$note, }${PG_OPEN[$id]} on branches"
-  anfs_field progress "$progress" "$note"
+  # a rollup record (an epic: capabilities.rollup): its done derived from the records under it,
+  # its progress theirs (n/m done or dropped), never written
+  local stored
+  stored=$(jq -r '.fields.state // "" | tostring' <<< "$json" 2>/dev/null) || stored=""
+  if [[ -n "${RU_TOTAL[$id]+x}" && -n "$stored" && "$stored" != "${I_STATE[$id]}" ]]; then
+    anfs_field state "${I_STATE[$id]}" "derived: all ${RU_TOTAL[$id]} under it done or dropped; written $stored"
+  else
+    anfs_field state "${I_STATE[$id]}"
+  fi
+  if [[ -n "${RU_TOTAL[$id]+x}" ]]; then
+    anfs_field progress "${RU_DONE[$id]}/${RU_TOTAL[$id]}" "done or dropped, of the ${RU_TOTAL[$id]} under it"
+    anfs_field rollup_count "${RU_TOTAL[$id]}"
+    anfs_field rollup_done_count "${RU_DONE[$id]}"
+  else
+    _wim_progress_of "$id"; progress="$REPLY"
+    [[ "$progress" != - ]] || progress=""
+    (( ${PG_MERGED[$id]:-0} == 0 )) || note="${PG_MERGED[$id]} merged"
+    (( ${PG_OPEN[$id]:-0} == 0 )) || note="${note:+$note, }${PG_OPEN[$id]} on branches"
+    anfs_field progress "$progress" "$note"
+  fi
   anfs_field title "${I_TITLE[$id]}"
   anfs_field unit_id "${I_UNIT[$id]}"
-  # its epic and its parent (the items they name: their names and titles)
+  # its epic and its parent (the items they name: their names and titles); an epic it has none of
+  # its own of, inherited from its parent (x-quire-inherit), said so and never written
   for key in epic_id parent_id; do
     _wim_link_of "$id" "$key"; e="$REPLY"
+    if [[ -z "$e" && "$key" == epic_id ]] && _wim_value_of "$id" epic_id && [[ -n "$REPLY" ]]; then
+      e="$REPLY"
+      anfs_field --text "$e" epic_id "" "${I_WORD[$e]:+${I_WORD[$e]}: }${I_TITLE[$e]:-}${I_TITLE[$e]:+; }from its parent"
+      anfs_field effective_epic_id "$e"
+      continue
+    fi
     anfs_field "$key" "$e" "${e:+${I_WORD[$e]:+${I_WORD[$e]}: }${I_TITLE[$e]:-}}"
+    [[ "$key" != epic_id ]] || anfs_field effective_epic_id "$e"
   done
   anfs_field priority "${I_PRIORITY[$id]}"
   # derived from blocked_by_ids (graph.sh): an open item's blocked, depth and unblocks N

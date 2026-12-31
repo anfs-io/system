@@ -15,7 +15,7 @@
 # An item of a list set (blocked_by_ids, tags): no space, quote, bracket, brace or #
 WM_WORD_RE='^[^][:space:]"'"'"'[{}#,]+$'
 # and the schema's references to an item (WM_REF: epic_id, parent_id), read from it
-WM_UPDATE_FIELDS="state priority unit_id blocked_by_ids needs tags name"
+WM_UPDATE_FIELDS="state kind title priority unit_id blocked_by_ids needs tags name"
 WM_NEW_FIELDS="priority repo_names tags objective created_at"
 # A time as written (FORMAT.md 2.1: ISO 8601 with its offset)
 WM_TIME_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})$'
@@ -96,7 +96,17 @@ _wim_validates_refuse() {
       | if $x == "" then del(.[$k]) elif ($x | test("^[\\[\"{]")) then .[$k] = (try ($x | fromjson) catch $x)
         else .[$k] = $x end))}]')
   printf '%s\n' "$json" > "$WM_TMP/validates.json"
-  line=$(_wim_validates "$WM_TMP/validates.json" | head -n 1)
+  # what it would inherit (x-quire-inherit): with no value of its own, its parent's (theirs, up)
+  local inh="{}" fl via p
+  _wim_derive
+  for fl in "${!WM_INHERIT[@]}"; do
+    via="${WM_INHERIT[$fl]}"
+    p=$(jq -r --arg f "$fl" --arg v "$via" '.[0].fields | if (.[$f] // "") == "" then (.[$v] // "") | tostring else "" end' <<< "$json")
+    [[ -n "$p" ]] || continue
+    _wim_value_of "$p" "$fl"
+    [[ -z "$REPLY" ]] || inh=$(jq -c --arg id "$id" --arg f "$fl" --arg x "$REPLY" '.[$id][$f] = $x' <<< "$inh")
+  done
+  line=$(_wim_validates "$WM_TMP/validates.json" "$inh" | head -n 1)
   [[ -n "$line" ]] || return 0
   IFS="$US" read -r _ _ f msg rule <<< "$line"
   local nx="wim update $id $f=<value>"
@@ -195,7 +205,15 @@ _wim_write_item() {
   else
     json=$(_wim_dsm record update "$W_ID" "${W_SETS[@]}" "${WM_SARGS[@]}" "${words[@]}" ${_W_BLOB:+--if "$_W_BLOB"} --json </dev/null)
   fi
-  IFS="$US" read -r _W_BLOB W_ALIAS < <(jq -r --arg us "$US" '.result // . | [(.blob // ""), (.name // "")] | join($us)' <<< "$json")
+  local path moved
+  IFS="$US" read -r _W_BLOB W_ALIAS path moved < <(jq -r --arg us "$US" '.result // . | [(.blob // ""), (.name // ""), (.path // ""), (.moved_from // "")] | join($us)' <<< "$json")
+  # renamed by the store's place: rule (a title changed): the new path, the old one's deletion
+  # committed with it (when git has it)
+  if [[ -n "$moved" && -n "$path" ]]; then
+    W_FILE="$path"
+    if [[ "$W_REL" == */* ]]; then W_REL="${W_REL%/*}/${path##*/}"; else W_REL="${path##*/}"; fi
+    ! git -C "$WM_SRC" ls-files --error-unmatch -- "$moved" >/dev/null 2>&1 || W_EXTRA+=("$moved")
+  fi
   W_SETS=() W_BODY=false
 }
 
@@ -293,6 +311,12 @@ _wim_cmd_update() {
     if [[ "$f" == state ]]; then
       _wim_quire
       _wim_in "$v" "$WM_STATES" || cli_field_err state invalid "a state is one of: $WM_STATES"
+    elif [[ "$f" == kind ]]; then
+      _wim_quire
+      _wim_in "$v" "$WM_KINDS" || cli_field_err kind invalid "a kind is one of: $WM_KINDS"
+    elif [[ "$f" == title ]]; then
+      [[ -n "${v//[[:space:]]/}" && "$v" != *$'\n'* ]] || cli_field_err title invalid "title: one line of at most 100 characters"
+      (( ${#v} <= 100 )) || cli_field_err title too_long "title: one line of at most 100 characters (it is ${#v})"
     else
       _wim_set_value "$f" "$v"; v="$REPLY"
     fi
@@ -303,14 +327,19 @@ _wim_cmd_update() {
   # toolkit API": a stale edit is 75, nothing written)
   [[ -z "${CLI_OPT[if]:-}" || "${CLI_OPT[if]}" == "$_W_BLOB" ]] ||
     anfs_fail_next 75 "wim show $W_ID" "$W_ID changed since it was read (--if ${CLI_OPT[if]}; it is at ${_W_BLOB:-none}): read it again"
-  W_CHANGED=() W_FROM=() W_TO=() W_REOPEN=""
+  W_CHANGED=() W_FROM=() W_TO=() W_REOPEN="" W_KIND_TO=""
   local -a units=()
   for n in "${!fields[@]}"; do
     f="${fields[$n]}" v="${values[$n]}"
-    if [[ "$f" == state ]]; then _wim_state_apply "$v" "$note"; units+=("${I_UNIT[$W_ID]}")
-    else _wim_set_apply "$f" "$v"; units+=(${REPLY:+$REPLY})
-    fi
+    case "$f" in
+      state) _wim_state_apply "$v" "$note"; units+=("${I_UNIT[$W_ID]}") ;;
+      kind) _wim_kind_apply "$v" "$note"; units+=("${I_UNIT[$W_ID]}") ;;
+      title) _wim_title_apply "$v"; units+=("${I_UNIT[$W_ID]}") ;;
+      *) _wim_set_apply "$f" "$v"; units+=(${REPLY:+$REPLY}) ;;
+    esac
   done
+  # a kind changed: its fields and references by the new kind's rules (the values as written)
+  [[ -z "${W_KIND_TO:-}" ]] || _wim_kind_check "$W_KIND_TO"
   if [[ ${#W_CHANGED[@]} -eq 0 ]]; then
     a=""
     for n in "${!fields[@]}"; do a+="${a:+, }${fields[$n]} ${values[$n]:-unset}"; done
@@ -334,8 +363,10 @@ _wim_cmd_update() {
     else msg+="${msg:+, }${W_CHANGED[$n]} ${W_TO[$n]:-unset}"
     fi
   done
-  # the unit's list: the item's unit (and both, when unit_id changed)
-  [[ " ${W_CHANGED[*]} " == *" state "* || " ${W_CHANGED[*]} " == *" unit_id "* ]] || units=()
+  # the unit's list: the item's unit (and both, when unit_id changed); its kind and title are in it
+  local listed=false
+  for f in "${W_CHANGED[@]}"; do ! _wim_in "$f" "state unit_id kind title" || listed=true; done
+  $listed || units=()
   _wim_write_close "$W_ID: $msg${note:+: $note}" "${units[@]}"
   a=""
   for n in "${!W_CHANGED[@]}"; do a+="${a:+, }${W_CHANGED[$n]} ${W_FROM[$n]:-unset} → ${W_TO[$n]:-unset}"; done
@@ -363,6 +394,12 @@ _wim_state_apply() {
   if [[ "$WM_MOVES_ANY" != true && -n "$from" ]] && ! _wim_in "$to" "${WM_MOVES[$from]:-}"; then
     cli_field_err state invalid "$W_ID: $from → $to is no move of the store's workflow (quire.yml's item.moves: from $from, ${WM_MOVES[$from]:-none})"
   fi
+  if [[ "${WM_CATEGORY[$to]:-}" == "done" ]] && _wim_in "${I_KIND[$W_ID]}" "$WM_ROLLUP_KINDS"; then
+    # crag Q5: a rollup record's (an epic's) done is derived, never written
+    _wim_derive
+    cli_field_err --exit 1 --next "wim list --epic_id $W_ID" state invalid \
+      "$W_ID: $to is derived for kind ${I_KIND[$W_ID]}, never set: it is $to when every item under it is done or dropped (${RU_DONE[$W_ID]:-0} of ${RU_TOTAL[$W_ID]:-0} now); set its intent (an open state, or dropped)"
+  fi
   if [[ "${WM_CATEGORY[$to]:-}" == done ]]; then
     if (( ${PG_OPEN[$W_ID]:-0} > 0 )); then
       _wim_unmerged_branches "$W_ID"
@@ -383,6 +420,91 @@ _wim_state_apply() {
   _wim_changed state "$from" "$to"
   # made open again: it keeps its name; one with none is given a word
   if _wim_closed "$from" && ! _wim_closed "$to"; then _wim_alias_reopen; fi
+}
+
+# kind=<to> (crag Q10: a field like any, through the one verb): kind:, a line in its ## Log; its
+# fields and references are checked by the new kind's rules once every change is made
+# (_wim_kind_check)
+_wim_kind_apply() {
+  local to="$1" note="$2" from
+  from="${I_KIND[$W_ID]}"
+  [[ "$from" != "$to" ]] || return 0
+  _wim_set kind "$to"
+  _wim_actor
+  _wim_log_add "- kind: ${from:-none} → $to ($REPLY)${note:+: $note}"
+  _wim_changed kind "$from" "$to"
+  W_KIND_TO="$to"
+}
+
+# The open item (W_ID) as it would be written with kind <to> against the schema's per-kind rules,
+# by reflection (refused, 1, naming the field): a field it has a value of that the kind has not
+# (x-quire-kinds); its same-kind references (parent_id) to another kind; the items naming it
+# whose references would no longer hold (its children of its old kind, by a same-kind field;
+# those naming it by a field whose target is of a kind, as epic_id an epic); a done state the new
+# kind derives (rollup: an epic's done is never written)
+_wim_kind_check() {
+  local to="$1" from="${I_KIND[$W_ID]}" f v w i bad=""
+  _wim_quire
+  local -A val=()
+  for w in ${I_LINKS[$W_ID]:-}; do val[${w%%=*}]="${w#*=}"; done
+  for f in ${I_KEYS[$W_ID]:-}; do [[ -n "${val[$f]+x}" ]] || val[$f]=1; done
+  for w in "${W_SETS[@]}"; do
+    f="${w%%=*}" v="${w#*=}"
+    if [[ -z "$v" ]]; then unset 'val[$f]'; else val[$f]="$v"; fi
+  done
+  for f in "${!WM_FIELD_KINDS[@]}"; do
+    [[ -n "${val[$f]:-}" ]] || continue
+    _wim_in "$to" "${WM_FIELD_KINDS[$f]}" ||
+      cli_field_err --exit 1 --next "wim update $W_ID kind=$to $f=-" "$f" invalid \
+        "$W_ID: kind $to has no $f (the kinds that have it: ${WM_FIELD_KINDS[$f]// /, }): take it out with it, $f=-"
+  done
+  for f in "${!WM_REF[@]}"; do
+    case "${WM_REF[$f]}" in
+      @same)
+        v="${val[$f]:-}"
+        if [[ -n "$v" && -n "${I_FILE[$v]:-}" && "${I_KIND[$v]}" != "$to" ]]; then
+          cli_field_err --exit 1 "$f" invalid "$W_ID: $f $v is of kind ${I_KIND[$v]}, not $to: $f names an item of its own kind"
+        fi
+        bad=""
+        for i in "${ITEMS[@]}"; do
+          _wim_link_of "$i" "$f"; [[ "$REPLY" == "$W_ID" ]] || continue
+          [[ "${I_KIND[$i]}" == "$to" ]] || bad+="${bad:+, }$i"
+        done
+        [[ -z "$bad" ]] ||
+          cli_field_err --exit 1 kind invalid "$W_ID: kind $to: named in $f by $bad, of kind $from: $f names an item of its own kind" ;;
+      "") ;;
+      *)
+        [[ "${WM_REF[$f]}" != "$to" ]] || continue
+        bad=""
+        for i in "${ITEMS[@]}"; do
+          _wim_link_of "$i" "$f"; [[ "$REPLY" != "$W_ID" ]] || bad+="${bad:+, }$i"
+        done
+        [[ -z "$bad" ]] ||
+          cli_field_err --exit 1 kind invalid "$W_ID: kind $to: named in $f by $bad, which names an item of kind ${WM_REF[$f]}" ;;
+    esac
+  done
+  if _wim_in "$to" "$WM_ROLLUP_KINDS"; then
+    v="${I_STATE[$W_ID]}"
+    for w in "${W_SETS[@]}"; do [[ "${w%%=*}" != state ]] || v="${w#*=}"; done
+    [[ "${WM_CATEGORY[$v]:-}" != "done" ]] ||
+      cli_field_err --exit 1 kind invalid "$W_ID: kind $to: its state $v is derived for kind $to, never written: an open state with it (state=<state>)"
+  fi
+  return 0
+}
+
+# title=<text>: title:, the body's heading that was the old title made the new one; its file
+# renamed by the store's place: rule (dsm's, items/<id>-<slug>.md), in the same commit
+_wim_title_apply() {
+  local to="$1" from j
+  from="${I_TITLE[$W_ID]}"
+  [[ "$from" != "$to" ]] || return 0
+  _wim_json_str "$to"; _wim_set title "$REPLY"
+  for (( j = FL_END + 1; j < ${#FL[@]}; j++ )); do
+    [[ -z "${FL[$j]//[[:space:]]/}" ]] && continue
+    if [[ "${FL[$j]}" == "# $from" ]]; then FL[j]="# $to"; W_BODY=true; fi
+    break
+  done
+  _wim_changed title "$from" "$to"
 }
 
 # The open item (W_ID) made active again (FORMAT.md 2.4): it keeps its name (a name is never
@@ -492,7 +614,8 @@ _wim_cmd_log() {
   _wim_write_said "logged" log "" "$text"
 }
 
-# wim promote <id>: kind plan, and the plan's sections it lacks, below its body. A catalog's row
+# wim promote <id>: the plan's sections it lacks, below its body, and kind plan (checked as
+# wim update <id> kind=plan is: _wim_kind_check; a kind is changed by update, crag Q10). A catalog's row
 # (<unit>#<slug>) with no item: _wim_promote_row
 _wim_cmd_promote() {
   local ref="$1" from j
@@ -508,7 +631,9 @@ _wim_cmd_promote() {
     if anfs_json_on; then anfs_result id "$W_ID" path "$W_FILE" field kind from "$from" to plan commit "" "units[]" ""; fi
     return 0
   fi
+  # the kind through update's rule (kind=plan: the plan kind's fields and references)
   _wim_set kind plan
+  [[ "$from" == plan ]] || _wim_kind_check plan
   W_BODY=true
   local -a add=()
   while [[ ${#FL[@]} -gt 0 && -z "${FL[-1]//[[:space:]]/}" ]]; do unset 'FL[-1]'; done
@@ -627,6 +752,8 @@ _wim_cmd_create() {
   (( ${#title} <= 100 )) || cli_field_err title too_long "a title is one line of at most 100 characters"
   _wim_in "$kind" "$WM_KINDS" || cli_field_err kind invalid "--kind: one of $WM_KINDS"
   _wim_in "$state" "$WM_STATES" || cli_field_err state invalid "--state: one of $WM_STATES"
+  [[ "${WM_CATEGORY[$state]:-}" != "done" ]] || ! _wim_in "$kind" "$WM_ROLLUP_KINDS" ||
+    cli_field_err --exit 1 state invalid "--state $state: $state is derived for kind $kind (from the items under it), never set"
   [[ -z "$needs" || "$needs" == person ]] || cli_field_err needs invalid "--needs: person"
   [[ "${CLI_OPT[commit]:-false}" != true ]] || commit=true
   $commit || [[ -z "${CLI_OPT[message]:-}${CLI_OPT[trailer]:-}" ]] || cli_usage_err "-m and --trailer are --commit's"

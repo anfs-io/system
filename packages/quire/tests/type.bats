@@ -15,7 +15,10 @@ setup() { quire_setup; }
   [ -z "$stderr" ]
   local j="$output"
   [ "$(jq -c 'keys_unsorted' <<< "$j")" = \
-    '["name","title","version","description","kinds","default_kind","states","default_state","categories","tags","fields","schema"]' ]
+    '["name","title","version","description","kinds","default_kind","states","default_state","categories","tags","capabilities","fields","schema"]' ]
+  # the kinds' capabilities (crag Q10, Q5), as item.yml declares them
+  [ "$(jq -c '.capabilities' <<< "$j")" = '{"rollup":{"kinds":["epic"],"under":["epic_id","parent_id"]}}' ]
+  [ "$(jq -r '.schema.properties.epic_id["x-quire-inherit"]' <<< "$j")" = parent_id ]
   [ "$(jq -r '.name, .title, .version, .default_kind, .default_state' <<< "$j")" = $'item\nItem\n1\nidea\ndraft' ]
   [ "$(jq -c '.kinds' <<< "$j")" = '["plan","bug","idea","task","epic"]' ]
   [ "$(jq -c '.states' <<< "$j")" = \
@@ -89,7 +92,7 @@ setup() { quire_setup; }
   [ "$(jq -r '."x-anfs-grant"' <<< "$m")" = read ]
   [ "$(jq -r '.params | map(select(.name == "type")) | .[0].required' <<< "$m")" = true ]
   [ "$(jq -r '.result.schema.properties | keys_unsorted | join(" ")' <<< "$m")" = \
-    "name title version description kinds default_kind states default_state categories tags fields schema" ]
+    "name title version description kinds default_kind states default_state categories tags capabilities fields schema" ]
   [ "$(jq -c '.result.schema.properties.schema' <<< "$m")" = '{"type":"object","additionalProperties":true}' ]
   # quire names no store: no --store
   [ "$(jq -r '.params | map(.name) | index("store")' <<< "$m")" = null ]
@@ -115,9 +118,9 @@ setup() { quire_setup; }
   [ -z "$stderr" ]
   local j="$output"
   [ "$(jq -c 'keys_unsorted' <<< "$j")" = \
-    '["name","title","version","description","kinds","default_kind","states","default_state","categories","tags","fields","schema"]' ]
-  [ "$(jq -c '[.name, .title, .version, .kinds, .default_kind, .states, .default_state, .categories, .tags]' <<< "$j")" = \
-    '["report","Report",1,[],null,[],null,[],[]]' ]
+    '["name","title","version","description","kinds","default_kind","states","default_state","categories","tags","capabilities","fields","schema"]' ]
+  [ "$(jq -c '[.name, .title, .version, .kinds, .default_kind, .states, .default_state, .categories, .tags, .capabilities]' <<< "$j")" = \
+    '["report","Report",1,[],null,[],null,[],[],{}]' ]
   [ "$(jq -c '.fields' <<< "$j")" = "$(schema_json report | jq -c '.properties | keys_unsorted')" ]
   [ "$(jq -cS '.schema' <<< "$j")" = "$(schema_json report | jq -cS .)" ]
   run --separate-stderr quire show report

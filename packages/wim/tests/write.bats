@@ -5,6 +5,7 @@
 # Run: bats packages/wim/tests/write.bats </dev/null
 
 load helper
+bats_require_minimum_version 1.5.0
 
 item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 
@@ -309,4 +310,88 @@ STUB
   run wim update acme-k3q7 priority=1
   [ "$status" -eq 0 ]
   grep -qx 'priority: 1' "$f"
+}
+
+# cnfs's report f7878792 (crag Q10: every schema field through the one verb)
+@test "title=: the title and the body's heading that was it; the file renamed by the store's place in the same commit" {
+  item acme-m4n5-old-name "id: acme-m4n5\ntitle: Old name\nkind: task\nstate: draft\nunit_id: alpha\nname: heron\n" "# Old name\n\nIts text.\n"
+  git add -A && git commit -qm another
+  run wim update acme-m4n5 title="A new name, at last"
+  [ "$status" -eq 0 ]
+  [ ! -e items/acme-m4n5-old-name.md ]
+  f=items/acme-m4n5-a-new-name-at-last.md
+  grep -q '^title: "A new name, at last"$' "$f"
+  [ "$(sed -n '/^---$/,/^---$/!p' "$f" | sed -n 2p)" = "# A new name, at last" ]
+  # one commit: the rename (git sees it), the unit's list; its trailer; nothing left over
+  [ "$(git show --format= --name-status -M HEAD | sort | tr '\t\n' '  ')" = "M units/alpha.md R100 items/acme-m4n5-old-name.md items/acme-m4n5-a-new-name-at-last.md " ] ||
+    [[ "$(git show --format= --name-status -M HEAD)" == *"items/acme-m4n5-old-name.md"*"items/acme-m4n5-a-new-name-at-last.md"* ]]
+  [[ "$(last_msg)" == "acme-m4n5: title A new name, at last"*"Dsm-Item: acme-m4n5"* ]]
+  [ -z "$(git status --porcelain)" ]
+  grep -q 'A new name, at last' units/alpha.md
+  # found by id and name as before; the heading a person changed is left
+  run wim show heron --json
+  [ "$(jf "$output" '"\(.id) \(.title)"')" = "acme-m4n5 A new name, at last" ]
+  run wim update acme-k3q7 title="Build the first" --json
+  [ "$status" -eq 0 ]
+  [[ "$(jf "$output" .result.path)" == */docs/items/acme-k3q7-build-the-first.md ]]
+  [ "$(sed -n '/^---$/,/^---$/!p' items/acme-k3q7-build-the-first.md | sed -n 2p)" = "# One" ]
+  run wim validate
+  [ "$status" -eq 0 ]
+  # refused: empty, two lines, over 100
+  run wim update acme-x9z2 title=
+  [ "$status" -eq 64 ]
+  run wim update acme-x9z2 title="$(printf 'x%.0s' {1..101})"
+  [ "$status" -eq 64 ]
+}
+
+@test "kind=: by the new kind's rules (a field it cannot have, parent_id, what names it), a log line; promote by the same rule" {
+  item acme-e001-launch "id: acme-e001\ntitle: Launch\nkind: epic\nstate: draft\nname: summit\n"
+  item acme-p001-plan "id: acme-p001\ntitle: A plan\nkind: plan\nstate: draft\nname: heron\nepic_id: acme-e001\n"
+  item acme-p002-sub "id: acme-p002\ntitle: A sub plan\nkind: plan\nstate: draft\nname: falcon\nparent_id: acme-p001\n"
+  git add -A && git commit -qm epics
+  # an epic has no epic_id: refused, naming it, nothing written
+  run --separate-stderr wim update acme-p001 kind=epic
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"acme-p001: kind epic has no epic_id (the kinds that have it: plan, bug, idea, task): take it out with it, epic_id=-"* ]]
+  grep -q '^kind: plan$' items/acme-p001-plan.md
+  # its sub plan names it in parent_id, a plan's
+  run --separate-stderr wim update acme-p001 kind=epic epic_id=-
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"acme-p001: kind epic: named in parent_id by acme-p002, of kind plan"* ]]
+  # a sub plan's parent is a plan: a task's would be a task
+  run --separate-stderr wim update acme-p002 kind=task
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"acme-p002: parent_id acme-p001 is of kind plan, not task"* ]]
+  # an epic that items name: no other kind
+  run --separate-stderr wim update acme-e001 kind=plan
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"acme-e001: kind plan: named in epic_id by acme-p001, which names an item of kind epic"* ]]
+  # a kind none of the store's: 64
+  run wim update acme-p002 kind=story
+  [ "$status" -eq 64 ]
+  # made an epic: nothing it needs lost; the log says it; one commit, the trailer
+  run wim update acme-p002 kind=epic parent_id=- --note "an outcome"
+  [ "$status" -eq 0 ]
+  f=items/acme-p002-sub.md
+  grep -q '^kind: epic$' "$f"
+  grep -q -- '- kind: plan → epic (human:tester): an outcome' "$f"
+  [[ "$(last_msg)" == "acme-p002: kind epic, parent_id unset: an outcome"*"Dsm-Item: acme-p002"* ]]
+  run wim update acme-p001 epic_id=acme-p002
+  [ "$status" -eq 0 ]
+  # an epic written done may not be made one: its done is derived
+  item acme-t009-done "id: acme-t009\ntitle: Done task\nkind: task\nstate: done\n"
+  git add -A && git commit -qm done
+  run --separate-stderr wim update acme-t009 kind=epic
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"its state done is derived for kind epic"* ]]
+  # promote: kind plan by the same rule
+  run --separate-stderr wim promote acme-p002
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"acme-p002: kind plan: named in epic_id by acme-p001, which names an item of kind epic"* ]]
+  grep -q '^kind: epic$' "$f"
+  run wim promote acme-e001
+  [ "$status" -eq 0 ]
+  grep -q '^kind: plan$' items/acme-e001-launch.md
+  run wim validate
+  [ "$status" -eq 0 ]
 }

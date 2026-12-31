@@ -26,7 +26,7 @@ It depends on dsm (and sqlite3, through it).
 | `wim list [--unit u] [--state s] [--kind k] [--tags t] [--blocked-by id] [--up] [--unblocked] [--limit n] [--after cursor\|--offset n]` | The items of the store you are in: `ITEM NAME KIND STATE PROGRESS UNIT TITLE`; `--json` every field (FORMAT.md 3.1's names: `unit_id`, `blocked_by_ids`, `created_at`), with what git and `blocked_by_ids` derive (`blocks`, `blocked`, `depth`, `unblocks_count`; which entries are open is a filter, `wim show` saying each one's state); all rows unless `--limit`, then `--after` the page's `next_cursor` or `--offset` n |
 | `wim show <id\|name\|unit\|unit#slug\|path> [--url]` | One item (by its id or its name: `falcon`), unit or catalog row: its fields, its progress, its documents, what it names and what names it |
 | `wim create --kind k --unit u "<title>"` | A new item with a fresh id and, when active, a name: a word of core's list no item has had, never reused (`--name`: its own); `--kind epic` an epic (no unit: it crosses them), `--field epic_id=<epic>` its epic |
-| `wim update <id> <field>=<value>... [--note] [--if <version>]` (typed `set`) | An item's fields, one commit with its trailer (`--if`: only if the item is at the `version` its show or list gave, else 75 and nothing written; a refused value names its field, under `--json` `{error, field, code}`): `state=` draft, ready, done or dropped (`closed_at:`, a log line), `priority=`, `unit_id=`, `blocked_by_ids=`, `needs=`, `tags=`, `name=`, `epic_id=` (an epic, by id or name), `parent_id=` (its own kind, never a cycle); what the store's `quire.yml` validates is refused (1) |
+| `wim update <id> <field>=<value>... [--note] [--if <version>]` (typed `set`) | An item's fields, one commit with its trailer (`--if`: only if the item is at the `version` its show or list gave, else 75 and nothing written; a refused value names its field, under `--json` `{error, field, code}`): `state=` draft, ready, done or dropped (`closed_at:`, a log line), `priority=`, `unit_id=`, `blocked_by_ids=`, `needs=`, `tags=`, `name=`, `kind=` (by the new kind's rules), `title=` (its file renamed by the store's place), `epic_id=` (an epic, by id or name), `parent_id=` (its own kind, never a cycle; a subtask with no epic_id inherits its parent's); an epic's `state=done` is derived, refused; what the store's `quire.yml` validates is refused (1) |
 | `wim log create <item> <text> [--more <file>] [--trailer <text>]...` | A line in the item's log, under today's entry; one commit, `Dsm-Item:` and each `--trailer` (`wim.log.create`) |
 | `wim promote <id\|unit#slug>` | An idea made a plan; a catalog's row made an item |
 | `wim verify <id>` | The person's review of an item (refused for an agent) |
@@ -149,6 +149,21 @@ params: `core/containers/ui/bin/plugin-test packages/wim/ui`.
 
 ## Changes
 
+- **0.53.0-dev.1**, 2026-12-31 (crag, anfs-e1zqi, Q2, Q5, Q10; cnfs's report f7878792): a subtask
+  inherits its parent's epic (Quire's `x-quire-inherit: parent_id` on `epic_id`), derived and
+  never written: `wim show` says `Epic: <id> (<name>: <title>; from its parent)`, the list's key
+  `effective_epic_id` (its own or inherited) is what `--epic_id` matches, and a store's
+  `validates` presence counts it; an own epic other than its parent's is a warning (`inherit`).
+  An epic's rollup, the `rollup` capability Quire's `item.yml` declares on kind `epic` (`under:
+  [epic_id, parent_id]`): its PROGRESS `n/m` (the items under it, through `epic_id`, inheritance
+  and its child epics, done or dropped of all; `rollup_count`, `rollup_done_count`) in `wim show`
+  and `wim list --kind epic`; its STATE done when they all are (derived: it satisfies what it
+  blocks; `wim update <epic> state=done` refused, 1; one written done by hand a warning,
+  `rollup`); nothing under it, not done. `wim update` takes `kind=` (the new kind's rules from
+  the schema: a field it cannot have, its `parent_id`, the items naming it, a done it would
+  derive: refused, naming them; a line in its log; `promote` makes a plan by the same rule) and
+  `title=` (its heading follows, its file renamed by the store's place, `items/<id>-<slug>.md`,
+  in the same commit: dsm record update's).
 - **0.53.0-dev.1**, 2026-12-31 (yardstick, anfs-6blnc, step 1; crag, anfs-e1zqi): epics. Kind
   `epic` (Quire's item type), `epic_id` (an epic, on a plan, bug, idea or task) and `parent_id`
   (an item of its own kind, never a cycle), checked by reflection over the schema's

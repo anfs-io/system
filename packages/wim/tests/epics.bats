@@ -215,3 +215,123 @@ setup() {
   run wim update acme-t001 priority=1
   [ "$status" -eq 0 ]
 }
+
+# crag Q2: a subtask inherits its parent's epic (x-quire-inherit: parent_id on epic_id), derived
+@test "a subtask inherits its parent's epic: show (from its parent), list --epic_id, never written" {
+  wim update acme-t001 epic_id=summit >/dev/null
+  item acme-t003-sub "id: acme-t003\ntitle: Sub one\nkind: task\nstate: draft\nname: kestrel\nparent_id: acme-t001\n"
+  item acme-t004-subsub "id: acme-t004\ntitle: Sub sub\nkind: task\nstate: draft\nname: mesa\nparent_id: acme-t003\n"
+  git add -A && git commit -qm subtasks
+  run wim show acme-t004
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Epic: acme-e001 (summit: Launch; from its parent)"* ]]
+  run wim show kestrel --json
+  [ "$(jf "$output" .epic_id)" = null ]
+  [ "$(jf "$output" .effective_epic_id)" = acme-e001 ]
+  [ "$(jf "$output" '.fields | has("epic_id")')" = false ]
+  run wim show heron --json
+  [ "$(jf "$output" '"\(.epic_id) \(.effective_epic_id)"')" = "acme-e001 acme-e001" ]
+  run wim list --epic_id summit --json
+  [ "$(jf "$output" '[.[].id] | join(" ")')" = "acme-t001 acme-t003 acme-t004" ]
+  run wim list --json
+  [ "$(jf "$output" '.[] | select(.id == "acme-t004") | "\(.epic_id) \(.effective_epic_id)"')" = "null acme-e001" ]
+  [ "$(jf "$output" '.[] | select(.id == "acme-t002") | .effective_epic_id')" = null ]
+  # the parent's epic changed: the subtasks follow, nothing of theirs written
+  wim update acme-t001 epic_id=ridge >/dev/null
+  run wim list --epic_id ridge --json
+  [ "$(jf "$output" '[.[].id] | join(" ")')" = "acme-t001 acme-t003 acme-t004" ]
+  [ "$(fm '.epic_id // "none"' items/acme-t004-subsub.md)" = none ]
+}
+
+@test "quire.yml validates presence: an inherited epic is present (validate, create, update); its own differing: a warning" {
+  printf 'item:\n  validates:\n    epic_id: {presence: true, if: open}\n' > quire.yml
+  wim update acme-t001 epic_id=summit >/dev/null
+  item acme-t003-sub "id: acme-t003\ntitle: Sub one\nkind: task\nstate: draft\nname: kestrel\nparent_id: acme-t001\n"
+  run wim validate
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"acme-t003: epic_id"* ]]
+  run wim update acme-t003 priority=1
+  [ "$status" -eq 0 ]
+  run wim create --kind task --field parent_id=kestrel "A subtask"
+  [ "$status" -eq 0 ]
+  # its parent has none: refused, as before
+  run --separate-stderr wim create --kind task --field parent_id=falcon "Orphan"
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"epic_id can't be blank"* ]]
+  # a subtask naming another epic than its parent's: its own stands, a warning
+  run wim update acme-t003 epic_id=ridge
+  [ "$status" -eq 0 ]
+  run wim validate --json
+  [ "$(jf "$output" '.[] | select(.rule == "inherit") | "\(.status) \(.file)"')" = "warn items/acme-t003-sub.md" ]
+  run wim validate
+  [[ "$output" == *"epic_id: acme-e002, not its parent_id acme-t001's (acme-e001)"* ]]
+}
+
+# crag Q5, Q10: the rollup capability (Quire's item.yml capabilities.rollup, on kind epic)
+@test "an epic's rollup: progress n/m over its items, its child epics' and subtasks; done derived, never set" {
+  wim update acme-t001 epic_id=ridge >/dev/null
+  wim update acme-t002 epic_id=summit >/dev/null
+  item acme-t003-sub "id: acme-t003\ntitle: Sub one\nkind: task\nstate: draft\nname: kestrel\nparent_id: acme-t001\n"
+  item acme-e003-empty "id: acme-e003\ntitle: Empty\nkind: epic\nstate: ready\nname: butte\n"
+  git add -A && git commit -qm more
+  run wim list --kind epic --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '[.[] | "\(.id)=\(.progress):\(.state):\(.rollup_done_count)/\(.rollup_count)"] | join(" ")')" = \
+    "acme-e001=1/3:draft:1/3 acme-e002=0/2:draft:0/2 acme-e003=0/0:ready:0/0" ]
+  [ "$(jf "$output" '.[0].effective_epic_id')" = null ]
+  run env _ANFS_TABLE=aligned "$WIM" list --kind epic
+  [[ "${lines[0]}" == *PROGRESS* ]]
+  [[ "$output" == *"acme-e001"*"1/3"* ]]
+  # a task's progress is still git's
+  run wim list --kind task --json
+  [ "$(jf "$output" '[.[].rollup_count] | unique | tojson')" = "[null]" ]
+  run wim show summit
+  [[ "$output" == *"Progress: 1/3 (done or dropped, of the 3 under it)"* ]]
+  run wim show summit --json
+  [ "$(jf "$output" '"\(.progress) \(.rollup_done_count) \(.rollup_count)"')" = "1/3 1 3" ]
+  # done is derived: set by hand, refused (1), nothing written
+  run --separate-stderr wim update summit state=done
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"acme-e001: done is derived for kind epic, never set"*"(1 of 3 now)"* ]]
+  [ "$(fm .state items/acme-e001-launch.md)" = draft ]
+  run --separate-stderr wim create --kind epic --state done "Done already"
+  [ "$status" -eq 1 ]
+  # dropped is intent: allowed
+  run wim update butte state=dropped
+  [ "$status" -eq 0 ]
+  # ridge's items done: ridge is done (derived), summit 3/3 and done; nothing written
+  wim update acme-t001 state=done >/dev/null 2>&1
+  wim update acme-t003 state=done >/dev/null 2>&1
+  run wim list --kind epic --json
+  [ "$(jf "$output" '[.[] | "\(.id)=\(.progress):\(.state)"] | join(" ")')" = \
+    "acme-e001=3/3:done acme-e002=2/2:done acme-e003=0/0:dropped" ]
+  [ "$(fm .state items/acme-e002-beta.md)" = draft ]
+  # wim's own load (--at: a commit's store) derives the same
+  run wim list --at HEAD --kind epic --json
+  [ "$(jf "$output" '[.[] | "\(.id)=\(.progress):\(.state)"] | join(" ")')" = \
+    "acme-e001=3/3:done acme-e002=2/2:done acme-e003=0/0:dropped" ]
+  run wim show ridge
+  [[ "$output" == *"State: done (derived: all 2 under it done or dropped; written draft)"* ]]
+  run wim list --state done --kind epic --json
+  [ "$(jf "$output" '[.[].id] | join(" ")')" = "acme-e001 acme-e002" ]
+  # an item made open again: open again
+  wim update acme-t003 state=ready >/dev/null
+  run wim show ridge --json
+  [ "$(jf "$output" '"\(.state) \(.progress)"')" = "draft 1/2" ]
+}
+
+@test "the rollup: a derived done satisfies what it blocks; a store's states (quire.yml) and its done state; validate warns of a written done" {
+  printf 'item:\n  states:\n    - {name: draft, category: open}\n    - {name: ready, category: open}\n    - {name: shipped, category: done}\n    - {name: dropped, category: dropped}\n' > quire.yml
+  item acme-t002-done-one "id: acme-t002\ntitle: Done one\nkind: task\nstate: shipped\nunit_id: alpha\nname: falcon\nepic_id: acme-e002\n"
+  item acme-e003-next "id: acme-e003\ntitle: Next\nkind: epic\nstate: draft\nname: butte\nblocked_by_ids: [acme-e002]\n"
+  run wim list --kind epic --json
+  [ "$(jf "$output" '[.[] | "\(.id)=\(.progress):\(.state):\(.blocked)"] | join(" ")')" = \
+    "acme-e001=1/1:shipped:false acme-e002=1/1:shipped:false acme-e003=0/0:draft:false" ]
+  run wim validate
+  [[ "$output" != *rollup* ]]
+  # written done by hand, its items open: a warning
+  item acme-e004-hand "id: acme-e004\ntitle: By hand\nkind: epic\nstate: shipped\nname: mesa\n"
+  wim update acme-t001 epic_id=mesa >/dev/null
+  run wim validate --json
+  [ "$(jf "$output" '.[] | select(.rule == "rollup") | "\(.status) \(.file)"')" = "warn items/acme-e004-hand.md" ]
+}

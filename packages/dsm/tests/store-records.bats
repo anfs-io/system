@@ -250,6 +250,26 @@ DOC
   [ -z "$(git status --porcelain -- items units)" ]
 }
 
+@test "record update title=: its file renamed by its type's place (items/{id}-{slug}.md), the old path's deletion committed with it" {
+  run dsm record update acme-k3q7 'title="Build the first one"' --commit -m retitled --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.result | "\(.path | sub(".*/docs/"; "")) \(.moved_from)"')" = \
+    "items/acme-k3q7-build-the-first-one.md items/acme-k3q7-build-the-one.md" ]
+  [ ! -e items/acme-k3q7-build-the-one.md ]
+  grep -q '^title: "Build the first one"$' items/acme-k3q7-build-the-first-one.md
+  [[ "$(git show --format= --name-status -M HEAD)" == R*"items/acme-k3q7-build-the-one.md"*"items/acme-k3q7-build-the-first-one.md"* ]]
+  [ -z "$(git status --porcelain -- items)" ]
+  run dsm record show acme-k3q7 --json
+  [ "$(jf "$output" '.path | sub(".*/docs/"; "")')" = items/acme-k3q7-build-the-first-one.md ]
+  # another key changed: the name stays; a file there already: refused (73), nothing moved
+  run dsm record update acme-k3q7 state=draft --json
+  [ "$(jf "$output" '.result.moved_from')" = null ]
+  file docs/items/acme-x9z2-taken.md "x\n"
+  run dsm record update acme-x9z2 title=Taken
+  [ "$status" -eq 73 ]
+  [ -e items/acme-x9z2-two.md ]
+}
+
 @test "record create KEY=VALUE --body-from: the engine writes the front matter (type: first, the order given) and the body (zinc)" {
   _DSM_ID_TRY=v4lu _DSM_ALIAS_TRY=otter run dsm record create --type items title='"A new: one"' kind=idea state=draft \
     'blocked_by_ids=["acme-k3q7"]' 'name=""' created_at=2026-12-26T10:00:00+00:00 --body-from - --json <<'DOC'

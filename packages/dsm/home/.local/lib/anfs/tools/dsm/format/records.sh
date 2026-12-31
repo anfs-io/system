@@ -736,11 +736,13 @@ _rec_values() {
 # its text replaced whole (--from: front matter and body, its id kept) or its body (--body-from:
 # below the front matter); --if: refused (75) when its file is no longer that blob (a read gone
 # stale). Its name made right by its type's rule (a word held by another given up for a new
-# one). Written, not committed: dsm record commit, or --commit (-m, --items). --json: {id, type,
-# path, name, blob, commit, changed}
+# one). A title changed renames its file by its type's place: (_rec_place_follow). Written, not
+# committed: dsm record commit, or --commit (-m, --items). --json: {id, type, path, name, blob,
+# commit, changed, moved_from}
 _rec_cmd_update() {
   local ref="$1" a k v text="" body="" commit=false
   shift
+  REC_MOVED=""
   local -a sets=()
   for a in "$@"; do
     [[ "$a" == *=* ]] || cli_usage_err "$a: key=value (key= takes it out)"
@@ -802,34 +804,58 @@ _rec_cmd_update() {
   _rec_values "${sets[@]}"
   for a in "${REC_SET[@]}"; do _rec_fm_set "${a%%=*}" "${a#*=}"; done
   # the name it had: one the write changes is given (refused when another has it)
-  local was="" given=""
-  if _rec_fm_of "$before"; then _rec_fm_aliases "$t"; was="$REPLY"; fi
+  local was="" given="" otitle=""
+  if _rec_fm_of "$before"; then _rec_fm_aliases "$t"; was="$REPLY"; otitle=$(jq -r '.title // "" | tostring' <<< "$REC_FM"); fi
   _rec_fm_of "$(printf '%s\n' "${FL[@]}")" || anfs_fail 65 "$id: its front matter would not be YAML"
   _rec_fm_aliases "$t"; [[ "$REPLY" == "$was" ]] || given="$REPLY"
   _rec_aliases_fix "$t" "$id" "$given"
+  _rec_place_follow "$t" "$id" "$otitle"
   _rec_write_text "$file" "$before" "$(printf '%s\n' "${FL[@]}")"
+}
+
+# A record whose title changed, of a type whose place: has its slug (items/{id}-{slug}.md): its
+# file renamed to the new title's slug, in the same directory (rel, file; REC_MOVED the old rel,
+# its deletion committed with it). A file not named by the place (another directory, a name not
+# <id>-...) keeps its name; one there already is refused (73)
+_rec_place_follow() {
+  local t="$1" id="$2" otitle="$3" ntitle place nrel
+  REC_MOVED=""
+  place="${REC_PLACE[$t]:-}"
+  [[ "$place" == *"{slug}"* ]] || return 0
+  ntitle=$(jq -r '.title // "" | tostring' <<< "$REC_FM")
+  [[ -n "$ntitle" && "$ntitle" != "$otitle" ]] || return 0
+  _fmt_slug "$ntitle"
+  nrel="${place//\{id\}/$id}" nrel="${nrel//\{slug\}/$REPLY}" nrel="${nrel//\{name\}/$id}"
+  [[ "$nrel" != "$rel" ]] || return 0
+  [[ "${nrel%/*}" == "${rel%/*}" && "${rel##*/}" == "$id-"*.md ]] || return 0
+  [[ ! -e "$FMT_SRC/$nrel" ]] || anfs_fail_next "$EX_EXISTS" "dsm show $nrel" "$(anfs_display "$FMT_SRC/$nrel") exists: $id keeps $rel"
+  mv -- "$file" "$FMT_SRC/$nrel" || anfs_fail 1 "cannot rename $(anfs_display "$file")"
+  REC_MOVED="$rel" rel="$nrel" file="$FMT_SRC/$nrel"
 }
 
 # The update's end: <file> (the store's, rel) written with <now> when it is not <before>, committed
 # with --commit; the result said (t id rel: the update's)
 _rec_write_text() {
   local file="$1" before="$2" now="$3" changed=false
-  if [[ "$now" != "$before" ]]; then
+  local -a moved=()
+  # renamed (_rec_place_follow): the old path's deletion goes in its commit, when git has it
+  [[ -z "${REC_MOVED:-}" ]] || ! git -C "$FMT_SRC" ls-files --error-unmatch -- "$REC_MOVED" >/dev/null 2>&1 || moved=("$REC_MOVED")
+  if [[ "$now" != "$before" || -n "${REC_MOVED:-}" ]]; then
     anfs_write_atomic "$file" "$now"$'\n' || anfs_fail 1 "cannot write $(anfs_display "$file")"
     changed=true
   fi
   local sha=""
   if $commit && $changed; then
-    _rec_commit_paths "${CLI_OPT[message]:-$id: updated}" "${CLI_OPT[items]:-$id}" "$rel"
+    _rec_commit_paths "${CLI_OPT[message]:-$id: updated}" "${CLI_OPT[items]:-$id}" "$rel" "${moved[@]}"
     sha="$REPLY"
   fi
   local blob
   blob=$(git -C "$FMT_SRC" hash-object -- "$rel" 2>/dev/null) || blob=""
   if anfs_json_on; then
-    anfs_result id "$id" type "$t" name "$REC_WORD" path "$file" blob "$blob" commit "$sha" changed? "$changed"
+    anfs_result id "$id" type "$t" name "$REC_WORD" path "$file" blob "$blob" commit "$sha" changed? "$changed" moved_from "${REC_MOVED:-}"
     return 0
   fi
-  if $changed; then anfs_info "$id: written ($(anfs_display "$file"))"; else anfs_info "$id: unchanged"; fi
+  if $changed; then anfs_info "$id: written ($(anfs_display "$file"))${REC_MOVED:+, renamed from $REC_MOVED}"; else anfs_info "$id: unchanged"; fi
   [[ -z "$sha" ]] || anfs_info "committed $sha"
 }
 

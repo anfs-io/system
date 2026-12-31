@@ -15,7 +15,8 @@
 -- others. blocks: the items whose blocked_by_ids names it, as written, in the items' order.
 -- Progress: the commits whose Dsm-Item: is its id, in the counted repos its repo_names: names
 -- (else all): merged on a default branch, unmerged on another; the branches named for it; active
--- (a branch, or a commit not merged), else merged.
+-- (a branch, or a commit not merged), else merged; a rollup record's (an epic's) is n/m, the
+-- records under it done or dropped of all, and it is done when they all are (crag Q5).
 
 -- the store's values (dsm's) and the entries wim resolved in other stores
 CREATE TEMP TABLE IF NOT EXISTS wim_ext(entry TEXT PRIMARY KEY, kind TEXT, own TEXT);
@@ -61,7 +62,7 @@ SELECT path,
   coalesce(max(CASE key WHEN 'parent_id' THEN s END), '') AS parent_id
 FROM wim_fm GROUP BY path;
 CREATE UNIQUE INDEX temp.wim_kv_path ON wim_kv(path);
-CREATE TEMP TABLE wim_items AS
+CREATE TEMP TABLE wim_stored AS
 SELECT row_number() OVER (ORDER BY r.path) AS n, r.path, r.id, coalesce(r.name, '') AS name,
   coalesce(r.blob_sha, '') AS blob, r.markers, r.done_tasks_count, r.tasks_count,
   coalesce(v.state, '') AS state, coalesce(v.kind, '') AS kind, coalesce(v.title, '') AS title,
@@ -75,6 +76,59 @@ SELECT row_number() OVER (ORDER BY r.path) AS n, r.path, r.id, coalesce(r.name, 
      ELSE coalesce(v.state, '') NOT IN ('done', 'dropped') END) AS open
 FROM (SELECT min(path) AS path FROM records WHERE type = 'items' GROUP BY id) m
   JOIN records r ON r.path = m.path LEFT JOIN wim_kv v ON v.path = r.path;
+CREATE UNIQUE INDEX temp.wim_stored_id ON wim_stored(id);
+
+-- What Quire's declarations derive (crag Q2, Q5), never written. The kinds with the rollup
+-- capability (item.yml's capabilities.rollup.kinds) are wim's rows; a store engine with none
+-- (dsmd) reads Quire's own (epic), as it reads Quire's state names until rocket (anfs-fk6i1). The
+-- fields are the ones these views read: epic_id inherits through parent_id (x-quire-inherit), and
+-- a record is under (capabilities.rollup.under) its epic_id, its own or inherited, else its
+-- parent_id
+CREATE TEMP TABLE IF NOT EXISTS wim_rollup(source TEXT, kind TEXT, PRIMARY KEY (source, kind));
+CREATE TEMP TABLE wim_rk AS
+SELECT kind FROM wim_rollup WHERE source = (SELECT value FROM dsm_params WHERE key = 'source')
+UNION SELECT 'epic' WHERE NOT EXISTS (SELECT 1 FROM wim_rollup WHERE source = (SELECT value FROM dsm_params WHERE key = 'source'));
+-- the epic an item with none of its own inherits: the first up its parent_id chain that has one
+CREATE TEMP TABLE wim_inherit AS
+WITH RECURSIVE ch(id, node, k) AS (
+  SELECT s.id, s.parent_id, 1 FROM wim_stored s
+  WHERE s.epic_id = '' AND s.parent_id <> '' AND s.kind NOT IN (SELECT kind FROM wim_rk)
+  UNION ALL
+  SELECT ch.id, p.parent_id, ch.k + 1 FROM ch JOIN wim_stored p ON p.id = ch.node
+  WHERE p.epic_id = '' AND p.parent_id <> '' AND ch.k < 64)
+SELECT ch.id, min(p.epic_id) AS epic_id FROM ch JOIN wim_stored p ON p.id = ch.node WHERE p.epic_id <> '' GROUP BY ch.id;
+CREATE UNIQUE INDEX temp.wim_inherit_id ON wim_inherit(id);
+-- the record each is under (one each: a tree), and each rollup record's: the records under it, of
+-- no rollup kind (total), and those done or dropped (closed)
+CREATE TEMP TABLE wim_up AS
+SELECT s.id, coalesce(nullif(s.epic_id, ''), h.epic_id, nullif(s.parent_id, '')) AS up
+FROM wim_stored s LEFT JOIN wim_inherit h ON h.id = s.id
+WHERE coalesce(nullif(s.epic_id, ''), h.epic_id, nullif(s.parent_id, '')) IS NOT NULL;
+CREATE INDEX temp.wim_up_up ON wim_up(up);
+CREATE TEMP TABLE wim_rollups AS
+WITH RECURSIVE dn(root, id, k) AS (
+  SELECT id, id, 0 FROM wim_stored WHERE kind IN (SELECT kind FROM wim_rk)
+  UNION
+  SELECT dn.root, u.id, dn.k + 1 FROM dn JOIN wim_up u ON u.up = dn.id WHERE dn.k < 64 AND u.id <> dn.root)
+SELECT dn.root AS id, count(DISTINCT dn.id) AS total, count(DISTINCT CASE WHEN NOT s.open THEN dn.id END) AS closed
+FROM dn JOIN wim_stored s ON s.id = dn.id WHERE dn.k > 0 AND s.kind NOT IN (SELECT kind FROM wim_rk) GROUP BY dn.root;
+CREATE UNIQUE INDEX temp.wim_rollups_id ON wim_rollups(id);
+-- the items as the views read them: a rollup record of an open state with records under it, all
+-- done or dropped, is done (the store's first state of the done category), derived
+CREATE TEMP TABLE wim_items AS
+SELECT s.n, s.path, s.id, s.name, s.blob, s.markers, s.done_tasks_count, s.tasks_count,
+  CASE WHEN d.done THEN coalesce((SELECT c.state FROM wim_cat c WHERE c.source = (SELECT value FROM dsm_params WHERE key = 'source')
+    AND c.category = 'done' ORDER BY c.n LIMIT 1), 'done') ELSE s.state END AS state,
+  s.kind, s.title, s.unit_id, s.blocked_by, s.needs, s.created_at, s.closed_at, s.priority, s.tags, s.repo_names,
+  s.epic_id, s.parent_id, coalesce(nullif(s.epic_id, ''), h.epic_id, '') AS effective_epic_id,
+  CASE WHEN d.rollup THEN CAST(coalesce(r.total, 0) AS TEXT) ELSE '' END AS rollup_count,
+  CASE WHEN d.rollup THEN CAST(coalesce(r.closed, 0) AS TEXT) ELSE '' END AS rollup_done_count,
+  (s.open AND NOT d.done) AS open
+FROM wim_stored s LEFT JOIN wim_inherit h ON h.id = s.id LEFT JOIN wim_rollups r ON r.id = s.id
+  JOIN (SELECT x.id, (x.kind IN (SELECT kind FROM wim_rk)) AS rollup,
+      (x.kind IN (SELECT kind FROM wim_rk) AND x.open AND coalesce(y.total, 0) > 0 AND y.closed = y.total) AS done
+    FROM wim_stored x LEFT JOIN wim_rollups y ON y.id = x.id) d ON d.id = s.id
+ORDER BY s.n;
 CREATE UNIQUE INDEX temp.wim_items_id ON wim_items(id);
 
 -- each blocked_by_ids entry as written (its words): the item, its place, the entry's
@@ -165,7 +219,8 @@ WHERE x.kind = 'row' AND substr(x.record_id, 1, instr(x.record_id, '#') - 1) IN 
 -- the list (wim list's --table, its columns in order): each item's values, as words
 CREATE TEMP VIEW wim_list AS
 SELECT i.n, i.id, i.name, i.kind, i.state,
-  CASE WHEN b.id IS NOT NULL OR coalesce(p.unmerged, 0) > 0 THEN 'active' WHEN coalesce(p.merged, 0) > 0 THEN 'merged' ELSE '' END AS progress,
+  CASE WHEN i.rollup_count <> '' THEN i.rollup_done_count || '/' || i.rollup_count
+    WHEN b.id IS NOT NULL OR coalesce(p.unmerged, 0) > 0 THEN 'active' WHEN coalesce(p.merged, 0) > 0 THEN 'merged' ELSE '' END AS progress,
   i.unit_id, i.title, (SELECT value FROM dsm_params WHERE key = 'source') || i.path AS path, i.needs,
   replace(coalesce(i.markers ->> '$."Needs the person".text', ''), char(10), ' ') AS needs_line,
   coalesce(CAST(i.markers ->> '$."Needs the person".line' AS TEXT), '') AS needs_at,
@@ -179,7 +234,7 @@ SELECT i.n, i.id, i.name, i.kind, i.state,
   CASE WHEN i.open AND EXISTS (SELECT 1 FROM wim_unsat u WHERE u.x = i.id) THEN 'true' ELSE 'false' END AS blocked,
   CASE WHEN i.open THEN CAST(coalesce(d.depth, 0) AS TEXT) ELSE '' END AS depth,
   CASE WHEN i.open THEN CAST(coalesce(u.unblocks, 0) AS TEXT) ELSE '' END AS unblocks_count,
-  i.blob AS version, i.epic_id, i.parent_id
+  i.blob AS version, i.epic_id, i.parent_id, i.effective_epic_id, i.rollup_count, i.rollup_done_count
 FROM wim_items i
   LEFT JOIN wim_progress p ON p.id = i.id LEFT JOIN wim_branches b ON b.id = i.id
   LEFT JOIN wim_blocks k ON k.id = i.id LEFT JOIN wim_depth d ON d.id = i.id LEFT JOIN wim_unblocks u ON u.id = i.id;
@@ -188,7 +243,8 @@ FROM wim_items i
 CREATE TEMP VIEW wim_list_rows AS
 SELECT n, id, name, kind, state, progress, unit_id, title, path, needs, needs_line, needs_at,
   blocked_by_ids, blocks, created_at, closed_at, priority, tags, repo_names, merged, unmerged, branches, commits,
-  done_tasks_count, tasks_count, url, store, blocked, depth, unblocks_count, version, epic_id, parent_id
+  done_tasks_count, tasks_count, url, store, blocked, depth, unblocks_count, version, epic_id, parent_id,
+  effective_epic_id, rollup_count, rollup_done_count
 FROM wim_list;
 
 -- the list's JSON, an item each (anfs_table's for wim list --json: a string empty is null, a
@@ -204,7 +260,9 @@ SELECT n, id, json_object('id', nullif(id, ''), 'name', nullif(name, ''), 'kind'
   'commits', json(coalesce(commits_json, '[]')), 'done_tasks_count', json(nullif(done_tasks_count, '')),
   'tasks_count', json(nullif(tasks_count, '')), 'url', nullif(url, ''), 'store', nullif(store, ''),
   'blocked', json(blocked), 'depth', json(nullif(depth, '')), 'unblocks_count', json(nullif(unblocks_count, '')),
-  'version', nullif(version, ''), 'epic_id', nullif(epic_id, ''), 'parent_id', nullif(parent_id, '')) AS json
+  'version', nullif(version, ''), 'epic_id', nullif(epic_id, ''), 'parent_id', nullif(parent_id, ''),
+  'effective_epic_id', nullif(effective_epic_id, ''), 'rollup_count', json(nullif(rollup_count, '')),
+  'rollup_done_count', json(nullif(rollup_done_count, ''))) AS json
 FROM wim_list;
 
 -- the units (wim unit list's rows, its JSON: the view wim.units, anfs-a58qo): the first record of

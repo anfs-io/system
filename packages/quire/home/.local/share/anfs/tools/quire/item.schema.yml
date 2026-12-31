@@ -17,6 +17,10 @@
 #
 # x-quire-kinds: the kinds that have the field (crag Q2: per kind); none, every kind. A store's
 # quire.yml validates a field only on the kinds that have it.
+#
+# x-quire-inherit: <field>: a record with no value of its own has the value of the record that
+# <field> names, up the chain (crag Q2: a subtask inherits its parent's epic); derived, never
+# written. Its own value, when it has one, stands.
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://anfs.io/quire/1/item.schema.json
 title: Item
@@ -56,6 +60,7 @@ properties:
     $ref: "#/$defs/id"
     x-quire-association: {class_name: item, kind: epic, inverse_of: items}
     x-quire-kinds: [plan, bug, idea, task]
+    x-quire-inherit: parent_id
   parent_id:
     description: The item of its own kind it is part of (a child epic's epic, a subtask's task); never a cycle.
     $ref: "#/$defs/id"
