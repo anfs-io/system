@@ -74,8 +74,8 @@ CLI_COMMON="list show create update graph validate"
 
 # A list's rows are of the kind asked (crag Q14, yardstick: one list, by reflection): the items',
 # or a document kind's wim keeps (Quire's document: a unit, a unit's feature, a unit's decision),
-# each its own columns (cli_table_as); the declaration is every key, so its flags and schema hold
-# them all
+# each its own columns (cli_cmd --table-kind, cli_table_as); the declaration is every kind's keys, so
+# its flags and schema hold them all (x-anfs-kinds: each kind's)
 WM_TABLE_ITEM="ITEM:id NAME:name KIND:kind STATE:state PROGRESS:progress UNIT:unit_id TITLE:title :path :needs :needs_line :needs_at# :blocked_by_ids[] :blocks[] :created_at :closed_at :priority# :tags[] :repo_names[] :merged# :unmerged# :branches[] :commits[] :done_tasks_count# :tasks_count# :url :store :blocked? :depth# :unblocks_count# :version :epic_id :parent_id :effective_epic_id :rollup_count# :rollup_done_count#"
 WM_TABLE_UNIT="UNIT:unit STATE:state ITEMS:items OPEN:open DONE:done OBJECTIVE:objective :kind :path :url"
 WM_TABLE_FEATURE="ITEM:item UNIT:unit RANK:n# PRIORITY:priority# STATE:state PROGRESS:progress FEATURE:feature AREA:area :kind :slug :what :ref :deferred? :p :path :line#"
@@ -108,7 +108,8 @@ after ID; --at: as a commit held them (items and units)." \
   --opt "--at rev: The records at the store's commit rev (no progress)" \
   --opt "--store store: From anywhere: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
-  --table "$WM_TABLE_ITEM :unit :items :open :done :objective :item :n# :feature :area :slug :what :ref :deferred? :p :line# :date :status :by :supersedes[] :superseded_by[]"
+  --table "$WM_TABLE_ITEM" --table-kind "unit=$WM_TABLE_UNIT" --table-kind "feature=$WM_TABLE_FEATURE" \
+  --table-kind "decision=$WM_TABLE_DECISION"
 cli_cmd "item show" "One item, unit or catalog row: its fields, what git says of it, its files
 
 REF is an id (anfs-7k3q), a name (falcon: the one item that has it, open or

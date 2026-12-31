@@ -427,16 +427,16 @@ _wim_cmd_list() {
   _wim_list_kind
   local kind="$REPLY"
   case "$kind" in
-    unit) cli_table_as "$WM_TABLE_UNIT" "a unit's rows"; _wim_list_doc_only; _wim_cmd_unit_list "$@"; return ;;
-    feature) cli_table_as "$WM_TABLE_FEATURE" "a feature's rows"; _wim_list_doc_only at; _wim_cmd_feature "$@"; return ;;
-    decision) cli_table_as "$WM_TABLE_DECISION" "a decision's rows"; _wim_list_doc_only at; _wim_cmd_decision "$@"; return ;;
+    unit) cli_table_as unit "units"; _wim_list_doc_only; _wim_cmd_unit_list "$@"; return ;;
+    feature) cli_table_as feature "features"; _wim_list_doc_only at; _wim_cmd_feature "$@"; return ;;
+    decision) cli_table_as decision "decisions"; _wim_list_doc_only at; _wim_cmd_decision "$@"; return ;;
   esac
   # --unit: an item's unit_id (unit is a unit's own key, and its parts')
   if [[ -n "${CLI_FILTER[unit]:-}" ]]; then
     CLI_FILTER[unit_id]="${CLI_FILTER[unit_id]:+${CLI_FILTER[unit_id]}$'\n'}${CLI_FILTER[unit]}"
     unset 'CLI_FILTER[unit]'
   fi
-  cli_table_as "$WM_TABLE_ITEM" "an item's rows"
+  cli_table_as item "items"
   _wim_source "${1:-}"
   # --unblocked: what can start now: the derived blocked false (graph.sh), the queue's state
   # (the store's last open state: ready) unless --state says, the first first (by priority, then by what it unblocks, then the oldest) unless --sort says

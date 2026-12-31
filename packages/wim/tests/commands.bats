@@ -138,7 +138,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   # a filter of a key a unit's rows lack, a flag of the items': usage
   run --separate-stderr wim list --kind unit --epic_id x
   [ "$status" -eq 64 ]
-  [[ "$stderr" == *"a unit's rows have no epic_id"* ]]
+  [[ "$stderr" == *"units have no epic_id"* ]]
   run --separate-stderr wim list --kind unit --unblocked
   [ "$status" -eq 64 ]
   # kinds of two types, or two of the document's: usage
@@ -163,6 +163,13 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   # one list method, kept by the store's version; no per-type methods
   [ "$(wim __schema | jq -r '[.methods[].name | select(test("unit|feature|decision|promote|verify|item_type"))] | join(",")')" = wim.unit.validate ]
   [ "$(wim __schema | jq -c '.methods[] | select(.name == "wim.type.show") | [.["x-anfs-grant"], .["x-anfs-cache"]]')" = '["read","store"]' ]
+  # its rows' kinds, each one's keys (x-anfs-kinds: the SDK's models read each kind's)
+  local rows
+  rows=$(wim __schema | jq -c '.methods[] | select(.name == "wim.item.list") | .result.schema.anyOf[0].items')
+  [ "$(jq -c '.["x-anfs-kinds"] | keys' <<< "$rows")" = '["decision","feature","item","unit"]' ]
+  [ "$(jq -c '.["x-anfs-kinds"].unit' <<< "$rows")" = '["unit","state","items","open","done","objective","kind","path","url"]' ]
+  [ "$(jq -r '.["x-anfs-kinds"].item | index("feature")' <<< "$rows")" = null ]
+  [ "$(jq -r '.properties | has("feature") and has("unit_id") and has("superseded_by")' <<< "$rows")" = true ]
 }
 
 @test "needs_at: the Needs the person line's number in the item's file, from the index and --at" {
