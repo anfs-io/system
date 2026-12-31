@@ -404,7 +404,7 @@ rows($diff) as $R |
               or ((.text | test("^#+ .*(Decided|Decision|Agreed)")) and (.text | test("^#+ Decisions?$") | not)))) | map({file, text})),
   documents: ($R | map(select(.[0] == "F")) | map({path:.[1], change:({"A":"added","M":"changed","D":"deleted"}[.[2]]), kind:(.[1] | kindof)})),
   open_items: ($now | map(select(.kind == "plan" and (.state == "draft" or .state == "ready"))) |
-               map({id, title, unit, state})),
+               map({id, title, kind, unit, state})),
   open_counts: ($now | map(select(.state == "draft" or .state == "ready")) | group_by(.kind) | map({key:.[0].kind, value:length}) | from_entries),
   waits: ($now | map(select(.wait != null)) | map({file:.path, line:.wait.line, entry:.title, text:.wait.text, id}))
 }
@@ -602,7 +602,9 @@ _rs_space_facts() {
        .items_closed |= map(select(.id | ours)) | .open_items |= map(select(.id | ours)) |
        .waits |= map(select(.id | ours)) | .documents |= map(select($paths[.path] // false)) |
        .decisions |= map(select($paths[.file] // false)) | .roadmap_ticked = [] |
-       .open_counts = (.open_items | group_by(.kind) | map({key:.[0].kind, value:length}) | from_entries)
+       # every open item of the scope, of any kind (open_items holds the plans alone)
+       .open_counts = (($units.items // []) | map(select((.id | ours) and (.state == "draft" or .state == "ready"))) |
+         group_by(.kind) | map({key:(.[0].kind // "item"), value:length}) | from_entries)
      else . end) as $docs |
     {
       space:$space, store:$store, prefix:$prefix, docs_repo:$docsrepo, host:$host,
@@ -618,7 +620,8 @@ _rs_space_facts() {
       events:$events[0],
       items:$items,
       evidence:($evidence | with_entries(select(.key | ours)))
-    } + (if $sc then {scope:{repos:$labels, items:($S | keys)}} else {} end)' > "$tmp/facts.json"
+    } + (if $sc then {scope:{repos:$labels, items:($S | keys)}} else {} end)' > "$tmp/facts.json" ||
+    { rm -rf -- "$tmp"; anfs_warn "the facts could not be put together: jq failed"; return 1; }
   cat -- "$tmp/facts.json"
   rm -rf -- "$tmp"
 }

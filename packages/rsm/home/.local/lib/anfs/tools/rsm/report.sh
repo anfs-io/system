@@ -415,7 +415,7 @@ _rs_facts() {
     # --repos (fact list's, run's: vrm's gate names a release's parts) narrows them in the entry's place
     if [[ -n "${CLI_OPT[repos]:-}" ]]; then _rs_repos "${CLI_OPT[repos]//,/$'\x1e'}"
     else _rs_repos "$(jq -r '.repos // [] | if type == "string" then [.] else . end | join("\u001e")' <<< "$RS_EFF")"; fi
-    space=$(_rs_space_facts "$start" "$end" "$from")
+    space=$(_rs_space_facts "$start" "$end" "$from") || return 1
   else
     _rs_iso "$start"; local s="$REPLY"; _rs_iso "$end"; local e="$REPLY"; _rs_tz "$end"
     space=$(jq -cn --arg sp "$_RS_SPACE" --arg st "$RS_SID" --arg pf "$RS_PREFIX" --arg s "$s" --arg e "$e" --arg tz "$REPLY" \

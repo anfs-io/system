@@ -151,3 +151,22 @@ facts() { rsm fact list weekly-summary --json --since "2026-12-15 00:00 +08" "$@
   run rsm fact list weekly-summary --since "2026-12-15 00:00 +08" --repos "$BATS_TEST_TMPDIR"
   [ "$status" -eq 64 ]
 }
+
+@test "narrowed to code repos with an open plan in scope: its open items and counts, no jq failure (5c0c3bb6)" {
+  local s=spaces/acme/docs
+  # acme-0app: an open plan of the app's (repo_names), so in the narrowed scope
+  commit_at "$s" 7300 "$(printf 'the app plan\n\nDsm-Item: acme-0app')" \
+    items/acme-0app-the-app-plan.md "$(item acme-0app 'The app plan' plan draft 'unit_id: core\nrepo_names: [app]\n')"
+  run rsm fact list weekly-summary --json --since "2026-12-15 00:00 +08" --until "2026-12-15 06:00 +08" --repos app
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(jf "$output" '.docs.open_items | map("\(.id) \(.kind)") | join(" ")')" = "acme-0app plan" ]
+  [ "$(jf "$output" '.docs.open_counts | to_entries | map("\(.key)=\(.value)") | join(" ")')" = "plan=1" ]
+  # a jq that fails putting the facts together: rsm says so and exits non-zero, never 0 with none
+  local real; real=$(command -v jq)
+  printf '#!/usr/bin/env bash\ncase "$*" in *"with_entries(select(.key | ours))"*) echo "jq: error: injected" >&2; exit 5 ;; esac\nexec %q "$@"\n' "$real" > "$BATS_TEST_TMPDIR/bin/jq"
+  chmod +x "$BATS_TEST_TMPDIR/bin/jq"; hash -r
+  [ "$(command -v jq)" = "$BATS_TEST_TMPDIR/bin/jq" ]
+  run rsm fact list weekly-summary --json --since "2026-12-15 00:00 +08" --until "2026-12-15 06:00 +08" --repos app
+  [ "$status" -ne 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"the facts could not be"* ]] || { echo "$output"; false; }
+}
