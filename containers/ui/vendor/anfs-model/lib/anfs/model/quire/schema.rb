@@ -7,9 +7,11 @@ require "active_support/core_ext/string/inflections"
 module Anfs
   module Model
     module Quire
-      # A store's document types (its item type, wim.item_type.show: Quire's type as the store
-      # applies it, hearth Q1 d; and its report type, rsm.report_type.show: Quire 2's, scholar)
-      # read into the parts the models are built from: a kind each, its fields (the JSON Schema's
+      # A store's document types (its item type, wim.type.show: Quire's type as the store applies
+      # it, hearth Q1 d; its document type, wim.type.show document: Quire 3's, cove, anfs-cfjg3;
+      # and its report type, rsm.report_type.show: Quire 2's, scholar) read into the parts the
+      # models are built from: a kind each (a document type's: each of its kinds the models read,
+      # unit, its fields those the kind has, its states its lifecycle's), its fields (the JSON Schema's
       # properties: types, enums, required, patterns, lengths, ranges, formats), its kinds and
       # workflow states, and its associations (x-quire-association, Rails' keys: seaside's Decided
       # lines), across the types (an item's reports are the inverse of a report's item_ids). Only
@@ -88,17 +90,18 @@ module Anfs
 
         attr_reader :kinds, :digest, :type, :doc
 
-        # type: wim.item_type.show's result (a Hash: name, kinds, states, schema, ...); more: the
-        # store's other types, read as it is (rsm.report_type.show's), each a kind of its own
-        def initialize(type, *more)
+        # type: wim.type.show's result (a Hash: name, kinds, states, schema, ...); more: the
+        # store's other types, read as they are (wim.type.show document's, rsm.report_type.show's),
+        # each a kind of its own, but a document type (its kinds each a lifecycle of its own, no
+        # workflow: lifecycles), whose kinds the models read (parts) are each a kind
+        def initialize(type, *more, parts: [])
           types = [type, *more].compact.map { it.to_h.transform_keys(&:to_s) }
           @type = types.first
           @doc = doc_of(@type)
           @digest = Digest::SHA256.hexdigest(JSON.generate(types.size == 1 ? @type : types))[0, 16]
-          @kinds = types.to_h do |t|
-            kind = build_kind(t)
-            [kind.name, kind]
-          end
+          # the document types, whose kinds are the models' (an association to one names its kind)
+          @split = types.select { document_type?(it) }.map { it["name"].to_s }
+          @kinds = types.flat_map { |t| kinds_of(t, parts.map(&:to_s)) }.to_h { [it.name, it] }
         end
 
         def kind(name) = @kinds.fetch(name.to_s)
@@ -111,15 +114,21 @@ module Anfs
           @kinds.values.flat_map(&:associations).select { |a| a.kind == kind_name.to_s && a.inverse_of }
         end
 
-        # The kinds the associations name that the schema does not describe (unit): the
-        # generated models of the tool (Q6 a)
-        def other_kinds = @kinds.values.flat_map(&:associations).map(&:kind).uniq - @kinds.keys
-
         private
 
         def doc_of(type)
           doc = type.fetch("schema")
           doc.is_a?(String) ? JSON.parse(doc) : doc
+        end
+
+        # A type whose kinds each have a lifecycle of their own (Quire 3's document)
+        def document_type?(type) = type["lifecycles"].is_a?(Hash) && type["lifecycles"].any?
+
+        # A type's kinds: the type itself, or a document type's kinds the models read
+        def kinds_of(type, parts)
+          return [build_kind(type)] unless document_type?(type)
+
+          (Array(type["kinds"]).map(&:to_s) & parts).map { build_part(type, it) }
         end
 
         # A type's kind, its $refs resolved in its own $defs
@@ -135,6 +144,30 @@ module Anfs
                    categories: states.to_h { [it["name"].to_s, it["category"]] }.compact,
                    validates: validates_of(name, fields, type["validates"]), capabilities: capabilities_of(type))
         end
+
+        # A document type's kind (unit) as a kind of its own: the fields it has (x-quire-kinds),
+        # those it requires (the schema's required, x-quire-required naming it), its states its
+        # lifecycle's (lifecycles: {field, values}; no categories: no workflow), the
+        # capabilities it has
+        def build_part(type, name)
+          doc = doc_of(type)
+          @defs = doc.fetch("$defs", {})
+          props = doc.fetch("properties").select { |_, prop| names?(prop["x-quire-kinds"] || [name], name) }
+          fields = props.to_h { |field, prop| [field, build_field(name, field, prop)] }
+          Kind.new(name: name, plural: name.pluralize, key: "id", fields: fields,
+                   required: part_required(doc, props, name) & fields.keys, kinds: [name],
+                   states: Array(type.dig("lifecycles", name, "values")).map(&:to_s), categories: {},
+                   validates: validates_of(name, fields, (type["validates"] || {}).slice(*fields.keys)),
+                   capabilities: capabilities_of(type).select { |_, c| names?(c["kinds"], name) })
+        end
+
+        # A kind's required fields: the type's, and those whose x-quire-required names it
+        def part_required(doc, props, name)
+          doc.fetch("required", []) | props.filter_map { |f, p| f if names?(p["x-quire-required"], name) }
+        end
+
+        # Whether a list of kinds (x-quire-kinds, x-quire-required, a capability's kinds) names one
+        def names?(list, kind) = Array(list).map(&:to_s).include?(kind)
 
         def build_field(owner, name, prop)
           decl = prop["x-quire-association"]
@@ -190,10 +223,19 @@ module Anfs
           end
           return nil if decl["polymorphic"]
 
-          Association.new(field: field, owner: owner, class_name: decl.fetch("class_name"),
+          class_name, kind = target_of(decl)
+          Association.new(field: field, owner: owner, class_name: class_name,
                           many: prop["type"] == "array", external: decl.fetch("external", false),
                           declared_name: decl["name"], inverse_of: decl["inverse_of"],
-                          target_kind: decl["kind"], same_kind: decl.fetch("same_kind", false))
+                          target_kind: kind, same_kind: decl.fetch("same_kind", false))
+        end
+
+        # An association's class and kind: one to a document type's kind (class_name: document,
+        # kind: unit) is to that kind's model, no kind to check
+        def target_of(decl)
+          class_name = decl.fetch("class_name")
+          kind = decl["kind"]
+          kind && @split.include?(class_name) ? [kind, nil] : [class_name, kind]
         end
 
         # JSON Schema's ^ and $ as Ruby's whole-string anchors

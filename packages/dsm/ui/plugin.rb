@@ -123,8 +123,9 @@ Anfs::Plugin.define("docs", label: "Docs store") do
     end
     r.get "decisions" do
       # the two logs at once; the ADRs alone where wim is not (DsmUi.decisions)
-      adrs, units = DsmUi.concurrently(-> { read.call { |anfs, repo| anfs.dsm.decision.list(store: repo) } },
-                                       -> { read.call { |anfs, repo| anfs.wim.item.list(kind: "decision", store: repo) } })
+      adrs = -> { read.call { |anfs, repo| anfs.dsm.decision.list(store: repo) } }
+      units = -> { read.call { |anfs, repo| anfs.wim.item.list(kind: "decision", store: repo) } }
+      adrs, units = DsmUi.concurrently(adrs, units)
       result = DsmUi.decisions(adrs, units)
       filters = DsmUi::DocFilters.new(result&.ok? ? Array(result.rows) : [], r.query_string,
                                       declared: DsmUi::DocFilters::DECISIONS)

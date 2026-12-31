@@ -3,9 +3,10 @@
 # The reads the models make (anfs-model's gateway: keel, anfs-klmu0), answered from the same fixtures
 # the plugin's other pages read, as the store engine answers them: dsm record list --view wim's rows
 # are wim list's (packages/dsm/tests/views.bats holds them equal), its --type items rows their front
-# matter, dsm record show the record wim show gives (its body, sections, commits, fields), wim unit
-# list (and its view, wim.units) the units the rows name, wim item-type show the store's item type
-# (fixtures/item-type.json, recorded from `wim item-type show --json`). A store is named by its id
+# matter, dsm record show the record wim show gives (its body, sections, commits, fields), the view
+# wim.units (wim list --kind unit's rows) the units the rows name, wim type show the store's item
+# type (fixtures/item-type.json, recorded from `wim type show --json`) and wim type show document
+# its document type (fixtures/document-type.json: a unit is its kind unit). A store is named by its id
 # (the models') or its wsm repository id (the pages'), dsm.store.list's fixture saying which is
 # which. A test that changes a fixture (a list, an item) changes what the models read too. The
 # store's report type (fixtures/report-type.json, recorded from `rsm report-type show --json`) is
@@ -24,7 +25,7 @@ module StoreEngine
   # id and its source the store's, every store its own id, as dsm gives them)
   def answer(method, params, fixtures, item_type:)
     return if method != "dsm.store.show" && fixtures.key?([method, params])
-    return item_type if method == "wim.item_type.show"
+    return DocumentEngine.type_show(params, item_type) if method == "wim.type.show"
     return ReportEngine.report_type if method == "rsm.report_type.show"
 
     READS[method]&.call(params, fixtures)
@@ -33,8 +34,9 @@ module StoreEngine
   READS = {
     "dsm.store.show" => ->(params, fixtures) { store_show(params["store"], fixtures) if params.key?("store") },
     "dsm.record.list" => lambda do |params, fixtures|
-      if params["view"] == "wim.units"
-        unit_list({ "store" => params["store"], "unit" => units_of(params["where"]) }, fixtures)
+      if params["view"] == "wim.units" || params["type"] == "units"
+        units = unit_list({ "store" => params["store"], "unit" => units_of(params["where"]) }, fixtures)
+        params["view"] ? units : units.map { DocumentEngine.unit_record(it) }
       elsif params["view"] == "rsm" || params["type"] == "reports"
         ReportEngine.list(params, fixtures)
       elsif params["view"] || params["type"]
@@ -43,8 +45,7 @@ module StoreEngine
     end,
     "dsm.record.show" => lambda do |params, fixtures|
       fixtures[["wim.item.show", { "ref" => params["ref"], "store" => params["store"] }]]
-    end,
-    "wim.unit.list" => ->(params, fixtures) { unit_list(params, fixtures) }
+    end
   }.freeze
 
   # dsm store show's object for a store (the test's own fixture, else one made from dsm store list's
@@ -139,21 +140,23 @@ module StoreEngine
     end
   end
 
-  # The units a units' view's where asks (unit=a,b: the models' preload, anfs-a58qo)
+  # The units a units' view's where asks (unit=a,b: the models' preload, anfs-a58qo; id=a,b their
+  # records')
   def units_of(wheres)
-    Array(wheres).filter_map { it.delete_prefix("unit=") if it.start_with?("unit=") }.flat_map { it.split(",") }
+    Array(wheres).filter_map { it.split("=", 2).last if it.start_with?("unit=", "id=") }.flat_map { it.split(",") }
   end
 
-  # wim unit list's rows of the units asked (unit: a list or a comma list), each its objective when
-  # the test's unit (wim show <unit>) says it; the view wim.units's the same (dsm's views.bats holds
-  # them equal)
+  # wim list --kind unit's rows of the units asked (unit: a list or a comma list), each its objective
+  # when the test's unit (wim show <unit>) says it; the view wim.units's the same (dsm's views.bats
+  # holds them equal)
   def unit_list(params, fixtures)
     row = store_row(params["store"], fixtures)
     repo = row ? repo_of(row) : params["store"]
     Array(params["unit"]).flat_map { it.to_s.split(",") }.map do |unit|
       shown = fixtures[["wim.item.show", { "ref" => unit, "store" => repo }]]
       objective = shown.is_a?(Hash) ? shown.dig("fields", "objective") : nil
-      { "unit" => unit, "state" => "active", "objective" => objective, "items" => nil, "open" => nil, "done" => nil }
+      { "unit" => unit, "kind" => "unit", "state" => "active", "objective" => objective, "items" => nil, "open" => nil,
+        "done" => nil }
     end
   end
 end
@@ -165,6 +168,24 @@ module StoreEngine
   def self.learn_fixtures!
     type = JSON.parse(File.read(File.join(__dir__, "fixtures", "item-type.json")))
     WimUi::Workflow.learn("fixtures", Anfs::Model::Quire::Schema.new(type))
+  end
+end
+
+# The store's document type (Quire 3: a unit is its kind unit, cove): wim type show document's
+# answer, and a unit's record as the store engine gives it
+module DocumentEngine
+  module_function
+
+  def document_type = (@document_type ||= JSON.parse(File.read(File.join(__dir__, "fixtures", "document-type.json"))))
+
+  # wim type show's answer: the item type, or the document type (type: document)
+  def type_show(params, item_type) = params["type"] == "document" ? document_type : item_type
+
+  # A unit's record as dsm record list --type units gives it: its front matter
+  def unit_record(row)
+    { "id" => row["unit"], "type" => "units",
+      "fields" => { "type" => "document", "kind" => "unit", "id" => row["unit"], "state" => row["state"],
+                    "objective" => row["objective"] }.compact }
   end
 end
 

@@ -2,8 +2,9 @@
 
 module WimUi
   # The items list and an item's page on the models (anfs-model, keel: anfs-klmu0; cloud,
-  # anfs-7dl17, its two pages): a store's Item built from its item type (wim.item_type.show:
-  # Quire's, as the store applies it), its associations from the schema (unit, blocked_by, blocks,
+  # anfs-7dl17, its two pages): a store's Item built from its item type (wim.type.show: Quire's,
+  # as the store applies it), its Unit from the document type's kind unit (cove), its associations
+  # from the schema (unit, blocked_by, blocks,
   # external_blocked_by), read through the ui's one connection (the app's Anfs::RPC#models: the
   # toolkit API, where anfsd answers the store engine's reads from its cache by the store's
   # version, else forwards them to dsmd, else runs the tool). A page's reads are its relations'
@@ -25,8 +26,8 @@ module WimUi
     # The client the models read through: the ui's (scope: the app answering the request)
     def client(scope) = scope.opts.fetch(:rpc).models
 
-    # A store's models (its repo: a wsm repository id), built once from its item type: two calls
-    # the first time (dsm.store.show, wim.item_type.show), none after; what each request located
+    # A store's models (its repo: a wsm repository id), built once from its types: the first time
+    # dsm.store.show and wim.type.show (the item's, the document's), none after; what each request located
     # forgotten (reset!)
     def registry(scope, repo)
       registry = kept(client(scope), repo)

@@ -44,7 +44,7 @@ class WimItemsBase < PluginTest
 
   def body = last_response.body
 
-  # The store's item type (wim item-type show --json)
+  # The store's item type (wim type show --json)
   def item_type = fixture("item-type.json")
 
   # The organisations the ui has (anfs-r569a: a store's records are at its space's page in one)
@@ -1484,8 +1484,8 @@ end
 # The list and an item's page on the models (keel, anfs-klmu0): a store's Item from its item type,
 # read through the ui's one connection, each page's reads its relations' and their preloads under
 # strict_loading. The budgets are calls once the store's models are built (the first page's
-# dsm.store.show and wim.item_type.show); the rail's count (wim count, kept COUNT_TTL seconds) is
-# beside them, on a page's first draw only.
+# dsm.store.show and wim.type.show, the item's and the document's); the rail's count (wim count,
+# kept COUNT_TTL seconds) is beside them, on a page's first draw only.
 class WimModelsTest < WimItemsBase
   include RwsProject
 
@@ -1500,16 +1500,17 @@ class WimModelsTest < WimItemsBase
 
   def store_id = "tkj76y3abc"
 
-  test "builds a store's models once: its show and its item type, on the first page that reads them" do
+  test "builds a store's models once: its show and its types, on the first page that reads them" do
     get "/admin/items"
-    built = reads.select { %w[dsm.store.show wim.item_type.show rsm.report_type.show].include?(it.first) }
-    assert_equal([["dsm.store.show", { "store" => repo }], ["wim.item_type.show", { "store" => store_id }],
+    built = reads.select { %w[dsm.store.show wim.type.show rsm.report_type.show].include?(it.first) }
+    assert_equal([["dsm.store.show", { "store" => repo }], ["wim.type.show", { "store" => store_id }],
+                  ["wim.type.show", { "type" => "document", "store" => store_id }],
                   ["rsm.report_type.show", { "store" => store_id }]], built)
 
     reads.clear
     get "/admin/items"
     get "/admin/items/anfs-skck"
-    refute_includes(reads.map(&:first), "wim.item_type.show")
+    refute_includes(reads.map(&:first), "wim.type.show")
   end
 
   test "reads the list in 2 calls: every item, and their units; the rail's count beside them" do

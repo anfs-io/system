@@ -5,12 +5,12 @@ require "active_support/core_ext/string/inflections"
 module Anfs
   module Model
     module Quire
-      # Builds the classes of a store's item type, by metaprogramming (seaside Q2: built at load,
-      # no generated model files): a class per kind the schema describes (Item), its attributes
-      # (the keys' names: unit_id, blocked_by_ids), validations (the schema's and the type's kinds
-      # and states) and associations (unit, blocked_by, blocks, external_blocked_by), in mod, where
-      # an app's extension files reopen them (Registry#load_extensions). A kind the schema only
-      # names (unit) is the tool's generated model (Q6 a), in mod too (Registry#generated).
+      # Builds the classes of a store's document types, by metaprogramming (seaside Q2: built at
+      # load, no generated model files): a class per kind the schema describes (Item, Unit,
+      # Report), its attributes (the keys' names: unit_id, blocked_by_ids), validations (the
+      # schema's and the type's kinds and states) and associations (unit, blocked_by, blocks,
+      # external_blocked_by), in mod, where an app's extension files reopen them
+      # (Registry#load_extensions).
       class Builder
         def initialize(registry)
           @registry = registry
@@ -103,7 +103,8 @@ module Anfs
         def define_derived(klass)
           klass.derived_names.each do |name|
             next if klass.method_defined?(name) || klass.private_method_defined?(name) ||
-                    klass.kind.associations.any? { it.name == name || it.inverse_of == name }
+                    klass.kind.associations.any? { it.name == name || it.inverse_of == name } ||
+                    @schema.inverses_of(klass.kind.name).any? { it.inverse_of == name }
 
             klass.define_method(name) { derived[name] }
             klass.define_method(:"#{name}?") { derived[name] == true } if name == "blocked"
@@ -127,9 +128,13 @@ module Anfs
           end
         end
 
-        # A built class, else the tool's generated model of that kind (unit: Anfs::Model::Wim::Unit,
-        # the registry's own subclass of it)
-        def target(classes, kind) = classes[kind] || @registry.generated(kind)
+        # The built class of a kind an association names (unit: the document type's kind unit)
+        def target(classes, kind)
+          classes.fetch(kind) do
+            raise ArgumentError, "an association names class_name #{kind}, which none of the store's types builds " \
+                                 "(#{classes.keys.join(", ")})"
+          end
+        end
 
         def add(klass, reflection)
           name = reflection.name.to_s

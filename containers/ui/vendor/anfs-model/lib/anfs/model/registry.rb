@@ -3,12 +3,12 @@
 module Anfs
   module Model
     # The models built from a store's document types (keel, anfs-klmu0; seaside Q2): read once at
-    # load through the gateway (wim.item_type.show: Quire's type as the store applies it, hearth
-    # Q1 d; rsm.report_type.show, Quire 2's report, scholar; anfsd keeps them by the store's
-    # version), built in about a millisecond, in models (a Module: Item, Report, the Unit model
-    # the tool's OpenRPC generates, Store). An app's extension files reopen
-    # them (load_extensions). The stores are reached by the gateway alone, named by their id on
-    # every call.
+    # load through the gateway (wim.type.show: Quire's item type as the store applies it, hearth
+    # Q1 d, and its document type, whose kind unit is the Unit model, cove, anfs-cfjg3;
+    # rsm.report_type.show, Quire 2's report, scholar; anfsd keeps them by the store's version),
+    # built in about a millisecond, in models (a Module: Item, Unit, Report, Store). An app's
+    # extension files reopen them (load_extensions). The stores are reached by the gateway
+    # alone, named by their id on every call.
     #
     #   models = Anfs::Model.load(store: "anfs/technical", extensions: "app/models")
     #   Item = models.model(:item)
@@ -26,17 +26,16 @@ module Anfs
       # store: the store whose item type it builds from, and what Item.where reads (Store.current;
       # nil: the current directory's, as the tools take none);
       # item_type: the type itself, read already (bin/models-dump --type), or a list of the types
-      # read already, the item's first (then the report's); gateway: else one over client
+      # read already, the item's first (then the document's, the report's); gateway: else one over client
       # (Anfs::Model.client)
       def initialize(store:, client: nil, gateway: nil, item_type: nil, extensions: nil)
         @gateway = gateway || Gateway.new(client || Model.client)
         @stores = {}
-        @generated = {}
         # a type given (read already) builds with no call: its store taken as named
         @current_id = item_type ? store.to_s : store_id!(store)
         types = item_type.is_a?(Array) ? item_type : [item_type].compact
         types = [@gateway.item_type(store: @current_id), *@gateway.types(store: @current_id)] if types.empty?
-        @schema = Quire::Schema.new(*types)
+        @schema = Quire::Schema.new(*types, parts: Gateway::PARTS)
         @models = Module.new
         @locator = Quire::Locator.new(self)
         build!
@@ -45,8 +44,13 @@ module Anfs
         load_extensions(extensions) if extensions
       end
 
-      # A built class by its kind (:item), or the generated model of a kind the type names (:unit)
-      def model(kind) = @classes.fetch(kind.to_s) { generated(kind.to_s) }
+      # A built class by its kind (:item, :unit)
+      def model(kind)
+        @classes.fetch(kind.to_s) do
+          raise ArgumentError, "no model #{kind}: the store's types build #{@classes.keys.join(", ")}"
+        end
+      end
+
       def classes = @classes.values
       def store_class = @models::Store
 
@@ -92,25 +96,13 @@ module Anfs
       def stores = @gateway.stores.filter_map { it["id"] }
 
       # The fields a kind's view's rows hold: the rows of the tool's list its view gives (wim list's,
-      # as the OpenRPC declares them)
+      # as the OpenRPC declares them), that kind's when the list's rows are of several kinds
+      # (x-anfs-kinds: wim list --kind unit's for a unit)
       def view_fields(kind)
         method = VIEW_ROWS.fetch(kind.to_s)
         result = ::Anfs::SDK::RESULTS.fetch(method).first
-        result.specs.keys.map { ::Anfs::SDK::Result.wire_key(it) }
-      end
-
-      # The model a kind's tool generates from its OpenRPC (unit: Anfs::Model::Wim::Unit, Q6 a),
-      # as the registry's subclass of it: its calls through the gateway, its inverses (unit.items)
-      def generated(kind)
-        @generated[kind] ||= begin
-          base = generated_base(kind)
-          sub = Class.new(base)
-          sub.client = @gateway
-          sub.define_singleton_method(:name) { base.name.split("::").last }
-          define_inverses(sub, kind)
-          @models.const_set(kind.camelize, sub)
-          sub
-        end
+        keys = result.kinds&.fetch(kind.to_s, nil) || result.specs.keys.map { ::Anfs::SDK::Result.wire_key(it) }
+        @gateway.view_keys(kind, keys)
       end
 
       # --- a request ---
@@ -131,10 +123,7 @@ module Anfs
       def inspect = "#<#{self.class.name} #{@schema.label} store #{@current_id}>"
 
       # The tool whose list's rows a kind's view gives, by kind (Gateway::KINDS's view)
-      VIEW_ROWS = { "item" => "wim.item.list", "report" => "rsm.report.list" }.freeze
-
-      # The tool whose models are generated for the kinds a type names but does not describe
-      GENERATED_TOOL = "Wim"
+      VIEW_ROWS = { "item" => "wim.item.list", "unit" => "wim.item.list", "report" => "rsm.report.list" }.freeze
 
       private
 
@@ -147,9 +136,6 @@ module Anfs
         @schema.kinds.each_value do |kind|
           store.define_method(kind.plural) { registry.model(kind.name).in(self) }
         end
-        @schema.other_kinds.each do |kind|
-          store.define_method(kind.pluralize) { registry.model(kind).where(store: id) }
-        end
       end
 
       def remember_store(name, info)
@@ -158,22 +144,6 @@ module Anfs
 
         [info["id"], info["store"], info.dig("source", "id")].compact.each { @stores[it] ||= info }
         info
-      end
-
-      def generated_base(kind)
-        Model.const_get(GENERATED_TOOL).const_get(kind.camelize, false)
-      rescue NameError
-        raise ArgumentError, "the item type names class_name #{kind}, which neither it describes nor " \
-                             "Anfs::Model::#{GENERATED_TOOL} generates (its list and show)"
-      end
-
-      def define_inverses(sub, kind)
-        registry = self
-        @schema.inverses_of(kind).each do |a|
-          sub.define_method(a.inverse_of) do
-            registry.model(a.owner).in(scope.fetch("store") { registry.current_store_id }).where(a.field => key)
-          end
-        end
       end
     end
 

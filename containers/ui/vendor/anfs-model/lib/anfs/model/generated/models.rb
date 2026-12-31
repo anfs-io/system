@@ -44,5 +44,4 @@ module Anfs
   Source = ::Anfs::Model::Anfs::Source
   Space = ::Anfs::Model::Wsm::Space
   Stack = ::Anfs::Model::Stm::Stack
-  Unit = ::Anfs::Model::Wim::Unit
 end

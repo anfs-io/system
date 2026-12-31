@@ -13,7 +13,7 @@ module Anfs
     #                                                      its version (StaleObjectError when it
     #                                                      changed since it was read)
     #   item.destroy                                       remove
-    #   item.promote                                       another verb of its noun
+    #   Anfs::Package.find("anfs/git").upgrade            another verb of its noun
     #
     # A record is what anfs said when it was read: a list's row has the list's fields, a found
     # one the show's too (detailed?); reload reads it again. Its attributes are the results'

@@ -225,7 +225,8 @@ Anfs::Plugin.define("items", label: "Items") do
       # its five reads at once
       list, record, features, detail, graph = WimUi.read_all(
         plugin, ->(anfs) { anfs.wim.item.list(store: repo) }, ->(anfs) { anfs.wim.item.show(ref: unit, store: repo) },
-        ->(anfs) { anfs.wim.item.list(kind: "feature", unit:, store: repo) }, ->(anfs) { anfs.dsm.store.show(store: repo) },
+        ->(anfs) { anfs.wim.item.list(kind: "feature", unit:, store: repo) },
+        ->(anfs) { anfs.dsm.store.show(store: repo) },
         ->(anfs) { anfs.wim.graph.show(unit_id: unit, store: repo) }
       )
       rows = list.ok? ? Array(list.rows).select { it.unit_id == unit }.map { WimUi.with_repo(it) } : []

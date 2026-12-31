@@ -109,7 +109,7 @@ class DsmDecisionsTest < DsmDocsBase
     assert_predicate(last_response, :ok?)
     assert_has(body, 'href="/admin/docs/decisions" aria-current="page"', "95 decisions")
     assert_has(body, 'data-href="/admin/docs/adr/anfs-001-shell-bands-and-events.md" data-kind="adr"',
-               'data-href="/admin/units/catalog#d1" data-kind="unit"')
+               'data-href="/admin/units/catalog#d1" data-kind="decision"')
     dates = body.scan(%r{<tr class="decision-row.*?tabular-nums">([0-9-]+)</td>}m).flatten
     assert_equal(dates.sort.reverse, dates)
   end
@@ -171,7 +171,7 @@ class DsmDocsProjectTest < DsmDocsBase
 
   test "names none in the decisions' rows and a document's relations and breadcrumb" do
     get "/admin/docs/decisions", repo: repo
-    assert_has(body, %(data-href="/admin/units/catalog#d1" data-kind="unit"))
+    assert_has(body, %(data-href="/admin/units/catalog#d1" data-kind="decision"))
 
     get "/admin/docs/standards/roda-apps.md", repo: repo
     assert_has(body, %(<a href="/admin/units/toolkit-api">toolkit-api</a>),

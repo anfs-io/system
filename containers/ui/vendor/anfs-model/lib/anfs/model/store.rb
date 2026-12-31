@@ -17,7 +17,7 @@ module Anfs
     # Its rules (dsm store list|show --json's rules, dsm index --json's; dsm help stores), with no
     # registry too: built from a store's facts, kept by its id until their version moves
     #
-    #   store = Store.load(row, item_type: type)        # dsm store list's row (or show's), wim item-type show's
+    #   store = Store.load(row, item_type: type)        # dsm store list's row (or show's), wim type show's
     #   store.record_for("items/anfs-x1y2-a-title.md")  # => #<data Record kind="items", id="anfs-x1y2", ...>
     #   store.path_for("anfs-x1y2", slug: "a-title")    # => "items/anfs-x1y2-a-title.md"
     #   store.ref?("anfs-x1y2")                         # an id by the store's grammar
@@ -56,7 +56,7 @@ module Anfs
       attr_reader :id
 
       # facts: dsm's for it (store list's row, or show's answer), else the registry's (store show,
-      # once: a store found through it holds only its id, seaside Q5); item_type: wim item-type
+      # once: a store found through it holds only its id, seaside Q5); item_type: wim type
       # show's, else the registry's when it is the registry's store
       def initialize(id, facts: nil, item_type: nil)
         @id = id.to_s

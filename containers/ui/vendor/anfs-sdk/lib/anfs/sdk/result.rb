@@ -83,6 +83,10 @@ module Anfs
         # same fields and more (Result.define(**Wim::Item::ListResult.specs, mine: nil))
         attr_reader :specs
 
+        # A list of several kinds' rows (the schema's x-anfs-kinds): each kind's keys, by kind
+        # ({"item" => [...], "unit" => [...]}); nil for a list of one kind's
+        attr_accessor :kinds
+
         # A result from the wire: a Hash (string or symbol keys) as this class; anything else
         # (nil, a text result) as it is
         def from(value)

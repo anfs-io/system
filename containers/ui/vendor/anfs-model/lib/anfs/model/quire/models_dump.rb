@@ -29,10 +29,6 @@ module Anfs
           lines = ["# The Store model: holds only the store's id (Store.find, Store.current)."]
           lines << "class Store < Anfs::Model::Store"
           registry.classes.each { lines << "  def #{it.kind.plural} = #{it.name}.in(self)" }
-          registry.schema.other_kinds.each do |kind|
-            generated = registry.model(kind).superclass.name
-            lines << "  def #{kind.pluralize} = #{generated}.where(store: id) # generated from the OpenRPC"
-          end
           lines << "end\n"
           lines.join("\n")
         end

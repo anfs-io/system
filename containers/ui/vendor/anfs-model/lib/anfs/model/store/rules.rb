@@ -5,7 +5,7 @@ module Anfs
     class Store
       # A store's rules as a Store applies them (sagebrush, anfs-89xei, Q5 d): dsm's declarations
       # (dsm store list|show --json's rules: its record kinds' places and the patterns of their
-      # paths, the id and name grammars, their version) and its item type's (wim item-type show's:
+      # paths, the id and name grammars, their version) and its item type's (wim type show's:
       # the workflow states, the fields), read, never copied; Loading builds a Store from them and
       # keeps it until their version moves. Included in Store (store.rb)
       module Rules
@@ -41,7 +41,7 @@ module Anfs
         # store a path is in
         module Loading
           # A store's object from its facts (dsm store list's row or store show's answer: a Hash or
-          # the SDK's result) and its item type (wim item-type show's: its states and fields;
+          # the SDK's result) and its item type (wim type show's: its states and fields;
           # optional), with no registry and no call. Kept by its id: the same object while its rules'
           # version and its type's are the same, built again when either moves
           def load(facts, item_type: nil)

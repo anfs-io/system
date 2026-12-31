@@ -2,7 +2,7 @@
 
 module WimUi
   # The ui holds no part of Quire (turnip, anfs-s8q3a; pasture Q14): an item's states, which of them
-  # are closed and its priorities are each store's item type's (wim.item_type.show: Quire's type as
+  # are closed and its priorities are each store's item type's (wim.type.show: Quire's type as
   # the store applies it), read once with the store's models (WimUi::Models.build learns it) and
   # kept by the store's repo, so a store's own workflow reaches the pages unchanged. Closed is a
   # state's category (done or dropped: anfs-ucbxp, a tool binds to a category, never a state's

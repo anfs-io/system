@@ -12,8 +12,8 @@ module Anfs
       #                     (item.blocks by blocked_by_ids, unit.items by unit_id)
       #
       # external: the field holds {store_id, record_id} entries into other stores, read as
-      # GlobalIDs (item.external_blocked_by). The target is a built class, or a model generated from
-      # the OpenRPC when the item type does not describe the kind (unit: Q6 a), found by class_name.
+      # GlobalIDs (item.external_blocked_by). The target is a built class (a unit: Quire's document
+      # of kind unit, cove), found by class_name.
       class Reflection
         attr_reader :macro, :association, :active_record
 
@@ -37,14 +37,11 @@ module Anfs
         def collection? = macro != :belongs_to
         def belongs_to? = macro == :belongs_to
 
-        # Whether the target is a generated model (Anfs::Model::Base: its list and show), not built
-        def generated? = klass < ::Anfs::Model::Base
-
         # The field is the owner's (belongs_to, has many by ids), or the target's (has_many)
         def owner_field? = !@inverse
 
-        # Rails' inverse_of: the reflection at the other end (a generated target has none of its own)
-        def inverse_of = generated? ? nil : klass.reflect_on_association(inverse_name)
+        # Rails' inverse_of: the reflection at the other end
+        def inverse_of = klass.reflect_on_association(inverse_name)
         def inverse_name = (@inverse ? association.name : association.inverse_of)&.to_sym
 
         def options
@@ -101,15 +98,12 @@ module Anfs
 
           ids = records.flat_map { |r| Array(r[field]) }.compact.uniq
           return [] if ids.empty?
-          return [generated_where(store_id, ids)] if generated?
 
           [scope(store_id, strict).where(klass.kind.key => ids)]
         end
 
         # The keys of the targets found here in a store (a changed field's check)
         def found_keys(store_id, keys)
-          return generated_where(store_id, keys).to_a.map(&:key).map(&:to_s) if generated?
-
           klass.in(store_id).where(klass.kind.key => keys).ids
         end
 
@@ -126,15 +120,8 @@ module Anfs
         end
 
         def find_one(store_id, id)
-          return klass.in(store_id).find_by(klass.kind.key => id) unless generated?
-
-          klass.find(id, store: store_id)
-        rescue RecordNotFound
-          nil
+          klass.in(store_id).find_by(klass.kind.key => id)
         end
-
-        # A generated model's list of these keys in a store (wim.unit.list {store:, unit: [...]})
-        def generated_where(store_id, keys) = klass.where(store: store_id, klass.spec.key => keys)
 
         def preload_by_ids(records, found, strict)
           records.each do |r|

@@ -19,7 +19,7 @@ Anfs::Item.where(space: "anfs", state: "draft").order(:priority).limit(20)
 item = Anfs::Item.find("anfs-x", space: "anfs")  # wim.item.show
 item.state = "done"
 item.save                                        # wim.item.update id state=done: false and errors on a refusal
-item.promote                                     # another verb of its noun
+Anfs::Package.find("anfs/git").upgrade           # another verb of its noun
 Anfs::Item.create(space: "anfs", title: "Quote for acme", kind: "task", priority: 1)
 ```
 
@@ -47,7 +47,7 @@ built from its facts with no call and kept by its id until their version (or its
 moves:
 
 ```ruby
-store = Anfs::Model::Store.load(row, item_type: type)  # dsm store list's row, wim item-type show's
+store = Anfs::Model::Store.load(row, item_type: type)  # dsm store list's row, wim type show's
 store.record_for("items/anfs-x1y2-a-title.md")         # => Record kind="items", id="anfs-x1y2"
 store.path_for("anfs-x1y2", slug: "a-title")           # => "items/anfs-x1y2-a-title.md"
 store.ref?("anfs-x1y2"); store.name?("falcon")         # the store's id and name grammars
