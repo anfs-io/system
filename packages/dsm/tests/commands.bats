@@ -49,13 +49,18 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 }
 
 @test "doc create --from: a tool's document whole, at its type's home by --name; checked; --replace; --commit; show --front-matter reads it back" {
-  doc=$'---\ntitle: acme 1.0\ndescription: "acme 1.0: 2 parts"\nrelease: acme\nversion: "1.0"\nparts: [{name: a, commit: abc}]\n---\n\n# acme 1.0\n\nFrozen.\n'
+  doc=$'---\ntitle: acme 1.0\ndescription: "acme 1.0: 2 parts"\nrelease: acme\nversion: "1.0"\nparts: [{name: a, commit: abc}]\ntag: v1.0\nwindow: {to: {at: "2026-12-15T00:00:00+00:00"}}\ngate: {outcome: passed}\nsteps: []\nfrozen: "2026-12-15T00:00:00+00:00"\n---\n\n# acme 1.0\n\nFrozen.\n'
+  # what Quire's release requires, missing: refused, naming it
+  nl=$'\n'
+  run dsm doc create --kind release --name acme-1.0.md --from - <<< "${doc/tag: v1.0$nl/}"
+  [ "$status" -eq 65 ]
+  [[ "$output" == *"no tag (a release"* ]]
   run dsm doc create --json --kind release --name acme-1.0.md --from - <<< "$doc"
   [ "$status" -eq 0 ]
   [ "$(jf "$output" .result.path)" = "$HOME/docs/releases/acme-1.0.md" ]
   f=releases/acme-1.0.md
   # type: document and its kind first, the date (a dated kind's) added; the rest as written
-  [ "$(cat "$f")" = "$(printf -- '---\ntype: document\nkind: release\ntitle: acme 1.0\ndescription: "acme 1.0: 2 parts"\nrelease: acme\nversion: "1.0"\nparts: [{name: a, commit: abc}]\ncreated_at: "2026-12-15T00:00:00+00:00"\n---\n\n# acme 1.0\n\nFrozen.')" ]
+  [ "$(cat "$f")" = "$(printf -- '---\ntype: document\nkind: release\ntitle: acme 1.0\ndescription: "acme 1.0: 2 parts"\nrelease: acme\nversion: "1.0"\nparts: [{name: a, commit: abc}]\ntag: v1.0\nwindow: {to: {at: "2026-12-15T00:00:00+00:00"}}\ngate: {outcome: passed}\nsteps: []\nfrozen: "2026-12-15T00:00:00+00:00"\ncreated_at: "2026-12-15T00:00:00+00:00"\n---\n\n# acme 1.0\n\nFrozen.')" ]
   [ "$(dsm show "$f" --json | jq -r '.type + " " + .kind + " " + .title')" = "document release acme 1.0" ]
   # read back whole, its own keys nested (show --front-matter: a document's only)
   [ "$(dsm show "$f" --front-matter | jq -c '[.version, .parts]')" = '["1.0",[{"name":"a","commit":"abc"}]]' ]
@@ -110,18 +115,18 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 }
 
 @test "doc create --from and doc list: Quire 3's document (type: document, kind: <kind>) is a document of its kind" {
-  doc=$'---\ntype: document\nkind: release\ntitle: acme 1.0\ncreated_at: "2026-12-15T00:00:00+00:00"\nrelease: acme\nversion: "1.0"\n---\n\n# acme 1.0\n'
-  run dsm doc create --json --type release --name acme-1.0.md --from - <<< "$doc"
+  doc=$'---\ntype: document\nkind: release\ntitle: acme 1.0\ncreated_at: "2026-12-15T00:00:00+00:00"\nrelease: acme\nversion: "1.0"\ntag: v1.0\nwindow: {to: {at: "2026-12-15T00:00:00+00:00"}}\nparts: []\ngate: {outcome: passed}\nsteps: []\nfrozen: "2026-12-15T00:00:00+00:00"\n---\n\n# acme 1.0\n'
+  run dsm doc create --json --kind release --name acme-1.0.md --from - <<< "$doc"
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   f=releases/acme-1.0.md
   # written as given: its type and kind kept
   [ "$(yq --front-matter=extract -r '"\(.type) \(.kind)"' "$f")" = "document release" ]
-  [ "$(dsm doc list --type release --json | jq -r '.[] | "\(.path) \(.type)"')" = "$f release" ]
-  [ "$(dsm show "$f" --json | jq -r .type)" = release ]
-  # a kind that is not --type's: refused
-  run dsm doc create --type release --name b.md --from - <<< "${doc/kind: release/kind: context}"
+  [ "$(dsm doc list --kind release --json | jq -r '.[] | "\(.path) \(.kind)"')" = "$f release" ]
+  [ "$(dsm show "$f" --json | jq -r '.type + " " + .kind')" = "document release" ]
+  # a kind that is not --kind's: refused
+  run dsm doc create --kind release --name b.md --from - <<< "${doc/kind: release/kind: context}"
   [ "$status" -eq 64 ]
-  [[ "$output" == *"its type: is context, not --type's release"* ]]
+  [[ "$output" == *"its kind: is context, not --kind's release"* ]]
   run dsm validate
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" != *"$f"* ]] || { echo "$output"; false; }

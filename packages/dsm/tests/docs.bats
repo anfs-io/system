@@ -99,7 +99,7 @@ setup() {
   file docs/notes/odd.md "---\ntype: document\nkind: canon\n---\n\nNo heading.\n"
   file docs/notes/old.md "---\ntype: note\ntitle: Old\n---\n\n# Old\n"
   file docs/notes/plain.md "# Plain\n"
-  file docs/releases/acme-0.2.0.md "---\ntype: document\nkind: release\ntitle: acme 0.2.0\ncreated_at: \"2026-12-15T00:00:00+00:00\"\nversion: 0.2.0\nsteps: []\n---\n\n# acme 0.2.0\n"
+  file docs/releases/acme-0.2.0.md "---\ntype: document\nkind: release\ntitle: acme 0.2.0\ncreated_at: \"2026-12-15T00:00:00+00:00\"\nrelease: acme\nversion: 0.2.0\ntag: v0.2.0\nwindow: {to: {at: \"2026-12-15T00:00:00+00:00\"}}\nparts: []\ngate: {outcome: passed}\nsteps: []\nfrozen: \"2026-12-15T00:00:00+00:00\"\n---\n\n# acme 0.2.0\n"
   file docs/context/2026-12-15T0600-acme.md "---\ntype: document\nkind: context\ntitle: Context of acme\ncreated_at: \"2026-12-15T00:00:00+00:00\"\nspace: acme\ndigest: sha256:x\nfacts: {store: {open: 1}}\n---\n\n# Context: acme\n"
   file docs/context/plain.md "# Plain\n"
   file docs/items/acme-k3q7-build-the-one.findings.md "---\ntype: document\nkind: research\nstatus: draft\n---\n\n# F\n"
