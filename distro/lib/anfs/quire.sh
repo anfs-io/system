@@ -500,7 +500,9 @@ anfs_quire_record_rules() {
     if ! anfs_quire_has "$type" "$kind" "$k"; then
       printf '%s\n' "$k${_QQ_US}field${_QQ_US}warning${_QQ_US}$k: kind $kind has none (the kinds that have it: ${QQ_FKINDS[$type$_QQ_US$k]// /, })"; continue
     fi
-    [[ "$v" != "{map}" ]] || continue
+    # a map is its tool's to write, never checked here: as JSON ({map}), or as the store's index
+    # keeps a flow map, its text ({by: <actor>, at: <time>})
+    [[ "$v" != "{map}" && "$v" != \{*\} ]] || continue
     [[ -n "$v" ]] || continue
     anfs_quire_check "$type" "$kind" "$k" "$v" ||
       printf '%s\n' "$k${_QQ_US}enum${_QQ_US}error$_QQ_US$ANFS_QUIRE_WHY"

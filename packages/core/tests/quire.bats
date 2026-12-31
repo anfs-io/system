@@ -131,7 +131,11 @@ real() { PATH="$QUIRE_PKG/home/.local/bin:$(dirname "$(command -v jq)"):$(dirnam
 
 @test "a kind's type: the first type that has it, loaded as needed; none" {
   real
+  local out
   anfs_quire_kind_type unit item document; [ "$REPLY" = document ]
+  # a map as the store's index keeps a flow map (its text) is its tool's, never checked
+  out=$(anfs_quire_record_rules "item document" '{"type":"document","id":"ux","kind":"unit","state":"active","objective":"o","generated":"{by: someone, at: \"2026-12-16T09:33:00+08:00\"}"}')
+  [[ "$out" != *generated* ]] || { echo "$out"; false; }
   anfs_quire_kind_type epic item document; [ "$REPLY" = item ]
   not anfs_quire_kind_type nosuch item document
   [[ "$ANFS_QUIRE_WHY" == "no kind nosuch: one of plan, bug, idea, task, epic, unit, "* ]]
