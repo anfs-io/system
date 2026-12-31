@@ -365,6 +365,7 @@ _sr_cmd() {
     for k in "${!dbs[@]}"; do
       (( k > 0 )) || continue
       _idx_q "${dbs[$k]}"; printf 'ATTACH %s AS s%d;\n' "$REPLY" "$k"
+      _idx_attach_persist "s$k"
     done
     # the ranking: every match's columns but its snippet, a ref once (the nearest store's), the
     # filters, the order, the limit
@@ -395,7 +396,7 @@ _sr_cmd() {
     printf "SELECT t.ref, t.type, t.store, trim(replace(replace(replace(replace(replace(COALESCE(s.snip, t.title, ''), char(10), ' '), char(13), ''), '    ', ' '), '  ', ' '), '  ', ' ')), replace(t.title, char(10), ' '), t.kind, t.state, t.unit_id, t.date, t.path, t.url, t.store_id%s\n" "$extra"
     printf 'FROM temp.top t LEFT JOIN temp.snips s ON s.type = t.type AND s.so = t.so AND s.rid = t.rid ORDER BY t.pos;\n'
   } > "$tmp"
-  out=$(sqlite3 -batch -noheader -list -separator "$US" -nullvalue '' "${dbs[0]}" < "$tmp" 2>&1) || {
+  out=$(_idx_sqlite -batch -noheader -list -separator "$US" -nullvalue '' "${dbs[0]}" < "$tmp" 2>&1) || {
     rm -f "$tmp"
     _idx_bind_end
     if [[ "$out" =~ (fts5: syntax error near \"[^\"]*\"|unterminated string|malformed MATCH[^$'\n']*) ]]; then

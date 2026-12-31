@@ -317,8 +317,11 @@ cli_cmd migrate "Move the store's units to Quire 3: type: document, kind: unit
 Each unit written type: unit (before Quire 3) is written type: document,
 kind: unit (Quire's document: wim type show document), nothing else
 changed; one commit (Dsm-Item: --item's, else each unit's), or none with
---no-commit. -n: the plan, nothing written. A store moved already: nothing to
-do. wim validate fails a unit not moved, naming this." --changes \
+--no-commit. A unit that cannot be written is said and the rest moved; the
+store's index is brought current once, after (its failure said, the move
+kept); the commit takes the units an earlier run moved and left uncommitted.
+-n: the plan, nothing written. A store moved already: nothing to do. wim
+validate fails a unit not moved, naming this." --changes \
   --opt "-n --dry-run: The units it would move; write nothing" --arg "[dir]" \
   --opt "--item id: The item the move is for (its Dsm-Item:; default each unit)" \
   "${_WIM_WRITE_OPTS[@]}" \

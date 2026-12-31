@@ -63,6 +63,15 @@
 # changed; the event log from the cursor (from the start when the scopes changed). One transaction, guarded: a refresh that
 # another finished first is thrown away and done again from what that one wrote. A failed refresh
 # fails the read, saying so (dsm index --rebuild).
+#
+# READERS AND WRITERS (flannel, anfs-c340b). The index is in WAL mode: a reader (dsmd's copy of
+# it, the ui's reads through dsmd, a dsm read, another organisation's process) never blocks a
+# refresh, and a refresh never blocks a reader; every connection dsm opens keeps the -wal and -shm
+# files when it closes (persist_wal), so a read-only reader (dsmd) always finds them. One
+# refresher at a time: the refresh takes <index>.lock (anfs_lock) once it finds the index stale,
+# waiting up to ANFS_DSM_INDEX_WAIT seconds for another refresher to finish, then reads the
+# index's state again (often current by then). A full build is made aside and copied in through
+# SQLite's backup API (.restore), never moved over a file a reader has open.
 
 IDX_SCHEMA=18
 # What a row's field may not hold: a newline, a list's separator
@@ -125,9 +134,18 @@ _idx_nl() { printf '%s' "replace(replace($1, '\\', '\\\\'), char(10), '\\n')"; }
 # <text> as an SQL string literal into REPLY
 _idx_q() { REPLY="'${1//\'/\'\'}'"; }
 
+# sqlite3 with what every connection of dsm's to an index has (_idx_sqlite <options> <db> [sql]):
+# busy waits up to 10 s, and the WAL's files kept when it closes (persist_wal: a read-only reader,
+# dsmd, cannot open a WAL database without them; .filectrl's answer silenced)
+_IDX_SQLITE_CMDS=(-cmd '.timeout 10000' -cmd '.output /dev/null' -cmd '.filectrl persist_wal 1' -cmd '.output')
+_idx_sqlite() { sqlite3 "${_IDX_SQLITE_CMDS[@]}" "$@"; }
+
+# The lines that keep an ATTACHed index's WAL files (_idx_sqlite's persist_wal, for schema <s>)
+_idx_attach_persist() { printf '.output /dev/null\n.filectrl --schema %s persist_wal 1\n.output\n' "$1"; }
+
 # sqlite3 on the index (or <db>), the script on stdin: busy waits up to 10 s, stops at the first
 # error
-_idx_sql() { sqlite3 -batch -bail -cmd '.timeout 10000' "${IDX_TARGET:-$IDX_DB}" "$@"; }
+_idx_sql() { _idx_sqlite -batch -bail "${IDX_TARGET:-$IDX_DB}" "$@"; }
 
 # --- The schema -------------------------------------------------------------------------------
 
@@ -213,7 +231,7 @@ _idx_state() {
   # a value's newlines come through as \n (its backslashes doubled): sqlite3 shows a control
   # character in a value as ^X
   while IFS="$US" read -r k v; do printf -v "IDX_M[$k]" '%b' "$v"; done < <(
-    _idx_sql -separator "$US" "SELECT key, $(_idx_nl value) FROM internal_metadata;" 2>/dev/null)
+    _idx_sql -separator "$US" "SELECT key, $(_idx_nl value) FROM internal_metadata UNION ALL SELECT 'journal_mode', journal_mode FROM pragma_journal_mode;" 2>/dev/null)
   [[ "${IDX_M[schema_version]:-}" == "$IDX_SCHEMA" ]] || return 0
   # the links (a bare id is one when its prefix is a store's here): read again when the stores'
   # prefixes changed
@@ -418,14 +436,38 @@ _idx_current() {
 # the generation among it, is the index's still). 1 when it could not be (sqlite3 or
 # git failed: the reason on stderr)
 _idx_refresh() {
-  local full="${1:-}" _try t0="$EPOCHREALTIME" kind ms
+  local rc=0 IDX_LOCK=""
+  _idx_refresh_locked "$@" || rc=$?
+  if [[ -n "$IDX_LOCK" ]]; then
+    anfs_unlock "$IDX_LOCK"
+    _IDX_HELD="${_IDX_HELD/$'\n'"$IDX_LOCK"/}"
+  fi
+  return "$rc"
+}
+
+# _idx_refresh's work: a stale index is brought current under <index>.lock (one refresher at a
+# time: IDX_LOCK, taken once it is found stale; its state read again once taken), so concurrent
+# refreshers (dsmd's, a write's, a read's) wait for each other instead of racing the guard
+_idx_refresh_locked() {
+  local full="${1:-}" _try t0="$EPOCHREALTIME" kind ms wait="${ANFS_DSM_INDEX_WAIT:-120}"
   IDX_DID="" IDX_UNCHANGED=""
+  [[ "$wait" =~ ^[0-9]+$ ]] || { anfs_warn "ANFS_DSM_INDEX_WAIT=$wait: a number of seconds"; wait=120; }
   mkdir -p "$ANFS_DSM_CACHE_HOME" || return 1
-  for _try in 1 2; do
+  for _try in 1 2 3; do
     _idx_state
     [[ -z "$full" ]] || IDX_OK=false
     _idx_now || return 1
     ! _idx_current || { IDX_UNCHANGED=1; return 0; }
+    # (a refresh of the same index within one, this process's: under its lock already)
+    if [[ -z "$IDX_LOCK" && "${_IDX_HELD:-}"$'\n' != *$'\n'"$IDX_DB.lock"$'\n'* ]]; then
+      anfs_lock "$IDX_DB.lock" $(( wait * 10 + 1 )) || {
+        anfs_warn "the index of $(anfs_display "$FMT_SRC") is being brought current by another process (${_ANFS_LOCK_WHY:-locked}, waited ${wait}s)"
+        return 1
+      }
+      IDX_LOCK="$IDX_DB.lock" _IDX_HELD+=$'\n'"$IDX_DB.lock"
+      # another refresher may have brought it current meanwhile: its state again
+      continue
+    fi
     kind=update
     $IDX_OK || kind=full
     if _idx_apply; then
@@ -497,13 +539,39 @@ _idx_apply() {
       fi
       rc=1
     elif [[ -n "$IDX_TARGET" ]]; then
-      mv -f "$IDX_TARGET" "$IDX_DB" || rc=1
-      rm -f "$IDX_DB-journal"
+      _idx_install "$IDX_TARGET" || rc=1
     fi
   fi
-  IDX_TARGET=""
+  IDX_TARGET_WAS="$IDX_TARGET" IDX_TARGET=""
   rm -rf -- "$tmp"
+  # the index in WAL mode, once (an index made before it, or one just moved in)
+  [[ "$rc" != 0 || ( -z "$IDX_TARGET_WAS" && "${IDX_M[journal_mode]:-}" == wal ) ]] || _idx_wal
   return "$rc"
+}
+
+# The full build <new> made the index: copied into the one there through SQLite's backup API
+# (.restore: a reader holding the old one reads on, the WAL's files are its own), else, when there
+# is none (or it is no database), moved into its place with no WAL files beside it
+_idx_install() {
+  local new="$1" out
+  if [[ -s "$IDX_DB" ]]; then
+    # WAL first: a reader of the old one does not hold the copy up
+    _idx_wal
+    _idx_q "$new"
+    if out=$(IDX_TARGET="" _idx_sql ".restore $REPLY" 2>&1); then return 0; fi
+    anfs_warn "dsm index: the new index could not be copied in ($(head -1 <<< "$out")): it replaces the file"
+  fi
+  rm -f -- "$IDX_DB-wal" "$IDX_DB-shm" "$IDX_DB-journal"
+  mv -f -- "$new" "$IDX_DB"
+}
+
+# The index in WAL mode (readers never block a refresh, nor it them): once, it is kept in the file
+_idx_wal() {
+  local mode
+  mode=$(IDX_TARGET="" _idx_sql "SELECT journal_mode FROM pragma_journal_mode;" 2>/dev/null) || return 0
+  [[ "$mode" != wal ]] || return 0
+  IDX_TARGET="" _idx_sql "PRAGMA journal_mode=WAL;" >/dev/null 2>&1 ||
+    anfs_debug "index: not yet in WAL mode (another holds it): the next refresh tries again"
 }
 
 # What a path of the source is to the index: item (an item's own file), unit (a unit's), qa (a

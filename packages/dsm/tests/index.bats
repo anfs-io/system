@@ -323,6 +323,67 @@ closed_at|-|2026-12-05T09:30:00+08:00|2026-12-05T09:30:00+08:00"
   [ "$incremental" = "$(dump)" ]
 }
 
+@test "index: refreshers at once while the store changes under them (dsmd's, a write's, a read's): none fails; one at a time under the lock (flannel)" {
+  dsm index >/dev/null
+  local p k pids=() rc fails=0
+  # the store changing (a migration's writes, one after another), with dsmd's refreshes and the
+  # writes' own reads at once
+  ( for k in $(seq 1 30); do
+      item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\npriority: $k\n" "# One, $k\n"
+      sleep 0.1
+    done; : > "$BATS_TEST_TMPDIR/churned" ) &
+  local churn=$!
+  for p in 1 2 3 4; do
+    ( n=0; while [ ! -e "$BATS_TEST_TMPDIR/churned" ] && (( n < 200 )); do
+        n=$(( n + 1 ))
+        dsm index >/dev/null 2>>"$BATS_TEST_TMPDIR/err$p" || { echo "refresh $n failed" >> "$BATS_TEST_TMPDIR/err$p"; exit 1; }
+      done ) & pids+=($!)
+  done
+  wait "$churn"
+  for p in "${pids[@]}"; do rc=0; wait "$p" || rc=$?; (( rc == 0 )) || fails=$(( fails + 1 )); done
+  (( fails == 0 )) || { cat "$BATS_TEST_TMPDIR"/err* >&2; return 1; }
+  [ ! -e "$(IDX).lock" ]
+  [ "$(dsm ls --json | jq -r '.[] | select(.id == "acme-k3q7") | .fields.priority')" = 30 ]
+  run dsm index --check
+  [ "$status" -eq 0 ]
+  incremental=$(dump)
+  dsm index --rebuild >/dev/null
+  [ "$incremental" = "$(dump)" ]
+}
+
+@test "index: a reader holding a read open never blocks a refresh, nor a rebuild (WAL); it reads on what it began with (flannel)" {
+  dsm index >/dev/null
+  [ "$(DB "SELECT journal_mode FROM pragma_journal_mode;")" = wal ]
+  # a reader (dsmd's copy, the ui's reads through it, another process): one read transaction,
+  # read-only as dsmd opens the index, held open until the refresh and the rebuild are done (60 s
+  # at most): a refresh it blocked would wait for it, and fail
+  local go="$BATS_TEST_TMPDIR/go" n0
+  ( printf 'BEGIN;\nSELECT count(*) FROM records;\n.shell : > %s; n=0; until [ -e %s ] || [ $n -ge 600 ]; do n=$((n+1)); sleep 0.1; done\nSELECT count(*) FROM records;\nCOMMIT;\n' "$go.ready" "$go" |
+      sqlite3 -readonly -cmd '.timeout 10000' "$(IDX)" > "$BATS_TEST_TMPDIR/reader" 2>&1 ) &
+  local reader=$!
+  local k=0
+  until [ -e "$go.ready" ] || (( k >= 300 )); do k=$(( k + 1 )); sleep 0.1; done
+  [ -e "$go.ready" ]
+  n0=$(DB "SELECT count(*) FROM records;")
+  item acme-n3w1-new "id: acme-n3w1\ntitle: New\nkind: idea\nstate: draft\n"
+  run dsm index
+  [ "$status" -eq 0 ]
+  # done while the reader still holds its read
+  kill -0 "$reader"
+  [ "$(DB "SELECT count(*) FROM records;")" -eq $(( n0 + 1 )) ]
+  run dsm index --rebuild
+  [ "$status" -eq 0 ]
+  kill -0 "$reader"
+  : > "$go"
+  wait "$reader"
+  # the reader's two reads: what it began with, both
+  [ "$(sort -u "$BATS_TEST_TMPDIR/reader")" = "$n0" ]
+  # still WAL, its files kept for a read-only reader after every connection closed
+  [ "$(DB "SELECT journal_mode FROM pragma_journal_mode;")" = wal ]
+  [ -e "$(IDX)-wal" ] && [ -e "$(IDX)-shm" ]
+  [ "$(sqlite3 -readonly "$(IDX)" "SELECT count(*) FROM records;")" -eq $(( n0 + 1 )) ]
+}
+
 @test "index: a source that is not a git work tree has no index: its reads and dsm index say why" {
   rm -rf "$HOME/docs/.git"
   run dsm ls

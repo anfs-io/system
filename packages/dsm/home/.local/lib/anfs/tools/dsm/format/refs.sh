@@ -535,13 +535,13 @@ _ref_backlinks() {
   FMT_SRC="$src0" FMT_PI="$pi0"
   [[ ${#dbs[@]} -gt 0 ]] || return 0
   out=$({
-    printf '.timeout 10000\n'
     for n in "${!dbs[@]}"; do
       (( n > 0 )) || continue
       _idx_q "${dbs[$n]}"; printf 'ATTACH %s AS s%d;\n' "$REPLY" "$n"
+      _idx_attach_persist "s$n"
     done
     printf 'SELECT * FROM (\n%s\n) ORDER BY d = %s DESC, d, path, target;\n' "$sql" "'$home'"
-  } | sqlite3 -batch -noheader -list -separator "$US" "${dbs[0]}" 2>/dev/null) || return 0
+  } | _idx_sqlite -batch -noheader -list -separator "$US" "${dbs[0]}" 2>/dev/null) || return 0
   local path vias rid rtype target
   local -a fm=()
   while IFS="$US" read -r d target path vias rid rtype; do

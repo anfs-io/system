@@ -420,3 +420,71 @@ STUB
   run wim validate
   [ "$status" -eq 0 ]
 }
+
+# three units written before Quire 3, committed, the index current
+old_units() {
+  local u
+  for u in gamma delta epsilon; do file "docs/units/$u.md" "---\ntype: unit\nid: $u\nobjective: Old $u\nstate: idea\n---\n\n# $u\n"; done
+  git add -A && git commit -qm "old units"
+  dsm index >/dev/null
+}
+moved_all() {
+  local u
+  for u in gamma delta epsilon; do
+    [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind, .id]' "units/$u.md")" = "[\"document\",\"unit\",\"$u\"]" ] || return 1
+  done
+}
+
+@test "migrate (flannel): an index that cannot be brought current between the writes never ends it: every unit moved, the index rebuilt once after, one commit" {
+  old_units
+  # the index can no longer be written in place (as a refresh another holds fails): each write's
+  # refresh would fail
+  db=$(dsm index --path)
+  chmod 444 "$db"
+  run wim migrate --item acme-k3q7
+  chmod 644 "$db" 2>/dev/null || true
+  [ "$status" -eq 0 ]
+  moved_all
+  [ "$(last_files)" = "units/delta.md units/epsilon.md units/gamma.md " ]
+  [[ "$(last_msg)" == *"Dsm-Item: acme-k3q7"* ]]
+  [ -z "$(git status --porcelain)" ]
+  # brought current once, after (rebuilt: it could not be written in place)
+  run dsm index --check
+  [ "$status" -eq 0 ]
+}
+
+@test "migrate (flannel): an index another process holds past the wait: the units moved and committed, its failure said, not the move's" {
+  old_units
+  db=$(dsm index --path)
+  # a refresher that never finishes (its lock, a live pid)
+  sleep 60 & holder=$!
+  mkdir "$db.lock" && printf '%s\n' "$holder" > "$db.lock/pid"
+  ANFS_DSM_INDEX_WAIT=0 run wim migrate --item acme-k3q7
+  kill "$holder" 2>/dev/null || true
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"could not be brought current"*"the units are moved"* ]]
+  moved_all
+  [ "$(last_files)" = "units/delta.md units/epsilon.md units/gamma.md " ]
+  [ -z "$(git status --porcelain)" ]
+}
+
+@test "migrate (flannel): a rerun commits the units an earlier run moved and left uncommitted" {
+  old_units
+  run wim migrate --no-commit
+  [ "$status" -eq 0 ]
+  moved_all
+  [ "$(git status --porcelain | wc -l | tr -d ' ')" -eq 3 ]
+  # a unit still to move beside them
+  file docs/units/zeta.md "---\ntype: unit\nid: zeta\nobjective: Old zeta\nstate: idea\n---\n\n# zeta\n"
+  git add units/zeta.md && git commit -qm zeta
+  run wim migrate -n
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"units/gamma.md"*"earlier run"* ]]
+  run wim migrate --item acme-k3q7
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"1 of 1 unit(s) moved"*"3 moved before committed"* ]]
+  [ "$(last_files)" = "units/delta.md units/epsilon.md units/gamma.md units/zeta.md " ]
+  [ -z "$(git status --porcelain)" ]
+  run wim migrate
+  [[ "$output" == *"nothing to move"* ]]
+}

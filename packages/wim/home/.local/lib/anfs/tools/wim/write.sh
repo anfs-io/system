@@ -767,37 +767,74 @@ _wim_create_from_row() {
 }
 
 # wim migrate [dir]: the store's units written type: unit (before Quire 3) written type: document,
-# kind: unit, through the store engine (dsm record update, --if the blob read), then one commit
+# kind: unit, through the store engine (dsm record update, --if the blob read), then one commit.
+# A batch (flannel, anfs-c340b): each unit written with the index as it is (--no-refresh), a unit
+# that fails said and the rest moved; the index brought current once after (again, then rebuilt:
+# its failure said, never the move's); the commit takes the units an earlier run moved and left
+# uncommitted too (found by what they are: written type: document, kind: unit, type: unit at HEAD)
 _wim_cmd_migrate() {
-  local u json n=0 items="${CLI_OPT[item]:-}"
-  local -a todo=() rels=()
+  local u json n=0 items="${CLI_OPT[item]:-}" err commit=true
+  local -a todo=() rels=() left=()
+  [[ "${CLI_OPT[no-commit]:-false}" != true ]] || commit=false
   _wim_source "${1:-}"
   _wim_load
-  for u in "${UNITS[@]}"; do [[ "${U_FTYPE[$u]}" != unit ]] || todo+=("$u"); done
-  if [[ ${#todo[@]} -eq 0 ]]; then
+  for u in "${UNITS[@]}"; do
+    if [[ "${U_FTYPE[$u]}" == unit ]]; then todo+=("$u")
+    elif $commit && _wim_migrated_uncommitted "$u"; then left+=("$u")
+    fi
+  done
+  if [[ ${#todo[@]} -eq 0 && ${#left[@]} -eq 0 ]]; then
     anfs_info "every unit is a document already (type: document, kind: unit): nothing to move"
     return 0
   fi
   for u in "${todo[@]}"; do anfs_change "${U_FILE[$u]}" update plan "type: unit → document, kind: unit"; done
-  anfs_changes_plan "${#todo[@]} unit(s) to move to Quire 3"
+  for u in "${left[@]}"; do anfs_change "${U_FILE[$u]}" update plan "moved by an earlier run, not committed: committed"; done
+  anfs_changes_plan "${#todo[@]} unit(s) to move to Quire 3${left[0]:+, ${#left[@]} moved before to commit}"
   for u in "${todo[@]}"; do
-    if _wim_dsm record update "$u" "${WM_SARGS[@]}" type=document kind=unit ${U_BLOB[$u]:+--if "${U_BLOB[$u]}"} >/dev/null </dev/null; then
+    if err=$(dsm record update "$u" "${WM_SARGS[@]}" type=document kind=unit ${U_BLOB[$u]:+--if "${U_BLOB[$u]}"} --no-refresh 2>&1 >/dev/null </dev/null); then
       anfs_change "${U_FILE[$u]}" update done "type: document, kind: unit"
       rels+=("${U_FILE[$u]}") n=$(( n + 1 ))
     else
-      anfs_change "${U_FILE[$u]}" update failed "dsm record update failed"
+      err="${err#dsm: }"
+      anfs_change "${U_FILE[$u]}" update failed "${err%%$'\n'*}"
     fi
   done
-  if [[ $n -gt 0 && "${CLI_OPT[no-commit]:-false}" != true ]]; then
+  for u in "${left[@]}"; do rels+=("${U_FILE[$u]}"); done
+  if [[ ${#rels[@]} -gt 0 ]] && $commit; then
     local -a tr=()
     if [[ -n "${CLI_OPT[trailer]:-}" ]]; then
       while IFS= read -r u; do [[ -z "$u" ]] || tr+=(--trailer "$u"); done <<< "${CLI_OPT[trailer]}"
     fi
-    json=$(_wim_dsm record commit "${rels[@]}" "${WM_SARGS[@]}" -m "${CLI_OPT[message]:-units: Quire 3 (type: document, kind: unit)}" \
+    json=$(_wim_dsm record commit "${rels[@]}" "${WM_SARGS[@]}" --no-refresh -m "${CLI_OPT[message]:-units: Quire 3 (type: document, kind: unit)}" \
       ${items:+--items "$items"} "${tr[@]}" --json)
     anfs_change "$(jq -r '.result // . | .commit // "commit"' <<< "$json")" create done "the move, one commit"
   fi
-  anfs_changes_end "$n of ${#todo[@]} unit(s) moved to Quire 3"
+  # the index, once: what the writes and the commit changed (a failure is the index's, said; the
+  # move stands)
+  [[ ${#rels[@]} -eq 0 ]] || _wim_index_current
+  anfs_changes_end "$n of ${#todo[@]} unit(s) moved to Quire 3${left[0]:+, ${#left[@]} moved before committed}"
+}
+
+# 0 when unit <u>'s file is a move to Quire 3 not yet committed: written type: document, kind:
+# unit, its file at HEAD type: unit
+_wim_migrated_uncommitted() {
+  local u="$1" rel="${U_FILE[$1]}"
+  [[ "${U_FTYPE[$u]}" == document && "${U_KIND[$u]:-}" == unit ]] || return 1
+  ! git -C "$WM_SRC" diff --quiet HEAD -- "$rel" 2>/dev/null || return 1
+  git -C "$WM_SRC" show "HEAD:$rel" 2>/dev/null | awk 'NR == 1 && $0 != "---" { exit 1 } NR > 1 && $0 == "---" { exit 1 } NR > 1 && $0 == "type: unit" { found = 1; exit 0 } END { exit !found }'
+}
+
+# The store's index brought current after a batch of writes (dsm index; again; then rebuilt): a
+# failure is said (a warning: the index is a cache, read again from git), never the batch's
+_wim_index_current() {
+  local err="" try
+  for try in 1 2; do
+    err=$(dsm index "$WM_SRC" 2>&1 >/dev/null </dev/null) && return 0
+  done
+  err=$(dsm index "$WM_SRC" --rebuild 2>&1 >/dev/null </dev/null) && return 0
+  err="${err#dsm: }"
+  anfs_warn "the index of $(anfs_display "$WM_SRC") could not be brought current (${err%%$'\n'*}); the units are moved: dsm index --rebuild $(anfs_display "$WM_SRC")"
+  return 0
 }
 
 # --- wim create ------------------------------------------------------------------------------------

@@ -324,14 +324,20 @@ _idx_records_script() {
 # The record <ref> names in the source's index (brought current), of type <type> when given: an
 # id; a path (relative to the store, or absolute in it; an attachment's: its record); a name
 # (FORMAT.md 2.4: the one record that has it, never reused); <id>#<anchor> (a place in it: its
-# record). Into RF_TYPE RF_ID RF_PATH (relative) RF_TITLE RF_BLOB; 1 when none
+# record). Into RF_TYPE RF_ID RF_PATH (relative) RF_TITLE RF_BLOB; 1 when none. --no-refresh
+# (record update's and commit's: a batch of writes, flannel): the index as it is, when there is
+# one; brought current only when the record is not in it
 _rec_find() {
-  local ref="$1" want="${2:-}" t rel="" cond row tsel="1"
+  local ref="$1" want="${2:-}" t rel="" cond row tsel="1" stale=false
   RF_TYPE="" RF_ID="" RF_PATH="" RF_TITLE="" RF_BLOB=""
   [[ -n "$ref" ]] || return 1
   _rec_types
   _index_lib
-  _idx_ready
+  if [[ "${CLI_OPT[no-refresh]:-false}" == true && -z "${_REC_FIND_FRESH:-}" ]] && _idx_usable && [[ -s "$IDX_DB" ]]; then
+    stale=true
+  else
+    _idx_ready
+  fi
   if [[ -n "$want" ]]; then _idx_q "$want"; tsel="type = $REPLY"; fi
   # a path: the store's (relative), or absolute in it
   if [[ "$ref" == */* ]]; then
@@ -367,8 +373,13 @@ _rec_find() {
       UNION ALL SELECT 4, r.*, '' FROM r WHERE r.name = $q
       UNION ALL SELECT 5, r.*, '' FROM r WHERE $qb <> $q AND id = $qb
       UNION ALL SELECT 6, r.*, '' FROM r WHERE $qb <> $q AND r.name = $qb
-    ) ORDER BY o, path DESC LIMIT 1;" 2>/dev/null) || return 1
-  [[ -n "$row" ]] || return 1
+    ) ORDER BY o, path DESC LIMIT 1;" 2>/dev/null) || row=""
+  if [[ -z "$row" ]]; then
+    # not in the index as it was: brought current, and looked for again
+    $stale || return 1
+    _REC_FIND_FRESH=1 _rec_find "$ref" "$want"
+    return
+  fi
   IFS="$US" read -r RF_TYPE RF_ID RF_PATH RF_TITLE RF_BLOB <<< "$row"
   return 0
 }

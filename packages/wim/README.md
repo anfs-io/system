@@ -149,6 +149,12 @@ params: `core/containers/ui/bin/plugin-test packages/wim/ui`.
 
 ## Changes
 
+- **0.53.0-dev.1**, 2026-12-31 (flannel, anfs-c340b; cnfs's report a5dc3147): `wim migrate` is a
+  batch: each unit written with the index as it is (`dsm record update --no-refresh`), one that
+  fails said and the rest moved; the index brought current once, after the commit (again, then
+  rebuilt; its failure a warning, the move kept); a rerun commits the units an earlier run moved
+  and left uncommitted (`type: document, kind: unit` written, `type: unit` at HEAD).
+
 - **0.53.0-dev.1**, 2026-12-31 (cove, anfs-cfjg3; yardstick, anfs-6blnc Q1, Q2; crag Q14): wim on
   core's reflection library (`lib/anfs/quire.sh`): Quire's item and document types read at run
   time (kinds, fields, required ones, references, lifecycles, capabilities), no list of wim's own
