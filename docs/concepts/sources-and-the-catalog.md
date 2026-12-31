@@ -90,6 +90,8 @@ every organisation, and only the ones you choose answer bare names.
 | `anfs source update <org>/<label> <field>=<value>...` (origin, ref, clone) | an empty value (`ref=`) takes the field off |
 | `anfs source list`, `show <org>/<label>`, `pull [<id>...]`, `push`, `install` | where they stand; clone and pull; push; install everything a source holds |
 | `anfs source path [<source>]`, `cd [<source>]` | a source's clone (`<org>/<label>`, or a label alone when one source has it), the sources' directory with none; `cd` changes into it (the `anfs` shell function) |
+| `anfs file show --source <org>/<label> [<path>]` (or `--repo <space>/<repo>`) | a tracked file or directory of a source or a space's repository, read-only: never an untracked or ignored file, a secret's refused with a note; the ui's `/<org>/sources/<label>/<path>` and `/<org>/<space>/repos/<repo>/<path>` pages show them |
+| `anfs url <path>` | a local path's page in the ui, on the tailnet: a docs store's record or document, a space's repository's file, a source's |
 
 ## Adding an organisation
 

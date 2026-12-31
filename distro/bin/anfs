@@ -23,6 +23,9 @@
 #                                      the anfs shell function (sh/10-lib/anfs.sh)
 #   source push [source...|--all] [-n] push sources ahead of their upstream (lib/anfs/repo.sh)
 #   source install [-y] <source>...    every resource of each source, tool by tool
+#   file show [path] --source S|--repo R  a source's or a space's repository's tracked file or
+#                                      directory, read-only, secrets refused (lib/anfs/tracked.sh)
+#   url [show] <path>                  a local path's page in the anfs ui, on the tailnet
 #   setup [--steps] [step...]          the install made yours: core, its packages, the sources, the
 #                                      toolkit, then (at a terminal, or -y) your steps: what your
 #                                      sources offer, your own repo, the steps installed packages
@@ -404,6 +407,38 @@ changes still pushes its commits. Name sources, or --all." \
   --opt "-n --dry-run: Say what would be pushed: the branch, its upstream, the commits" \
   --arg "[source...]" --changes \
   --table "SOURCE:source STATUS:status BRANCH:branch UPSTREAM:upstream :commits :error"
+cli_group file "A source's or a space's repository's tracked files, read-only"
+cli_cmd "file show" "One tracked file of a source or a space's repository, or a directory
+
+A file or a directory of a source (--source <org>/<label>) or of a
+space's repository (--repo, as wsm repo list names it: <space>/<path>),
+as its working tree has it now, read-only: only what git tracks (git
+ls-files), never an untracked or ignored file, nothing outside the
+clone, no link followed. PATH is relative to the clone (none: its top).
+A file whose name is a secret's (.env, *.env, *.pem, *key*, credentials,
+...) or whose content holds a private key or a token is refused with a
+note, its bytes never read out; one over ANFS_FILE_MAX bytes too. A
+directory lists its tracked entries. --json: content, the file's bytes in
+base64 (the ui's pages read it), or entries. 66: no such tracked path
+(an untracked one alike)" \
+  --arg "[path]: a path in the clone (none: its top)" \
+  --opt "--source source: The source (<org>/<label>, as anfs source list names it)" \
+  --opt "--repo repository: The space's repository (<space>/<path>, as wsm repo list names it)" \
+  --example "anfs file show --source anfs/kernel README.md" \
+  --example "anfs file show --repo roteoh/technical/infra deployments --json" \
+  --detail "path:Name repository kind type size# lines# binary? refused? note content:- entries[name,kind,secret?]"
+cli_group url "A local path's page in the anfs ui, on the tailnet" --default show --default-args
+cli_cmd "url show" "Print a local path's page in the anfs ui, on the tailnet
+
+The address of PATH (a file or a directory) in the anfs ui, from the
+ui's address the tools' links use (ANFS_DSM_UI_URL, dsm's setting): a
+docs store's record or document at its page (dsm show --url), a file or
+directory of a space's repository at /<org>/<space>/repos/<repo>/<path>,
+of a source at /<org>/sources/<label>/<path>. Typed anfs url PATH. 69
+when no address is set, or PATH is in none of them" \
+  --arg "path: a local path (a file or a directory)" --result text \
+  --example "anfs url ~/.local/share/anfs/sources/anfs/kernel/README.md" \
+  --example "anfs url show ."
 cli_cmd "source install" "Install everything a source holds
 
 Install everything a source (<org>/<label>) or a whole organisation
@@ -1775,6 +1810,122 @@ cmd_source_path() {
   gitsrc_dir_reply "$id"
   [[ -d "$REPLY" ]] || anfs_fail_next 69 "anfs source pull $id" "$id is not cloned here ($(anfs_display "$REPLY"))"
   printf '%s\n' "$REPLY"
+}
+# --- anfs file, anfs url: a clone's tracked files, read-only, and a local path's page in the ui
+# (lib/anfs/tracked.sh; anfs-sgokm) ---------------------------------------------------------------
+
+# anfs file show [path] --source S | --repo R: the clone's tracked file or directory
+cmd_file_show() {
+  local src="${CLI_OPT[source]:-}" repo="${CLI_OPT[repo]:-}" root
+  # shellcheck source=/dev/null
+  if [[ -f "$_ANFS_LIB_DIR/tracked.sh" ]]; then source "$_ANFS_LIB_DIR/tracked.sh"; fi
+  _need_lib anfs_tracked_show tracked.sh
+  [[ -n "$src" && -z "$repo" ]] || [[ -z "$src" && -n "$repo" ]] ||
+    cli_usage_err "file show: --source <org>/<label> or --repo <space>/<path>, one of them"
+  if [[ -n "$src" ]]; then
+    gitsrc_collect
+    [[ "$(gitsrc_index "$src")" != 9999 ]] || anfs_fail_next 69 "anfs source list" "no source '$src'"
+    gitsrc_dir_reply "$src"; root="$REPLY"
+    [[ -d "$root" ]] || anfs_fail_next 69 "anfs source pull $src" "$src is not cloned here"
+  else
+    _file_repo_dir "$repo"; root="$REPLY"
+  fi
+  anfs_field repository "${src:-$repo}"
+  anfs_tracked_show "$root" "${1:-}"
+  anfs_detail
+}
+
+# A space's repository's clone into REPLY: R is its id (<space>/<path>) or its space and name
+# (<space>/<name>: the ui's), as wsm repo list names them (when wsm is here: a space's repositories
+# are its)
+_file_repo_dir() {
+  local out
+  [[ "$1" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)+$ ]] ||
+    cli_usage_err "--repo $1: a repository as wsm repo list names it (<space>/<path>)"
+  anfs_tool_bin wsm
+  [[ -x "$REPLY" ]] || anfs_fail_next 69 "ppm install anfs/wsm" "a space's repository needs wsm"
+  out=$("$REPLY" repo list --space all --columns=repository,space,name,dir --json </dev/null 2>/dev/null |
+    R="$1" jq -r '[.[] | select(.dir != null and (.repository == env.R or (.space + "/" + .name) == env.R))][0].dir // empty' \
+    2>/dev/null) || out=""
+  [[ -n "$out" && -d "$out" ]] || anfs_fail_next 69 "wsm repo list" "no repository '$1' cloned here"
+  REPLY="$out"
+}
+
+# anfs url show <path>: the page of a local path in the ui (a docs store's at dsm's page, a space's
+# repository's file, a source's)
+cmd_url_show() {
+  local want="$1" abs real base dsm out d p dir best="" bestlen=0 kind="" id="" rel="" url
+  [[ -e "$want" || -L "$want" ]] || anfs_fail 66 "$want: no such file or directory"
+  if [[ -d "$want" ]]; then
+    abs=$(cd -- "$want" && pwd -L) real=$(cd -P -- "$want" && pwd -P)
+  else
+    dir=$(dirname -- "$want")
+    abs="$(cd -- "$dir" && pwd -L)/${want##*/}" real="$(cd -P -- "$dir" && pwd -P)/${want##*/}"
+    # a file that is a link: what it names (a space's file linked from its source)
+    [[ ! -L "$want" ]] || real=$(realpath -- "$want" 2>/dev/null) || real="$abs"
+  fi
+  # the ui's address: dsm's setting, the one every tool's links use
+  anfs_tool_bin dsm; dsm="$REPLY"
+  base=""
+  if [[ -x "$dsm" ]]; then
+    base=$("$dsm" config list --json </dev/null 2>/dev/null | jq -r '.[] | select(.name == "ANFS_DSM_UI_URL") | .value // ""' 2>/dev/null) || base=""
+  fi
+  base="${base%/}"
+  [[ "$base" == http://* || "$base" == https://* ]] ||
+    anfs_fail_next 69 "dsm config update ANFS_DSM_UI_URL=<the ui's address>" "no ui address here: ANFS_DSM_UI_URL is empty"
+  # a docs store's record or document: dsm's page for it
+  if [[ -x "$dsm" ]]; then
+    while IFS=$'\t' read -r d; do
+      [[ -n "$d" ]] || continue
+      for p in "$abs" "$real"; do
+        [[ "$p" == "$d"/* ]] || continue
+        out=$("$dsm" show --source "$d" "${p#"$d"/}" --url </dev/null 2>/dev/null) || out=""
+        [[ "$out" != http* ]] || { printf '%s\n' "$out"; return 0; }
+      done
+    done < <("$dsm" store list --json </dev/null 2>/dev/null | jq -r '.[].source // empty' 2>/dev/null)
+  fi
+  # a space's repository's: the longest of its clones' directories PATH is in (as given, then its
+  # links followed: a source linked into a space is the space's repository first)
+  anfs_tool_bin wsm
+  if [[ -x "$REPLY" ]]; then
+    while IFS=$'\t' read -r id d; do
+      [[ -n "$d" ]] || continue
+      for p in "$abs" "$real"; do
+        [[ "$p" == "$d" || "$p" == "$d"/* ]] && (( ${#d} > bestlen )) || continue
+        best="$id" bestlen=${#d} kind=repo rel="${p#"$d"}"
+      done
+    done < <("$REPLY" repo list --space all --columns=repository,space,name,dir --json </dev/null 2>/dev/null |
+      jq -r '.[] | select(.dir != null) | [.space + "/repos/" + .name, .dir] | @tsv' 2>/dev/null)
+  fi
+  if [[ -z "$best" ]]; then
+    gitsrc_collect
+    for id in "${GITSRC_NAMES[@]}"; do
+      gitsrc_dir_reply "$id"; d="$REPLY"
+      [[ -d "$d" ]] || continue
+      anfs_canon_reply "$d"; d="$REPLY"
+      [[ "$real" == "$d" || "$real" == "$d"/* ]] && (( ${#d} > bestlen )) || continue
+      best="$id" bestlen=${#d} kind=source rel="${real#"$d"}"
+    done
+  fi
+  [[ -n "$best" ]] || anfs_fail_next 69 "anfs source list" "$(anfs_display "$abs") is in no space's repository or source here"
+  rel="${rel#/}"
+  if [[ "$kind" == repo ]]; then
+    url="$base/$best"
+  else
+    url="$base/${best%%/*}/sources/${best#*/}"
+  fi
+  printf '%s\n' "$url${rel:+/$(_url_path "$rel")}"
+}
+
+# A path's segments percent-encoded for a URL (what is not unreserved, / kept)
+_url_path() {
+  local s="$1" out="" c i
+  local LC_ALL=C
+  for (( i = 0; i < ${#s}; i++ )); do
+    c="${s:i:1}"
+    case "$c" in [A-Za-z0-9._~/-]) out+="$c" ;; *) printf -v c '%%%02X' "'$c"; out+="$c" ;; esac
+  done
+  printf '%s' "$out"
 }
 cmd_source_create() {
   if _src_dry; then _src_plan "source create $*" gitsrc_src_add "$@"; return; fi

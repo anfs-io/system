@@ -47,3 +47,5 @@ kinds       state     kind       anfs  -                            -- Kinds: ev
 events      state     event      anfs  -                            -- Events: the event log, what happened and where
 services    state     service    anfs  -                            -- Services: what the packages keep running here
 paths       state     path       anfs  -                            -- Paths: where every activity's files go (lib/anfs/paths)
+tracked-files state   file       anfs  -                            -- Files: a source's or a space's repository's tracked files, read-only (lib/anfs/tracked.sh)
+ui-urls     state     url        anfs  -                            -- URLs: a local path's page in the anfs ui, on the tailnet
