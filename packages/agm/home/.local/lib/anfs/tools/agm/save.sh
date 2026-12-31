@@ -171,7 +171,7 @@ _ag_sv_resume_words() {
   AGM_SV_CMD=()
   [[ -n "${AGM_HCMD+x}" ]] || _agm_harnesses true
   [[ -z "${AGM_HCMD[$1]:-}" ]] || AGM_SV_CMD=("${AGM_HCMD[$1]}")
-  _agm_harness_continue "$1"
+  _agm_harness_words "$1" start.continue
   AGM_SV_CMD+=("${REPLY_WORDS[@]}")
 }
 
