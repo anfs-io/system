@@ -1523,6 +1523,37 @@ _cli_parse() {
   [[ -z "${CLI_TABLE[$name]:-}" ]] || _cli_list_defaults "$name"
 }
 
+# This run's list in another shape: <spec> a --table declaration (HEADER:key ...) in place of the
+# running command's, for a list whose rows are of what was asked (wim list --kind unit: a unit's
+# columns, not an item's). The filters given stay, by key: one no key of <spec>'s is a usage error
+# (64), saying <what> (a unit's rows); the list's settings (its sort and columns) are the command's
+# own shape's, not this one's: dropped unless the line gave them. The declared schema (__schema,
+# rpc.discover) stays the command's
+cli_table_as() {
+  local spec="$1" what="${2:-these rows}" name="${CLI_COMMAND:-}" k kk ok
+  [[ -n "$name" && -n "${CLI_TABLE[$name]:-}" ]] || { echo "${CLI_TOOL:-anfs}: cli_table_as: ${name:-this command} declares no --table" >&2; return 70; }
+  _cli_table_declare "$name" "$spec"
+  for k in "${!CLI_FILTER[@]}"; do
+    [[ "$k" != meta.* ]] || continue
+    ok=false
+    for kk in ${CLI_TABLE_KEYS[$name]}; do [[ "${kk%\[\]}" != "$k" ]] || { ok=true; break; }; done
+    $ok || cli_usage_err "--$k: $what have no $k (their keys: ${CLI_TABLE_KEYS[$name]//\[\]/})"
+  done
+  [[ -n "$_CLI_COLUMNS_GIVEN" ]] || CLI_COLUMNS=""
+  [[ -n "$_CLI_SORT_GIVEN" ]] || { CLI_SORT="" CLI_SORT_FROM=""; }
+  if [[ -n "$CLI_COLUMNS" ]]; then
+    _cli_table_keylist "$name" columns "$CLI_COLUMNS" --columns ||
+      cli_usage_err "--columns: $what have no $REPLY (their keys: ${CLI_TABLE_KEYS[$name]//\[\]/})"
+    CLI_COLUMNS="$REPLY"
+  fi
+  if [[ -n "$CLI_SORT" ]]; then
+    _cli_table_keylist "$name" sort "$CLI_SORT" --sort ||
+      cli_usage_err "--sort: $what have no $REPLY (their keys: ${CLI_TABLE_KEYS[$name]//\[\]/})"
+    CLI_SORT="$REPLY"
+  fi
+  return 0
+}
+
 # A list's setting's name (A LIST'S SETTINGS, above): <command> as declared (the implicit noun
 # off), SORT or COLUMNS, into REPLY
 cli_list_setting_name() {

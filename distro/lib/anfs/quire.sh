@@ -50,6 +50,9 @@
 #                         REPLY the capability's value at <key> (a dotted path: by.report; a list
 #                         space-separated, a map JSON, none ""); 1 when the type has no such
 #                         capability
+#   anfs_quire_capability_json <type> <capability> [key]
+#                         REPLY the capability's declaration (or its value at <key>) as JSON; 1
+#                         when the type has no such capability (a list of objects: sections')
 #   anfs_quire_generated_by <type> <kind>  REPLY the tool that writes the kind (generated's by:);
 #                         1 when it is not generated
 #   anfs_quire_lifecycle <type> <kind>     REPLY the field that holds the kind's lifecycle, QL_VALUES
@@ -205,6 +208,8 @@ def first_sentence: tostring | gsub("[\t\n]"; " ") | (capture("^(?<s>.*?[.;:])(\
      | select(.[1] != "") | "A\t\($f)\u001f\(.[0])\u001f\(.[1])"))'
 
 anfs_quire_load() {
+  # words split as words, whatever the caller's IFS
+  local IFS=$' \t\n'
   local type="$1" dir="${2-${ANFS_QUIRE_STORE:-}}" json q=null t v tags="" key
   [[ -z "${QQ_LOADED[$type]:-}" || "${QQ_LOADED[$type]}" != "$dir$_QQ_US" ]] || return 0
   ANFS_QUIRE_WHY=""
@@ -352,6 +357,12 @@ anfs_quire_capability() {
   [[ -n "${QQ_CAPJ[$1$_QQ_US$2]+x}" ]] || return 1
   REPLY=$(jq -r --arg p "$3" 'getpath($p | split(".")) // "" | if type == "array" then map(tostring) | join(" ") elif type == "object" then tojson else tostring end' \
     <<< "${QQ_CAPJ[$1$_QQ_US$2]}" 2>/dev/null) || REPLY=""
+}
+
+anfs_quire_capability_json() {
+  REPLY=""
+  [[ -n "${QQ_CAPJ[$1$_QQ_US$2]+x}" ]] || return 1
+  REPLY=$(jq -c --arg p "${3:-}" 'if $p == "" then . else getpath($p | split(".")) end' <<< "${QQ_CAPJ[$1$_QQ_US$2]}" 2>/dev/null) || REPLY=null
 }
 
 anfs_quire_generated_by() {

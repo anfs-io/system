@@ -42,14 +42,14 @@ _ANFS_KINDS_SH=1
 #   ANFS_KIND_LINKS[<name>]         its fields that hold ids (links:, space-separated): the store's
 #                                   index keeps them as links
 #   ANFS_KIND_TYPE[<name>]          the command of its tool that gives a store's type of it (type:,
-#                                   its words space-separated, e.g. "item-type show --json"): what
+#                                   its words space-separated, e.g. "type show --json"): what
 #                                   the store asks the kind's meaning by (anfs-akuyt; padlock Q1 b)
 #   ANFS_KIND_ROWS[<name>]          the command of its tool that gives a store's catalog rows of it
-#                                   (rows:, its words space-separated, e.g. "feature list --json":
+#                                   (rows:, its words space-separated, e.g. "list --kind feature --json":
 #                                   each row's slug, <record>#<slug>, and the item it names): what
 #                                   the store resolves a row's ref by (anfs-1vgw0)
 #   ANFS_KIND_DECISIONS[<name>]     the command of its tool that gives a store's decisions of it
-#                                   (decisions:, e.g. "decision list --json": each one's ref): what
+#                                   (decisions:, e.g. "list --kind decision --json": each one's ref): what
 #                                   the store checks a decision's ref by (anfs-l2a6f)
 #   ANFS_KIND_LIST[<name>]          the command of its tool that lists a store's records of it
 #                                   (list:, e.g. "list --json": each one's id and state): what the

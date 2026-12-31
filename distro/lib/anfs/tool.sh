@@ -1415,8 +1415,8 @@ _tc_space() {
 # held to the contract: a resource kind has a manifest, YAML (<noun>.yml, or a standard format
 # with an x- extension: a Markdown one is a warn), and every kind but a state kind a list with a
 # table and a show:
-# `<noun> list` (or <name>, or <name> less its s: pmm image list, wim unit list; the group itself
-# when it is the list), the tool's first kind's also `list`, an entries kind its
+# `<noun> list` (or <name>, or <name> less its s: pmm image list; the group itself when it is the
+# list; or the list the kind declares, list: [list, --kind, unit, --json]: wim's units), the tool's first kind's also `list`, an entries kind its
 # catalog's (iso catalog list); a show likewise, or the tool's one `show` (wim show)
 # The validate row (the validate family, anfs-g2buy, in anfs-gptfs Q23 b's order): the tool has
 # config validate (cli_standard's), and a <noun> validate for each kind it keeps but a state kind
@@ -1448,7 +1448,7 @@ _tc_validate() {
 _tc_kinds() {
   local t="$1" id="$2" bin="$3" name class noun tool manifest flags first="" k
   local -a kinds=() bad=() warn=() ok=()
-  local -A cmds=() tables=() km=() kc=() kn=()
+  local -A cmds=() tables=() km=() kc=() kn=() kl=()
   while read -r name class noun tool manifest flags; do
     [[ -n "$name" && "$name" != \#* && "$tool" == "$t" ]] || continue
     kinds+=("$name") km[$name]="$manifest" kc[$name]="$class" kn[$name]="$noun"
@@ -1457,10 +1457,13 @@ _tc_kinds() {
     # its package's declared, as ppm hands them out (ppm show <dir> --json: kinds, the defaults in;
     # a kind's class is its type there)
     _tc_show "$_TC_PKG"
-    while IFS=$'\x1f' read -r name class noun tool manifest; do
+    while IFS=$'\x1f' read -r name class noun tool manifest li; do
       [[ -n "$name" && "$tool" == "$t" && -z "${kc[$name]:-}" ]] || continue
-      kinds+=("$name") km[$name]="$manifest" kc[$name]="$class" kn[$name]="$noun"
-    done < <(jq -r '(.kinds // [])[] | [.name, .type, .noun, .tool, .manifest] | map(. // "") | join("\u001f")' \
+      kinds+=("$name") km[$name]="$manifest" kc[$name]="$class" kn[$name]="$noun" kl[$name]="$li"
+    done < <(jq -r '(.kinds // [])[] | [.name, .type, .noun, .tool, .manifest,
+        ((.list // []) | if type == "array" then map(tostring) | ((map(startswith("-")) | index(true)) // length) as $f
+          | .[:$f] | join(" ") else "" end)]
+        | map(. // "") | join("\u001f")' \
       <<< "$_TC_SHOW" 2>/dev/null)
   fi
   _tc_run "$bin" __summaries
@@ -1507,8 +1510,14 @@ _tc_kinds() {
       [[ -n "$l" || -z "$g" || -z "${tables[$g]:-}" ]] || l="$g"
       c="${g:+$g }show"; [[ -n "$sh" || -z "${cmds[$c]:-}" ]] || sh="$c"
     done
-    # one show for every kind of the tool (wim show: an item or a unit)
+    # one show for every kind of the tool (wim show: an item or a unit); a list the kind declares
+    # (list: [list, --kind, unit, --json]: its words before the first flag), a table of the tool's
     [[ -n "$sh" || -z "${cmds[show]:-}" ]] || sh=show
+    if [[ -z "$l" && -n "${kl[$k]:-}" ]]; then
+      if [[ -n "${tables[${kl[$k]}]:-}" ]]; then l="${kl[$k]}"
+      elif [[ -n "${tables[${kn[${kinds[0]}]} ${kl[$k]}]:-}" ]]; then l="${kl[$k]}"
+      fi
+    fi
     [[ -n "$l" ]] || miss+=("list (${kn[$k]} list)")
     [[ -n "$sh" ]] || miss+=("show (${kn[$k]} show)")
     # a state kind that is a part of another kind's records (wim's log: created, never
