@@ -565,7 +565,7 @@ module Anfs
             tool: nil
           )
 
-          # The records of a document store: ITEM NAME KIND STATE PROGRESS UNIT TITLE
+          # A document store's records: ITEM NAME KIND STATE PROGRESS UNIT TITLE
           #
           # The store is DIR, --store's or --space's, else the current directory's (FORMAT.md).
           # Its items, or with --kind the records of a kind of Quire's document that wim

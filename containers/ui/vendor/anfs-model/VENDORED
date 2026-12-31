@@ -1,6 +1,6 @@
 # The models as the ui vendors them (bin/vendor-model): do not edit these files; vendor again.
 repository: anfs-io/sdk
-commit: 58cc6d7ca01ab58b5e1129c1d4a2a63e35a80431
-committed: 2026-12-31T17:34:14+08:00
+commit: 59eeca1d653da692ce1aab2efd360f8bb08e3cd1
+committed: 2026-12-31T18:06:22+08:00
 version: 0.52.0
 schema: 0.52.0

@@ -7,8 +7,7 @@ module Anfs
   module Model
     # The wim tool's records
     module Wim
-      # The records of a document store: ITEM NAME KIND STATE PROGRESS UNIT TITLE (wim item: its key
-      # ref)
+      # A document store's records: ITEM NAME KIND STATE PROGRESS UNIT TITLE (wim item: its key ref)
       class Item < ::Anfs::Model::Base
         model "wim.item",
               key: :ref,
