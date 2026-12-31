@@ -458,11 +458,13 @@ question." --opt "-n --dry-run: Print the plan: each tool and what it installs, 
   --opt "-y --yes: Do not ask before installing whole sources" --arg "source..." --changes
 # A step's options are its questions, declared by the package that owns it (package.yml
 # onboard.steps[].questions; anfs's own in anfs/core's), so they are read only when the line is
-# about setup: one yq over the sources' package.yml files. The repo question is setup's own --repo
+# about setup: one yq over the sources' package.yml files. The repo question is setup's own --repo,
+# the packages question's its own --install: the install takes both on a fresh machine, before a
+# source (anfs/core's package.yml, the questions) is there (anfs-01kgg)
 _onboard_opts=()
 if [[ " $* " == *" setup "* ]] && declare -F onboard_options >/dev/null; then
   while IFS= read -r _spec; do
-    [[ -n "$_spec" && "$_spec" != "--repo "* ]] || continue
+    [[ -n "$_spec" && "$_spec" != "--repo "* && "$_spec" != "--install "* ]] || continue
     _onboard_opts+=(--opt "$_spec")
   done < <(onboard_options)
 fi
@@ -489,8 +491,8 @@ Remove everything the toolkit put on this machine: the other
 installed stacks (last installed first), each installed tool's
 implode (wsm, psm, pmm, pcm), the system stack, ppm's implode,
 then the sources. Space contents are kept. It ends by listing what anfs's installer added
-that is still there (mise and its tools, the base formulas,
-Homebrew if it installed it). -n prints the plan and changes nothing:
+that is still there (mise and its tools, the base formulas, anfs's
+line in your shell's rc, Homebrew if it installed it). -n prints the plan and changes nothing:
 the order, then each step's own -n (stm remove -n, each tool's implode
 -n, ppm implode -n); at a terminal without -y the plan comes first." --host \
   --changes \
@@ -510,7 +512,8 @@ names. --dev makes this a developer's machine: ~/.local/bin/
 {anfs,ppm,stm} and ANFS_LIB are the core checkout's distro/, so a pull
 of core is live (install.sh --dev runs it from the kernel's clone at
 main). --door takes one door's layer (a checkout has every one's).
-Writes nothing into your shell's config.
+Writes nothing into your shell's config (install.sh puts anfs's line
+in your rc after it).
 
 Your steps, at a terminal or with -y (without either, the install only):
 those of the profile onboard-full's packages (your name, an ssh key,
@@ -523,6 +526,7 @@ first, so a rerun does only what is missing. --steps, a step named,
   --opt "--sources DIR: Link each source DIR has (DIR/<org>/anfs, DIR/<org>/<name>) instead of cloning it; never pulled" \
   --opt "--repo REPO: Your own repo: a git URL or a path (the install registers it, highest priority), or local, new, skip (the repo step)" \
   --opt "--as NAME: --repo's organisation name (default: its GitHub owner, or its directory's name); the name its organization.yml declares" \
+  --opt "--install PACKAGE...: Packages to install too, of what the sources offer (a,b or repeated; all; ask: pick them)" \
   --opt "--base: Only core and its base packages: no other source, no toolkit, no steps" \
   --opt "--dev: Run core's checkout: its distro/ commands and library (ANFS_LIB)" \
   --opt "--door NAME: Only that door's layer: agents, fleet, or core (none); default: every layer installed (a checkout: all)" \
@@ -549,9 +553,10 @@ What a shell's rc evals: Homebrew's environment when the shell has
 none, ~/.local/bin on PATH, and the snippets the packages put under
 ~/.config ({sh,<shell>}/<band>/), band by band, through core's shell
 loader (lib/anfs/shell.sh: anfs_shell_load): 00-env in every shell,
-the rest in an interactive one. Optional: anfs writes into no rc. Add
-eval \"\$(anfs shell init <shell>)\" to your rc, or let your shell's
-package carry it" \
+the rest in an interactive one. install.sh puts the line,
+eval \"\$(anfs shell init <shell>)\", at the end of your login shell's
+rc (a block marked # >>> anfs >>>; anfs implode --all takes it out);
+anfs's commands write into no rc" \
   --arg "shell" --result text \
   --example 'eval "$(anfs shell init zsh)"  # in ~/.zshrc'
 cli_group service "The services: what the packages keep running here"
@@ -1397,8 +1402,10 @@ cmd_setup() {
     _need_lib anfs_setup setup.sh
     # --repo local|new|url|skip is the repo step's answer, not a repo to register
     case "$repo" in local|new|url|skip) repo="" ;; esac
-    # --install's packages, named (all, ask: the packages step's)
-    case "${CLI_OPT[install]:-}" in ""|all|ask) ;; *) read -ra pkgs <<< "${CLI_OPT[install]//,/ }" ;; esac
+    # --install's packages, named (a,b or the option repeated: one a line; all, ask: the packages step's)
+    o="${CLI_OPT[install]:-}"
+    o="${o//$'\n'/ }"
+    case "$o" in ""|all|ask) ;; *) read -ra pkgs <<< "${o//,/ }" ;; esac
     _ANFS_SETUP_SOURCES="${CLI_OPT[sources]:-${_ANFS_SETUP_SOURCES:-}}" _ANFS_SETUP_REPO="$repo" \
       _ANFS_SETUP_AS="${CLI_OPT[as]:-}" _ANFS_SETUP_BASE="${CLI_OPT[base]:-false}" _ANFS_SETUP_DEV="${CLI_OPT[dev]:-false}" \
       _ANFS_SETUP_DOOR="${CLI_OPT[door]:-}" anfs_setup "${pkgs[@]}"
@@ -2348,6 +2355,7 @@ _implode_tool() {
 # --- the bootstrap record ($ANFS_BOOTSTRAP_RECORD, written by install.sh) -------------------------
 
 REC_HOMEBREW="" _REC_PREFIX="" REC_FORMULAS="" REC_KNOWN_HOSTS="" REC_EXISTING="" REC_CHECKED=""
+REC_RC_BLOCKS="" REC_RC_CREATED=""
 _record_load() {
   [[ -f "$ANFS_BOOTSTRAP_RECORD" ]] || return 0
   local key value
@@ -2359,6 +2367,8 @@ _record_load() {
       known_hosts)     REC_KNOWN_HOSTS="$value" ;;
       existing_homes)  REC_EXISTING="$value" ;;
       checked_homes)   REC_CHECKED="$value" ;;
+      rc_blocks)       REC_RC_BLOCKS="$value" ;;
+      rc_created)      REC_RC_CREATED="$value" ;;
     esac
   done < "$ANFS_BOOTSTRAP_RECORD"
 }
@@ -2385,8 +2395,54 @@ _bootstrap_summary() {
   [[ -z "$homes" ]] || echo "${indent}tool homes   $homes (mise and the tools it installed, podman storage, brew caches)"
   [[ -z "$REC_FORMULAS" ]] || echo "${indent}formulas     $REC_FORMULAS (from Homebrew)"
   [[ "$REC_KNOWN_HOSTS" != added ]] || echo "${indent}known_hosts  GitHub's host keys in ~/.ssh/known_hosts"
+  _rc_blocks
+  [[ -z "$REPLY" ]] || echo "${indent}rc block     anfs's line in ${REPLY% } (# >>> anfs >>>)"
   [[ "$REC_HOMEBREW" != installed ]] || echo "${indent}Homebrew     ${_REC_PREFIX:-its prefix}, installed by anfs"
   return 0
+}
+
+# The rc files install.sh put anfs's block in that still have it (~/<rel> each, a space after
+# each), into REPLY
+_rc_blocks() {
+  local rel
+  REPLY=""
+  for rel in $REC_RC_BLOCKS; do
+    [[ -f "$HOME/$rel" ]] && grep -qxF "$_ANFS_RC_BEGIN" "$HOME/$rel" && REPLY+="~/$rel "
+  done
+  return 0
+}
+
+# install.sh's block (# >>> anfs >>> to # <<< anfs <<<) out of each rc it wrote it in, with the
+# blank line it put before it; an rc it created goes once nothing else is in it. A link is never
+# written through (it was a file when the block went in: a package's or a source's file now)
+_ANFS_RC_BEGIN='# >>> anfs >>>' _ANFS_RC_END='# <<< anfs <<<'
+_implode_rc_blocks() {
+  local rel f tmp rc=0
+  for rel in $REC_RC_BLOCKS; do
+    f="$HOME/$rel"
+    [[ -f "$f" ]] && grep -qxF "$_ANFS_RC_BEGIN" "$f" || continue
+    if [[ -L "$f" ]]; then
+      echo "anfs: ~/$rel is a link now: take anfs's block (# >>> anfs >>>) out of it yourself" >&2
+      rc=1
+      continue
+    fi
+    echo "Removing anfs's line from ~/$rel"
+    tmp=$(mktemp) || { rc=1; continue; }
+    awk -v b="$_ANFS_RC_BEGIN" -v e="$_ANFS_RC_END" '
+      !skip && $0 == b { skip = 1; hold = 0; next }
+      skip { if ($0 == e) skip = 0; next }
+      /^$/ { if (hold) print ""; hold = 1; next }
+      { if (hold) print ""; hold = 0; print }
+      END { if (hold) print "" }' "$f" > "$tmp" || { rm -f "$tmp"; rc=1; continue; }
+    # its own inode, mode and owner kept
+    cat "$tmp" > "$f" || rc=1
+    rm -f "$tmp"
+    if [[ " $REC_RC_CREATED " == *" $rel "* ]] && ! grep -q '[^[:space:]]' "$f"; then
+      echo "Deleting ~/$rel (install.sh made it; nothing else is in it)"
+      rm -f "$f"
+    fi
+  done
+  return $rc
 }
 
 # A login shell that runs from Homebrew would stop working once --all removes it: refuse, rather
@@ -2427,6 +2483,8 @@ _implode_bootstrap() {
     echo "Deleting ~/$rel"
     rm -rf "${HOME:?}/$rel" 2>/dev/null || { chmod -R u+w "$HOME/$rel" 2>/dev/null; rm -rf "${HOME:?}/$rel"; } || rc=1
   done
+
+  _implode_rc_blocks || rc=1
 
   if [[ "$REC_KNOWN_HOSTS" == added && -f "$ANFS_STATE_HOME/known_hosts" && -f "$HOME/.ssh/known_hosts" ]]; then
     echo "Removing GitHub's host keys from ~/.ssh/known_hosts"

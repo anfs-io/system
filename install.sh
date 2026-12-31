@@ -28,9 +28,15 @@
 #   5. Runs `anfs setup` (anfs help setup): the source anfs/kernel at the formula's release,
 #      its base packages, your repo (--repo), the other sources, the door's layer (agents: stm
 #      install anfs/system, then its session host; fleet: ppm install anfs/fleet; core alone: none), then any
-#      packages named
-#   6. Writes nothing into your shell's config (~/.zshrc, ~/.bashrc, ~/.profile: they are yours).
-#      It ends with the line your rc needs, eval "$(anfs shell init <shell>)", unless it has it
+#      packages named (setup's --install)
+#   6. Your login shell's rc gets anfs's line, eval "$(<anfs> shell init <shell>)" (Homebrew,
+#      ~/.local/bin, the XDG directories and the tools' snippets: anfs-ly8tf), in a marked block
+#      (# >>> anfs >>> ... # <<< anfs <<<) at its end: zsh's ~/.zshrc; bash's ~/.bashrc, and the
+#      file a login bash reads (~/.bash_profile, ~/.bash_login or ~/.profile; none: macOS
+#      ~/.bash_profile, Linux ~/.profile) sources ~/.bashrc when it does not. Created when missing;
+#      skipped when the rc has the line already (a rerun writes nothing twice); never through a
+#      link; recorded, so anfs implode --all takes out exactly the block (and a file it created,
+#      once empty). --no-modify-rc: nothing written, the line said instead
 #
 # --dev (anfs-qu6ti): a developer's or tester's machine, on main. Steps 1-3 as above (the
 #   libraries from main, with the paths register and its reader, roots.sh); then, instead of 4 and 5:
@@ -47,10 +53,12 @@
 #      door's layer only (agents by default, --fleet, --core: none); --repo, --as, --sources and
 #      the packages passed on. anfs --version and anfs validate say "dev, on main at <sha>"; anfs
 #      implode --all removes what the record says this added, as for a formula's install
+#   7. The rc's line as above (6), naming ~/.local/bin/anfs
 #
 # FILES CREATED: Homebrew's (the door's formula and its dependencies; --dev: the prerequisites it
 # installed), ~/.local/state/anfs/bootstrap (what this found and added, for anfs implode --all);
-# --dev: the kernel's clone; the rest is anfs setup's (anfs help setup)
+# the rc's block (and the rc, when there was none); --dev: the kernel's clone; the rest is anfs
+# setup's (anfs help setup)
 #
 # EXTERNAL FETCHES:
 #   https://raw.githubusercontent.com/anfs-io/system/...                  the bootstrap libraries,
@@ -83,8 +91,10 @@
 #                   (above; or set _ANFS_INSTALL_DEV=1)
 #   --skip-deps     skip prerequisites and Homebrew's setup (you manage them; --dev: what anfs
 #                   runs on too)
-#   <package...>    packages to install too (or set _ANFS_INSTALL_PACKAGES; none by default;
-#                   --dev: anfs setup --install)
+#   --no-modify-rc  write nothing into your shell's rc: the line is said instead (or set
+#                   _ANFS_INSTALL_NO_MODIFY_RC=1)
+#   <package...>    packages to install too (or set _ANFS_INSTALL_PACKAGES; none by default):
+#                   anfs setup --install a,b
 #
 # Everything runs from main() on the last line, so a partially downloaded script does nothing.
 #
@@ -474,9 +484,10 @@ clone_core() {
 
 usage() {
   cat << "USAGE"
-Usage: install.sh [--fleet | --core] [--dev] [--tap <path>] [--repo <url> [--as <name>]] [--sources DIR] [--skip-deps] [package...]
+Usage: install.sh [--fleet | --core] [--dev] [--tap <path>] [--repo <url> [--as <name>]] [--sources DIR] [--skip-deps] [--no-modify-rc] [package...]
 
-Installs Homebrew (when missing), a front door's formula, then runs `anfs setup`.
+Installs Homebrew (when missing), a front door's formula, runs `anfs setup`, then
+puts anfs's line into your login shell's rc.
 
   (default)       the agents door: anfs-io/tap/anfs-agents (spaces, document stores, agents)
   --fleet         the fleet door: anfs-io/tap/anfs-fleet (a fleet's machines; or _ANFS_INSTALL_FLEET=1)
@@ -494,7 +505,11 @@ Installs Homebrew (when missing), a front door's formula, then runs `anfs setup`
   --as <name>     --repo's organisation name, when not its GitHub owner (or ANFS_INSTALL_AS)
   --sources DIR   local checkouts for the sources (anfs setup --sources; or _ANFS_INSTALL_SOURCES)
   --skip-deps     skip prerequisites and Homebrew's setup (you manage them)
-  <package...>    packages to install too (or _ANFS_INSTALL_PACKAGES)
+  --no-modify-rc  write nothing into your shell's rc (anfs's line, a marked
+                  block at its end; anfs implode --all takes it out): the line
+                  is said instead (or _ANFS_INSTALL_NO_MODIFY_RC=1)
+  <package...>    packages to install too (anfs setup --install; or
+                  _ANFS_INSTALL_PACKAGES)
   -h, --help      this help
 USAGE
 }
@@ -502,6 +517,8 @@ USAGE
 
 main() {
   local skip_deps=false dev=false tap="${_ANFS_INSTALL_TAP:-}" anfs formula="$ANFS_FORMULA" sources="${_ANFS_INSTALL_SOURCES:-}"
+  local modify_rc=true
+  [[ -z "${_ANFS_INSTALL_NO_MODIFY_RC:-}" || "${_ANFS_INSTALL_NO_MODIFY_RC}" == 0 ]] || modify_rc=false
   [[ -z "${_ANFS_INSTALL_FLEET:-}" || "${_ANFS_INSTALL_FLEET}" == 0 ]] || formula="$ANFS_FLEET_FORMULA"
   [[ -z "${_ANFS_INSTALL_CORE:-}" || "${_ANFS_INSTALL_CORE}" == 0 ]] || formula="$ANFS_CORE_FORMULA"
   [[ -z "${_ANFS_INSTALL_DEV:-}" || "${_ANFS_INSTALL_DEV}" == 0 ]] || dev=true
@@ -512,6 +529,7 @@ main() {
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --skip-deps) skip_deps=true ;;
+      --no-modify-rc) modify_rc=false ;;
       --dev) dev=true ;;
       --fleet) formula="$ANFS_FLEET_FORMULA" ;;
       --core) formula="$ANFS_CORE_FORMULA" ;;
@@ -539,6 +557,13 @@ main() {
   [[ -z "$sources" ]] || setup+=(--sources "$sources")
   if [[ ${#packages[@]} -eq 0 && -n "${_ANFS_INSTALL_PACKAGES:-}" ]]; then
     read -ra packages <<< "$_ANFS_INSTALL_PACKAGES"
+  fi
+  # the packages named are setup's --install, comma-separated: its arguments are its steps, which
+  # install nothing (anfs-01kgg)
+  if [[ ${#packages[@]} -gt 0 ]]; then
+    local joined="" p
+    for p in "${packages[@]}"; do joined="${joined:+$joined,}$p"; done
+    setup+=(--install "$joined")
   fi
 
   echo -e "${CYAN}"
@@ -568,48 +593,145 @@ BANNER
     $skip_deps || install_prereqs "$tap" "$formula"
     hash -r
     clone_core "$sources"
-    # the packages named are setup's --install, comma-separated (its arguments are its steps; the
-    # option is the onboard questions', which the clone, there now, declares)
-    if [[ ${#packages[@]} -gt 0 ]]; then
-      local joined="" p
-      for p in "${packages[@]}"; do joined="${joined:+$joined,}$p"; done
-      setup+=(--install "$joined")
-    fi
     # the clone's own setup, its --dev: the door's layer only (anfs-agents: agents)
     _ANFS_SETUP_RC_LINE=off "$REPLY/distro/bin/anfs" setup --dev --door "${formula##*/anfs-}" ${setup[@]+"${setup[@]}"} </dev/null || exit $?
-    echo -e "\n${GREEN}Installation complete (dev: the kernel at main)!${NC}"
     # (setup --dev linked it there; a new shell has no ~/.local/bin on PATH before the line)
-    rc_line_say "$HOME/.local/bin/anfs"
+    rc_setup "$HOME/.local/bin/anfs" "$modify_rc"
+    echo -e "\n${GREEN}Installation complete (dev: the kernel at main)!${NC} Open a new shell to use it."
     return 0
   fi
   install_anfs "$tap" "$formula"
   hash -r
   anfs=$(command -v anfs) || die "anfs is installed but not on PATH (brew --prefix: $(brew --prefix))"
 
-  # (the rc's line is said last, here: setup leaves it to this, _ANFS_SETUP_RC_LINE)
-  _ANFS_SETUP_RC_LINE=off "$anfs" setup ${setup[@]+"${setup[@]}"} ${packages[@]+"${packages[@]}"} </dev/null
-  echo -e "\n${GREEN}Installation complete!${NC}"
-  rc_line_say "$anfs"
+  # (the rc's line is this script's, after setup: _ANFS_SETUP_RC_LINE)
+  _ANFS_SETUP_RC_LINE=off "$anfs" setup ${setup[@]+"${setup[@]}"} </dev/null
+  rc_setup "$anfs" "$modify_rc"
+  echo -e "\n${GREEN}Installation complete!${NC} Open a new shell to use it."
 }
 
-# rc_line_say <anfs>: the last thing said, the line a new shell needs in your rc (anfs writes
-# into none), unless your rc has it already. The packages are linked into the package root, so no
-# rc of theirs reaches your home: without it a new shell has no Homebrew, ~/.local/bin, XDG or the
-# tools' snippets. anfs by the path this found it at: a new shell has no Homebrew on PATH before it
-rc_line_say() {
-  local anfs="$1" sh="${SHELL##*/}" rc="" shown="your shell's rc"
-  case "$sh" in
-    zsh) rc="${ZDOTDIR:-$HOME}/.zshrc" ;;
-    bash) rc="$HOME/.bashrc" ;;
-    *) sh="<zsh|bash>" ;;
-  esac
-  if [[ -n "$rc" ]]; then
-    if [[ -f "$rc" ]] && grep -qE '^[^#]*anfs shell init' "$rc"; then return 0; fi
-    shown="$rc"
-    [[ "$rc" != "$HOME"/* ]] || shown="~/${rc#"$HOME"/}"
+# --- the shell's rc (anfs-ly8tf) ------------------------------------------------------------------
+#
+# A new shell has Homebrew, ~/.local/bin, the XDG directories and the tools' snippets only through
+# anfs's line, eval "$(<anfs> shell init <shell>)": the packages are linked into the package root,
+# so no package's rc reaches the home. The installer puts the line at the end of the login shell's
+# rc itself, in a marked block (rustup's and mise's way), after whatever the rc sets up (a
+# framework's prompt: anfs's snippets load after it and leave it). Recorded (rc_blocks,
+# rc_created) for anfs implode --all, which takes out exactly the block, and a file this created
+# once it is empty.
+
+ANFS_RC_BEGIN='# >>> anfs >>>'
+ANFS_RC_END='# <<< anfs <<<'
+
+# The login shell's name (zsh, bash, ...): the account's (dscl, getent), else $SHELL.
+# _ANFS_INSTALL_SHELL stands in for it (tests)
+login_shell() {
+  local sh="${_ANFS_INSTALL_SHELL:-}"
+  if [[ -z "$sh" ]]; then
+    if [[ "$(uname -s)" == Darwin ]]; then
+      sh=$(dscl . -read "/Users/$(id -un)" UserShell 2>/dev/null | awk '{print $2}') || sh=""
+    elif command -v getent >/dev/null 2>&1; then
+      sh=$(getent passwd "$(id -un)" 2>/dev/null | cut -d: -f7) || sh=""
+    fi
   fi
-  echo -e "\n${CYAN}==>${NC} Add this line to $shown, then open a new shell:"
-  echo "  eval \"\$($anfs shell init $sh)\""
+  [[ -n "$sh" ]] || sh="${SHELL:-}"
+  echo "${sh##*/}"
+}
+
+# The rc an interactive <shell> reads: zsh's .zshrc (in ZDOTDIR when that is in the home: never a
+# file outside it), bash's ~/.bashrc; nothing for another shell
+rc_file() {
+  case "$1" in
+    zsh)
+      if [[ -n "${ZDOTDIR:-}" && "$ZDOTDIR" == "$HOME"/* ]]; then echo "$ZDOTDIR/.zshrc"
+      else echo "$HOME/.zshrc"; fi
+      ;;
+    bash) echo "$HOME/.bashrc" ;;
+  esac
+}
+
+# The file a login bash reads: the first of ~/.bash_profile, ~/.bash_login and ~/.profile that is
+# there; none: ~/.bash_profile on macOS (Terminal's shells are login shells), ~/.profile on Linux
+bash_login_file() {
+  local f
+  for f in .bash_profile .bash_login .profile; do
+    if [[ -e "$HOME/$f" || -L "$HOME/$f" ]]; then echo "$HOME/$f"; return 0; fi
+  done
+  if [[ "$(os)" == macos ]]; then echo "$HOME/.bash_profile"; else echo "$HOME/.profile"; fi
+}
+
+# ~ for the home in a path, as a message shows it
+tilde() { if [[ "$1" == "$HOME"/* ]]; then echo "~/${1#"$HOME"/}"; else echo "$1"; fi; }
+
+# True when <file> has <pattern> on a line that is not a comment, or anfs's block
+rc_has() {
+  [[ -f "$1" ]] || return 1
+  grep -qxF "$ANFS_RC_BEGIN" "$1" && return 0
+  grep -qE "^[^#]*$2" "$1"
+}
+
+# rc_block_write <file> <line>...: the block, <line>s between the markers, at the end of <file>
+# (created when missing), after a blank line; recorded (rc_blocks; rc_created when this made it)
+rc_block_write() {
+  local file="$1" rel created=false
+  shift
+  rel="${file#"$HOME"/}"
+  [[ -e "$file" ]] || created=true
+  mkdir -p "$(dirname "$file")"
+  {
+    if [[ -s "$file" ]]; then
+      [[ -z "$(tail -c1 "$file")" ]] || echo
+      echo
+    fi
+    echo "$ANFS_RC_BEGIN"
+    printf '%s\n' "$@"
+    echo "$ANFS_RC_END"
+  } >> "$file"
+  bootstrap_add rc_blocks "$rel"
+  ! $created || bootstrap_add rc_created "$rel"
+}
+
+# rc_setup <anfs> <true|false: write>: anfs's line in the login shell's rc, and for bash the login
+# file sourcing ~/.bashrc; with false (--no-modify-rc), or a shell other than zsh and bash, or an
+# rc that is a link (its target is a package's or a source's file), the line said instead
+rc_setup() {
+  local anfs="$1" modify="$2" sh rc line login q
+  sh=$(login_shell)
+  rc=$(rc_file "$sh")
+  q=$(printf '%q' "$anfs")
+  if [[ -z "$rc" ]]; then
+    echo -e "\n${CYAN}==>${NC} Your login shell is ${sh:-unknown}: anfs's line is for zsh and bash. In zsh's or bash's rc:"
+    echo "  eval \"\$($q shell init <zsh|bash>)\""
+    return 0
+  fi
+  line="eval \"\$($q shell init $sh)\""
+  if rc_has "$rc" 'anfs shell init'; then
+    info "$(tilde "$rc") has anfs's line already"
+  elif ! $modify || [[ -L "$rc" ]]; then
+    [[ ! -L "$rc" ]] || warn "$(tilde "$rc") is a link: nothing written through it"
+    echo -e "\n${CYAN}==>${NC} Add this line to $(tilde "$rc"), then open a new shell:"
+    echo "  $line"
+  else
+    rc_block_write "$rc" \
+      "# Homebrew, ~/.local/bin and the tools' snippets in every new shell (anfs's installer wrote" \
+      "# this block; anfs implode --all takes it out)" \
+      "if [ -x $q ]; then $line; fi"
+    info "Added anfs's line to $(tilde "$rc") (a block marked $ANFS_RC_BEGIN; anfs implode --all takes it out)"
+  fi
+  [[ "$sh" == bash ]] || return 0
+  # a login bash (macOS's Terminal, ssh, su -l) reads its login file, not ~/.bashrc
+  login=$(bash_login_file)
+  rc_has "$login" '\.bashrc' && return 0
+  if ! $modify || [[ -L "$login" ]]; then
+    echo -e "\n${CYAN}==>${NC} A login bash reads $(tilde "$login"), not ~/.bashrc: add this line to it:"
+    echo '  if [ -f "$HOME/.bashrc" ]; then . "$HOME/.bashrc"; fi'
+    return 0
+  fi
+  rc_block_write "$login" \
+    "# A login bash reads this file, not ~/.bashrc, where anfs's line is (anfs's installer wrote" \
+    "# this block; anfs implode --all takes it out)" \
+    'if [ -n "${BASH_VERSION:-}" ] && [ -f "$HOME/.bashrc" ]; then . "$HOME/.bashrc"; fi'
+  info "Added to $(tilde "$login"): a login bash sources ~/.bashrc (a block marked $ANFS_RC_BEGIN)"
 }
 
 main "$@"

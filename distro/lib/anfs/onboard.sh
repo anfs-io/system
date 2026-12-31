@@ -939,11 +939,11 @@ _onboard_repo() {
 
 # --- the walk ----------------------------------------------------------------------------------
 
-# Not a step: anfs writes into no rc, so a new shell has Homebrew, ~/.local/bin and the snippets
-# only through anfs's line (eval "$(anfs shell init <shell>)"): a shell package's rc carries it
-# where the packages are linked into the home; under a package root, the home's rc is the
-# person's own, and it has the line or this says to add it (anfs-u2r9o). Reported so --check
-# says why brew is "not found".
+# Not a step: a new shell has Homebrew, ~/.local/bin and the snippets only through anfs's line
+# (eval "$(anfs shell init <shell>)"): a shell package's rc carries it where the packages are
+# linked into the home; under a package root, the home's rc is the person's own, which install.sh
+# puts the line in (a block marked # >>> anfs >>>, anfs-ly8tf), or this says to add it
+# (anfs-u2r9o). Reported so --check says why brew is "not found".
 _onboard_shell_detect() {
   local shell
   # setup's (lib/anfs/setup.sh), which `anfs setup --steps` and --check do not load
@@ -968,7 +968,7 @@ _onboard_shell_detect() {
     *) rc=() ;;
   esac
   for f in "${rc[@]}"; do
-    [[ -f "$f" ]] && grep -qE '^[^#]*anfs shell init' "$f" || continue
+    [[ -f "$f" ]] && grep -qE '^[^#]*anfs shell init|^# >>> anfs >>>$' "$f" || continue
     _ob_detail "$shell ($(anfs_display "$f") has anfs's line)"
     return 0
   done

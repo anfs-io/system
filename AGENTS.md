@@ -2745,7 +2745,8 @@ This repo (`anfs/kernel/`) contains:
   dnf), Homebrew, then a door's formula (anfs-mku3m's names: `brew install anfs-io/tap/anfs-agents`,
   the default; `--fleet` anfs-io/tap/anfs-fleet; `--core` anfs-io/tap/anfs-core alone, just the
   package manager; `--tap <path>` taps a local copy of the tap first), whose `depends_on` brings
-  yq, jq (and bash on macOS), then `anfs setup`.
+  yq, jq (and bash on macOS), then `anfs setup`, then anfs's line in the login shell's rc
+  (below; `--no-modify-rc`: said instead).
 - `anfs setup [--sources <dir>] [--repo <url>] [--as <name>] [--base] [--dev] [package...]`
   (`lib/anfs/setup.sh`) — what makes a machine's anfs: clones core into the sources (or links it
   from `--sources`, as every source there), makes it follow the installed release's tag (a
@@ -2754,9 +2755,14 @@ This repo (`anfs/kernel/`) contains:
   install is upgradable: anfs-3zpg1; `--base` stops there), then the known hosts, `--repo`, `anfs source pull`, `anfs
   install system -y` and the packages named. `--dev` makes the machine run core's checkout
   (`~/.local/bin/{anfs,ppm}` to its `distro/bin`, `ANFS_LIB` in `anfs.local.env`: "Where the
-  library is"). Neither writes into the person's shell config (`~/.zshrc`, `~/.bashrc`,
-  `~/.profile` are theirs): setup prints the line, `eval "$(anfs shell init <shell>)"`, which gives a new shell the XDG base directories, Homebrew, `~/.local/bin`
-  and the snippets (Shell Integration); install.sh says it last, with anfs's path, and setup
+  library is"). setup writes into no shell config; install.sh, after it, puts the line,
+  `eval "$(<anfs> shell init <shell>)"` (anfs by its path), which gives a new shell the XDG base
+  directories, Homebrew, `~/.local/bin` and the snippets (Shell Integration), at the end of the
+  login shell's rc in a block marked `# >>> anfs >>>` / `# <<< anfs <<<` (zsh's `.zshrc`; bash's
+  `.bashrc`, and its login file sourcing it when it did not; anfs-ly8tf): created when missing,
+  skipped when the rc has the line, never through a link, recorded in the bootstrap record
+  (`rc_blocks`, `rc_created`) so `anfs implode --all` takes out exactly the block (a file it
+  made, once empty); `--no-modify-rc` says the line instead. setup alone prints it, and setup
   `--check`'s shell row says whether the home's rc has it. A shell package (stack's bash and zsh)
   carries it only where the packages are linked into the home: under a package root (a new
   machine's) the home's rc is the person's, and needs the line (anfs-u2r9o)
@@ -5311,7 +5317,8 @@ Rules:
   only with `-g`. **`anfs shell init <zsh|bash>`** prints what an rc evals: the four XDG base directories
   first (the spec's defaults where unset or empty, a set one left alone), `ANFS_CLI_SHELL`,
   Homebrew's environment where the shell has none, `~/.local/bin` on PATH, `ANFS_LIB` when anfs's
-  settings name one, and the loader over `~/.config`. anfs writes into no rc; stack's `.zshrc`
+  settings name one, and the loader over `~/.config`. anfs's commands write into no rc (install.sh
+  puts the line in the login shell's: Repository Layout, `install.sh`); stack's `.zshrc`
   and `.bashrc` carry the line (`eval "$(anfs shell init <shell>)"`, after their PATH is
   complete), and source the loader from the library themselves when anfs cannot run; `zsrc`
   reloads through the loader. The rc is for bash 5.2+, the floor (below): `.bashrc` under an

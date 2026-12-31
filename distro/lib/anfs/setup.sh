@@ -28,7 +28,8 @@
 #      <core>/distro/bin, and ANFS_LIB (anfs.local.env) is <core>/distro/lib/anfs, so the
 #      services use it too. An installed formula is then ignored
 #
-# Writes nothing into your shell's config. Functions only, like everything in lib/anfs/.
+# Writes nothing into your shell's config: install.sh puts anfs's line in the login shell's rc after
+# it (anfs-ly8tf). Functions only, like everything in lib/anfs/.
 
 # core's repo: anfs's own, cloned before any source is (the tool's own list's anfs/kernel)
 : "${ANFS_SETUP_CORE_URL:=https://github.com/anfs-io/system.git}"
@@ -295,9 +296,12 @@ anfs_setup() {
   [[ "${_ANFS_SETUP_DEV:-false}" != true ]] || _setup_dev
   _setup_login_shell
   case "$REPLY" in zsh|bash) ;; *) REPLY="<zsh|bash>" ;; esac
+  # install.sh puts the line in the rc itself, after this (_ANFS_SETUP_RC_LINE=off; anfs-ly8tf)
+  if [[ "${_ANFS_SETUP_RC_LINE:-}" == off ]]; then
+    anfs_summary "anfs is set up"
+    return 0
+  fi
   anfs_summary "anfs is set up. Your shell's config is yours: nothing was written into it"
-  # install.sh says the line itself, last (_ANFS_SETUP_RC_LINE=off)
-  [[ "${_ANFS_SETUP_RC_LINE:-}" != off ]] || return 0
   anfs_note "For Homebrew, ~/.local/bin and the tools' completion and helpers in a new shell, add to your rc:"
   anfs_note "  eval \"\$(anfs shell init $REPLY)\""
 }

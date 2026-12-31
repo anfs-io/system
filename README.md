@@ -182,21 +182,27 @@ installs the irreducible prerequisites and then hands over to ppm itself:
   install anfs/pcm` ([Run services with pcm](docs/guides/services.md)) and `ppm install anfs/pmm`
   ([An image of your own](docs/guides/images-and-machines.md)). On macOS the podman machine is
   created the first time `pcm up` needs it, not at install.
-
-Your shell's config is yours: nothing is written into `~/.zshrc`, `~/.bashrc` or `~/.profile`.
-The packages are linked into anfs's package root (`~/.local/share/anfs/extensions`), not your
-home, so no package's rc reaches it either: the installer ends with the one line your rc needs,
-which gives a new shell Homebrew, `~/.local/bin`, the XDG base directories and the tools'
-completion and helpers. Add it, then open a new shell (`anfs setup --check`'s `shell` row says
-whether your rc has it). It names anfs by its path, as the installer printed it: a new shell
-has no Homebrew on PATH before this line gives it one:
+- anfs's line in your login shell's rc, so a new shell has Homebrew, `~/.local/bin`, the XDG base
+  directories and the tools' completion and helpers. The packages are linked into anfs's package
+  root (`~/.local/share/anfs/extensions`), not your home, so no package's rc reaches it: this one
+  line does. It goes at the end of `~/.zshrc` (zsh) or `~/.bashrc` (bash, and the file a login
+  bash reads, `~/.bash_profile` or `~/.profile`, sources `~/.bashrc` if it did not), created
+  when missing, in a marked block, after whatever your rc sets up (a framework's prompt, Oh My
+  Bash's or Oh My Zsh's, stays yours). It names anfs by its path: a new shell has no Homebrew on
+  PATH before this line gives it one. Your rc having it already, a rerun writes nothing;
+  `anfs implode --all` takes out exactly the block; `--no-modify-rc` writes nothing and prints
+  the line instead:
 
 ```sh
-# macOS (zsh, the default shell), in ~/.zshrc (an Intel Mac's Homebrew is /usr/local)
-eval "$(/opt/homebrew/bin/anfs shell init zsh)"
-# Debian and Fedora, in ~/.bashrc (once zsh is your shell: ~/.zshrc, and init zsh)
-eval "$(/home/linuxbrew/.linuxbrew/bin/anfs shell init bash)"
+# >>> anfs >>>
+# Homebrew, ~/.local/bin and the tools' snippets in every new shell (anfs's installer wrote
+# this block; anfs implode --all takes it out)
+if [ -x /opt/homebrew/bin/anfs ]; then eval "$(/opt/homebrew/bin/anfs shell init zsh)"; fi
+# <<< anfs <<<
 ```
+
+Open a new shell when it finishes (`anfs setup --check`'s `shell` row says whether your rc has
+the line).
 
 It asks for your sudo password at most once, and only when something above is actually missing.
 Passwordless sudo is not required, and re-running it on a machine that is already set up prompts

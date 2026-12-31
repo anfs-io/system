@@ -38,8 +38,10 @@ anfs setup
 
 `anfs setup` clones the sources (anfs's own, at the release you installed), installs the base
 packages (the package manager and anfs, then what keeps the install up to date: the updater, the
-updates timer, and on Linux systemd's linger so they run without a login) and stops. Open a new shell when it finishes. To have completion and the shell helpers,
-add `eval "$(anfs shell init zsh)"` (or `bash`) to your rc file.
+updates timer, and on Linux systemd's linger so they run without a login) and stops. The
+installer then puts anfs's line, `eval "$(anfs shell init zsh)"` (or `bash`), at the end of your
+rc (a marked block; `--no-modify-rc`: it prints the line instead). Open a new shell when it
+finishes.
 
 ## Install what you use
 

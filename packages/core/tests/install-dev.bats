@@ -17,8 +17,10 @@ unset ANFS_LIB _ANFS_CORE_DIR _ANFS_INSTALL_DEV _ANFS_INSTALL_FLEET _ANFS_INSTAL
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   export HOME="$BATS_TEST_TMPDIR/home"
-  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME
+  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_STATE_HOME ANFS_CACHE_HOME ZDOTDIR _ANFS_INSTALL_NO_MODIFY_RC
   [ "$HOME" != /Users/robertroach ] || exit 1
+  # the login shell, never the account's (dscl, getent): its rc is the temp home's
+  export _ANFS_INSTALL_SHELL=zsh
   TOOLS="$BATS_TEST_TMPDIR/tools"
   CALLS="$BATS_TEST_TMPDIR/calls"
   SRC="$HOME/.local/share/anfs/sources/anfs/kernel"
@@ -179,17 +181,16 @@ main_fns() {
   install_anfs() { echo "install_anfs [$1] $2" >> "$CALLS"; }
 }
 
-@test "main --dev: what anfs runs on, the kernel cloned at main, its setup --dev with the door's layer and flags; no formula; the rc line names ~/.local/bin/anfs" {
+@test "main --dev: what anfs runs on, the kernel cloned at main, its setup --dev with the door's layer and flags; no formula; the rc's line names ~/.local/bin/anfs" {
   [ "$(id -u)" -ne 0 ] || skip "main refuses root"
   main_fns
-  unset ZDOTDIR
-  SHELL=/bin/zsh run main --dev --tap "$TAP" --repo git@example.com:me/anfs.git --as me acme/extra acme/more
+  run main --dev --tap "$TAP" --repo git@example.com:me/anfs.git --as me acme/extra acme/more
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   [ "$(cat "$CALLS")" = "$(printf '%s\n' "install_prereqs [$TAP] anfs-io/tap/anfs-agents" \
     "git clone -q --branch main https://github.com/anfs-io/system.git $SRC" \
     "anfs setup --dev --door agents --repo git@example.com:me/anfs.git --as me --install acme/extra,acme/more rc_line=off")" ] || { cat "$CALLS"; false; }
   [[ "$output" == *"dev: the kernel at main"* ]]
-  [ "${lines[${#lines[@]}-1]}" = "  eval \"\$($HOME/.local/bin/anfs shell init zsh)\"" ] || { echo "$output"; false; }
+  grep -qx "if \[ -x $HOME/.local/bin/anfs \]; then eval \"\$($HOME/.local/bin/anfs shell init zsh)\"; fi" "$HOME/.zshrc" || { cat "$HOME/.zshrc"; false; }
   # --fleet, --core: their door's layer; _ANFS_INSTALL_DEV=1 is --dev; --skip-deps brews nothing
   rm -rf "$SRC"; : > "$CALLS"
   run main --dev --fleet
@@ -271,9 +272,13 @@ SH
   before=$(cd "$HOME" && find . | sort)
   # install.sh in a shell of its own (its set -e, never this test's), Homebrew's prefix the fake's
   sed '$d' "$REPO/install.sh" > "$BATS_TEST_TMPDIR/fns.sh"
-  run "$REAL_BASH" -c 'source "$1"; PPM_BREW_PREFIXES="$2"; setup_prereqs() { :; }; brew_is_owner() { return 0; }
+  # (a bash login shell: its rc and its login file, both made here, both gone after implode)
+  _ANFS_INSTALL_SHELL=bash run "$REAL_BASH" -c 'source "$1"; PPM_BREW_PREFIXES="$2"; setup_prereqs() { :; }; brew_is_owner() { return 0; }
     main --dev --core --tap "$3"' _ "$BATS_TEST_TMPDIR/fns.sh" "$P" "$TAP" </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -q "$HOME/.local/bin/anfs shell init bash" "$HOME/.bashrc"
+  grep -qx '# >>> anfs >>>' "$HOME/.bash_profile"
+  grep -qx "rc_created=.bashrc .bash_profile" "$HOME/.local/state/anfs/bootstrap"
   grep -q "^brew install jq yq bash$" "$CALLS"
   grep -qx "formulas=jq yq bash" "$HOME/.local/state/anfs/bootstrap"
   grep -qx "homebrew=existing" "$HOME/.local/state/anfs/bootstrap"
@@ -290,6 +295,7 @@ SH
   : > "$CALLS"
   run "$HOME/.local/bin/anfs" implode --all -y </dev/null
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"Removing anfs's line from ~/.bashrc"*"Deleting ~/.bashrc"* ]] || { echo "$output"; false; }
   grep -qx "brew uninstall --quiet jq yq bash" "$CALLS"
   [ "$(cd "$HOME" && find . | sort)" = "$before" ] || { (cd "$HOME" && find . | sort); false; }
 }

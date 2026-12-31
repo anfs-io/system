@@ -14,7 +14,10 @@ unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TE
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   export HOME="$BATS_TEST_TMPDIR/home"
-  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME
+  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ZDOTDIR _ANFS_INSTALL_NO_MODIFY_RC
+  [ "$HOME" != /Users/robertroach ] || exit 1
+  # the login shell, never the account's (dscl, getent): its rc is the temp home's
+  export _ANFS_INSTALL_SHELL=zsh
   TOOLS="$BATS_TEST_TMPDIR/tools"
   P="$BATS_TEST_TMPDIR/home/linuxbrew/.linuxbrew"
   mkdir -p "$HOME" "$TOOLS"
@@ -189,7 +192,7 @@ main_fns() {
 }
 main_door() { main --skip-deps "$@"; }
 
-@test "main: the agents door by default; --fleet (or _ANFS_INSTALL_FLEET=1) the fleet door; --core (or _ANFS_INSTALL_CORE=1) core alone; then anfs setup" {
+@test "main: the agents door by default; --fleet (or _ANFS_INSTALL_FLEET=1) the fleet door; --core (or _ANFS_INSTALL_CORE=1) core alone; then anfs setup, the packages named its --install (anfs-01kgg)" {
   [ "$(id -u)" -ne 0 ] || skip "main refuses root"
   main_fns
   run main_door
@@ -198,7 +201,16 @@ main_door() { main --skip-deps "$@"; }
   : > "$BATS_TEST_TMPDIR/calls"
   run main_door --fleet --tap /x acme/extra
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "$(printf '%s\n' 'install_anfs [/x] anfs-io/tap/anfs-fleet' 'anfs setup acme/extra')" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "$(printf '%s\n' 'install_anfs [/x] anfs-io/tap/anfs-fleet' 'anfs setup --install acme/extra')" ]
+  # several, and _ANFS_INSTALL_PACKAGES: one --install, comma-separated (setup's arguments are its steps)
+  : > "$BATS_TEST_TMPDIR/calls"
+  run main_door --repo git@example.com:me/anfs.git acme/extra acme/more
+  [ "$status" -eq 0 ]
+  grep -qx 'anfs setup --repo git@example.com:me/anfs.git --install acme/extra,acme/more' "$BATS_TEST_TMPDIR/calls"
+  : > "$BATS_TEST_TMPDIR/calls"
+  _ANFS_INSTALL_PACKAGES="acme/a acme/b" run main_door
+  [ "$status" -eq 0 ]
+  grep -qx 'anfs setup --install acme/a,acme/b' "$BATS_TEST_TMPDIR/calls"
   : > "$BATS_TEST_TMPDIR/calls"
   _ANFS_INSTALL_FLEET=1 run main_door
   [ "$status" -eq 0 ]
@@ -213,34 +225,38 @@ main_door() { main --skip-deps "$@"; }
   grep -qx 'install_anfs \[\] anfs-io/tap/anfs-core' "$BATS_TEST_TMPDIR/calls"
 }
 
-@test "main: the last thing said is the line the rc needs, for the login shell's rc, unless it has it; setup leaves it to install.sh (anfs-u2r9o)" {
+@test "main: setup leaves the rc to install.sh, which puts anfs's line in the login shell's rc, naming anfs where it found it; --no-modify-rc says it instead (anfs-ly8tf)" {
   [ "$(id -u)" -ne 0 ] || skip "main refuses root"
   main_fns
   printf '#!/bin/sh\necho "anfs $* rc_line=$_ANFS_SETUP_RC_LINE" >> "%s/calls"\n' "$BATS_TEST_TMPDIR" > "$TOOLS/anfs"
-  unset ZDOTDIR
-  SHELL=/bin/zsh run main_door
+  run main_door
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   grep -qx 'anfs setup rc_line=off' "$BATS_TEST_TMPDIR/calls"
-  [[ "${lines[${#lines[@]}-2]}" == *"Add this line to ~/.zshrc, then open a new shell:" ]] || { echo "$output"; false; }
   # anfs where install.sh found it: a new shell has no Homebrew on PATH before the line
-  [ "${lines[${#lines[@]}-1]}" = "  eval \"\$($TOOLS/anfs shell init zsh)\"" ]
-  SHELL=/bin/bash run rc_line_say /opt/homebrew/bin/anfs
-  [[ "$output" == *"to ~/.bashrc,"*'eval "$(/opt/homebrew/bin/anfs shell init bash)"' ]]
-  SHELL=/bin/fish run rc_line_say /opt/homebrew/bin/anfs
-  [[ "$output" == *"to your shell's rc,"*'eval "$(/opt/homebrew/bin/anfs shell init <zsh|bash>)"' ]]
-  # the rc has it: nothing said; a commented one is not it
-  printf '# eval "$(anfs shell init zsh)"\n' > "$HOME/.zshrc"
-  SHELL=/bin/zsh run rc_line_say anfs
-  [[ "$output" == *"Add this line"* ]]
-  printf 'eval "$(/opt/homebrew/bin/anfs shell init zsh)"\n' >> "$HOME/.zshrc"
-  SHELL=/bin/zsh run rc_line_say anfs
-  [ "$status" -eq 0 ] && [ -z "$output" ]
+  [ "$(cat "$HOME/.zshrc")" = "$(printf '%s\n' '# >>> anfs >>>' \
+    "# Homebrew, ~/.local/bin and the tools' snippets in every new shell (anfs's installer wrote" \
+    "# this block; anfs implode --all takes it out)" \
+    "if [ -x $TOOLS/anfs ]; then eval \"\$($TOOLS/anfs shell init zsh)\"; fi" '# <<< anfs <<<')" ] || { cat "$HOME/.zshrc"; false; }
+  [[ "$output" == *"Added anfs's line to ~/.zshrc"* ]]
+  [[ "${lines[${#lines[@]}-1]}" == *"Installation complete!"*"Open a new shell"* ]]
+  grep -qx "rc_blocks=.zshrc" "$HOME/.local/state/anfs/bootstrap"
+  grep -qx "rc_created=.zshrc" "$HOME/.local/state/anfs/bootstrap"
+  # --no-modify-rc (or _ANFS_INSTALL_NO_MODIFY_RC=1): nothing written, the line said
+  rm -rf "$HOME/.zshrc" "$HOME/.local/state"
+  run main_door --no-modify-rc
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ ! -e "$HOME/.zshrc" ]
+  [[ "$output" == *"Add this line to ~/.zshrc, then open a new shell:"*"  eval \"\$($TOOLS/anfs shell init zsh)\""* ]] || { echo "$output"; false; }
+  not grep -q '^rc_' "$HOME/.local/state/anfs/bootstrap"
+  _ANFS_INSTALL_NO_MODIFY_RC=1 run main_door
+  [ ! -e "$HOME/.zshrc" ]
 }
 
 @test "install.sh --help: the three doors and the other doors' packages; parses and runs under macOS's bash 3.2 (the bootstrap rule)" {
   run "$BASH" "$REPO/install.sh" --help
   [ "$status" -eq 0 ]
   [[ "$output" == *"anfs-io/tap/anfs-agents"*"--fleet"*"anfs-io/tap/anfs-fleet"*"--core"*"anfs-io/tap/anfs-core"* ]]
+  [[ "$output" == *"--no-modify-rc"* ]]
   [[ "$output" == *"ppm install anfs/fleet"*"ppm install anfs/agents"* ]]
   run "$BASH" "$REPO/install.sh" --nope
   [ "$status" -eq 1 ] && [[ "$output" == *"Unknown option: --nope (install.sh --help)"* ]]

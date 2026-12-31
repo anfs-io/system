@@ -61,6 +61,23 @@ setup() {
   [[ "$output" != *"== packages"* && "$output" != *"anfs setup --steps at a terminal"* ]]
 }
 
+@test "--install is setup's own: taken on a fresh machine, before core's package.yml (the packages question) is there; declared once after it (anfs-01kgg)" {
+  [ ! -e "$SOURCES/anfs/kernel" ]
+  run "$ANFS" setup --base --sources "$DIR" --install acme/a,acme/b --install acme/c </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  # core is there now, its packages question with it: the option once, setup's
+  [ -e "$SOURCES/anfs/kernel/packages/core/package.yml" ]
+  run "$ANFS" setup --help </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(grep -cE '^ +--install ' <<< "$output")" -eq 1 ] || { echo "$output"; false; }
+  # the packages reach the install's toolkit step (no layer here: only they), a,b and the option
+  # repeated alike; none of them is in a source, so ppm says so of each
+  mkdir -p "$BATS_TEST_TMPDIR/nolayers"
+  _ANFS_SETUP_LAYERS="$BATS_TEST_TMPDIR/nolayers" run "$ANFS" setup --sources "$DIR" --install acme/a,acme/b --install acme/c </dev/null
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"acme/a"*"acme/b"*"acme/c"* ]] || { echo "$output"; false; }
+}
+
 @test "--base --sources: core linked from DIR, its base packages installed from there, core not cloned" {
   run "$ANFS" setup --base --sources "$DIR"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }

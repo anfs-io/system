@@ -420,7 +420,8 @@ login_shell() {
   run "$ANFS" setup --steps --help
   [ "$status" -eq 0 ]
   [[ "$output" == *"--color"*"Your color"* ]]
-  [[ "$output" == *"--install <PACKAGE>..."*"Packages to install too"*"(all; ask: pick"* ]]
+  # setup's own --install, which is the packages step's question too (anfs-01kgg)
+  [[ "$output" == *"--install <PACKAGE>..."*"Packages to install too"*"all; ask: pick"* ]]
   # setup's own --repo, which is the repo step's question too
   [[ "$output" == *"--repo <REPO>"*"a git URL or a path"*"local, new,"*"skip"* ]]
   [[ "$output" == *"--toppings <TOPPINGS>...  Toppings (nuts, fudge, sprinkles)"* ]]

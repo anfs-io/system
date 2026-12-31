@@ -40,12 +40,13 @@ wget -qO- https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/insta
 It asks for your sudo password at most once, and only when something is missing. It installs
 what Homebrew needs (the Xcode Command Line Tools on macOS, a compiler and git on Linux), then
 Homebrew, then anfs's formula, then runs `anfs setup`, which clones the sources and installs the
-toolkit. It writes nothing into your `~/.zshrc`, `~/.bashrc` or `~/.profile`: at the end it
-prints the one line that gives a shell anfs's commands, completion and helpers, for you to add
-to your rc file when you want it:
+toolkit. Last, it puts the one line that gives a shell Homebrew, anfs's commands, completion
+and helpers at the end of your login shell's rc (`~/.zshrc`, or `~/.bashrc` for bash), in a
+marked block that `anfs implode --all` takes out again; open a new shell to use it.
+`--no-modify-rc` writes nothing and prints the line for you to add instead:
 
 ```sh
-eval "$($HOME/.local/bin/anfs shell init zsh)"   # or bash
+eval "$(/opt/homebrew/bin/anfs shell init zsh)"   # or bash; --dev: ~/.local/bin/anfs
 ```
 
 The installer has three **doors**, depending on what the machine is for. The default brings the

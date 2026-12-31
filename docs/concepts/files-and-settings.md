@@ -79,8 +79,11 @@ itself stays there and the program's place gets a link to it); `anfs implode` ta
 | `~/.config/containers/containers.conf.d/50-anfs.conf` | podman's settings for anfs (Linux) | anfs/podman |
 | `~/.agents/skills/`, a harness's own folder (`~/.claude/skills`) | your agents' skills, linked | psm |
 
-Podman's machine, which `pcm up` starts on macOS, keeps its files where podman puts them. anfs
-writes into no shell rc file: you add the line `anfs shell init` prints yourself.
+Podman's machine, which `pcm up` starts on macOS, keeps its files where podman puts them. One
+rc file is written, by the installer only: anfs's line, `eval "$(anfs shell init <shell>)"`, at
+the end of your login shell's rc (`~/.zshrc`, `~/.bashrc`; bash's login file sourcing
+`~/.bashrc` when it did not), in a block marked `# >>> anfs >>>`, recorded so `anfs implode
+--all` takes out exactly that (`install.sh --no-modify-rc`: nothing written).
 
 ## A tool's settings: two files and the environment
 
