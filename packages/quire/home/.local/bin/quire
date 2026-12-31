@@ -126,11 +126,14 @@ _quire_type_json() {
 _QUIRE_JQ_KIND='
 . as $t | ($t.schema.properties // {}) as $p
 | ($p | to_entries | map(select((.value["x-quire-kinds"] // null) == null or (.value["x-quire-kinds"] | index([$k])) != null)) | from_entries) as $kp
+| ((($t.schema.required // []) | map(select($kp[.] != null)))
+   + ($kp | to_entries | map(select((.value["x-quire-required"] // []) | index([$k]) != null) | .key)) | unique_by(.) ) as $req0
+| ([($kp | keys_unsorted)[] | select(. as $f | $req0 | index([$f]) != null)]) as $req
 | $t + {kind: $k, kinds: [$k], fields: ($kp | keys_unsorted),
-    required: (($t.schema.required // []) | map(select($kp[.] != null))),
+    required: $req,
     lifecycle: ($t.lifecycles[$k] // {}), lifecycles: {},
     capabilities: ($t.capabilities | with_entries(select((.value.kinds // []) | index([$k]) != null) | .value.kinds = [$k])),
-    schema: ($t.schema + {properties: $kp, required: (($t.schema.required // []) | map(select($kp[.] != null)))})}'
+    schema: ($t.schema + {properties: $kp, required: $req})}'
 
 cmd_list() {
   local types t

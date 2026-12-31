@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# A fake quire for lib/anfs/quire.sh's tests: `quire show <type> --json` answers from
+# <type>.json beside it (a made-up type and its kinds: no tool knows them); 1 no such type
+set -euo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+[ "${1:-}" = show ] && [ "${3:-}" = --json ] || exit 64
+[ -f "$here/$2.json" ] || { echo "quire: no document type $2" >&2; exit 1; }
+cat "$here/$2.json"

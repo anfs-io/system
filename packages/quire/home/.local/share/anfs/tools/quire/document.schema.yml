@@ -1,6 +1,7 @@
 # Quire 3: a document's stored front matter (QUIRE.md, "The document"; FORMAT.md 2.9 its encoding),
 # every kind's fields in one schema (crag Q14): a field a kind has is declared once, with
-# x-quire-kinds the kinds that have it (none: every kind). JSON Schema 2020-12, written in YAML;
+# x-quire-kinds the kinds that have it (none: every kind), x-quire-required the kinds it is
+# required on (beside the schema's required). JSON Schema 2020-12, written in YAML;
 # `quire show document --json` gives it as JSON under `schema`, `--kind <kind>` one kind's fields.
 # The one source of what a document's fields are: the tools read it through that command, never
 # this file. x-quire-association, x-quire-kinds and x-quire-inherit are item.schema.yml's.
@@ -53,11 +54,13 @@ properties:
     type: string
     minLength: 1
     x-quire-kinds: [unit]
+    x-quire-required: [unit]
   objective:
     description: What the unit is for, one sentence.
     type: string
     minLength: 1
     x-quire-kinds: [unit]
+    x-quire-required: [unit]
   unit_id:
     description: The unit it belongs to (a standard's owner; a part's, the unit it is a part of).
     type: string

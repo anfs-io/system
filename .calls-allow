@@ -7,6 +7,7 @@ distro/bin/anfs:anfsd:call anfs-1jel4 # anfs's version list asks anfsd's when in
 distro/bin/anfs:wsm:call anfs-1jel4 # anfs event validate' specs from wsm __event_spaces; anfs file show --repo and anfs url, a space's repositories (wsm repo list); when installed
 distro/bin/anfs:dsm:call anfs-1jel4 # anfs url: the ui's address (dsm config list) and a docs store's page (dsm store list, dsm show --url), when installed
 distro/lib/anfs/events.sh:nats:library anfs-1jel4 # anfs event validate finds anfsd through nats's bus.sh
+distro/lib/anfs/quire.sh:quire:call anfs-1jel4 # Quire's types, read for the tools that source the reflection library (each depends on quire): core may depend on core only (cove Q1)
 distro/lib/anfs/stacks.sh:psm:call anfs-1jel4 # a stack's rename: psm __reclaim, when installed
 distro/lib/ppm/upgrade.sh:psm:call anfs-1jel4 # ppm upgrade's tidy: psm __adopt, when installed
 packages/agm/home/.local/lib/anfs/tools/agm/dispatch.sh:nats:library anfs-1jel4 # the bus's KV client, the pause (lib/anfs.d/nats/kv.sh)
