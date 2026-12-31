@@ -122,3 +122,32 @@ facts() { rsm fact list weekly-summary --json --since "2026-12-15 00:00 +08" "$@
   run rsm activity show --since 2026-12-16 --until 2026-12-15
   [ "$status" -eq 64 ]
 }
+
+@test "narrowed to code repos (--repos, an entry's repos:): the items are theirs, by their commits or their repo_names; the others are in no fact (anfs-5a2ey)" {
+  code_repo acme lib
+  local s=spaces/acme/docs
+  # acme-l1b0 done by a commit in lib; acme-r3po done with none, naming app (repo_names)
+  commit_at "$s" 7300 "$(printf 'more done\n\nDsm-Item: acme-l1b0')" \
+    items/acme-l1b0-the-lib.md "$(item acme-l1b0 'The secret lib' plan done 'unit_id: core\n')" \
+    items/acme-r3po-the-app-doc.md "$(item acme-r3po 'The app doc' plan done 'unit_id: core\nrepo_names: [app]\n')"
+  commit_at spaces/acme/lib 3000 "$(printf 'the lib\n\nDsm-Item: acme-l1b0')" src/lib.rb 'lib\n'
+  run rsm fact list weekly-summary --json --since "2026-12-15 00:00 +08" --until "2026-12-15 06:00 +08" --repos app
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(jf "$output" '.sources | map(.repo) | join(" ")')" = "app docs" ]
+  [ "$(jf "$output" '.reconcile.claims.done | map(.id) | sort | join(" ")')" = "acme-d0n1 acme-r3po" ]
+  # the claim the reconcile judges is the app's (acme-r3po names it), never acme-n0ev's
+  [ "$(jf "$output" '.reconcile.findings | map("\(.severity) \(.check) \(.subject)") | join("|")')" = "blocking claim acme-r3po|minor untrailered app" ]
+  # no other item's title in any fact
+  [[ "$output" != *"The secret lib"* && "$output" != *"The CLI"* && "$output" != *"acme-n0ev"* && "$output" != *"acme-l1b0"* ]] || { echo "$output"; false; }
+  [ "$(jf "$output" '.scope.items | join(" ")')" = "acme-d0n1 acme-r3po" ]
+  # a clone's path names it too (vrm's gate gives the parts' checkouts)
+  run rsm fact list weekly-summary --json --since "2026-12-15 00:00 +08" --until "2026-12-15 06:00 +08" --repos "$HOME/spaces/acme/app"
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.reconcile.claims.done | map(.id) | sort | join(" ")')" = "acme-d0n1 acme-r3po" ]
+  # not narrowed: every item, as before
+  run rsm fact list weekly-summary --json --since "2026-12-15 00:00 +08" --until "2026-12-15 06:00 +08"
+  [ "$(jf "$output" '.reconcile.claims.done | map(.id) | sort | join(" ")')" = "acme-d0n1 acme-l1b0 acme-n0ev acme-r3po" ]
+  [ "$(jf "$output" 'has("scope")')" = false ]
+  run rsm fact list weekly-summary --since "2026-12-15 00:00 +08" --repos "$BATS_TEST_TMPDIR"
+  [ "$status" -eq 64 ]
+}

@@ -199,27 +199,35 @@ _vr_go_on() {
 # --- The steps ----------------------------------------------------------------------------------
 
 # Part <i>'s CI at the commit cut found on its branch (its head then: vrm's own commits come later,
-# never pushed before the tag): a failure stops the freeze unless the person goes on (_vr_go_on)
+# never pushed before the tag): a failure stops the freeze unless the person goes on (_vr_go_on).
+# No run found, or a forge vrm does not read: unknown, said; with the part's ci: required, a
+# failure as a failed run is (anfs-5a2ey)
 _vr_do_ci() {
-  local i="$1" part="${VP_NAME[$1]}" sha rc
+  local i="$1" part="${VP_NAME[$1]}" sha rc what="failed"
   if _vr_step_done freeze "$part" tag; then VR_DETAIL="no check: tagged already"; return 0; fi
   sha=$(jq -r --arg n "$part" '.parts[] | select(.name == $n) | .cut // .head' <<< "$VST")
   if ! _vr_ci_repo "$i"; then
     VR_DETAIL="no CI read: ${VP_REMOTE[$i]} is not on ${ANFS_VRM_GITHUB_HOST:-github.com} (vrm reads GitHub Actions' runs only): unknown"
-    return 0
+    rc=2
+  else
+    _vr_ci_watch "$i" "${VP_BRANCH[$i]}" "$sha" 0 && rc=0 || rc=$?
+    case $rc in
+      0) VR_DETAIL="${VP_BRANCH[$i]} at ${sha:0:12}: $VR_CI_WHY"; return 0 ;;
+      2) VR_DETAIL="no CI known: $VR_CI_WHY" ;;
+      3) VR_DETAIL="${VP_BRANCH[$i]} at ${sha:0:12}: $VR_CI_WHY"; return 1 ;;
+      *) VR_DETAIL="${VP_BRANCH[$i]} at ${sha:0:12}: $VR_CI_WHY" ;;
+    esac
   fi
-  _vr_ci_watch "$i" "${VP_BRANCH[$i]}" "$sha" 0; rc=$?
-  case $rc in
-    0) VR_DETAIL="${VP_BRANCH[$i]} at ${sha:0:12}: $VR_CI_WHY"; return 0 ;;
-    2) VR_DETAIL="no CI known: $VR_CI_WHY"; return 0 ;;
-    3) VR_DETAIL="${VP_BRANCH[$i]} at ${sha:0:12}: $VR_CI_WHY"; return 1 ;;
-  esac
-  VR_DETAIL="${VP_BRANCH[$i]} at ${sha:0:12}: $VR_CI_WHY"
-  if _vr_go_on "$part: its CI failed: $VR_DETAIL" "Tag $part anyway?"; then
+  if (( rc == 2 )); then
+    [[ "${VP_CI[$i]}" == required ]] || return 0
+    what="has no run found (ci: required)" VR_DETAIL+=" (ci: required)"
+  fi
+  if _vr_go_on "$part: its CI $what: $VR_DETAIL" "Tag $part anyway?"; then
     VR_OUTCOME=waived VR_DETAIL+="; tagged anyway ($VR_BY)"
     return 0
   fi
-  VR_DETAIL+=": fix it and push (then vrm part update), rerun it, or freeze -y to tag anyway"
+  if (( rc == 2 )); then VR_DETAIL+=": run CI on ${VP_BRANCH[$i]} at ${sha:0:12} (or ci: optional), or freeze -y to tag anyway"
+  else VR_DETAIL+=": fix it and push (then vrm part update), rerun it, or freeze -y to tag anyway"; fi
   return 1
 }
 
@@ -542,16 +550,50 @@ _vr_formula_plan() {
   } | sed 's/^/    /' | while IFS= read -r line; do anfs_info "$line"; done
 }
 
-# Run step <step> of part <i> unless it is done; 1 (recorded, and said) when it fails
+# True when no part holds the release resource: it lives in a source of its own (rws's, in
+# rws/extensions; its part the provider's repo)
+_vr_def_outside() {
+  local i
+  for i in "${!VP_NAME[@]}"; do [[ -z "$(_vr_def_in "$i")" ]] || return 1; done
+}
+
+# The release resource's version when no part holds it (anfs-5a2ey; a part that holds it sets it in
+# its versions step): set to the release's where the file lives, that file alone committed in its
+# repo, never pushed (its source's: pushed as the source is). Freeze's step resource, of part -,
+# after the parts
+_vr_do_resource() {
+  local v="$VR_VERSION" top="" rel
+  if [[ "$(anfs_meta_read "$VR_FILE" version)" == "$v" ]]; then
+    VR_DETAIL="nothing to set: $(anfs_display "$VR_FILE") is $v"; return 0
+  fi
+  if top=$(git -C "${VR_FILE%/*}" rev-parse --show-toplevel 2>/dev/null) && [[ -n "$top" ]]; then
+    top=$(cd -P "$top" && pwd -P)
+    rel="$(cd -P "${VR_FILE%/*}" && pwd -P)/${VR_FILE##*/}" rel="${rel#"$top"/}"
+    [[ -z "$(git -C "$top" status --porcelain -- "$rel" 2>/dev/null)" ]] ||
+      { VR_DETAIL="$(anfs_display "$VR_FILE") has changes of its own: commit them, then freeze again"; return 1; }
+  else
+    top=""
+  fi
+  anfs_meta_write "$VR_FILE" version "$v" || { VR_DETAIL="$(anfs_display "$VR_FILE"): not written"; return 1; }
+  if [[ -z "$top" ]]; then VR_DETAIL="$(anfs_display "$VR_FILE") set to $v (in no git repo: nothing committed)"; return 0; fi
+  VR_OUT=$(git -C "$top" commit --no-verify -q -m "release $VR_NAME $v: version" --only -- "$rel" 2>&1) ||
+    { VR_DETAIL="the commit in $(anfs_display "$top") failed: ${VR_OUT//$'\n'/ }"; return 1; }
+  VR_DETAIL="$(anfs_display "$VR_FILE") set to $v, committed in $(anfs_display "$top") (not pushed: push it as its source is)"
+}
+
+# Run step <step> of part <i> (-: the release's own, as resource) unless it is done; 1 (recorded,
+# and said) when it fails
 _vr_run_step() {
-  local i="$1" step="$2" part="${VP_NAME[$1]}"
+  local i="$1" step="$2" part="-"
+  [[ "$i" == - ]] || part="${VP_NAME[$i]}"
   VR_DETAIL="" VR_OUTCOME=ok VR_OUT=""
   if _vr_step_done freeze "$part" "$step"; then
     anfs_item "$part" done "$step: $(jq -r --arg p "$part" --arg t "$step" '.steps[] | select(.stage == "freeze" and .part == $p and .step == $t) | .detail' <<< "$VST")"
     return 0
   fi
   if "_vr_do_$step" "$i"; then
-    [[ "$VR_DETAIL" != "nothing to set"* && "$VR_DETAIL" != "no "* ]] || VR_OUTCOME=none
+    # nothing done is none, but a step gone on past stays waived (ci: required's no run, -y)
+    [[ "$VR_OUTCOME" != ok ]] || [[ "$VR_DETAIL" != "nothing to set"* && "$VR_DETAIL" != "no "* ]] || VR_OUTCOME=none
     _vr_step freeze "$part" "$step" "$VR_OUTCOME" "$VR_DETAIL"
     anfs_item "$part" "$step" "$VR_DETAIL"
     return 0

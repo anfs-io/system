@@ -90,8 +90,9 @@ setup() { vrm_setup; acme_release; }
 }
 
 @test "gate: a blocking finding stops the release (gate.waits: blocking); none lets it through" {
-  # an item done with no commit naming it: rsm's claim finding, blocking
-  commit_at spaces/acme/docs 9000 "done too" items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit_id: core\n')"
+  # an item of the release (it names a part's repo) done with no commit naming it: rsm's claim
+  # finding, blocking
+  commit_at spaces/acme/docs 9000 "done too" items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit_id: core\nrepo_names: [events]\n')"
   export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
   vrm cut acme
   run vrm gate acme
@@ -143,7 +144,7 @@ setup() { vrm_setup; acme_release; }
   # without -n: the rows, and the release stopped before the reconcile's notes, nothing recorded
   run vrm gate acme
   [ "$status" -eq 1 ]
-  [[ "$output" == *"2 of the family's rows failed on the parts at the cut"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"2 of the gate's rows failed (the family's on the parts at the cut"* ]] || { echo "$output"; false; }
   [ "$(jq -r '.gate // "none"' "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = none ]
   # wired again: the gate goes on
   for r in spaces/acme/events spaces/acme/runtime mine; do git -C "$HOME/$r" config core.hooksPath "$HOOKS_STUB"; done

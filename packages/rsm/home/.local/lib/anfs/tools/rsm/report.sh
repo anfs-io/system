@@ -33,7 +33,10 @@
 #   severity     a finding's weight by its check, blocking or minor (default: claim blocking,
 #                untrailered, unknown-item, undocumented and silent minor)
 #   repos        (an entry's) the repos it reads, by name: the space's (its tree and
-#                source: entries) narrowed to these (default all, and the store)
+#                source: entries) narrowed to these (default all, and the store); narrowed
+#                to code repos, its items are theirs: those whose commits touch them, or
+#                whose repo_names name one (anfs-5a2ey). fact list's and run's --repos
+#                give them instead
 #   subspaces    (an entry's) the spaces below it reads, by name (default all)
 #   subspace_report  the definition whose reports a rollup reads in the subspaces (default any)
 #   schedule     when the entry is due (lib/anfs/schedule.sh: daily 06:00, weekly mon 06:00, every 6h):
@@ -409,7 +412,9 @@ _rs_facts() {
   local start="$1" end="$2" from="$3" reads space sub
   reads=$(jq -c .reads <<< "$RS_EFF")
   if jq -e 'index("space") != null' <<< "$reads" >/dev/null; then
-    _rs_repos "$(jq -r '.repos // [] | if type == "string" then [.] else . end | join("\u001e")' <<< "$RS_EFF")"
+    # --repos (fact list's, run's: vrm's gate names a release's parts) narrows them in the entry's place
+    if [[ -n "${CLI_OPT[repos]:-}" ]]; then _rs_repos "${CLI_OPT[repos]//,/$'\x1e'}"
+    else _rs_repos "$(jq -r '.repos // [] | if type == "string" then [.] else . end | join("\u001e")' <<< "$RS_EFF")"; fi
     space=$(_rs_space_facts "$start" "$end" "$from")
   else
     _rs_iso "$start"; local s="$REPLY"; _rs_iso "$end"; local e="$REPLY"; _rs_tz "$end"

@@ -19,8 +19,9 @@ version: 0.50.0                # the release's: vrm freeze sets it; cut takes th
 parts:                         # in order; a later part may pin what an earlier releases
   - {name: spec, repo: acme/spec}
   - {name: daemon, repo: acme/daemon, releases_to: {sums: "{web}/releases/download/{tag}/SHA256SUMS"}}
-  - {name: main, repo: acme/main, pins: [packages/acmed/pins.yml]}
-notes: {report: release-notes, publish: docs/releases/}
+  - {name: main, repo: acme/main, pins: [packages/acmed/pins.yml],
+     check: "make test", ci: required}   # the gate runs check: in its checkout; no CI run found stops the freeze
+notes: {report: release-notes, publish: docs/releases/, items: all}   # items: public (default) or all
 gate: {waits: blocking}        # none | blocking | all
 perf: {}                       # the gate times the benchmark set: warn +20%, fail +100% (warn:, fail:, floor: ms)
 steps: {}                      # plugins: not yet; naming one stops its stage
@@ -33,6 +34,15 @@ When you write one:
 - Put policy in the resource, never in vrm.env: the tags' form (`tag:`), the notes and the
   gate.
 - Order the parts so that a part that pins comes after the one it pins.
+- A release's items are its parts' (their commits' `Dsm-Item:` trailers, or an item's
+  `repo_names`), never the whole store's: the reconcile judges those, the notes list those.
+- Notes published in a public repo hold only items tagged `public` (`notes.items: public`, the
+  default: the gate stops on any other, naming it); `items: all` only for a store whose every
+  title may be read there. Leave `notes.publish` out to keep the notes in the store.
+- A repo's own checks (tests, lint) are its part's `check:`; `ci: required` when a release must
+  never go out without a CI run at its commit.
+- The release.yml may live outside its parts' repos: freeze sets its `version:` there and commits
+  it (not pushed: push its source).
 
 ## Running one
 

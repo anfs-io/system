@@ -117,13 +117,19 @@ _rs_iso() {
 # The repos a report of the store in use reads, into RS_REPOS (each "<label> TAB <dir>"; a repo
 # that did not resolve here "<label> TAB" with no dir): the store's (its tree, source: entries too,
 # as dsm store show and list say them) in its space.yml's order, narrowed by <names> (\x1e-joined:
-# an id as written, or its last segment), then the store itself (label: its name in its space,
-# else docs). A name that matches no repo is a usage error.
+# an id as written, its last segment, or a directory of its clone: a path, /... or ~/..., matched
+# by its git common directory, any worktree of it), then the store itself (label: its name in its
+# space, else docs). A name that matches no repo is a usage error.
+#
+# Narrowed to code repos (the store not named), the report's items are those repos' (anfs-5a2ey):
+# RS_SCOPED true and RS_SCOPE_LABELS (a JSON list) the labels an item's repo_names may name them by
+# (each repo's label and its clone's directory name); _rs_space_facts keeps only the items whose
+# commits touch them or that name them. Not narrowed, or the store named: every item, RS_SCOPED false.
 _rs_repos() {
-  local want="${1:-}" id label dir w ok
-  local -a ids=() wants=()
-  local -A path=() hit=()
-  RS_REPOS=()
+  local want="${1:-}" id label dir w ok c store_named=false
+  local -a ids=() wants=() labels=()
+  local -A path=() hit=() wcommon=()
+  RS_REPOS=() RS_SCOPED=false RS_SCOPE_LABELS='[]'
   _rs_stores
   # the ids in the order written (dsm store list's ids), each one's clone (store show's repos)
   while IFS=$'\t' read -r id dir; do [[ -z "$id" ]] || path[$id]="$dir"; done < <(jq -r '.repos // [] | .[] | [.id, .path] | @tsv' <<< "$RS_JSON")
@@ -132,24 +138,44 @@ _rs_repos() {
     printf '%s\n%s\n' "$RS_STORES" "$RS_JSON" | jq -rs --arg s "$_RS_NAME" '.[1] as $me | (.[0] | map(select(.store == $s)) | first | .ids // null) //
       (($me.repos // [] | map(.id)) + ($me.unresolved // [] | map(.id))) | .[]')
   [[ -z "$want" ]] || IFS=$'\x1e' read -ra wants <<< "$want"
+  # a directory named: its clone's git common directory (a worktree of it is the clone)
+  for w in "${wants[@]}"; do
+    case "$w" in
+      /* | "~" | "~"/*)
+        c="${w/#\~/$HOME}"
+        wcommon[$w]=$(_rs_common "$c" 2>/dev/null) || cli_usage_err "repos: $w is no git repository" ;;
+    esac
+  done
   for id in "${ids[@]}"; do
     label="${id##*/}" dir="${path[$id]:-}"
     [[ -z "$dir" || ! -d "$dir" ]] || dir=$(cd -P -- "$dir" && pwd -P)
     if [[ ${#wants[@]} -gt 0 ]]; then
-      ok=false
+      ok=false c=""
       for w in "${wants[@]}"; do
-        if [[ "$w" == "$id" || "$w" == "$label" ]]; then ok=true; hit[$w]=1; fi
+        if [[ -n "${wcommon[$w]:-}" ]]; then
+          [[ -n "$c" || -z "$dir" ]] || c=$(_rs_common "$dir" 2>/dev/null) || c=-
+          [[ "$c" != "${wcommon[$w]}" ]] || { ok=true; hit[$w]=1; }
+        elif [[ "$w" == "$id" || "$w" == "$label" ]]; then ok=true; hit[$w]=1; fi
       done
       $ok || continue
     fi
     RS_REPOS+=("$label"$'\t'"$dir")
+    labels+=("$label")
+    [[ -z "$dir" ]] || labels+=("${dir##*/}")
   done
   label="${RS_SID##*/}"
   [[ -n "$label" && "$label" != "$RS_SID" ]] || label=docs
+  c=$(_rs_common "$RS_DIR" 2>/dev/null) || c=""
   for w in "${wants[@]}"; do
-    [[ -n "${hit[$w]:-}" || "$w" == "$label" || "$w" == "$RS_SID" ]] ||
-      cli_usage_err "repos: $w is none of the store's repos (rsm entry list shows them)"
+    if [[ "$w" == "$label" || "$w" == "$RS_SID" || ( -n "${wcommon[$w]:-}" && "${wcommon[$w]}" == "$c" ) ]]; then
+      store_named=true; continue
+    fi
+    [[ -n "${hit[$w]:-}" ]] || cli_usage_err "repos: $w is none of the store's repos (rsm entry list shows them)"
   done
+  if [[ ${#wants[@]} -gt 0 ]] && ! $store_named; then
+    RS_SCOPED=true
+    RS_SCOPE_LABELS=$(printf '%s\n' "${labels[@]}" | jq -Rsc 'split("\n") | map(select(length > 0)) | unique')
+  fi
   RS_DOCS_LABEL="$label"
   RS_REPOS+=("$label"$'\t'"$RS_DIR")
 }
@@ -395,7 +421,7 @@ _rs_stats() {
 
 # The units and items the store in use held at <commit> ("": none), as wim reads them (wim list
 # --at, unit list --at), on stdout: {names, units: [{unit, path}], items: [{id, path, kind, state,
-# unit, title, aka, wait}], aka: {old name: id}}, each path the store's (relative). wait: an open
+# unit, title, aka, repo_names, tags, wait}], aka: {old name: id}}, each path the store's (relative). wait: an open
 # item that needs the person, its Needs the person line ({line, text}: needs_at, needs_line)
 _rs_units() {
   local at="$1" tmp
@@ -410,7 +436,8 @@ _rs_units() {
   fi
   jq -cn --slurpfile i "$tmp/items" --slurpfile u "$tmp/units" --arg root "$RS_DIR/" '
     ($u[0] | map({unit, path:(.path | ltrimstr($root))})) as $U |
-    ($i[0] | map({id, path:(.path | ltrimstr($root)), kind, state, unit:.unit_id, title, aka:(.aka // []), needs} as $x |
+    ($i[0] | map({id, path:(.path | ltrimstr($root)), kind, state, unit:.unit_id, title, aka:(.aka // []), needs,
+       repo_names:(.repo_names // []), tags:(.tags // [])} as $x |
        $x + {wait:(if (($x.needs // "") | tostring | test("person")) and ($x.state != "done" and $x.state != "dropped")
                    then {line:(.needs_at // 1), text:((.needs_line // "") | sub("^[ \t]*([-*] )?"; "") | .[0:300])} else null end)})) as $items |
     {names:($U | map(.unit)), units:$U, items:$items,
@@ -507,7 +534,10 @@ _rs_space_facts() {
   if [[ -z "${RS_DOCS[$RS_DIR]:-}" ]]; then RS_DOCS[$RS_DIR]=$(< "$tmp/docs-all.json"); [[ -n "${RS_DOCS[$RS_DIR]}" ]] || RS_DOCS[$RS_DIR]='[]'; fi
   [[ -s "$tmp/stats.json" ]] || echo '{}' > "$tmp/stats.json"
   _rs_docs_facts "$start" "$end" "$base" "$head" "$tmp/units.json" "$tmp/was.json" "$tmp/stats.json" > "$tmp/docs.json"
-  claimed=$(jq -r '[.items_closed[]? | select(.state == "done") | .id] | join(",")' "$tmp/docs.json")
+  # the items whose evidence is read: those done (the claims); narrowed to code repos (RS_SCOPED),
+  # every item closed or added too, so each is the report's or not by its commits there
+  claimed=$(jq -r --argjson sc "${RS_SCOPED:-false}" '[(.items_closed[]? | select($sc or .state == "done") | .id),
+    (if $sc then .items_added[]?.id else empty end)] | unique | join(",")' "$tmp/docs.json")
   # the store's records: its items' and units' files (then and now) and their questions, whose
   # commits are no item's evidence
   { jq -r '(.items + .units)[] | .path' "$tmp/units.json" "$tmp/was.json"
@@ -545,10 +575,35 @@ _rs_space_facts() {
     --arg s "$s_iso" --arg e "$e_iso" --arg tz "$tz" \
     --argjson se "$start" --argjson ee "$end" --arg host "$host" --slurpfile units "$tmp/units.json" \
     --slurpfile repos <(cat "$tmp"/repo-*.json.full) --slurpfile docs "$tmp/docs.json" \
-    --slurpfile events "$tmp/events.json" '
+    --slurpfile events "$tmp/events.json" --argjson sc "${RS_SCOPED:-false}" --argjson labels "${RS_SCOPE_LABELS:-[]}" '
     ($units[0]) as $units |
+    (($repos | map(.repo as $r | (.evidence // {}) | to_entries | map({id:.key, repo:$r, commits:.value})) | add // [] |
+      group_by(.id) | map({key:.[0].id, value:(map(.repo as $r | .commits | map(. + {repo:$r})) | add)}) | from_entries)) as $evidence |
+    # the report'"'"'s items (anfs-5a2ey): narrowed to code repos, those whose commits touch them (their
+    # evidence, or a commit of the window naming them) or whose repo_names name one; else every one
+    (if $sc then
+       ([($evidence | to_entries[] | select(any(.value[]; .repo != $docsrepo)) | .key),
+         ($repos[] | select(.repo != $docsrepo) | .commits[] | .group // empty),
+         (($units.items // [])[] | select(any((.repo_names // [])[]; . as $n | $labels | index([$n]))) | .id)]
+        | map({key:., value:true}) | from_entries)
+     else null end) as $S |
+    def ours: $S == null or ($S[.] // false);
+    (($units.items // []) | map(select(.id | ours)) | map({key:.id, value:{id, path, title, kind, state, unit, aka, repo_names, tags}}) | from_entries) as $items |
+    ($items | to_entries | map({key:.value.path, value:true}) | from_entries) as $paths |
+    # the store'"'"'s commits, narrowed: only those of the report'"'"'s items, their files its items'"'"' only, no
+    # message (a record'"'"'s message may name another item); its branches none
+    def recs: map(.files |= map(select($paths[.] // false)));
+    ($repos | map(if $sc and .repo == $docsrepo then
+       .commits |= (map(select((.group // "") | ours) | .subject = "" | .body = "") | recs) | .branches = [] else . end)) as $repos |
     ($repos | map(.commits[]) | sort_by(.time)) as $commits |
-    (($units.items // []) | map({key:.id, value:{id, path, title, kind, state, unit, aka}}) | from_entries) as $items |
+    ($evidence | if $sc then map_values(map(if .repo == $docsrepo then [.] | recs | .[0] else . end)) else . end) as $evidence |
+    ($docs[0] | if $sc then
+       .items_changed |= map(select(.id | ours)) | .items_added |= map(select(.id | ours)) |
+       .items_closed |= map(select(.id | ours)) | .open_items |= map(select(.id | ours)) |
+       .waits |= map(select(.id | ours)) | .documents |= map(select($paths[.path] // false)) |
+       .decisions |= map(select($paths[.file] // false)) | .roadmap_ticked = [] |
+       .open_counts = (.open_items | group_by(.kind) | map({key:.[0].kind, value:length}) | from_entries)
+     else . end) as $docs |
     {
       space:$space, store:$store, prefix:$prefix, docs_repo:$docsrepo, host:$host,
       window:{start:$s, end:$e, tz:$tz, start_epoch:$se, end_epoch:$ee},
@@ -558,13 +613,12 @@ _rs_space_facts() {
       commits:$commits,
       versions:($repos | map(.versions[])),
       branches:[$repos[] | .repo as $r | .branches[] | {repo:$r} + .],
-      docs:($docs[0] | del(.waits)),
-      waits:($docs[0].waits // []),
+      docs:($docs | del(.waits)),
+      waits:($docs.waits // []),
       events:$events[0],
       items:$items,
-      evidence:($repos | map(.repo as $r | (.evidence // {}) | to_entries | map({id:.key, repo:$r, commits:.value})) | add // [] |
-                group_by(.id) | map({key:.[0].id, value:(map(.repo as $r | .commits | map(. + {repo:$r})) | add)}) | from_entries)
-    }' > "$tmp/facts.json"
+      evidence:($evidence | with_entries(select(.key | ours)))
+    } + (if $sc then {scope:{repos:$labels, items:($S | keys)}} else {} end)' > "$tmp/facts.json"
   cat -- "$tmp/facts.json"
   rm -rf -- "$tmp"
 }

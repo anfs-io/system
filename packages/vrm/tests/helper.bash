@@ -77,7 +77,7 @@ acme_release() {
   # core: the source mine, a part (acme/core) holding the release resource
   git init -q -b main "$HOME/mine"
   commit_at mine -7200 "start" \
-    releases/acme/release.yml "# acme's release\nversion: 0.2.0-dev.1\nparts:\n  - {name: events, repo: acme/events}\n  - {name: runtime, repo: acme/runtime, releases_to: {sums: \"$sums\"}}\n  - {name: core, repo: acme/core, pins: [packages/acmed/pins.yml]$formula}\nnotes: {report: release-notes, publish: docs/releases/}\n${1:-}" \
+    releases/acme/release.yml "# acme's release\nversion: 0.2.0-dev.1\nparts:\n  - {name: events, repo: acme/events}\n  - {name: runtime, repo: acme/runtime, releases_to: {sums: \"$sums\"}}\n  - {name: core, repo: acme/core, pins: [packages/acmed/pins.yml]$formula}\nnotes: {report: release-notes, publish: docs/releases/, items: all}\n${1:-}" \
     packages/app/package.yml 'version: 0.2.0-dev.1\ndescription: "the app"\n' \
     packages/acmed/package.yml 'version: 0.2.0-dev.1\ndescription: "acmed, pinned"\n' \
     packages/acmed/pins.yml "acmed:\n  repo: acme/runtime\n  version: v0.1.0\n  asset: acmed-{version}-{os}-{arch}.tar.gz\n  bin: acmed\n  sha256:\n    darwin-arm64: $SUM_A\n    linux-amd64: $SUM_B\n" \

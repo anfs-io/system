@@ -136,6 +136,7 @@ findings and scores. The window starts where the entry's last report ended
   --arg "entry" \
   --opt "--since when: The start: 2026-12-15, '2026-12-15 13:05 +08', 2d" \
   --opt "--until when: The end (default now)" \
+  --opt "--repos names: Of the space's repos, comma-separated: a name or a clone's path (default: the entry's repos:)" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --opt "--space id: The document store of this space" \
   --detail text \
@@ -169,6 +170,7 @@ says so (what anfsd runs), of the store or, with -a, of every store." \
   --opt "-a --all: With --due: every store dsm finds" \
   --opt "--since when: The start (default: where the last report ended)" \
   --opt "--until when: The end (default now)" \
+  --opt "--repos names: Of the space's repos, comma-separated: a name or a clone's path (default: the entry's repos:)" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --opt "--space id: The document store of this space" \
   --opt "-n --dry-run: Say the window, the report and the counts; write nothing" \

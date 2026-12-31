@@ -16,7 +16,10 @@ A release goes through four stages. vrm writes each one to the release's state a
    each installed tool's `validate <noun> --at <commit>` for the kinds the commit holds
    (`ppm validate`, ...), and its git hooks path (`anfs installation validate`: none, or one
    not there, fails). A fail there stops the release, past no `-y`: fix it, cut again. Then rsm
-   reconciles the window, using the notes' report definition, a row a finding. Blocking findings
+   reconciles the window, using the notes' report definition, a row a finding: of the release's
+   items only, those whose commits touch its parts' repos or whose `repo_names` name one (rsm's
+   `--repos`, the parts' checkouts), never the whole store's. A part's `check:` runs with the
+   family, and published notes must hold only items tagged `public` (`notes.items`). Blocking findings
    stop the release. That is a setting: the resource's `gate.waits`. The person may go on past
    them: the gate asks at a terminal, and `-y` goes on without one; the release's record names the
    override and the findings it passed. When the gate passes, rsm writes the release notes into
@@ -31,6 +34,8 @@ A release goes through four stages. vrm writes each one to the release's state a
    which. Running `vrm freeze` again resumes there. Nothing that was pushed is ever undone. A
    part's branch that moved since the cut (a fix after its tag) stops it: put the branch back, or
    record its new head with `vrm part update <release> <part> head=<commit>`.
+   When no part holds the release.yml (it lives in a source of its own), freeze then sets its
+   `version:` where it is, committed there alone and not pushed (the step `resource`).
 4. **Record.** vrm writes the release's record, a document in the document store
    (`releases/<release>-<version>.md`, type `release`), with the outcome of every step. The next
    release's window starts from it.
@@ -111,10 +116,13 @@ steps: {}                  # plugins by stage: not yet (see below)
 | `parts[].pins` | Pin files in this part. Each pin whose `repo:` is an earlier releasing part's gets that part's tag and its released sums |
 | `parts[].versions` | `release` (the default): freeze's `versions` step sets the part's resources to the release's version. `own`: the part is tagged with the release (in its order, even when unchanged) and pushed, but its resources keep their own versions: no `versions` step, and no `version_file` |
 | `parts[].version_file` | A file in the part's repo that carries the release's version, one line, for readers that do not parse YAML (anfs's `distro/lib/anfs/VERSION`, which `anfs --version` reads). Freeze's `versions` step sets it with the resources, in the same commit |
+| `parts[].check` | A command the gate runs with bash in the part's checkout, which must be at the cut's commit with no changes of its own (a Go repo's `go test ./... && go vet ./...`): its exit fails the gate, as a family's fail does. Its output is kept beside the release's state (`check-<part>.log`); `gate -n` does not run it |
+| `parts[].ci` | `required`: no CI run found at the cut's commit (or a forge vrm does not read) stops the freeze's `ci` step as a failed run does (asked at a terminal, `-y` goes on, waived). `optional` (the default): unknown, said |
 | `parts[].formula` | A Homebrew formula the part's release sets to its tag's tarball: `repo` (the tap, `owner/name`, found like a part's checkout), `file` (one, or a list: several formulas from the one tarball), `url` (a template, as `releases_to.sums`); `remote:` and `branch:` as a part's (below) |
 | `notes.report` | The rsm report definition that the gate runs (default `release-notes`) |
 | `notes.publish` | Where freeze publishes the notes in the notes' part, as `<major>-<minor>.md`. A page already there that vrm did not write is kept |
 | `notes.part` | The part that holds the notes (default: the last part) |
+| `notes.items` | What published notes may hold: `public` (the default) only items tagged `public` (an item's `tags:`), else the gate stops, naming each; `all` every item of the release (a public store's). Notes not published (no `notes.publish`) are not checked |
 
 The parts of the resource standard:
 

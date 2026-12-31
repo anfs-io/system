@@ -199,3 +199,27 @@ jobs_failed() {
   [[ "$output" == *"runtime"*"ci"*"main at ${SHA:0:12}: CI passed (https://github.com/acme/runtime/actions/runs/41)"* ]]
   [ "$(grep -c "head_sha=$SHA" "$CI/calls")" -ge 3 ]
 }
+
+@test "ci: required: no run found at the cut's commit stops the freeze before the part is changed, as a failure; -y tags anyway (anfs-5a2ey)" {
+  sed -i.bak 's|{name: runtime, repo: acme/runtime,|{name: runtime, repo: acme/runtime, ci: required,|' "$HOME/mine/releases/acme/release.yml"
+  git -C "$HOME/mine" add releases/acme/release.yml && commit_at mine 5450 "runtime: ci: required"
+  runs "" "$(run_json 51 2 Release v0.2.0 completed success)"
+  vrm cut acme
+  vrm gate acme
+  run vrm freeze acme
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"runtime"*"failed"*"ci: no CI known: no run at ${SHA:0:12} for main on GitHub: unknown (ci: required): run CI on main"* ]] || { echo "$output"; false; }
+  run git -C "$HOME/spaces/acme/runtime" rev-parse -q --verify refs/tags/v0.2.0
+  [ "$status" -ne 0 ]
+  # events (no ci: required, not on GitHub) is unknown and goes on, as before
+  [ "$(jq -r '.steps[] | select(.part == "events" and .step == "ci") | .outcome' "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = none ]
+  publish_sums v0.2.0
+  run vrm freeze acme -y
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.steps[] | select(.part == "runtime" and .step == "ci") | .outcome' "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = waived ]
+  # a value that is neither is refused
+  sed -i.bak 's|ci: required,|ci: maybe,|' "$HOME/mine/releases/acme/release.yml"
+  run vrm show acme
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"ci: is required"* ]]
+}

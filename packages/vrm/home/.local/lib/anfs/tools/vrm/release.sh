@@ -60,6 +60,9 @@ _vr_check() {
     elif any(.parts[]; has("formula") and ((.formula | type) != "object" or (.formula.repo | str | not) or ((.formula.file | str) or ((.formula.file | type) == "array" and (.formula.file | length) > 0 and all(.formula.file[]; str and (test("\\s") | not))) | not) or (.formula.url | str | not))) then "a part'\''s formula: is {repo: <the tap, owner/name>, file: <the formula in it, or a list of them>, url: <its tag'\''s tarball, {web} {tag} {version} in it>}"
     elif any(.parts[]; has("formula") and (.formula.file | type) == "string" and (.formula.file | test("\\s"))) then "a part'\''s formula.file has no spaces"
     elif any(.parts[]; has("formula") and (.formula.repo | test("^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$") | not)) then "a part'\''s formula.repo is owner/name"
+    elif any(.parts[]; has("check") and (.check | str | not)) then "a part'\''s check: is the command the gate runs in its checkout (its exit fails the gate)"
+    elif any(.parts[]; has("ci") and (.ci | IN("required", "optional") | not)) then "a part'\''s ci: is required (no CI run found at the cut stops the freeze) or optional (the default)"
+    elif has("notes") and (.notes | type) == "object" and (.notes | has("items")) and (.notes.items | IN("all", "public") | not) then "notes.items: is public (the default: published notes hold only items tagged public) or all (every item of the release: a public store'\''s)"
     elif has("version") and ((.version | tostring) | test("^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?$") | not) then "version: is X.Y.Z, or X.Y.Z-dev.N"
     elif has("notes") and (.notes | type) != "object" then "notes: is {report, publish, part}"
     elif has("gate") and ((.gate.waits // "blocking") | IN("none", "blocking", "all") | not) then "gate.waits: is none, blocking or all"
@@ -74,22 +77,26 @@ _vr_check() {
 # releases nothing), _PINS (space-separated) and _VFILE (version_file: the file in its repo that
 # carries the release's version, one line, which freeze sets with the resources; empty
 # when none), _VERS (versions: release, the default, or own: the part is tagged with the
-# release and its resources keep their own versions, no versions step); the formula a part's release updates (formula:,
+# release and its resources keep their own versions, no versions step), _CHECK (check: the command
+# the gate runs in its checkout; empty when none), _CI (ci: required, no CI run found a failure,
+# or optional, the default); the formula a part's release updates (formula:,
 # empty when none) into VP_FREPO (the tap, owner/name), _FFILE (its formulas, space-separated: one
 # release sets each to the same tarball, anfs-k61py's anfs-core and anfs), _FURL (the tarball's template),
 # _FREMOTE (origin), _FBRANCH (empty: the remote's default) and _FDIR (its checkout, found later)
 _vr_parts() {
-  local n r rm b pu pf fr ff fu frm fb vf vs
+  local n r rm b pu pf fr ff fu frm fb vf vs ck ci
   VP_NAME=() VP_REPO=() VP_REMOTE=() VP_BRANCH=() VP_SUMS=() VP_PINS=() VP_VFILE=() VP_VERS=() VP_DIR=()
-  VP_FREPO=() VP_FFILE=() VP_FURL=() VP_FREMOTE=() VP_FBRANCH=() VP_FDIR=()
-  # 0x1f, not a tab: read folds empty tab-separated fields away
-  while IFS=$'\x1f' read -r n r rm b pu pf fr ff fu frm fb vf vs; do
+  VP_FREPO=() VP_FFILE=() VP_FURL=() VP_FREMOTE=() VP_FBRANCH=() VP_FDIR=() VP_CHECK=() VP_CI=()
+  # 0x1f, not a tab: read folds empty tab-separated fields away; a check's newlines kept as 0x1e
+  while IFS=$'\x1f' read -r n r rm b pu pf fr ff fu frm fb vf vs ck ci; do
     VP_NAME+=("$n") VP_REPO+=("$r") VP_REMOTE+=("${rm:-origin}") VP_BRANCH+=("$b")
     VP_SUMS+=("$pu") VP_PINS+=("$pf") VP_VFILE+=("$vf") VP_VERS+=("${vs:-release}") VP_DIR+=("")
     VP_FREPO+=("$fr") VP_FFILE+=("$ff") VP_FURL+=("$fu") VP_FREMOTE+=("${frm:-origin}") VP_FBRANCH+=("$fb") VP_FDIR+=("")
+    VP_CHECK+=("${ck//$'\x1e'/$'\n'}") VP_CI+=("${ci:-optional}")
   done < <(jq -r '.parts[] | [.name, .repo, (.remote // ""), (.branch // ""), (.releases_to.sums // ""),
       ((.pins // []) | join(" ")), (.formula.repo // ""), ([.formula.file // empty] | flatten | join(" ")), (.formula.url // ""),
-      (.formula.remote // ""), (.formula.branch // ""), (.version_file // ""), (.versions // "")] | join("\u001f")' <<< "$VR_JSON")
+      (.formula.remote // ""), (.formula.branch // ""), (.version_file // ""), (.versions // ""),
+      ((.check // "") | gsub("\n"; "\u001e")), (.ci // "")] | join("\u001f")' <<< "$VR_JSON")
 }
 
 # The index of part <name> into REPLY; 1 when there is none
@@ -100,13 +107,15 @@ _vr_part_index() {
 }
 
 # The resource's settings with their defaults, into VR_TAG (the tag's form, {version} in it),
-# VR_NOTES_REPORT, VR_NOTES_PUBLISH, VR_NOTES_PART, VR_WAITS
+# VR_NOTES_REPORT, VR_NOTES_PUBLISH, VR_NOTES_PART, VR_NOTES_ITEMS, VR_WAITS
 _vr_settings() {
   local last="${VP_NAME[${#VP_NAME[@]}-1]}"
   VR_TAG=$(jq -r '.tag // "v{version}"' <<< "$VR_JSON")
   VR_NOTES_REPORT=$(jq -r '.notes.report // "release-notes"' <<< "$VR_JSON")
   VR_NOTES_PUBLISH=$(jq -r '.notes.publish // ""' <<< "$VR_JSON")
   VR_NOTES_PART=$(jq -r --arg l "$last" '.notes.part // $l' <<< "$VR_JSON")
+  # which items published notes may hold (anfs-5a2ey): public (only those tagged public) or all
+  VR_NOTES_ITEMS=$(jq -r '.notes.items // "public"' <<< "$VR_JSON")
   VR_WAITS=$(jq -r '.gate.waits // "blocking"' <<< "$VR_JSON")
   VR_PERF=$(jq -r 'has("perf")' <<< "$VR_JSON")
   VR_PERF_WARN=$(jq -r '.perf.warn // 20' <<< "$VR_JSON")
@@ -310,8 +319,18 @@ _vr_store() {
   [[ -d "$VS_DIR" ]] || { REPLY="the store $(jq -r .store <<< "$VS_JSON") is not checked out here"; return 1; }
 }
 
-# rsm's store options for the store found (its directory: rsm finds it as dsm does)
-_vr_rsm_store_args() { VR_RSM_ARGS=(--store "$(jq -r .source_id <<< "$VS_JSON")"); }
+# rsm's options for the store found (VR_RSM_STORE; its directory: rsm finds it as dsm does) and
+# (VR_RSM_ARGS, with the store's) the release's
+# repos: its parts' checkouts (--repos, by path), so the facts, the reconcile and the notes are of
+# the items whose commits touch them, or that name them (repo_names), never the whole store's
+# (anfs-5a2ey)
+_vr_rsm_store_args() {
+  local i dirs=""
+  for i in "${!VP_NAME[@]}"; do [[ -z "${VP_DIR[$i]}" ]] || dirs+="${dirs:+,}${VP_DIR[$i]}"; done
+  VR_RSM_STORE=(--store "$(jq -r .source_id <<< "$VS_JSON")")
+  VR_RSM_ARGS=("${VR_RSM_STORE[@]}")
+  [[ -z "$dirs" ]] || VR_RSM_ARGS+=(--repos "$dirs")
+}
 
 # The store's last record of the release: its front matter as JSON (nothing with none), the
 # highest version's: the store's release documents (dsm doc list --type release), each one's front
@@ -390,8 +409,8 @@ _vr_head() { REPLY=$(jq -r --arg n "$1" '.parts[] | select(.name == $n) | .head'
 # holds records of (the kinds register: lib/anfs/git.sh's anfs_git_kinds_at; typed with its noun,
 # the first kind's too), and the git hooks path of every part's checkout (`anfs installation
 # validate <checkout>...`: none or missing fail,
-# no git hook having run on the release's commits, anfs-3ba3w). Through their commands, never
-# their files.
+# no git hook having run on the release's commits, anfs-3ba3w), and each part's own check:
+# (_vr_gate_check). Through their commands, never their files.
 _vr_gate_family() {
   local i dir head t noun tool bin
   local -a dirs=()
@@ -412,6 +431,7 @@ _vr_gate_family() {
     fi
     rm -rf -- "$t"
     git -C "$dir" worktree prune >/dev/null 2>&1 || true
+    _vr_gate_check "$i" "$head"
     while IFS=$'\t' read -r noun tool; do
       [[ -n "$noun" && -n "$tool" ]] || continue
       anfs_tool_bin "$tool"
@@ -428,6 +448,39 @@ _vr_gate_family() {
   done
   (( ${#dirs[@]} )) || return 0
   _vr_relay - - - anfs "$bin" installation validate "${dirs[@]}"
+}
+
+# Part <i>'s check: (anfs-5a2ey: a repo's own tests and lint), its command run with bash in its
+# checkout, which must be at the cut's commit <head> with no changes of its own to tracked files
+# (else it would test something else: a fail). Exit 0 an ok row, else a fail, the family's: the
+# release stops. Its output is kept beside the release's state (check-<part>.log), its last line
+# said. Under -n a skip row: it is not run
+_vr_gate_check() {
+  local i="$1" head="$2" dir="${VP_DIR[$1]}" part="${VP_NAME[$1]}" cmd="${VP_CHECK[$1]}" at log rc=0 last
+  [[ -n "$cmd" ]] || return 0
+  if ${CLI_OPT[dry-run]:-false}; then
+    anfs_finding "$part" check skip "would run its check in $(anfs_display "$dir"): $cmd" tool=vrm
+    return 0
+  fi
+  at=$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null) || at=""
+  if [[ "$at" != "$head" ]]; then
+    anfs_finding "$part" check fail "$(anfs_display "$dir") is at ${at:0:12}, not ${head:0:12} (the cut's): its check would test another commit" tool=vrm fix="git -C $(anfs_display "$dir") switch ${VP_BRANCH[$i]}"
+    return 0
+  fi
+  if [[ -n "$(git -C "$dir" status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
+    anfs_finding "$part" check fail "$(anfs_display "$dir") has changes of its own: its check would test them, not the cut's commit" tool=vrm
+    return 0
+  fi
+  _vr_state_file; log="${REPLY%/*}/check-$part.log"
+  mkdir -p -- "${log%/*}"
+  (cd "$dir" && exec bash -c "$cmd") </dev/null > "$log" 2>&1 || rc=$?
+  last=$(grep -v '^[[:space:]]*$' "$log" | tail -n 1) || last=""
+  last="${last:0:120}"
+  if (( rc == 0 )); then
+    anfs_finding "$part" check ok "passed at ${head:0:12}: $cmd" tool=vrm file="$log"
+  else
+    anfs_finding "$part" check fail "exited $rc at ${head:0:12}: $cmd${last:+ (last: $last)}" tool=vrm file="$log" fix="cd $(anfs_display "$dir") && $cmd"
+  fi
 }
 
 # A family command's --json rows, relayed as the gate's (anfs_finding): <tool> its rows' tool when

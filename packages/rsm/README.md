@@ -42,9 +42,9 @@ ppm install anfs/rsm
 | `rsm definition list` | The report definitions in the sources: `DEFINITION AUDIENCE DESCRIPTION`, the definition its `<org>/<name>` (`--json`: `definition`, `audience`, `description`, `path`, `shadowed`) |
 | `rsm definition show <definition>` | One definition's settings, its source and the sources it shadows |
 | `rsm entry list` | The space's entries (`space.yml`'s `rsm.reports`): `ENTRY DEFINITION AUDIENCE READS LAST` |
-| `rsm fact list <entry> [--since] [--until]` | The facts of the entry's window, gathered with no AI: claims, evidence, findings, scores (`--json`: what the narrative is given) |
+| `rsm fact list <entry> [--since] [--until] [--repos a,b]` | The facts of the entry's window, gathered with no AI: claims, evidence, findings, scores (`--json`: what the narrative is given); `--repos` in the entry's `repos:` place (a name, or a clone's path: vrm's gate names a release's parts) |
 | `rsm activity show [--since] [--until] [--repos a,b]` | What the space did in a window, with no entry and no reconcile: its repos' commits by trailer, versions, branches, the store's items and decisions, the events (`--json`: what other tools read; cxm does) |
-| `rsm run <entry>... [-n] [-f] [--commit] [--notify]`; `rsm run --due [-a]` | Write the reports: a record each, `reports/<id>-<slug>.md` in the store (`dsm record create`: the id the store's) |
+| `rsm run <entry>... [-n] [-f] [--repos a,b] [--commit] [--notify]`; `rsm run --due [-a]` | Write the reports: a record each, `reports/<id>-<slug>.md` in the store (`dsm record create`: the id the store's) |
 | `rsm validate [report...]` | A written report's narrative against its window's facts, gathered again (the store and its repos' history): its checks' findings (`trace.commit`, `trace.version`, `trace.item`, `internals`, `percent`), each a fail; none named: every report of the store; `rsm run` checks a draft with the same rules. The validate group's rows: `THING RULE STATUS DETAIL` |
 | `rsm definition validate [definition...]` | The definitions' `report.md`: its front matter as rsm reads it (each setting, `since:` a time, `schedule:` one rsm runs), a key it does not read, a body; static, `--staged` at pre-commit |
 | `rsm config list \| set NAME=value` | rsm's settings |
@@ -133,6 +133,13 @@ A name with no entry, that a definition has, runs that definition as it is (`rsm
 
 The repos are the space's (`repositories`, its `source:` entries too, as dsm finds them for the store) and
 the store itself, never a guard's coverage.
+
+Narrowed to code repos (`repos:` or `--repos` names them, and not the store), the report's items
+are those repos' (anfs-5a2ey): an item is in it when a commit of one of them names it (its
+`Dsm-Item:` trailer, whenever it was made, or a commit of the window), or its `repo_names` name one.
+The others are left out of every fact: the claims and the reconcile, the items and their
+evidence, the store's commits, documents, decisions and waits. So one repo of a store reports, and
+releases, its own work, and no other item's title. Naming the store keeps every item.
 
 ## The reconcile
 
