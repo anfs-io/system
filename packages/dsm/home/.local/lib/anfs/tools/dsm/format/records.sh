@@ -649,7 +649,8 @@ _rec_cmd_create() {
   # its type: and kind:, Quire's, when its text has none
   if [[ -z "$ty" ]]; then FL=("${FL[0]}" "type: $RQ_TYPE" "${FL[@]:1}"); FL_END=$(( FL_END + 1 )); fi
   [[ -z "$RQ_KIND" || -n "$ki" ]] || _rec_fm_set kind "$RQ_KIND" type
-  [[ "${REC_IDRULE[$t]}" != prefix ]] || _rec_fm_set id "$id" type
+  # its id after its kind (a document's), else its type: Quire's order (type, kind, id)
+  [[ "${REC_IDRULE[$t]}" != prefix ]] || _rec_fm_set id "$id" "$([[ -n "$RQ_KIND" ]] && echo kind || echo type)"
   _rec_fm_aliases "$t"; given="$REPLY"
   _rec_aliases_fix "$t" "$id" "$given"
   _dsm_generated
