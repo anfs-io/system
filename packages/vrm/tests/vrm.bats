@@ -117,6 +117,31 @@ setup() { vrm_setup; acme_release; }
   [ -n "$(notes_at 07:00)" ]
 }
 
+@test "gate: rsm giving no facts, facts that are no JSON or a reconcile with no counts fails the reconcile row: a gate that could not look never passes (7502a24b)" {
+  export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
+  vrm cut acme
+  # rsm's fact list as the test says (_VRM_TEST_FACTS: its stdout, exit 0); else rsm itself
+  local real; real=$(readlink "$HOME/.local/bin/rsm")
+  printf '#!/usr/bin/env bash\nif [[ "$1 $2" == "fact list" && -n "${_VRM_TEST_FACTS+set}" ]]; then printf "%%s" "$_VRM_TEST_FACTS"; exit 0; fi\nexec %q "$@"\n' "$real" > "$BATS_TEST_TMPDIR/bin/rsm"
+  chmod +x "$BATS_TEST_TMPDIR/bin/rsm"; hash -r
+  [ "$(type -P rsm)" = "$BATS_TEST_TMPDIR/bin/rsm" ]
+  local f
+  for f in '' '{"reconcile":' '{"reconcile":{"findings":[]}}' '{"reconcile":{"findings":[],"counts":{"claims":0,"backed":0,"commits":0}}}' '{}'; do
+    _VRM_TEST_FACTS="$f" run vrm gate acme
+    [ "$status" -eq 1 ] || { echo "facts: $f"; echo "$output"; false; }
+    [[ "$output" == *"reconcile"$'\t'"fail"$'\t'*"the gate could not look"* ]] || { echo "facts: $f"; echo "$output"; false; }
+    [[ "$output" != *"passed"* ]] || { echo "$output"; false; }
+    _VRM_TEST_FACTS="$f" run vrm gate acme -n
+    [ "$status" -eq 1 ] || { echo "facts: $f (-n)"; echo "$output"; false; }
+  done
+  [ "$(jq -r '.gate // "none"' "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = none ]
+  [ -z "$(notes_at 07:00)" ]
+  # rsm's own facts: the gate looks, and passes
+  run vrm gate acme
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"passed: 0 blocking"* ]] || { echo "$output"; false; }
+}
+
 @test "gate: one table, the family's rows of each part at the cut, then the reconcile's; a part whose repo runs no git hooks (no hooksPath, one not there) fails it, naming the fix" {
   export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
   vrm cut acme
