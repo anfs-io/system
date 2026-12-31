@@ -726,10 +726,12 @@ cmd_network_create() {
 }
 
 # The definition an installed or defined network <name> is made from, in ND_*: networks.yml's
-# (ND_ID local/<name>), or for a project's own network that is installed, its project's pmm.yml's
-# (ND_ID @/<project>/<key>, ND_FILE: the file a machine of that project on it was made from).
-# ND_DNS is what its dns: and dns_servers: come to, once it validates (net_def_ok). 1 when there
-# is none: a network made with network create, or one whose project has no machine on it.
+# (ND_ID local/<name>), or for a project's own network, its project's pmm.yml's (ND_ID
+# @/<project>/<key>, ND_FILE: the file a machine of that project on it was made from, else the
+# current project's, which is how one is installed before any machine of it: by its name,
+# <project>_<key>, where its pmm.yml is). ND_DNS is what its dns: and dns_servers: come to, once it
+# validates (net_def_ok). 1 when there is none: a network made with network create, or a
+# project's whose file is neither a machine's on it nor the current project's.
 # Usage: net_def <name>
 net_def() {
   local name="$1" id p key="" m f=""
@@ -740,15 +742,22 @@ net_def() {
     ND_IFACE=$(net_get "$id" .interface) ND_DNS_SET=$(net_get "$id" .dns) ND_SERVERS=$(net_get "$id" "$PMM_NET_SERVERS_Q")
     return 0
   fi
-  id=$(net_state_get "$name" .id)
-  [[ "$id" == "$PMM_FILE_SOURCE"/*/* ]] || return 1
-  p=$(cut -d/ -f2 <<< "$id") key="${id#"$PMM_FILE_SOURCE/$p/"}"
-  while IFS= read -r m; do
-    [[ -n "$m" && "$(state_get "$m" .project)" == "$p" ]] || continue
-    f=$(state_get "$m" .file)
-    [[ -f "$f" ]] && project_net_declared "$f" "$key" && ! project_net_external "$f" "$key" && break
-    f=""
-  done < <(net_machines "$name")
+  if net_installed "$name"; then
+    id=$(net_state_get "$name" .id)
+    [[ "$id" == "$PMM_FILE_SOURCE"/*/* ]] || return 1
+    p=$(cut -d/ -f2 <<< "$id") key="${id#"$PMM_FILE_SOURCE/$p/"}"
+    while IFS= read -r m; do
+      [[ -n "$m" && "$(state_get "$m" .project)" == "$p" ]] || continue
+      f=$(state_get "$m" .file)
+      [[ -f "$f" ]] && project_net_declared "$f" "$key" && ! project_net_external "$f" "$key" && break
+      f=""
+    done < <(net_machines "$name")
+    if [[ -z "$f" && "$PMM_PROJECT" == "$p" && "$(project_net_key "$PMM_PROJECT_FILE" "$p" "$name")" == "$key" ]]; then
+      f="$PMM_PROJECT_FILE"
+    fi
+  elif [[ -n "$PMM_PROJECT" ]] && key=$(project_net_key "$PMM_PROJECT_FILE" "$PMM_PROJECT" "$name"); then
+    p="$PMM_PROJECT" f="$PMM_PROJECT_FILE" id="$PMM_FILE_SOURCE/$PMM_PROJECT/$key"
+  fi
   [[ -n "$f" ]] || return 1
   ND_ID="$id" ND_FILE="$f"
   ND_KIND=$(project_net_get "$f" "$key" .kind) ND_SUBNET=$(project_net_get "$f" "$key" .subnet)
@@ -777,14 +786,23 @@ net_def_check() { if [[ -z "$ND_FILE" ]]; then echo "pmm network validate $ND_NA
 
 # `pmm network install [-y] <network>...`: make the host's networks (networks.yml) now, and give
 # an installed one, or a project's own, what its definition says. A machine's networks are made
-# with it anyway. A change of kind (between nat, open and isolated) is done on -y alone: it stops
-# the machines on the network that run and starts them again after; without -y its plan, and no.
+# with it anyway; a project's own is made here before any machine of it is (its name,
+# <project>_<key>, where its pmm.yml is), so what the host needs around it (its firewall's rules)
+# can be there first. A change of kind (between nat, open and isolated) is done on -y alone: it
+# stops the machines on the network that run and starts them again after; without -y its plan,
+# and no.
 cmd_network_install() {
   local arg name m why=""
   local -a names=() changes=() restart=()
   for arg in "$@"; do
     [[ "$arg" != */ ]] || cli_usage_err "networks are not in sources: a host's are $(tilde "$_PMM_NETWORKS_FILE") (pmm help networks)"
-    net_find "$arg"
+    # the current project's own network, not made yet
+    if [[ "$arg" != */* && -n "$PMM_PROJECT" ]] && ! net_known "$arg" &&
+       project_net_key "$PMM_PROJECT_FILE" "$PMM_PROJECT" "$arg" >/dev/null; then
+      N_NAME="$arg"
+    else
+      net_find "$arg"
+    fi
     net_def "$N_NAME" ||
       die "$N_NAME is not in $(tilde "$_PMM_NETWORKS_FILE"): nothing to install it from (nor is it a project's own network)"
     names+=("$N_NAME")

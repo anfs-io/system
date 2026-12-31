@@ -519,6 +519,63 @@ lab() { network lab "$(printf 'kind: nat\nsubnet: 10.20.0.0/24\ndomain: lab')"; 
   net_installed lan                       # a host network is not the project's to take away
 }
 
+@test "a project's own network installed before any machine of it: by its name in the project, again, its kind changed; an rm of another machine leaves it, its first machine uses it, the last takes it" {
+  P="$T/work/fw"
+  mkdir -p "$P"
+  printf '%s\n' 'machines:' '  a: {image: deb, networks: [back]}' '  c: {image: deb}' \
+    'networks:' '  back: {kind: open, subnet: 10.30.0.0/24}' > "$P/pmm.yml"
+  # outside the project there is nothing to install it from
+  cd "$T" && load_machines
+  run cli_run "network install" fw_back
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"network 'fw_back' not found"* ]]
+  cd "$P" && load_machines
+  run cli_run "network install" -n fw_back
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Install network fw_back"* ]]
+  not net_installed fw_back
+  run cli_run "network install" fw_back
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Installed network fw_back (open, 10.30.0.0/24)"* ]]
+  grep -q "<forward mode='open'/>" "$VIRSH_STUB/pmm-fw_back.xml"
+  [ "$(net_state_get fw_back '.id + " " + .project')" = "@/fw/back fw" ]
+  [ ! -d "$MACHINES/fw" ]
+  # again, with no machine on it: its definition is still the project's
+  run cli_run "network install" fw_back
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"fw_back is installed (open, active)"* ]]
+  sed -i.bak 's/kind: open,/kind: nat,/' "$P/pmm.yml"
+  load_machines
+  run cli_run "network install" -y fw_back
+  echo "$output"
+  [ "$status" -eq 0 ]
+  grep -q "<forward mode='nat'/>" "$VIRSH_STUB/pmm-fw_back.xml"
+  [ "$(net_state_get fw_back .kind)" = nat ]
+  # a machine that is not on it comes and goes: the network stays
+  cli_run up c >/dev/null
+  cli_run down c >/dev/null
+  run cli_run remove -n c
+  [[ "$output" != *"fw_back"* ]]
+  run cli_run remove -y c
+  echo "$output"
+  [[ "$output" != *"Removed network fw_back"* ]]
+  net_installed fw_back
+  # its first machine is put on the network that is there
+  : > "$PMM_CALLS"
+  run cli_run up a
+  echo "$output"
+  [ "$status" -eq 0 ]
+  not grep -q "net-define" "$PMM_CALLS"
+  [ "$(state_get fw/a '.interfaces[0].network')" = fw_back ]
+  cli_run down a >/dev/null
+  run cli_run remove -y a
+  [[ "$output" == *"Removed network fw_back"* ]]
+  not net_installed fw_back
+}
+
 @test "networks: changed on a made machine: a network added gets a MAC and its reservation at the next up, and validate says so first" {
   lab
   network ring "$(printf 'kind: nat\nsubnet: 10.41.0.0/24')"

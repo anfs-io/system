@@ -97,6 +97,8 @@ forwards ports, and a tart one has tart's own address.
 | `isolated` | no `<forward>` | the machines and the host only |
 | `bridged` | none: a bridge the host has | the LAN's: its addresses and names |
 
+A project's own network is made with its first machine on it, or before any, by `pmm network
+install <project>_<name>` where its pmm.yml is: the host's firewall rules for it can load first.
 An installed network's kind changes between `nat`, `open` and `isolated` with `pmm network
 install <network> -y`: the machines on it that run are stopped, the network is defined again
 (its reservations kept) and restarted, and they are started again. `-n` prints that plan; without

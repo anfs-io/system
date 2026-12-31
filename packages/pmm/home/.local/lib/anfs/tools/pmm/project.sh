@@ -260,15 +260,23 @@ project_net_real() {
   fi
 }
 
+# The key of <file>'s own network (not external) whose host name in <project> is <real name>;
+# 1 for none
+# Usage: project_net_key <file> <project> <real name>
+project_net_key() {
+  local k
+  while IFS= read -r k; do
+    [[ -n "$k" && "$(project_net_real "$1" "$2" "$k")" == "$3" ]] && ! project_net_external "$1" "$k" && { echo "$k"; return 0; }
+  done < <(yq -r '.networks // {} | select(tag == "!!map") | keys | .[]' "$1" 2>/dev/null)
+  return 1
+}
+
 # Make the project's own network <real name> a machine <id> of it is on, from the file
 # Usage: project_net_make <id> <real name>
 project_net_make() {
-  local id="$1" real="$2" f p key k
+  local id="$1" real="$2" f p key
   f=$(mach_yml "$id") p=$(cut -d/ -f2 <<< "$id")
-  while IFS= read -r k; do
-    [[ "$(project_net_real "$f" "$p" "$k")" == "$real" ]] && ! project_net_external "$f" "$k" && { key="$k"; break; }
-  done < <(yq -r '.networks // {} | keys | .[]' "$f" 2>/dev/null)
-  [[ -n "${key:-}" ]] || return 1
+  key=$(project_net_key "$f" "$p" "$real") || return 1
   net_make "$real" "$PMM_FILE_SOURCE/$p/$key" "$(project_net_get "$f" "$key" .kind)" "$(project_net_get "$f" "$key" .subnet)" \
     "$(project_net_get "$f" "$key" .domain)" "$(project_net_get "$f" "$key" .interface)" "$(project_net_dns "$f" "$key")"
 }
@@ -278,15 +286,18 @@ project_net_dns() {
   net_dns_want "$(project_net_get "$1" "$2" .dns)" "$(project_net_get "$1" "$2" "$PMM_NET_SERVERS_Q")" "$(project_net_get "$1" "$2" .subnet)"
 }
 
-# Take away a project's own networks no made machine is on any more (after a pmm rm)
+# Take away those of <network>... that are a project's own and that no made machine is on any
+# more (after a pmm rm: the networks the removed machines were on). One no machine was ever on
+# (installed ahead of its first, `pmm network install`) is not one of them, and stays.
+# Usage: project_nets_gc [<network>...]
 project_nets_gc() {
-  local d name
-  for d in "$ANFS_PMM_DATA_HOME"/networks/*/; do
-    [[ -f "${d}state.yml" ]] || continue
-    name=$(basename "$d")
-    [[ -n "$(net_state_get "$name" .project)" && -z "$(net_machines "$name")" ]] || continue
+  local name p
+  for name in "$@"; do
+    net_installed "$name" || continue
+    p=$(net_state_get "$name" .project)
+    [[ -n "$p" && -z "$(net_machines "$name")" ]] || continue
     net_delete "$name"
-    echo "Removed network $name (the project $(net_state_get "$name" .project)'s; no machine is on it)"
+    echo "Removed network $name (the project $p's; no machine is on it)"
   done
 }
 

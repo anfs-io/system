@@ -88,7 +88,10 @@ before pmm 0.5, under <directory>-<hash>, is renamed in `pmm list -a`: the
 project's next `pmm up` adopts it (stop it first).
 
 A project's own networks are made with its first machine on one, named
-<project>_<name>, and go with the last (`pmm rm`).
+<project>_<name>, and go with the last (`pmm rm`). `pmm network install
+<project>_<name>` where its pmm.yml is (or with -f) makes one before any
+machine is on it, so what the host needs around it (its firewall's rules) can
+be there first.
 EOF
 }
 

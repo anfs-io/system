@@ -247,7 +247,8 @@ cli_cmd "network install" "Make the host's networks from networks.yml
 
 Make the host's networks from ~/.config/anfs/tools/pmm/networks.yml, and give
 an installed one (a project's own too) what its definition says. A machine's
-networks are made with it; a project's own with its machines. A change of
+networks are made with it; a project's own with its machines, or here before
+any of them, by its name (<project>_<name>) where its pmm.yml is. A change of
 kind (nat, open, isolated) stops the machines on the network that run,
 defines it again and restarts it, then starts them again: -n plans it, -y
 does it; without -y it is refused" --host \

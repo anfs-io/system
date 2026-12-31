@@ -887,9 +887,11 @@ cmd_remove() {
     if ${CLI_OPT[dry-run]:-false}; then echo "Nothing is changed (-n)"; return 0; fi
   fi
   confirm "rm deletes machines' disks and snapshots" "Delete ${names[*]}?"
-  local i name id
+  local i name id net
+  local -a nets=()
   for i in "${!names[@]}"; do
     name="${names[$i]}" id="${ids[$i]}"
+    while IFS=$'\t' read -r net _; do [[ -z "$net" ]] || nets+=("$net"); done < <(mach_ifaces "$name")
     mach_exists "$name" && mach_delete "$name"
     if mach_is_file "$id"; then
       echo "Removed $name (still defined in $(tilde "$(mach_yml "$id")"))"
@@ -900,19 +902,21 @@ cmd_remove() {
     fi
   done
   # a project's own networks go with the last of its machines on them
-  project_nets_gc
+  project_nets_gc "${nets[@]}"
 }
 
 # What `pmm remove <name>...` would do, nothing changed: per machine, its stop, its tart VMs or
 # its address reservations, the directories that go; then each project network that no machine
-# would be on any more (project_nets_gc's, with these gone). Asks only read-only questions.
+# would be on any more (project_nets_gc's, with these gone: of the networks these are on). Asks
+# only read-only questions.
 _remove_plan() {
   local name d net bridge mac addr vm left m
-  local -A going=()
+  local -A going=() on=()
   for name in "$@"; do going[$name]=1; done
   for name in "$@"; do
     echo "Remove $name"
     if ! mach_exists "$name"; then echo "  nothing made (no disk, no state)"; continue; fi
+    while IFS=$'\t' read -r net _; do [[ -z "$net" ]] || on[$net]=1; done < <(mach_ifaces "$name")
     ! mach_running "$name" || echo "  stop     $name (running)"
     if [[ "$(state_get "$name" .backend)" == tart ]]; then
       if command -v tart >/dev/null 2>&1; then
@@ -933,10 +937,8 @@ _remove_plan() {
       [[ ! -e "$d" ]] || echo "  delete   $(tilde "$d")"
     done
   done
-  for d in "$ANFS_PMM_DATA_HOME"/networks/*/; do
-    [[ -f "${d}state.yml" ]] || continue
-    net=$(basename "$d")
-    [[ -n "$(net_state_get "$net" .project)" ]] || continue
+  for net in "${!on[@]}"; do
+    net_installed "$net" && [[ -n "$(net_state_get "$net" .project)" ]] || continue
     left=""
     while IFS= read -r m; do [[ -z "$m" || -n "${going[$m]:-}" ]] || left+="$m "; done < <(net_machines "$net")
     [[ -z "$left" ]] || continue
