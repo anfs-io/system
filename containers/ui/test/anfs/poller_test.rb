@@ -43,6 +43,24 @@ class PollerTest < UiTest
     assert_equal %w[a], @store.rows("machines").map(&:name)
   end
 
+  # A busy host's 60 s timeout of wsm space list showed an organisation's Spaces as failed (harvest,
+  # anfs-qypns)
+  test "keeps the last good list over a read the API's timeout ended, and shows a tool's own failure" do
+    answers = [[{ "name" => "a" }], FakeTools.failure("timed out after 60s", exit: 124),
+               FakeTools.failure("pmm: broken", exit: 1)]
+    poller = poller(FakeTools.new { |method, _| method == "pmm.machine.list" ? answers.shift : flunk(method) })
+    machines = Anfs::KINDS.fetch("machines")
+
+    poller.refresh(machines)
+    _, err = capture_io { poller.refresh(machines) }
+    assert_predicate @store["machines"].result, :ok?
+    assert_equal %w[a], @store.rows("machines").map(&:name)
+    assert_match(/machines: .*timed out after 60s.*the last list kept/, err)
+
+    poller.refresh(machines)
+    refute_predicate @store["machines"].result, :ok?
+  end
+
   test "keeps everything the bus delivered for the events page: the type, subject, space and who, newest first" do
     poller = poller(tools)
     poller.apply(event("report.created", "r-20261023-1", { "to" => "file" },

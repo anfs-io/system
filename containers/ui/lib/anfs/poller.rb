@@ -12,6 +12,8 @@ module Anfs
   # Nothing an event does can spin the poller (toolkit-api/06).
   class Poller
     COALESCE = 2
+    # A list's exit when the API's timeout ended it (ANFS_RPC_TIMEOUT: the SDK's TimedOut)
+    TIMED_OUT = 124
     # Which kind an event re-reads, when its data does not say the row's new state: an
     # organisation's or a source's change (anfs organization, anfs source) re-reads Sources.
     READS = { "podman.connected" => "containers", "podman.disconnected" => "containers",
@@ -49,7 +51,8 @@ module Anfs
 
     def refresh(kind)
       since = now
-      changed = @store.put(kind.key, read(kind, since))
+      fresh = read(kind, since)
+      changed = @store.update(kind.key) { |held| kept(kind, held, fresh) }
       changed = listed(kind, since) || changed
       @hub.changed(kind.key) if changed
     end
@@ -90,6 +93,17 @@ module Anfs
       return result unless kind.key == Coordinators::KEY
 
       @rows["lease"].listed(result, since)
+    end
+
+    # What a kind holds after a read: the new result, but a good list is kept over a read the
+    # API's timeout ended or that never reached it (said in the log): a busy host's 60 s timeout
+    # of wsm space list showed an organisation's Spaces as failed though its rows were read a
+    # minute before (harvest, anfs-qypns). A tool's own failure is shown as it is.
+    def kept(kind, held, fresh)
+      return fresh if fresh.ok? || !held&.ok? || !(fresh.exit_code == TIMED_OUT || fresh.unreachable?)
+
+      warn "anfs-ui: #{kind.key}: #{fresh.error.to_s.lines.first&.strip}; the last list kept"
+      held
     end
 
     # After a list is put: what came while it ran, applied again over it. True when a row changed.
