@@ -66,15 +66,16 @@ dsm_setup() {
 dsm() { "$DSM" "$@"; }
 
 # quire's command and its data, from the package <dir>, into the test's HOME as ppm links them,
-# and a quire on the stubs' PATH that runs it (its data is found beside its command's path)
+# and on the stubs' PATH a link to the HOME's command (its data beside it, as quire finds it by
+# its own path): a test that takes the HOME's quire away has none on PATH either
 dsm_quire_link() {
   local q
   q=$(cd -P "$1" && pwd -P)
-  mkdir -p "$HOME/.local/bin" "$HOME/.local/share/anfs/tools" "$BATS_TEST_TMPDIR/bin"
+  mkdir -p "$HOME/.local/bin" "$HOME/.local/share/anfs/tools" "$BATS_TEST_TMPDIR/bin" "$BATS_TEST_TMPDIR/share/anfs/tools"
   ln -sfn "$q/home/.local/bin/quire" "$HOME/.local/bin/quire"
   ln -sfn "$q/home/.local/share/anfs/tools/quire" "$HOME/.local/share/anfs/tools/quire"
-  printf '#!/usr/bin/env bash\nexec "%s/.local/bin/quire" "$@"\n' "$HOME" > "$BATS_TEST_TMPDIR/bin/quire"
-  chmod +x "$BATS_TEST_TMPDIR/bin/quire"
+  ln -sfn "$HOME/.local/bin/quire" "$BATS_TEST_TMPDIR/bin/quire"
+  ln -sfn "$HOME/.local/share/anfs/tools/quire" "$BATS_TEST_TMPDIR/share/anfs/tools/quire"
 }
 
 # A file in the test HOME: <path relative to ~> <content, \n-escaped>
