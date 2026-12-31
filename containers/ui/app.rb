@@ -489,11 +489,22 @@ class App < Roda
   # updates: false for a page nothing changes (Help's): no page updates; org: the organisation it
   # is in (its rail and places)
   def layout(title, show, content, updates: true, org: organization)
-    update = Anfs::Updates.state(plugins)
+    update, stale = layout_reads
     Views::Layout.new(title:, show:, nonce: page_nonce, content: with_update_banner(show, content, update), bus:,
-                      nav: plugin_nav, query: request.query_string, stale: stale_banner, updates:,
+                      nav: plugin_nav, query: request.query_string, stale:, updates:,
                       hub: help.contents, org:, switcher: switcher(org), space: sub_space(org),
                       catalog: (org_catalog_keys if org), collections:, update:)
+  end
+
+  # What every page's frame reads, at once (one after another, 6-9 s of a cold page: jersey
+  # anfs-6deiy): the updates' state, the stale banner (the versions, a restart's record) and each
+  # plugin's count in the rail (Anfs::Plugin#count keeps it, so the rail drawn after reads none).
+  # [update, stale]
+  def layout_reads
+    counted = plugins.flat_map { |plugin| plugin.navs.select(&:count).map { [plugin, it] } }
+    update, stale, = Anfs::Concurrent.all(-> { Anfs::Updates.state(plugins) }, -> { stale_banner },
+                                          -> { Anfs::Concurrent.map(counted) { |plugin, nav| plugin.count(nav) } })
+    [update, stale]
   end
 
   # Every page's content under the updates banner (and its page updates), but Settings' own, which

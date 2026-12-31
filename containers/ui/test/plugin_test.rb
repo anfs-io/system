@@ -68,6 +68,7 @@ module HelloApp
     @reads = []
     plugin_app(hello) do |method, params|
       @reads << [method, params]
+      @on_read&.call(method, params)
       next { "exit" => 2, "error" => "ppm: no such list" } if @failing
 
       [method, params] == ["ppm.package.list", {}] ? @rows : [{ "package" => "gamma" }]
@@ -85,6 +86,20 @@ class HelloPluginTest < PluginTest
     tabs = last_response.body[%r{<nav aria-label="Places" class="tab-bar.*?</nav>}m]
     assert_match %r{<a href="/admin/hello" class="[^"]*" aria-current="page">Work<span class="count [^"]*" aria-label="2 waiting on you">2</span></a>}, top # rubocop:disable Layout/LineLength
     assert_equal %w[/admin /admin/hello/waiting /admin/packages /admin/events], tabs.scan(/<a href="([^"]+)"/).flatten
+  end
+
+  test "reads the page's frame at once: the stale banner beside the plugins' counts (jersey anfs-6deiy)" do
+    latch = Latch.new(2)
+    met = Queue.new
+    stale = Object.new
+    stale.define_singleton_method(:message) { (met << [:stale, latch.meet]) && nil }
+    stale.define_singleton_method(:started_version) { nil }
+    ui.opts[:stale] = stale
+    @on_read = ->(method, params) { met << [:count, latch.meet] if [method, params] == ["ppm.package.list", {}] }
+    get "/admin/hello/waiting"
+
+    assert_predicate last_response, :ok?
+    assert_equal [[:count, true], [:stale, true]], [met.pop(timeout: 5), met.pop(timeout: 5)].sort
   end
 
   test "is an entry in the rail's Work, its other navs its tree, the page's branch open, its count (anfs-nqwgb)" do
