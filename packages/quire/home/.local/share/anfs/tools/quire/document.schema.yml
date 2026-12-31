@@ -4,7 +4,9 @@
 # required on (beside the schema's required). JSON Schema 2020-12, written in YAML;
 # `quire show document --json` gives it as JSON under `schema`, `--kind <kind>` one kind's fields.
 # The one source of what a document's fields are: the tools read it through that command, never
-# this file. x-quire-association, x-quire-kinds and x-quire-inherit are item.schema.yml's.
+# this file. x-quire-association, x-quire-kinds, x-quire-inherit and x-quire-summary are
+# item.schema.yml's (a derived name in a summary: dsm's path and date, a unit's counts, a feature's
+# rank, state and progress from its item, a report's name and findings, a context's summary_by).
 #
 # A kind's lifecycle (its field and values) is document.yml's, never an enum here, as an item's
 # states are item.yml's. The keys a generated kind's tool writes (report: rsm; release: vrm;
@@ -18,6 +20,14 @@ description: >-
 type: object
 required: [type, kind]
 additionalProperties: true
+x-quire-summary:
+  default: [path, kind, date, status, unit_id, title]
+  unit: [id, state, items, open, done, objective]
+  feature: [item_id, unit_id, n, priority, state, progress, title:FEATURE, area]
+  decision: [id, date, status, unit_id, title]
+  adr: [id, date, status, unit_id, title]
+  report: [id, name, entry, findings_count, coverage]
+  context: [id:RECORD, date, summary_by]
 properties:
   type:
     description: The record's type, always document.

@@ -24,6 +24,11 @@
 #
 # x-quire-writer: person: the field is the person's alone to write (an agent's write refused: OKF's
 # verified, the person's reviews).
+#
+# x-quire-summary: each kind's default list columns, in order (cove Q8 a, trinket: QUIRE.md,
+# "x-quire-summary"): default the type's rows of any kind, a kind its own list's. Each a field of
+# the schema, or a value its tool derives (progress), which that tool declares; <name>:<HEADER>
+# when its header is not the name's.
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://anfs.io/quire/1/item.schema.json
 title: Item
@@ -33,6 +38,8 @@ description: >-
 type: object
 required: [type, id, title, kind, state]
 additionalProperties: true
+x-quire-summary:
+  default: [id, name, kind, state, progress, unit_id, title]
 properties:
   type:
     description: The record's type, always item.

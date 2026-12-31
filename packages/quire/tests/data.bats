@@ -237,3 +237,30 @@ REPORT_OWN='.properties | with_entries(select((.value["x-quire-kinds"] // []) | 
   # a kind is one type's: none of the item's is the document's
   [ "$(jq -n --argjson a "$(jq -c .kinds <<< "$t")" --argjson b "$(type_json item | jq -c .kinds)" '$a - ($a - $b) | length')" = 0 ]
 }
+
+@test "the schemas carry no extension of another's: every x- key, at any depth, is x-quire- (cove Q5)" {
+  local t bad
+  for t in item document; do
+    bad=$(schema_json "$t" | jq -r '[paths | .[] | strings
+      | select(startswith("x-") and (startswith("x-quire-") | not))] | unique | join(" ")')
+    [ -z "$bad" ] || { echo "$t.schema.yml: $bad"; false; }
+  done
+  # and the check holds: a key of another's is found
+  [ "$(jq -nr '{a: {"x-anfs-kinds": 1}} | [paths | .[] | strings | select(startswith("x-") and (startswith("x-quire-") | not))] | join(" ")')" = x-anfs-kinds ]
+}
+
+@test "x-quire-summary: each kind's default columns, named for the type's kinds (or default); a field's name each once" {
+  local t s
+  for t in item document; do
+    s=$(schema_json "$t")
+    # its keys: default and the type's kinds
+    [ "$(jq -r --argjson k "$(type_json "$t" | jq -c '.kinds + ["default"]')" \
+      '[."x-quire-summary" | keys[] | select(. as $x | $k | index($x) | not)] | join(" ")' <<< "$s")" = "" ]
+    # each a list of <name>[:<HEADER>], no name twice
+    [ "$(jq -r '[."x-quire-summary" | to_entries[] | select((.value | type) != "array"
+      or (.value | map(tostring | test("^[a-z][a-z0-9_]*(:[A-Z][A-Z_]*)?$")) | all | not)
+      or (.value | map(split(":")[0]) | unique | length) != (.value | length)) | .key] | join(" ")' <<< "$s")" = "" ]
+  done
+  # the item's default: its list (wim list's ITEM NAME KIND STATE PROGRESS UNIT TITLE; progress wim's)
+  [ "$(schema_json item | jq -c '."x-quire-summary".default')" = '["id","name","kind","state","progress","unit_id","title"]' ]
+}
