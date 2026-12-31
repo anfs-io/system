@@ -15,9 +15,10 @@ harness or model; without one the summary is `AGENTS.md`'s first paragraph.
 ppm install anfs/cxm
 ```
 
-It depends on dsm (the document stores and their spaces), wim (their items) and rsm (what a space did
-in a window: `rsm activity show --json`; its reports: `rsm list`). cxm calls their
-commands, never their internals; rsm never calls cxm.
+It depends on dsm (the document stores and their spaces), wim (their items), rsm (what a space did
+in a window: `rsm activity show --json`; its reports: `rsm list`) and quire (what a record is:
+Quire's document type, read through core's `lib/anfs/quire.sh`). cxm calls their commands, never
+their internals; rsm never calls cxm.
 
 ## Commands
 
@@ -32,13 +33,15 @@ commands, never their internals; rsm never calls cxm.
 | `cxm render [space] [-n] [--commit]` | `CONTEXT.md` from the latest record, when it differs |
 | `cxm summary show\|set` | The latest record's summary; `set <file\|-> [space]` writes it (whose: the actor, an agent's session or the person) |
 | `cxm record list [space]` | The records: `RECORD DATE SUMMARY` |
+| `cxm record validate [space\|file...]` | Each record against Quire's rules for its kind (none named: every space's): the validate group's rows, a field each |
 | `cxm config list\|set` | cxm's settings (none of its own yet) |
 
 The space is the one named (its path, or its last word when one space has it), else the one the
 current directory is in. `cxm help contexts` is the manual.
 
 Exit codes: 0 done; 1 not found, or the definition is wrong; 64 usage; 69 unavailable (dsm, rsm,
-yq, jq); 73 exists (`cxm create` on a space that has a `cxm.context`).
+quire, yq, jq; or Quire has no kind cxm generates); 70 a record cxm made breaks Quire's rules
+(nothing written: cxm's fault); 73 exists (`cxm create` on a space that has a `cxm.context`).
 
 ## A space's `cxm.context`
 
@@ -69,9 +72,16 @@ can be frequent and plain.
 ## The record
 
 `context/<YYYY-MM-DD>THHMM-<space>.md` in the space's document store (the space's path, `/` made `-`),
-a dsm document of type `context` (FORMAT.md 2.9.1; dsm leaves its fields alone). Its front matter:
-`space`, `space_id`, `store`, `definition`, `window` (from, to and each repo's commit at the end),
-`digest` (`sha256:` of the facts), `summary` (`by`, `at`, `text`) and `facts`:
+a record of Quire's document type, `type: document, kind: context` (QUIRE.md, "The document"):
+the kind is the one Quire's `generated` capability says cxm writes, and its fields are that kind's,
+read at run time through core's reflection library (`lib/anfs/quire.sh`), never a list of cxm's.
+cxm puts its values under Quire's fields, in the schema's order, checks the front matter by
+Quire's rules (`anfs_quire_record_rules`) and refuses one that breaks them (70) before dsm writes
+it (`dsm doc create --type context --from -`; dsm leaves its fields alone). A field Quire adds to
+the kind costs cxm nothing unless it is required. Its front matter: `type`, `kind`, `title`,
+`description`, `created_at`, `generated`, `space_id`, `window` (from, to and each repo's commit at
+the end), `space`, `store`, `definition`, `digest` (`sha256:` of the facts), `summary` (`by`,
+`at`, `text`) and `facts`:
 
 - `store`: open items and their states, what waits on the person, the newest open, done, dropped
   and added in the window, decisions
@@ -82,7 +92,7 @@ a dsm document of type `context` (FORMAT.md 2.9.1; dsm leaves its fields alone).
 - `reports`: the latest of each entry
 
 A record is written, and committed in the store, only when the digest differs from the latest's;
-git holds the history. Every run is an event either way: `context.gathered` (`changed`, `record`,
+git holds the history. `cxm record validate` checks each one by Quire's rules, a row a finding. Every run is an event either way: `context.gathered` (`changed`, `record`,
 `digest`); a render that wrote `CONTEXT.md` is `context.rendered`.
 
 ## CONTEXT.md

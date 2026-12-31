@@ -7,14 +7,16 @@
 # (dsm's commands), what happened in the window (rsm activity show: cxm calls rsm, rsm never calls
 # cxm), the latest reports (rsm list) and what the repos are made of
 # (their files at HEAD, the detectors in ~/.local/lib/anfs/tools/cxm/detectors.yml). It writes a record in
-# the store, context/<YYYY-MM-DD>THHMM-<space>.md (a dsm document of type context), only when the
+# the store, context/<YYYY-MM-DD>THHMM-<space>.md (a record of Quire's document type, its kind
+# context: its fields Quire's, read and checked through core's lib/anfs/quire.sh), only when the
 # facts changed, and renders CONTEXT.md from the latest record beside the space's space.yml, in
 # its source (people's AGENTS.md points to it), only when it differs. Every run is an event
 # (context.gathered, changed true or false). The judgement (a summary) is an agent's, through
 # agm: woken by context.gathered, it writes with cxm summary update; cxm names no agent or harness.
 #
 # Exit codes: 0 done; 1 not found, or the definition is wrong; 64 usage; 69 unavailable (no dsm,
-# rsm, yq or jq); 73 exists (cxm create on a space that has a cxm.context).
+# rsm, quire, yq or jq); 70 a record cxm made breaks Quire's rules (cxm's fault, nothing written);
+# 73 exists (cxm create on a space that has a cxm.context).
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
 # <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
@@ -37,8 +39,9 @@ fi
 source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
-# Messages and the log, the command line, lists, the config group, writing a file, events
-for _lib in log.sh cli.sh table.sh detail.sh files.sh config.sh events.sh schedule.sh; do
+# Messages and the log, the command line, lists, the config group, writing a file, events, the
+# schedule, Quire by reflection (what a record is)
+for _lib in log.sh cli.sh table.sh detail.sh files.sh config.sh events.sh schedule.sh quire.sh; do
   # shellcheck source=/dev/null
   source "$_ANFS_LIB_DIR/$_lib"
 done
@@ -87,6 +90,17 @@ help contexts): a row a problem, the setting as field. A space named
 without cxm.context is a skip (cxm create gives it one)."
 CLI_VALIDATE_EXAMPLES[context]="cxm validate  # every space with a cxm.context
 cxm validate anfs --json"
+# record validate: the kind's (context-records), its rules Quire's (cli_validate_record)
+CLI_VALIDATE_ARG[record]="[space...]"
+CLI_VALIDATE_HELP[record]="Spaces' records against Quire's rules for their kind
+
+Each record of each space named (as cxm validate takes it), each file named
+(a record: its path), or every record of every space with a cxm.context: by
+Quire's document type, its kind context (its fields, the required ones,
+each value), as core's reflection library reads them. A row a finding, the
+field as field."
+CLI_VALIDATE_EXAMPLES[record]="cxm record validate  # every space's records
+cxm record validate anfs --json"
 cli_cmd "context create" "Give a space a cxm.context in its space.yml, with the defaults
 
 Written into the space's source (where its space.yml is): its cxm: block,
@@ -121,7 +135,7 @@ The agent's (agm's, woken by context.gathered), or a person's. The record
 is rewritten and committed in the store, then CONTEXT.md is rendered." \
   --arg "file" --arg "[space]" --writes-source \
   --example "cxm summary update summary.md anfs"
-cli_group record "A space's records: context/<record>.md in its document store, one each time the facts changed"
+cli_group record "A space's records: Quire's kind context, one a change"
 cli_cmd "record list" "A space's records: RECORD DATE SUMMARY
 
 Oldest first: each is context/<record>.md in its document store, written when
@@ -155,8 +169,9 @@ A space's space.yml says what its context gathers (its cxm: block):
       max_lines: 60         CONTEXT.md's length at most
 
 cxm gather writes a record, context/<YYYY-MM-DD>THHMM-<space>.md in the
-space's document store (type: context; the facts and their digest in its
-front matter), only when the digest changed, and commits it there. It
+space's document store (Quire's type: document, kind: context; the facts
+and their digest in its front matter, its fields Quire's: cxm record
+validate checks them), only when the digest changed, and commits it there. It
 renders CONTEXT.md beside space.yml in the space's source (where wsm
 links it from), only when it differs; --commit commits it (anfs-cgaui).
 AGENTS.md is people's: it points to CONTEXT.md in one line.
@@ -313,9 +328,67 @@ cli_validate_context() {
   done
 }
 
+# cxm record validate [space|file...] (files: --staged's, or a path given): each record by Quire's rules for its (type, kind) (core's
+# anfs_quire_record_rules, _cx_record_rules), a row per finding (field the field), one ok row a
+# record with none; a file (a path: --staged's) read alone, by Quire's type with no store's model
+# over it; a space named with no record, a skip. None: every space with a cxm.context. Static
+cli_validate_record() {
+  _cx_lib
+  local spec row rel fm n
+  local -a rows=()
+  _cx_spaces_load
+  if (( $# == 0 )); then
+    mapfile -t rows < <(_cx_with_context)
+    (( ${#rows[@]} )) || anfs_finding cxm record skip "no installed space says cxm.context (cxm create gives one)"
+  fi
+  for spec in "$@"; do
+    if [[ "$spec" == *.md && -f "$spec" ]]; then
+      fm=$(yq --front-matter=extract -o=json -I=0 '.' "$spec" 2>/dev/null) || fm=""
+      [[ -n "$fm" && "$fm" == "{"* ]] || { anfs_finding "$spec" record fail "no front matter (a record's is YAML between --- lines)" file="$spec"; continue; }
+      CX_SPACE="$spec"
+      _cx_quire ""
+      _cx_validate_fm "$spec" "$fm" "$spec"
+      continue
+    fi
+    [[ "$spec" != . ]] || spec=""
+    if _cx_space_find "$spec"; then rows+=("$REPLY")
+    else anfs_finding "${spec:-.}" record fail "no installed space of that name" fix="dsm store list"
+    fi
+  done
+  for row in "${rows[@]}"; do
+    ( _cx_space_row "$row" ) >/dev/null 2>&1 || continue
+    _cx_space_row "$row"
+    n=0
+    _cx_quire
+    while IFS= read -r rel; do
+      [[ -n "$rel" ]] || continue
+      n=$(( n + 1 ))
+      fm=$(_cx_fm "$CX_STORE_DIR/$rel") || fm=""
+      _cx_validate_fm "$CX_SPACE:${rel##*/}" "${fm:-"{}"}" "$CX_STORE_DIR/$rel"
+    done < <(_cx_records)
+    (( n )) || anfs_finding "$CX_SPACE" record skip "no record yet" fix="cxm gather $CX_SPACE"
+  done
+}
+
+# The rows of record <thing>'s front matter <json> (file <file>): a finding each, else one ok
+_cx_validate_fm() {
+  local thing="$1" fm="$2" file="$3" line lvl f msg st
+  if _cx_record_rules "$fm" && [[ -z "$REPLY" ]]; then
+    anfs_finding "$thing" record ok "by Quire's $CX_TYPE kind $CX_KIND" file="$file"
+    return 0
+  fi
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    IFS=$'\t' read -r lvl f msg <<< "$line"
+    st=warn; [[ "$lvl" != error ]] || st=fail
+    anfs_finding "$thing" record "$st" "$msg" file="$file" field="$f"
+  done <<< "$REPLY"
+}
+
 cmd_record_list() {
   _cx_lib
   _cx_space "${1:-}"
+  _cx_quire
   local rel fm
   while IFS= read -r rel; do
     fm=$(_cx_fm "$CX_STORE_DIR/$rel") || continue
@@ -374,6 +447,7 @@ _cx_gather_one() {
     para=$(_cx_agents_para)
     summary=$(jq -cn --arg t "$para" '{by:"cxm", text:$t}')
     fm=$(_cx_record_fm "$wf" "$digest" "$summary" "$now")
+    _cx_record_check "$fm" || { anfs_unlock "$lock"; anfs_fail 70 "$REPLY"; }
     doc=$(_cx_record_doc "$fm")
     _cx_store_write "$rel" "$doc" "context: $CX_SPACE, $(jq -r .generated.at <<< "$fm")" ||
       { anfs_unlock "$lock"; anfs_fail 1 "$CX_SPACE: its record not written"; }
@@ -471,6 +545,7 @@ cmd_summary_update() {
   if [[ "$REPLY" == shell || "$REPLY" == shell:* ]]; then by="human:${USER:-person}"; else by="agent:$REPLY"; fi
   _cx_now; now="$REPLY"; _cx_iso "$now"; iso="$REPLY"
   fm=$(jq -c --arg t "$text" --arg by "$by" --arg at "$iso" '.summary = {by:$by, at:$at, text:$t}' <<< "$CX_LAST_FM")
+  _cx_record_check "$fm" || anfs_fail 70 "$REPLY"
   doc=$(_cx_record_doc "$fm")
   _cx_store_write "${CX_LAST##*/}" "$doc" "context: $CX_SPACE, the summary ($by)" ||
     anfs_fail 1 "$CX_SPACE: the summary not written"

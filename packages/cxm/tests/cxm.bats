@@ -56,8 +56,14 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
   [ "$status" -eq 0 ]
   [ "$(records)" = "2026-12-15T0600-acme.md " ]
   local rec="$HOME/spaces/acme/docs/context/2026-12-15T0600-acme.md"
-  [ "$(yq --front-matter=extract -r '.type + " " + .space + " " + .store + " " + .window.from.at' "$rec")" = "context acme acme/docs 2026-12-13T06:00:00+08:00" ]
+  # a record of Quire's document type, its kind context: type and kind first, then the kind's
+  # fields in Quire's schema's order
+  [ "$(yq --front-matter=extract -r '.type + " " + .kind + " " + .space + " " + .store + " " + .window.from.at' "$rec")" = "document context acme acme/docs 2026-12-13T06:00:00+08:00" ]
+  [ "$(yq --front-matter=extract -r 'keys | join(" ")' "$rec")" = "type kind title description created_at generated space_id window space store definition digest summary facts" ]
   [[ "$(yq --front-matter=extract -r .digest "$rec")" == sha256:* ]]
+  # dsm reads it as a document of its kind, and its store stays valid
+  [ "$(cd "$HOME/spaces/acme/docs" && dsm doc list --type context --json | jq -r '.[].path')" = context/2026-12-15T0600-acme.md ]
+  (cd "$HOME/spaces/acme/docs" && dsm validate >/dev/null)
   [ "$(git -C "$HOME/spaces/acme/docs" log -1 --format=%s)" = "context: acme, 2026-12-15T06:00:00+08:00" ]
   [ -z "$(git -C "$HOME/spaces/acme/docs" status --porcelain)" ]
   run CTX
@@ -71,6 +77,56 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
   [[ "$output" == *"carries the trailer Dsm-Item: <id>"* ]]
   # linked into the space beside space.yml? no: it is in the source; not committed without --commit
   [ "$(git -C "$HOME/src" status --porcelain)" = "?? spaces/acme/CONTEXT.md" ]
+}
+
+# quire as the test says: the real one's JSON through the jq filter <filter> (Quire changed)
+quire_as() {
+  local real
+  [[ -n "${QUIRE_REAL:-}" ]] || QUIRE_REAL=$(readlink "$HOME/.local/bin/quire")
+  real="$QUIRE_REAL"
+  rm -f "$HOME/.local/bin/quire"
+  printf '#!/usr/bin/env bash\n%q "$@" | jq -c %q\n' "$real" "$1" > "$HOME/.local/bin/quire"
+  chmod +x "$HOME/.local/bin/quire"
+}
+
+@test "Quire says what a record is: its kind cxm generates, its fields; a record breaking its rules is never written" {
+  # a field Quire's kind context has not: refused (70), nothing written
+  quire_as '.schema.properties.digest["x-quire-kinds"] = ["release"]'
+  run cxm gather acme
+  [ "$status" -eq 70 ]
+  [[ "$output" == *"its record breaks Quire's document kind context: digest: kind context has none"* ]] || { echo "$output"; false; }
+  [ -z "$(records)" ]
+  # a field Quire requires that cxm does not give: refused
+  quire_as '.schema.properties.audience["x-quire-kinds"] += ["context"] | .schema.properties.audience["x-quire-required"] = ["context"]'
+  run cxm gather acme
+  [ "$status" -eq 70 ]
+  [[ "$output" == *"no audience"* ]] || { echo "$output"; false; }
+  [ -z "$(records)" ]
+  # no kind Quire says cxm generates: 69, naming it
+  quire_as '.capabilities.generated.by.context = "rsm"'
+  run cxm gather acme
+  [ "$status" -eq 69 ]
+  [[ "$output" == *"no kind cxm generates"* ]] || { echo "$output"; false; }
+}
+
+@test "record validate: each record by Quire's rules, a row a finding with its field; a file; a space with none" {
+  run cxm record validate acme
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'acme\trecord\tskip\tno record yet'* ]] || { echo "$output"; false; }
+  cxm gather acme
+  run cxm record validate acme
+  [ "$status" -eq 0 ]
+  [[ "$output" == $'acme:2026-12-15T0600-acme.md\trecord\tok\tby Quire\'s document kind context'* ]] || { echo "$output"; false; }
+  run cxm record validate
+  [ "$status" -eq 0 ]
+  local rec="$HOME/spaces/acme/docs/context/2026-12-15T0600-acme.md"
+  yq --front-matter=process -i '.colour = "blue" | .created_at = "yesterday"' "$rec"
+  run cxm record validate acme --json
+  [ "$status" -eq 1 ]
+  [ "$(jq -c '[.[] | select(.status == "fail") | .field] | sort' <<< "$output")" = '["colour","created_at"]' ] || { echo "$output"; false; }
+  run cxm record validate "$rec"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"created_at: a time"* ]] || { echo "$output"; false; }
 }
 
 @test "gather: unchanged facts write nothing; a change writes a new record and CONTEXT.md" {

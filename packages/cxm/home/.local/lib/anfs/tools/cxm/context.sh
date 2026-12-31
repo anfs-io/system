@@ -8,12 +8,16 @@
 #   the facts    rsm's command (rsm activity show --json: the window's commits, items, decisions,
 #                events); wim list (the items open); rsm list (the latest report of each
 #                entry); the repos' files at HEAD (languages, manifests, the detectors' topics)
-#   the record   context/<YYYY-MM-DD>THHMM-<space>.md in the store (a dsm document, type
-#                context): the facts and their digest in the front matter, the rendering below;
-#                written only when the digest changed
+#   the record   context/<YYYY-MM-DD>THHMM-<space>.md in the store, a record of Quire's document
+#                type: its kind the one Quire says cxm generates (context), its fields that
+#                kind's, read through core's reflection library (lib/anfs/quire.sh), never a list
+#                of cxm's; checked by Quire's rules before dsm writes it (dsm doc create --from);
+#                the facts and their digest in the front matter, the rendering below; written
+#                only when the digest changed
 #   CONTEXT.md   the latest record's rendering, cut to max_lines, written only when it differs
 #
-# cxm calls dsm's and rsm's commands, never their internals; rsm never calls cxm. The bash floor.
+# cxm calls dsm's, rsm's and quire's commands, never their internals; rsm never calls cxm. The
+# bash floor.
 
 # --- Time -------------------------------------------------------------------------------------
 
@@ -218,31 +222,74 @@ _cx_with_context() {
   done < <(jq -c '.[] | select(.docs != null)' <<< "$_CX_SPACES")
 }
 
+# --- Quire: what a record is ---------------------------------------------------------------------
+
+# A record is a document of Quire's (its type CX_TYPE): cxm's kind is the one the type's generated
+# capability says cxm writes (CX_KIND: context), its fields that kind's (CX_FIELDS, in the schema's
+# order), all read from Quire at the store (its quire.yml over it) through lib/anfs/quire.sh, once
+# a store. 69 when quire is missing or no kind is cxm's (or more than one)
+CX_TYPE=document
+_cx_quire() {
+  local dir="${1-$CX_STORE_DIR}" rc=0 k
+  [[ "${_CX_QUIRE_AT:-}" != "$dir/" ]] || return 0
+  anfs_quire_load "$CX_TYPE" "$dir" || rc=$?
+  (( rc == 0 )) || anfs_fail_next 69 "ppm install anfs/quire" "${ANFS_QUIRE_WHY:-quire is not installed}"
+  CX_KIND=""
+  anfs_quire_kinds "$CX_TYPE"
+  for k in $REPLY; do
+    anfs_quire_generated_by "$CX_TYPE" "$k" && [[ "$REPLY" == cxm ]] || continue
+    [[ -z "$CX_KIND" ]] || anfs_fail_next 69 "quire show $CX_TYPE" "Quire's $CX_TYPE has two kinds cxm generates ($CX_KIND, $k): one is a context"
+    CX_KIND="$k"
+  done
+  [[ -n "$CX_KIND" ]] || anfs_fail_next 69 "ppm install anfs/quire" "Quire's $CX_TYPE has no kind cxm generates (its generated capability): a context record is one"
+  anfs_quire_fields "$CX_TYPE" "$CX_KIND"; CX_FIELDS="$REPLY"
+  _CX_QUIRE_AT="$dir/"
+}
+
+# A record's front matter <json> by Quire's rules (lib/anfs/quire.sh's anfs_quire_record_rules: its
+# type and kind, the fields its kind has and requires, each value), one line each (level TAB field
+# TAB message) into REPLY; 1 when one is an error. A key Quire's kind has not is an error here
+# (Quire's a warning: kept, never read): a record cxm writes holds Quire's fields alone
+_cx_record_rules() {
+  local f rule lvl msg rc=0
+  REPLY=""
+  while IFS=$'\x1f' read -r f rule lvl msg; do
+    [[ -n "$f" ]] || continue
+    [[ "$rule" != field ]] || lvl=error
+    REPLY+="${REPLY:+$'\n'}$lvl"$'\t'"$f"$'\t'"$msg"
+    [[ "$lvl" != error ]] || rc=1
+  done < <(anfs_quire_record_rules "$CX_TYPE" "$1")
+  return "$rc"
+}
+
 # --- The records ----------------------------------------------------------------------------------
 
 # The records of CX_SPACE in its store, oldest first, one path (relative to the store) a line:
-# the store's context documents as dsm lists them (dsm doc list --type context), this space's by name
+# the store's documents of cxm's kind as dsm lists them (dsm doc list --type <kind>), this space's
+# by name
 _cx_records() {
   local f b re
+  _cx_quire
   re="^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{4}-${CX_SLUG}\\.md$"
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     b="${f##*/}"
     [[ "$b" =~ $re ]] || continue
     printf '%s\n' "${f#"$CX_STORE_DIR"/}"
-  done < <(cd "$CX_STORE_DIR" 2>/dev/null && dsm doc list --type context --json 2>/dev/null |
+  done < <(cd "$CX_STORE_DIR" 2>/dev/null && dsm doc list --type "$CX_KIND" --json 2>/dev/null |
     jq -r '.[] | .file // .path // empty' 2>/dev/null | sort)
 }
 
 # The latest record into CX_LAST (relative) and CX_LAST_FM (its front matter, JSON); 1 when none
 _cx_last() {
+  _cx_quire
   CX_LAST=$(_cx_records | tail -n 1) CX_LAST_FM='{}'
   [[ -n "$CX_LAST" ]] || return 1
   CX_LAST_FM=$(_cx_fm "$CX_STORE_DIR/$CX_LAST") || CX_LAST_FM='{}'
   [[ -n "$CX_LAST_FM" ]] || CX_LAST_FM='{}'
 }
 
-# A document's front matter as JSON on stdout (dsm show --front-matter)
+# A record's front matter as JSON on stdout (dsm show --front-matter)
 _cx_fm() { (cd "$CX_STORE_DIR" && dsm show "$1" --front-matter 2>/dev/null); }
 
 # The last run of CX_SPACE on this machine (epoch; 0: never) into REPLY: its state file, else the
@@ -437,17 +484,46 @@ def list(xs; f): xs | map(f) | .[];
 '
 
 # The front matter of a record, JSON on stdout: <window+facts json> <digest> <summary json>
+# <epoch>. Its values are cxm's (what it gathered), its keys Quire's: type and kind first, then
+# each field of the kind with a value, in the schema's order (_cx_record_check: a value of a field
+# the kind has not is refused)
 _cx_record_fm() {
   local wf="$1" digest="$2" summary="$3" now="$4" iso
   _cx_iso "$now"; iso="$REPLY"
+  _cx_quire
   jq -c --arg sp "$CX_SPACE" --arg sid "$CX_SPACE_ID" --arg st "$CX_STORE_ID" --arg file "$(anfs_display "$CX_SPACEYML")" \
     --arg d "$digest" --arg at "$iso" --argjson epoch "$now" --argjson sum "$summary" '
     .facts as $F |
-    {type:"context", title:"Context of \($sp)",
+    {title:"Context of \($sp)",
      description:"\($sp): \($F.store.open) open (\($F.store.needs_person | length) for the person), \($F.activity.repos | map(.commits) | add // 0) commits in the window\(if ($F.composition.languages // {} | length) > 0 then ", " + ($F.composition.languages | keys_unsorted | .[0:3] | join(", ")) else "" end)",
      created_at:$at, generated:{by:"cxm", at:$at, epoch:$epoch},
-     space:$sp, space_id:$sid, store:$st, definition:{file:$file},
-     window, digest:$d, summary:$sum, facts:$F}' <<< "$wf"
+     space:$sp, store:$st, definition:{file:$file},
+     space_id:(if ($sid | length) > 0 then $sid else null end),
+     window, digest:$d, summary:$sum, facts:$F}' <<< "$wf" | _cx_record_keys
+}
+
+# The values on stdin (JSON, a key each) as a record's front matter, on stdout: {type, kind}, then
+# Quire's fields of the kind in the schema's order, those with a value (none: left out); a key
+# that is no field of the kind kept last, for _cx_record_check to refuse
+_cx_record_keys() {
+  jq -c --arg t "$CX_TYPE" --arg k "$CX_KIND" --arg fields "$CX_FIELDS" '
+    with_entries(select(.value != null)) as $v | ($fields | split(" ") | map(select(. != "type" and . != "kind"))) as $f |
+    {type:$t, kind:$k} + ([$f[] as $x | select($v | has($x)) | {key:$x, value:$v[$x]}] | from_entries)
+      + ($v | with_entries(select(.key as $x | ($f | index([$x])) == null and $x != "type" and $x != "kind")))'
+}
+
+# Whether a record's front matter <json> keeps Quire's rules (_cx_record_rules), checked before dsm
+# writes it; 1 with REPLY the failure's message, the first rule it breaks (cxm's own fault, never
+# the space's: its caller exits 70)
+_cx_record_check() {
+  _cx_quire
+  _cx_record_rules "$1" && return 0
+  local first
+  first=$(grep -m 1 $'^error\t' <<< "$REPLY")
+  # its message (Quire's: it names the field)
+  first="${first#*$'\t'}" first="${first#*$'\t'}"
+  REPLY="$CX_SPACE: its record breaks Quire's $CX_TYPE kind $CX_KIND: $first"
+  return 1
 }
 
 # The record's body (Markdown) on stdout: <front matter json>
@@ -482,17 +558,17 @@ _cx_context_md() {
 
 # --- Writing --------------------------------------------------------------------------------------
 
-# Write a record, <name> its file at the context documents' home, from <doc> (front matter and
-# body), committed with <message>: dsm's (dsm doc create --type context --from -), a record a
-# commit by design, as dsm's writes are. Its path (relative to the store) into REPLY; a warning
+# Write a record, <name> its file at its kind's home, from <doc> (front matter and body),
+# committed with <message>: dsm's (dsm doc create --type <kind> --from -), a record a commit by
+# design, as dsm's writes are. Its path (relative to the store) into REPLY; a warning
 # when the commit is refused (the file left as written), 1 when dsm wrote nothing
 _cx_store_write() {
   local name="$1" doc="$2" msg="$3" out rc=0 f
-  out=$(cd "$CX_STORE_DIR" && ANFS_ACTOR=process:cxm dsm doc create --type context --name "$name" --replace \
+  out=$(cd "$CX_STORE_DIR" && ANFS_ACTOR=process:cxm dsm doc create --type "$CX_KIND" --name "$name" --replace \
     --from - --commit -m "$msg" --json <<< "$doc" 2>&1) || rc=$?
   f=$(jq -r '.result.path // empty' <<< "${out##*$'\n'}" 2>/dev/null) || f=""
   if [[ -z "$f" ]]; then
-    f=$(cd "$CX_STORE_DIR" && dsm doc list --type context --json 2>/dev/null | jq -r --arg n "$name" '.[] | (.file // .path // empty) | select(endswith("/" + $n))' 2>/dev/null | head -n 1) || f=""
+    f=$(cd "$CX_STORE_DIR" && dsm doc list --type "$CX_KIND" --json 2>/dev/null | jq -r --arg n "$name" '.[] | (.file // .path // empty) | select(endswith("/" + $n))' 2>/dev/null | head -n 1) || f=""
     [[ -n "$f" ]] || { anfs_warn "$name: not written (${out##*$'\n'})"; return 1; }
   fi
   REPLY="${f#"$CX_STORE_DIR"/}"

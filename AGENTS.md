@@ -1775,8 +1775,11 @@ decided lately, what it is made of. Its README has the commands, the record and 
   window, the repos, the events, the composition, the reports, CONTEXT.md's length. A space with
   none costs nothing.
 - **A record when the facts changed**: `context/<YYYY-MM-DD>THHMM-<space>.md` in the space's docs
-  store (dsm's type `context`), its facts and their digest in the front matter, committed there.
-  Every run is an event (`context.gathered`, `changed`); git holds the history.
+  store, a record of Quire's document type, its kind `context` (the one Quire's `generated`
+  capability says cxm writes): its fields Quire's, read through core's reflection library
+  (`lib/anfs/quire.sh`), checked by Quire's rules before dsm writes it (`cxm record validate`
+  after), its facts and their digest in the front matter, committed there. Every run is an event
+  (`context.gathered`, `changed`); git holds the history.
 - **CONTEXT.md beside space.yml**, in the space's source: replaced whole from the latest record,
   short, written only when it differs, committed by `--commit` (commit.sh). People write
   `AGENTS.md`, which points to it; cxm never edits `AGENTS.md`.
