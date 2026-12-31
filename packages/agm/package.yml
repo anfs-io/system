@@ -34,6 +34,24 @@ links: [.local/lib/anfs/tools/agm/]
 # section: its block of space.yml, agm: (coordinator, routes, hooks, mcp), by its schema (section.schema.yml:
 # the space-sections contract, lib/anfs/sections.sh); wsm validate checks it, wsm create asks agm
 # section for it. It owns no catalog kind (agents/<name>/agent.yml retired: anfs-5biq8)
+# anfs setup's step (core AGENTS.md, "Your Customization Repo"; anfs-foxoq): whether your agents
+# can be used from your phone. Setup only collects the answer, into agm's ANFS_AGM_REMOTE (install.sh's
+# onboard_phone: agm config set); each harness's package reads it at its install and at agm apply
+# and does what its harness needs (its remote feature); one with no such feature ignores it
+onboard:
+  steps:
+    - name: phone
+      summary: Your agents from your phone
+      topic: Your agents
+      questions:
+        - name: phone
+          type: confirm
+          prompt: Do you want to use your agents from your phone?
+          help: >-
+            You can then follow what they do and answer them from the app on your phone, wherever
+            you are. You can change this later.
+          flag: "Let each harness that can be reached from a phone be (agm's ANFS_AGM_REMOTE: yes on, no off)"
+          default: yes
 meta:
   skill: agm
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)

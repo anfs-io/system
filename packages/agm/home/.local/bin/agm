@@ -374,8 +374,9 @@ Give every installed harness what is declared for it: your instructions file
 (ANFS_AGM_INSTRUCTIONS, linked where each harness reads its user instructions; a
 file of yours there is left, said), the skills (psm apply: the user scope;
 wsm skill install: each installed space's), the spaces' MCP servers (wsm mcp
-sync, to each harness's adapter) and each adapter's hooks. -n says what it
-would do (agm installation validate's rows)" --host \
+sync, to each harness's adapter) and each adapter's hooks, with what it sets
+up for your phone (ANFS_AGM_REMOTE). -n says what it would do (agm
+installation validate's rows)" --host \
   --opt "-n --dry-run: Say what would be done (agm installation validate)" \
   --example "agm apply -n" --example "agm apply" --changes
 # installation validate is the drift, cli_validate_installed's (agm help harnesses)
@@ -824,12 +825,14 @@ _agm_drift_rows() {
       fi
       anfs_row "$name" instructions user "$REPLY" "$AGM_DETAIL"
     fi
-    # hooks: the adapter's own check (hooks check; 69: it has none)
+    # hooks: the adapter's own check (hooks check; 69: it has none). ANFS_AGM_REMOTE (your agents
+    # from your phone, anfs setup's; anfs-foxoq) goes with it: what the harness sets up for it is the
+    # adapter's, part of its hooks
     if [[ -n "$adapter" ]]; then
       if [[ "$apply" == true ]]; then
-        out=$("$adapter" hooks sync </dev/null 2>&1) && anfs_item "$name" "hooks" "${out%%$'\n'*}" >&3 || true
+        out=$(ANFS_AGM_REMOTE="${ANFS_AGM_REMOTE:-off}" "$adapter" hooks sync </dev/null 2>&1) && anfs_item "$name" "hooks" "${out%%$'\n'*}" >&3 || true
       fi
-      if out=$("$adapter" hooks check </dev/null 2>/dev/null); then
+      if out=$(ANFS_AGM_REMOTE="${ANFS_AGM_REMOTE:-off}" "$adapter" hooks check </dev/null 2>/dev/null); then
         anfs_row "$name" hooks user ok "${out%%$'\n'*}"
       else
         case $? in
@@ -1351,7 +1354,9 @@ harness what it needs. Its commands (69: one it does not have):
                                 directory, one name a line (agm validate
                                 installed)
   adapter hooks check|sync      its hooks: in place (0, one line) or not (1);
-                                sync puts them there
+                                sync puts them there. With ANFS_AGM_REMOTE
+                                (on, off): what the harness sets up so its
+                                sessions can be used from your phone, or not
   adapter auth check            whether it is signed in, so a session can
                                 start (0, one line) or not (1, one line: agm
                                 harness check's signed-out); 69 it cannot tell

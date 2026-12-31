@@ -26,6 +26,46 @@ post_install() {
   agm __watch_install || ppm_fail "anfs/agm: its session watch service could not be loaded"
 }
 
+# anfs setup's phone step (package.yml's onboard; anfs-foxoq): the answer collected into agm's
+# ANFS_AGM_REMOTE (yes on, no off), nothing else. The harnesses' packages read it (their install, agm
+# apply). Done when the setting already says the answer
+_agm_phone_want() {
+  case "$(onboard_opt phone)" in
+    yes) REPLY=on ;;
+    no) REPLY=off ;;
+    *) REPLY="" ;;
+  esac
+}
+
+onboard_phone_detect() {
+  local cur
+  cur=$(agm config show ANFS_AGM_REMOTE 2>/dev/null) || cur=off
+  _agm_phone_want
+  if [[ -n "$REPLY" && "$cur" != "$REPLY" ]]; then
+    onboard_detail "your agents from your phone: $cur now, $REPLY asked"
+    return 1
+  fi
+  case "$cur" in
+    on) onboard_detail "your agents can be used from your phone" ;;
+    *) onboard_detail "your agents are not set up for your phone" ;;
+  esac
+}
+
+# A harness installed before the answer was given hears it at agm apply, run here when one is (its
+# packages do the work; one that fails is a next: line, not a failed step)
+onboard_phone() {
+  local want n
+  ! onboard_phone_detect || return 0
+  _agm_phone_want; want="$REPLY"
+  [[ -n "$want" ]] || return 1
+  agm config set "ANFS_AGM_REMOTE=$want" >/dev/null || return 1
+  n=$(agm harness ls --json 2>/dev/null | jq 'length' 2>/dev/null) || n=0
+  if [[ "${n:-0}" -gt 0 ]] && ! agm apply -q </dev/null >/dev/null 2>&1; then
+    onboard_next "agm apply"
+  fi
+  onboard_detail "your agents from your phone: $want"
+}
+
 post_remove() {
   # a reinstall only re-links: post_install writes it again
   ${keep_tracker:-false} || agm __watch_uninstall
