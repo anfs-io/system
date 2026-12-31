@@ -79,7 +79,7 @@ no_quire() {
   grep -q '^state: ready$' "$f"
 }
 
-@test "no quire: create, update's state, validate and item validate exit 69 saying so; list and show still run" {
+@test "no quire: create, update's state, validate, item validate and list exit 69 saying so; show still runs" {
   no_quire
   run --separate-stderr wim create "No quire"
   [ "$status" -eq 69 ]
@@ -91,9 +91,10 @@ no_quire() {
   [[ "$stderr" == *"ppm install anfs/quire"* ]]
   run --separate-stderr wim item validate items/acme-k3q7-one.md
   [ "$status" -eq 69 ]
+  # a list's columns are Quire's (trinket, anfs-y3nnh): none without it
   run --separate-stderr wim list
-  [ "$status" -eq 0 ]
-  [[ "$output" == *acme-k3q7* ]]
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == *"ppm install anfs/quire"* ]]
   run --separate-stderr wim show acme-k3q7
   [ "$status" -eq 0 ]
   run --separate-stderr wim graph show --json
@@ -130,6 +131,10 @@ no_quire() {
   [[ "$stderr" == *"wim: __schema: item show's fields: its schema (_wim_item_schema) failed"* ]]
   [ "$(jq -c '.methods[] | select(.name == "wim.item.show") | .result.schema.properties.fields' <<< "$output")" = \
     '{"type":"object","additionalProperties":true}' ]
+  # and the list's rows: wim's own columns, open (Quire's unread)
+  [[ "$stderr" == *"wim: list: Quire's columns (item) unread: its rows the tool's own, open"* ]]
+  [ "$(jq -c '.methods[] | select(.name == "wim.item.list") | .result.schema.anyOf[0].items | [.additionalProperties, .properties.progress.type, (.properties | has("title"))]' <<< "$output")" = \
+    '[true,["string","null"],false]' ]
 }
 
 @test "wim type show: quire's item type passed through (a stub's, its moves and validates added: none); text by detail.sh; a store" {

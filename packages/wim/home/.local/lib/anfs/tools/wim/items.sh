@@ -464,40 +464,36 @@ _wim_cmd_list() {
   fi
   # --at: as a commit held the store (no git: wim's load); else the views. From a file: a pipe is
   # read a byte at a time
-  if [[ -n "${CLI_OPT[at]:-}" ]]; then _wim_rows; anfs_table < "$REPLY"; return; fi
+  if [[ -n "${CLI_OPT[at]:-}" ]]; then _wim_rows; anfs_rows_json $_WIM_LIST_OWN < "$REPLY" | anfs_table; return; fi
   _wim_list_views
 }
 
 # The list's statements after the views (views.sql): first what each store needs read again,
 # ?<US><its directory><US><entry> (an entry of no item of it, unresolved) and !<US><its
-# directory> (commits naming its catalogs' rows); then its rows (<form> rows: @<US><its directory>,
-# then anfs_table's rows) or its JSON (json: =<US><its directory>, then its items' objects
-# comma-joined, a line)
+# directory> (commits naming its catalogs' rows); then =<US><its directory> and its items' rows, a
+# line each, the list's columns (Quire's, then wim's: anfs_rows_sql) from wim_list_json (the
+# records as written and what wim derives)
 _wim_list_query() {
   local src="(SELECT value FROM dsm_params WHERE key = 'source')"
+  anfs_rows_sql w.json
   REPLY="SELECT '?', $src, entry FROM wim_unknown;
-SELECT '!', $src FROM wim_row_commits LIMIT 1;"
-  if [[ "$1" == json ]]; then
-    REPLY+=$'\n'"SELECT '=', $src;"$'\n'"SELECT coalesce(group_concat(json, ','), '') FROM (SELECT json FROM wim_list_json ORDER BY n);"
-  else
-    REPLY+=$'\n'"SELECT '@', $src;"$'\n'"SELECT id, name, kind, state, progress, unit_id, title, path, needs, needs_line, needs_at, blocked_by_ids, blocks, created_at, closed_at, priority, tags, repo_names, merged, unmerged, branches, commits, done_tasks_count, tasks_count, url, store, blocked, depth, unblocks_count, version, epic_id, parent_id, effective_epic_id, rollup_count, rollup_done_count FROM wim_list_rows ORDER BY n;"
-  fi
+SELECT '!', $src FROM wim_row_commits LIMIT 1;
+SELECT '=', $src;
+SELECT $REPLY FROM wim_list_json w ORDER BY w.n;"
 }
 
 # wim list through the views: the store's items (--up: and those above it, nearest first, in one
-# dsm call), each row's values SQLite's; --json with no list flag as SQLite made it, else the rows
-# through anfs_table. A store with an entry of no item of it is read again with its entries
-# resolved (dsm record resolve: another store's item, or its own qualified: wim_ext); one whose
-# catalogs' rows commits name is wim's load's (the catalogs are not in the index: _wim_rows)
+# dsm call), each its record's JSON and what wim derives, SQLite's, read in the list's columns
+# (anfs_rows_json: Quire's, then wim's) through anfs_table. A store with an entry of no item of it
+# is read again with its entries resolved (dsm record resolve: another store's item, or its own
+# qualified: wim_ext); one whose catalogs' rows commits name is wim's load's (the catalogs are not
+# in the index: _wim_rows)
 _wim_list_views() {
-  local form=rows f line src e
-  local -a up=() objs=() redo=() lines=()
+  local f line src e
+  local -a up=()
   local -A unk=() load=()
   [[ "${CLI_OPT[up]:-false}" != true ]] || up=(--up)
-  if anfs_json_on && [[ -z "${_ANFS_TABLE:-}" || "$_ANFS_TABLE" == json ]] && [[ -z "${CLI_SORT:-}${CLI_COLUMNS:-}" ]] &&
-     ! anfs_list_filtering && ! anfs_list_paging; then form=json
-  fi
-  _wim_list_query "$form"
+  _wim_list_query
   _wim_views "$REPLY" "${up[@]}"; f="$REPLY"
   if LC_ALL=C grep -q '^[?!]' "$f"; then
     while IFS="$US" read -r line src e; do
@@ -506,32 +502,19 @@ _wim_list_views() {
         '!') load[$src]=1 ;;
       esac
     done < <(LC_ALL=C grep '^[?!]' "$f")
-    # a catalog's commits: the rows, wim's load's, in anfs_table's form
-    [[ ${#load[@]} -eq 0 || "$form" == rows ]] || { form=rows; _wim_list_query rows; _wim_views "$REPLY" "${up[@]}"; f="$REPLY"; }
-    _wim_list_redo "$f" "$form" unk load; f="$REPLY"
-  fi
-  if [[ "$form" == json ]]; then
-    # a store's JSON: the line after its = line (a line too long for read to split)
-    local next=false
-    while IFS= read -r line; do
-      if $next; then next=false; [[ -z "$line" ]] || objs+=("$line"); continue; fi
-      [[ "$line" != "=$US"* ]] || next=true
-    done < "$f"
-    local IFS=,
-    printf '[%s]\n' "${objs[*]}"
-    return 0
+    _wim_list_redo "$f" unk load; f="$REPLY"
   fi
   # from a file: bash reads a pipe a byte at a time
-  LC_ALL=C grep -v '^[?!@]' "$f" > "$f.rows" || true
+  LC_ALL=C grep -v '^[?!=]' "$f" > "$f.rows" || true
   anfs_table < "$f.rows"
 }
 
-# The views' output <file> of <form> with the stores in <unk> (directory: its entries to resolve)
-# read again with them resolved, and those in <load> by wim's load, each in its place: into the
-# file REPLY names
+# The views' output <file> with the stores in <unk> (directory: its entries to resolve) read again
+# with them resolved, and those in <load> by wim's load, each in its place: into the file REPLY
+# names
 _wim_list_redo() {
-  local f="$1" form="$2" src="" out="" line seg="" q
-  local -n _unk="$3" _load="$4"
+  local f="$1" src="" out="" line seg="" q
+  local -n _unk="$2" _load="$3"
   local -a order=()
   local -A have=() part=()
   _wim_tmpdir
@@ -539,7 +522,7 @@ _wim_list_redo() {
   while IFS= read -r line; do
     case "$line" in
       [?!]*) continue ;;
-      "@$US"*|"=$US"*) src="${line#?"$US"}" ;;
+      "=$US"*) src="${line#?"$US"}" ;;
     esac
     [[ -n "${have[$src]:-}" ]] || { have[$src]=1; order+=("$src"); }
     [[ -z "$line" ]] || part[$src]+="$line"$'\n'
@@ -548,14 +531,14 @@ _wim_list_redo() {
   for src in "${order[@]}"; do
     if [[ -n "${_load[$src]:-}" ]]; then
       seg=$(WM_LARGS=("${src%/}") WM_SARGS=(--source "${src%/}") WM_LOADED="" WM_STORE_DONE="" WM_KNOWN_VER="" WM_KNOWN_SRC="" WM_ROWS_DONE=""
-        _wim_rows; cat -- "$REPLY")
+        _wim_rows; anfs_rows_json $_WIM_LIST_OWN < "$REPLY")
       out+="${seg:+$seg$'\n'}"
     elif [[ -n "${_unk[$src]:-}" ]]; then
-      _wim_list_query "$form"; q="$REPLY"
+      _wim_list_query; q="$REPLY"
       seg=$(WM_LARGS=("${src%/}") WM_SARGS=(--source "${src%/}")
         # shellcheck disable=SC2086 # the entries, words
         _wim_vext ${_unk[$src]}
-        _wim_views "$q"; LC_ALL=C grep -v '^[?!@]' "$REPLY" || true)
+        _wim_views "$q"; LC_ALL=C grep -v '^[?!=]' "$REPLY" || true)
       out+="${seg:+$seg$'\n'}"
     else
       out+="${part[$src]:-}"
@@ -607,9 +590,14 @@ _wim_rows() {
   REPLY="$f"
 }
 
-# The list's rows of the loaded store, one anfs_row each
+# What wim derives of an item over its record (the views' wim_list_json gives the same), in the
+# order _wim_list_rows gives it after the record's JSON (anfs_rows_json's keys)
+_WIM_LIST_OWN="id name state progress path needs_line needs_at blocks merged unmerged branches commits done_tasks_count tasks_count url store blocked depth unblocks_count version effective_epic_id rollup_count rollup_done_count"
+
+# The list's rows of the loaded store, a line each: its record's front matter as JSON, then
+# _WIM_LIST_OWN's values (anfs_rows_json's form)
 _wim_list_rows() {
-  local id progress ep pa ee
+  local id progress ee
   # what Quire's declarations derive (an epic's done and progress, an inherited epic), before the
   # graph: a derived done satisfies what it blocks
   _wim_derive_states
@@ -622,16 +610,12 @@ _wim_list_rows() {
     elif [[ ${PG_MERGED[$id]:-0} -gt 0 ]]; then progress=merged
     else progress=""
     fi
-    _wim_link_of "$id" epic_id; ep="$REPLY"
-    _wim_link_of "$id" parent_id; pa="$REPLY"
     _wim_value_of "$id" epic_id; ee="$REPLY"
     REPLY="${PG_WORDS[$id]:-}"
-    anfs_row "$id" "${I_WORD[$id]}" "${I_KIND[$id]}" "${I_STATE[$id]}" "$progress" "${I_UNIT[$id]}" "${I_TITLE[$id]}" \
-      "${I_PATH[$id]}" "${I_NEEDS[$id]}" "${B_NEEDS[$id]:-}" "${B_NEEDS_AT[$id]:-}" "${I_BLOCKED_BY[$id]}" "${BLOCKS[$id]:-}" \
-      "${I_CREATED[$id]}" "${I_CLOSED[$id]}" "${I_PRIORITY[$id]}" \
-      "${I_TAGS[$id]}" "${I_REPOS[$id]}" "${PG_MERGED[$id]:-0}" "${PG_OPEN[$id]:-0}" "${PG_BRANCH[$id]:-}" \
+    anfs_row "${I_FM[$id]:-"{}"}" "$id" "${I_WORD[$id]}" "${I_STATE[$id]}" "$progress" "${I_PATH[$id]}" "${B_NEEDS[$id]:-}" \
+      "${B_NEEDS_AT[$id]:-}" "${BLOCKS[$id]:-}" "${PG_MERGED[$id]:-0}" "${PG_OPEN[$id]:-0}" "${PG_BRANCH[$id]:-}" \
       "$REPLY" "${B_DONE[$id]:-}" "${B_TOTAL[$id]:-}" "${I_URL[$id]}" "${_WM_RSTORE:-}" \
-      "${DV_BLOCKED[$id]}" "${DV_DEPTH[$id]}" "${DV_UNBLOCKS[$id]}" "${I_BLOB[$id]:-}" "$ep" "$pa" \
+      "${DV_BLOCKED[$id]}" "${DV_DEPTH[$id]}" "${DV_UNBLOCKS[$id]}" "${I_BLOB[$id]:-}" \
       "$ee" "${RU_TOTAL[$id]:-}" "${RU_DONE[$id]:-}"
   done
 }

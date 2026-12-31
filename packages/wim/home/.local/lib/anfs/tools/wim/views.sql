@@ -64,7 +64,7 @@ FROM wim_fm GROUP BY path;
 CREATE UNIQUE INDEX temp.wim_kv_path ON wim_kv(path);
 CREATE TEMP TABLE wim_stored AS
 SELECT row_number() OVER (ORDER BY r.path) AS n, r.path, r.id, coalesce(r.name, '') AS name,
-  coalesce(r.blob_sha, '') AS blob, r.markers, r.done_tasks_count, r.tasks_count,
+  coalesce(r.blob_sha, '') AS blob, r.markers, r.done_tasks_count, r.tasks_count, r.front_matter AS fm,
   coalesce(v.state, '') AS state, coalesce(v.kind, '') AS kind, coalesce(v.title, '') AS title,
   coalesce(v.unit_id, '') AS unit_id, coalesce(v.blocked_by, '') AS blocked_by, coalesce(v.needs, '') AS needs,
   coalesce(v.created_at, '') AS created_at, coalesce(v.closed_at, '') AS closed_at, coalesce(v.priority, '') AS priority,
@@ -116,7 +116,7 @@ CREATE UNIQUE INDEX temp.wim_rollups_id ON wim_rollups(id);
 -- the items as the views read them: a rollup record of an open state with records under it, all
 -- done or dropped, is done (the store's first state of the done category), derived
 CREATE TEMP TABLE wim_items AS
-SELECT s.n, s.path, s.id, s.name, s.blob, s.markers, s.done_tasks_count, s.tasks_count,
+SELECT s.n, s.path, s.id, s.name, s.blob, s.markers, s.done_tasks_count, s.tasks_count, s.fm,
   CASE WHEN d.done THEN coalesce((SELECT c.state FROM wim_cat c WHERE c.source = (SELECT value FROM dsm_params WHERE key = 'source')
     AND c.category = 'done' ORDER BY c.n LIMIT 1), 'done') ELSE s.state END AS state,
   s.kind, s.title, s.unit_id, s.blocked_by, s.needs, s.created_at, s.closed_at, s.priority, s.tags, s.repo_names,
@@ -216,9 +216,9 @@ CREATE TEMP VIEW wim_row_commits AS
 SELECT x.record_id FROM commit_items x JOIN repos rp ON rp.path = x.repo_path AND rp.counted = 1
 WHERE x.kind = 'row' AND substr(x.record_id, 1, instr(x.record_id, '#') - 1) IN (SELECT id FROM records WHERE type = 'units');
 
--- the list (wim list's --table, its columns in order): each item's values, as words
+-- the list: each item's values, as words; fm its front matter as written
 CREATE TEMP VIEW wim_list AS
-SELECT i.n, i.id, i.name, i.kind, i.state,
+SELECT i.n, i.id, i.name, i.kind, i.state, i.fm,
   CASE WHEN i.rollup_count <> '' THEN i.rollup_done_count || '/' || i.rollup_count
     WHEN b.id IS NOT NULL OR coalesce(p.unmerged, 0) > 0 THEN 'active' WHEN coalesce(p.merged, 0) > 0 THEN 'merged' ELSE '' END AS progress,
   i.unit_id, i.title, (SELECT value FROM dsm_params WHERE key = 'source') || i.path AS path, i.needs,
@@ -239,30 +239,25 @@ FROM wim_items i
   LEFT JOIN wim_progress p ON p.id = i.id LEFT JOIN wim_branches b ON b.id = i.id
   LEFT JOIN wim_blocks k ON k.id = i.id LEFT JOIN wim_depth d ON d.id = i.id LEFT JOIN wim_unblocks u ON u.id = i.id;
 
--- a row of the list for anfs_table, its values in order (dsm prints them US-separated)
-CREATE TEMP VIEW wim_list_rows AS
-SELECT n, id, name, kind, state, progress, unit_id, title, path, needs, needs_line, needs_at,
-  blocked_by_ids, blocks, created_at, closed_at, priority, tags, repo_names, merged, unmerged, branches, commits,
-  done_tasks_count, tasks_count, url, store, blocked, depth, unblocks_count, version, epic_id, parent_id,
-  effective_epic_id, rollup_count, rollup_done_count
-FROM wim_list;
-
--- the list's JSON, an item each (anfs_table's for wim list --json: a string empty is null, a
--- list's words an array, a number a number)
+-- the list's JSON, an item each (wim list --json's records: wim list reads them in the columns its
+-- declaration gives, Quire's and wim's: anfs_rows_sql): its front matter as the index keeps it,
+-- every field Quire has or will have with no word here (trinket, anfs-y3nnh), then what wim
+-- derives over it (its state, a rollup record's; its title one line, needs a word, priority a
+-- number, which the index keeps as text) and beside it (a string empty is null, a list's words an
+-- array, a number a number)
 CREATE TEMP VIEW wim_list_json AS
-SELECT n, id, json_object('id', nullif(id, ''), 'name', nullif(name, ''), 'kind', nullif(kind, ''),
-  'state', nullif(state, ''), 'progress', nullif(progress, ''), 'unit_id', nullif(unit_id, ''), 'title', nullif(title, ''),
-  'path', nullif(path, ''), 'needs', nullif(needs, ''), 'needs_line', nullif(needs_line, ''),
-  'needs_at', CAST(nullif(needs_at, '') AS INTEGER), 'blocked_by_ids', json(CASE blocked_by_ids WHEN '' THEN '[]' ELSE (SELECT json_group_array(value) FROM json_each('["' || replace(replace(replace(replace(blocked_by_ids, '\', '\\'), '"', '\"'), char(9), ' '), ' ', '","') || '"]') WHERE value <> '') END),
-  'blocks', json(coalesce(blocks_json, '[]')), 'created_at', nullif(created_at, ''), 'closed_at', nullif(closed_at, ''),
-  'priority', CASE WHEN priority GLOB '[0-9]*' AND json_valid(priority) THEN json(priority) ELSE nullif(priority, '') END, 'tags', json(CASE tags WHEN '' THEN '[]' ELSE (SELECT json_group_array(value) FROM json_each('["' || replace(replace(replace(replace(tags, '\', '\\'), '"', '\"'), char(9), ' '), ' ', '","') || '"]') WHERE value <> '') END), 'repo_names', json(CASE repo_names WHEN '' THEN '[]' ELSE (SELECT json_group_array(value) FROM json_each('["' || replace(replace(replace(replace(repo_names, '\', '\\'), '"', '\"'), char(9), ' '), ' ', '","') || '"]') WHERE value <> '') END),
+SELECT n, id, json_patch(CASE WHEN json_valid(fm) AND json_type(fm) = 'object' THEN fm ELSE '{}' END,
+  json_object('id', nullif(id, ''), 'name', nullif(name, ''), 'state', nullif(state, ''),
+  'title', nullif(title, ''), 'needs', nullif(needs, ''),
+  'priority', CASE WHEN priority GLOB '[0-9]*' AND json_valid(priority) THEN json(priority) ELSE nullif(priority, '') END,
+  'progress', nullif(progress, ''), 'path', nullif(path, ''), 'needs_line', nullif(needs_line, ''),
+  'needs_at', CAST(nullif(needs_at, '') AS INTEGER), 'blocks', json(coalesce(blocks_json, '[]')),
   'merged', merged, 'unmerged', unmerged, 'branches', json(coalesce(branches_json, '[]')),
   'commits', json(coalesce(commits_json, '[]')), 'done_tasks_count', json(nullif(done_tasks_count, '')),
   'tasks_count', json(nullif(tasks_count, '')), 'url', nullif(url, ''), 'store', nullif(store, ''),
   'blocked', json(blocked), 'depth', json(nullif(depth, '')), 'unblocks_count', json(nullif(unblocks_count, '')),
-  'version', nullif(version, ''), 'epic_id', nullif(epic_id, ''), 'parent_id', nullif(parent_id, ''),
-  'effective_epic_id', nullif(effective_epic_id, ''), 'rollup_count', json(nullif(rollup_count, '')),
-  'rollup_done_count', json(nullif(rollup_done_count, ''))) AS json
+  'version', nullif(version, ''), 'effective_epic_id', nullif(effective_epic_id, ''),
+  'rollup_count', json(nullif(rollup_count, '')), 'rollup_done_count', json(nullif(rollup_done_count, '')))) AS json
 FROM wim_list;
 
 -- the units (wim list --kind unit's rows, its JSON: the view wim.units, anfs-a58qo): the first record of

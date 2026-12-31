@@ -482,7 +482,7 @@ _wim_reset() {
   declare -gA U_FILE=() U_PATH=() U_URL=() U_STATE=() U_OBJ=() U_TAGS=() U_KEYS=() U_TITLE=() U_BLOB=() U_COMMIT=()
   declare -gA I_FILE=() I_PATH=() I_URL=() I_BLOB=() I_TITLE=() I_KIND=() I_STATE=() I_UNIT=() I_BLOCKED_BY=() I_NEEDS=()
   declare -gA I_ALIAS=() I_WORD=() I_CREATED=() I_CLOSED=() I_PRIORITY=() I_TAGS=() I_REPOS=() I_KEYS=() I_LINKS=()
-  declare -gA B_DONE=() B_TOTAL=() B_NEEDS=() B_NEEDS_AT=() ALIAS=() I_COMMIT=() I_FTYPE=() I_FID=() U_FTYPE=() U_FID=() U_KIND=() U_FM=()
+  declare -gA B_DONE=() B_TOTAL=() B_NEEDS=() B_NEEDS_AT=() ALIAS=() I_COMMIT=() I_FTYPE=() I_FID=() I_FM=() U_FTYPE=() U_FID=() U_KIND=() U_FM=()
   declare -gA PG_MERGED=() PG_OPEN=() PG_BRANCH=() PG_COMMITS=() PG_WORDS=()
 }
 
@@ -512,7 +512,7 @@ def icols: [["I_FILE", (.file)], ["I_PATH", (.path)], ["I_URL", (.url // "")], [
      and (.value | test("^[^\\s=]+$"))) | "\(.key)=\(.value)") | join(" "))],
   ["B_DONE", (if .tasks_count != null then .done_tasks_count | s else "" end)], ["B_TOTAL", (.tasks_count | s)],
   ["B_NEEDS", (.markers["Needs the person"].text // "")], ["B_NEEDS_AT", (.markers["Needs the person"].line | s)],
-  ["I_FTYPE", (.fields.type | s)], ["I_FID", (.fields.id | s)]];
+  ["I_FTYPE", (.fields.type | s)], ["I_FID", (.fields.id | s)], ["I_FM", (.fields | tojson)]];
 . as $all
 | ($all | map(select(.type == "units"))) as $u0
 | ($all | map(select(.type != "units"))) as $i0

@@ -55,6 +55,21 @@ declared() {
 
 jq_() { jq -c "$@"; }
 
+# <view rows> <list rows>: the view's rows read as wim list reads them (anfs_rows_sql's cells: a
+# record's own fields as written, a list's words, an empty string none), in the list's keys: what
+# wim list --json gives of the same records (trinket, anfs-y3nnh: the view has the front matter
+# whole, the list Quire's columns of it)
+listed() {
+  jq -cS --argjson l "$2" '
+    def words: if . == null then [] else (if type == "array" then map(if type == "string" then . else tojson end) | join(" ")
+      else tostring end | split(" ") | map(select(. != ""))) end;
+    . as $v | [range(0; $l | length) as $i | $v[$i] as $r
+      | $l[$i] | with_entries(.value as $x | .value = ($r[.key] as $y
+          | if ($x | type) == "array" and (($y | type) != "array" or ($y | all(type == "string"))) then $y | words
+            elif ($x | type) == "string" and ($y | type) == "array" then $y | map(tostring) | join(" ")
+            elif $y == "" then null else $y end))]' <<< "$1"
+}
+
 @test "view list: each declared view, TOOL PACKAGE FROM; --json tool, package, rows and its SQL's file" {
   run dsm view list
   [ "$status" -eq 0 ]
@@ -86,13 +101,16 @@ jq_() { jq -c "$@"; }
   list=$output
   [ "$(jq_ 'length' <<< "$view")" = 4 ]
   [ "$(jq_ 'map(.id)' <<< "$view")" = '["acme-d0n3","acme-k3q7","acme-w4it","acme-x9z2"]' ]
-  # every item equal, every key: the same SQL, the same rows
-  [ "$(jq_ -S '.' <<< "$view")" = "$(jq_ -S '.' <<< "$list")" ] || { diff <(jq -S . <<< "$view") <(jq -S . <<< "$list"); false; }
+  # every item equal, every key of the list's: the same SQL, the same rows, the list's cells of them
+  [ "$(listed "$view" "$list")" = "$(jq_ -S '.' <<< "$list")" ] || { diff <(listed "$view" "$list" | jq -S .) <(jq -S . <<< "$list"); false; }
+  # the view's are the records as written: a list's entries whole (a blocked_by_ids of words)
+  [ "$(jq_ '.[] | select(.id == "acme-w4it") | .blocked_by_ids' <<< "$view")" = '["acme-d0n3","the release"]' ]
+  [ "$(jq_ '.[] | select(.id == "acme-w4it") | .blocked_by_ids' <<< "$list")" = '["acme-d0n3","the","release"]' ]
   # what the fixture holds: progress from the code repo, blocked by an open item, words never satisfied
   [ "$(jq_ '[.[] | [.id, .progress, .blocked]]' <<< "$view")" = '[["acme-d0n3",null,false],["acme-k3q7","merged",false],["acme-w4it",null,true],["acme-x9z2","active",true]]' ]
   # --up: the stores above too (none here): the same rows, as wim list --up --json's
   run dsm record list --view wim --json --up
-  [ "$(jq_ -S '.' <<< "$output")" = "$(wim list --up --json | jq -cS '.')" ]
+  [ "$(listed "$output" "$(wim list --up --json)")" = "$(wim list --up --json | jq -cS '.')" ]
 }
 
 @test "record list --view wim.units: its rows equal wim list --kind unit --json's on every unit, --where unit= the units" {
@@ -122,7 +140,7 @@ jq_() { jq -c "$@"; }
   run dsm record list --view wim --json --where priority=1
   [ "$(jq_ 'map(.id)' <<< "$output")" = '["acme-k3q7"]' ]
   run dsm record list --view wim --json --keys id,state,blocked_by_ids --where id=acme-w4it
-  [ "$output" = '[{"id":"acme-w4it","state":"ready","blocked_by_ids":["acme-d0n3","the","release"]}]' ]
+  [ "$output" = '[{"id":"acme-w4it","state":"ready","blocked_by_ids":["acme-d0n3","the release"]}]' ]
   run dsm record list --view wim --json --where state=gone
   [ "$output" = "[]" ]
 }
@@ -182,10 +200,10 @@ store() {
   view=$(dsm record list --view wim --json --store alpha/docs)
   list=$(wim list --json --store alpha/docs)
   # the store's own entries: the same
-  [ "$(jq -cS '[.[] | select(.id != "alp-a8a8")]' <<< "$view")" = "$(jq -cS '[.[] | select(.id != "alp-a8a8")]' <<< "$list")" ]
+  [ "$(listed "$view" "$list" | jq -cS '[.[] | select(.id != "alp-a8a8")]')" = "$(jq -cS '[.[] | select(.id != "alp-a8a8")]' <<< "$list")" ]
   # beta's done item: wim reads it from beta's clone (satisfied); the view has no other store
   [ "$(jq -c '.[] | select(.id == "alp-a8a8") | [.blocked, .depth]' <<< "$list")" = '[false,0]' ]
   [ "$(jq -c '.[] | select(.id == "alp-a8a8") | [.blocked, .depth]' <<< "$view")" = '[true,1]' ]
   # and nothing else of it
-  [ "$(jq -cS '.[] | select(.id == "alp-a8a8") | del(.blocked, .depth)' <<< "$view")" = "$(jq -cS '.[] | select(.id == "alp-a8a8") | del(.blocked, .depth)' <<< "$list")" ]
+  [ "$(listed "$view" "$list" | jq -cS '.[] | select(.id == "alp-a8a8") | del(.blocked, .depth)')" = "$(jq -cS '.[] | select(.id == "alp-a8a8") | del(.blocked, .depth)' <<< "$list")" ]
 }
