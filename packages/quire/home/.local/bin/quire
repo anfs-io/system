@@ -48,23 +48,33 @@ CLI_DESCRIPTION="anfs's standard document types: their fields, values and workfl
 # The first kind's noun, implicit at the top level (anfs-gptfs Q3): `cli_cmd "type show"` is typed
 # `quire show`, its method quire.type.show
 CLI_NOUN=type
-CLI_COMMON="show"
+CLI_COMMON="list show"
 
-cli_cmd "type show" "A document type: its kinds, workflow states, tags and fields
+cli_cmd "type list" "Quire's document types: TYPE TITLE KINDS
+
+Each standard document type (QUIRE.md): item (the work: a workflow) and
+document (every other sort of record: a lifecycle per kind, no workflow),
+their kinds. A kind is one type's: --kind on show gives its view." \
+  --example "quire list" \
+  --table "TYPE:name TITLE:title KINDS:kinds[] :version# :description"
+cli_cmd "type show" "A document type: its kinds, states, lifecycles, capabilities, fields
 
 A standard document type of Quire (QUIRE.md): its kinds, its workflow states
 each in one of the four categories (open, active, done, dropped: a tool binds
-to the category, never the state's name), the defaults, the tag namespaces
-with a meaning, its kinds' capabilities (a behaviour declared, as rollup:
-its kinds and the fields that put a record under another, as declared), and
-its fields. --json adds schema: the JSON Schema of its
-stored front matter, whole (its x-quire-association keys, the fields that hold
-references, and its \$defs). A document store's own values are applied by the
-tool that keeps the type (wim for items, rsm for reports), never here." --arg "type" \
+to the category, never the state's name; a document has none), the defaults,
+each kind's lifecycle (its field and values), the tag namespaces with a
+meaning, its kinds' capabilities (a behaviour declared, as rollup: its kinds
+and its own keys) and its fields. --kind KIND: that kind's view (its fields,
+its required ones, its lifecycle and the capabilities it has; the kind of
+either type, the type then given or not). --json adds schema: the JSON
+Schema of its stored front matter, whole (x-quire-association, x-quire-kinds,
+\$defs; with --kind, the kind's properties). A document store's own values
+are applied by the tool that keeps the type, never here." --arg "[type]" \
+  --opt "--kind kind: One kind's view: its fields, lifecycle and capabilities" \
   --example "quire show item  # the item, as text" \
   --example "quire show item --json  # with its schema" \
-  --example "quire show report  # a report: no kinds, no workflow" \
-  --detail "name:Name title version# description kinds[] default_kind states[name,category] default_state categories[] tags[tag,on,means] capabilities{} fields[] schema{}:-"
+  --example "quire show --kind unit --json  # a unit: the document type's kind" \
+  --detail "name:Name title version# description kind kinds[] default_kind states[name,category] default_state categories[] lifecycle{} lifecycles{} tags[tag,on,means] capabilities{} required[] fields[] schema{}:-"
 anfs_config_declare
 cli_standard
 
@@ -84,67 +94,99 @@ complete_type() {
   [[ -z "$REPLY" ]] || printf '%s\n' $REPLY
 }
 
+complete_kind() {
+  local t
+  _quire_types
+  for t in $REPLY; do yq -r '.kinds[]' "$_QUIRE_DATA/$t.yml" 2>/dev/null; done
+  return 0
+}
+
+# Type <type>'s object (its two files: <type>.yml's values, the schema whole), one line of JSON on
+# stdout; 69 when its files are missing or do not read
+_quire_type_json() {
+  local type="$1"
+  [[ -f "$_QUIRE_DATA/$type.yml" ]] || anfs_fail 69 "$(anfs_display "$_QUIRE_DATA/$type.yml") is missing: install anfs/quire again (ppm install anfs/quire)"
+  yq ea -o json -I0 'select(fi == 0) as $t ireduce ({}; . * $t) | . as $t
+      | {"name": ($t.name // ""), "title": ($t.title // ""), "version": ($t.version // ""),
+         "description": (($t.description // "") | sub("\s+$"; "") | sub("\n"; " ")),
+         "kinds": ($t.kinds // []), "default_kind": ($t.default_kind // ""), "states": ($t.states // []),
+         "default_state": ($t.default_state // ""), "categories": ($t.categories // []),
+         "lifecycles": ($t.lifecycles // {}), "tags": ($t.tags // []), "capabilities": ($t.capabilities // {})}' \
+      "$_QUIRE_DATA/$type.yml" 2>/dev/null > "$_QUIRE_TMP.t" &&
+    yq -o json -I0 '.' "$_QUIRE_DATA/$type.schema.yml" 2>/dev/null > "$_QUIRE_TMP.s" &&
+    [[ -s "$_QUIRE_TMP.t" && -s "$_QUIRE_TMP.s" ]] &&
+    jq -c --slurpfile s "$_QUIRE_TMP.s" '. + {required: ($s[0].required // []), fields: ($s[0].properties // {} | keys_unsorted), schema: $s[0]}' "$_QUIRE_TMP.t" 2>/dev/null ||
+    anfs_fail 69 "the document type $type's files do not read: install anfs/quire again (ppm install anfs/quire)"
+}
+
+# jq: a type's object narrowed to one kind, $k (crag Q14: reflection over (type, kind)): its fields
+# those the kind has (x-quire-kinds), its required ones of them, its lifecycle, the capabilities
+# that name it (their kinds: [$k]); the schema's properties and required the same
+# shellcheck disable=SC2016
+_QUIRE_JQ_KIND='
+. as $t | ($t.schema.properties // {}) as $p
+| ($p | to_entries | map(select((.value["x-quire-kinds"] // null) == null or (.value["x-quire-kinds"] | index([$k])) != null)) | from_entries) as $kp
+| $t + {kind: $k, kinds: [$k], fields: ($kp | keys_unsorted),
+    required: (($t.schema.required // []) | map(select($kp[.] != null))),
+    lifecycle: ($t.lifecycles[$k] // {}), lifecycles: {},
+    capabilities: ($t.capabilities | with_entries(select((.value.kinds // []) | index([$k]) != null) | .value.kinds = [$k])),
+    schema: ($t.schema + {properties: $kp, required: (($t.schema.required // []) | map(select($kp[.] != null)))})}'
+
+cmd_list() {
+  local types t
+  _quire_types; types="$REPLY"
+  _quire_tmp
+  for t in $types; do
+    _quire_type_json "$t" | jq -r --arg us "$ANFS_US" '[.name, .title, (.kinds | join(" ")), (.version | tostring), .description] | join($us)'
+  done | anfs_table
+}
+
+_quire_tmp() {
+  _QUIRE_TMP=$(mktemp "${TMPDIR:-/tmp}/quire.XXXXXX")
+  trap 'rm -f -- "$_QUIRE_TMP" "$_QUIRE_TMP".*' EXIT
+}
+
 cmd_show() {
-  local type="$1" types t k v n c tag on means
+  local type="${1:-}" kind="${CLI_OPT[kind]:-}" types t json
   _quire_types; types="$REPLY"
   [[ -n "$types" ]] || anfs_fail 69 "$(anfs_display "$_QUIRE_DATA") has no document types: install anfs/quire again (ppm install anfs/quire)"
+  _quire_tmp
+  if [[ -z "$type" ]]; then
+    [[ -n "$kind" ]] || cli_usage_err "a type (one of ${types// /, }), or --kind"
+    # the kind's type: a kind is one type's
+    for t in $types; do
+      if _QK="$kind" yq -e '.kinds | contains([env(_QK)])' "$_QUIRE_DATA/$t.yml" >/dev/null 2>&1; then type="$t"; break; fi
+    done
+    [[ -n "$type" ]] || anfs_fail_next 1 "quire list" "no document type has the kind $kind"
+  fi
   [[ " $types " == *" $type "* ]] || anfs_fail_next 1 "quire show item" "no document type $type: one of ${types// /, }"
-  [[ -f "$_QUIRE_DATA/$type.yml" ]] || anfs_fail 69 "$(anfs_display "$_QUIRE_DATA/$type.yml") is missing: install anfs/quire again (ppm install anfs/quire)"
-  local -a kinds=() states=() cats=() tags=() fields=()
-  local name="" title="" version="" desc="" dkind="" dstate="" schema="" caps="{}" rows
-  # one yq over both files: a row per value, the schema as one line of JSON last
-  rows=$(yq ea -r '
-      (select(fi == 0) | "N\t" + (.name // "")),
-      (select(fi == 0) | "T\t" + (.title // "")),
-      (select(fi == 0) | "V\t" + ((.version // "") | tostring)),
-      (select(fi == 0) | "D\t" + ((.description // "") | sub("\s+$"; "") | sub("\n"; " "))),
-      (select(fi == 0) | .kinds[] | "K\t" + .),
-      (select(fi == 0) | "DK\t" + (.default_kind // "")),
-      (select(fi == 0) | .states[] | "S\t" + .name + "\t" + .category),
-      (select(fi == 0) | "DS\t" + (.default_state // "")),
-      (select(fi == 0) | .categories[] | "C\t" + .),
-      (select(fi == 0) | .tags[] | "G\t" + .tag + "\t" + .on + "\t" + .means),
-      (select(fi == 0) | "PJ\t" + ((.capabilities // {}) | @json)),
-      (select(fi == 1) | .properties | keys | .[] | "F\t" + .),
-      (select(fi == 1) | "J\t" + @json)' "$_QUIRE_DATA/$type.yml" "$_QUIRE_DATA/$type.schema.yml" 2>/dev/null) ||
-    anfs_fail 69 "the document type $type's files do not read: install anfs/quire again (ppm install anfs/quire)"
-  while IFS=$'\t' read -r t k v n; do
-    case "$t" in
-      N) name="$k" ;;
-      T) title="$k" ;;
-      V) version="$k" ;;
-      D) desc="$k" ;;
-      K) kinds+=("$k") ;;
-      DK) dkind="$k" ;;
-      S) states+=("$k$ANFS_US$v") ;;
-      DS) dstate="$k" ;;
-      C) cats+=("$k") ;;
-      G) tags+=("$k$ANFS_US$v$ANFS_US$n") ;;
-      PJ) caps="$k" ;;
-      F) fields+=("$k") ;;
-      J) schema="$k" ;;
+  json=$(_quire_type_json "$type")
+  if [[ -n "$kind" ]]; then
+    jq -e --arg k "$kind" '.kinds | index([$k]) != null' <<< "$json" >/dev/null ||
+      anfs_fail_next 1 "quire show $type" "the document type $type has no kind $kind: one of $(jq -r '.kinds | join(", ")' <<< "$json")"
+    json=$(jq -c --arg k "$kind" "$_QUIRE_JQ_KIND" <<< "$json")
+  fi
+  local tk k v n c tag on means
+  while IFS=$'\t' read -r tk k v n; do
+    case "$tk" in
+      f) anfs_field "$k" "$v" ;;
+      l) anfs_items "$k" ${v} ;;
+      s) anfs_entry states "$k" "$v" category="$v" ;;
+      g) anfs_entry tags "$k" "$n" on="$v" means="$n" ;;
+      b) anfs_block "$k" "$v" --json ;;
     esac
-  done <<< "$rows"
-  [[ -n "$schema" ]] || anfs_fail 69 "$(anfs_display "$_QUIRE_DATA/$type.schema.yml") does not read: install anfs/quire again (ppm install anfs/quire)"
-  anfs_field name "$name"
-  anfs_field title "$title"
-  anfs_field version "$version"
-  anfs_field description "$desc"
-  anfs_field default_kind "$dkind"
-  anfs_field default_state "$dstate"
-  anfs_items kinds "${kinds[@]}"
-  for t in "${states[@]}"; do
-    IFS="$ANFS_US" read -r k c <<< "$t"
-    anfs_entry states "$k" "$c" category="$c"
-  done
-  anfs_items categories "${cats[@]}"
-  for t in "${tags[@]}"; do
-    IFS="$ANFS_US" read -r tag on means <<< "$t"
-    anfs_entry tags "$tag" "$means" on="$on" means="$means"
-  done
-  anfs_block capabilities "$caps" --json
-  anfs_items fields "${fields[@]}"
-  anfs_block schema "$schema" --json
+  done < <(jq -r '(["name", "title", "version", "description", "kind", "default_kind", "default_state"][] as $k
+      | select(has($k)) | "f\t\($k)\t\(.[$k] // "" | tostring | gsub("[\t\n]"; " "))"),
+    "l\tkinds\t\(.kinds | join(" "))",
+    (.states[] | "s\t\(.name)\t\(.category)"),
+    "l\tcategories\t\(.categories | join(" "))",
+    (select(has("lifecycle")) | "b\tlifecycle\t\(.lifecycle | tojson)"),
+    (select((.lifecycles // {}) != {}) | "b\tlifecycles\t\(.lifecycles | tojson)"),
+    (.tags[] | "g\t\(.tag)\t\(.on | gsub("[\t\n]"; " "))\t\(.means | gsub("[\t\n]"; " "))"),
+    "b\tcapabilities\t\(.capabilities | tojson)",
+    "l\trequired\t\(.required | join(" "))",
+    "l\tfields\t\(.fields | join(" "))",
+    "b\tschema\t\(.schema | tojson)"' <<< "$json")
   anfs_detail
 }
 

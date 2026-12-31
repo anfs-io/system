@@ -84,7 +84,7 @@ ASSOC_KEYS="class_name inverse_of name external polymorphic kind same_kind"
   [ -z "$bad" ]
   # Rails' words, verbatim: seaside's Decided example; refs Q4's
   [ "$(jq -c '.properties.blocked_by_ids["x-quire-association"]' <<< "$s")" = '{"class_name":"item","name":"blocked_by","inverse_of":"blocks"}' ]
-  [ "$(jq -c '.properties.unit_id["x-quire-association"]' <<< "$s")" = '{"class_name":"unit","inverse_of":"items"}' ]
+  [ "$(jq -c '.properties.unit_id["x-quire-association"]' <<< "$s")" = '{"class_name":"document","kind":"unit","inverse_of":"items"}' ]
   [ "$(jq -c '.properties.refs["x-quire-association"]' <<< "$s")" = '{"external":true,"polymorphic":true}' ]
 }
 
@@ -99,10 +99,10 @@ ASSOC_KEYS="class_name inverse_of name external polymorphic kind same_kind"
   # crag Q2: plan, bug, idea and task may have epic_id; an epic's own group is its parent_id
   [ "$(jq -c '.properties.epic_id["x-quire-kinds"]' <<< "$s")" = '["plan","bug","idea","task"]' ]
   [ "$(jq -r '.properties.parent_id["x-quire-kinds"]' <<< "$s")" = null ]
-  # every x-quire-kinds names kinds of the type; kind names one; an epic needs no unit
-  bad=$(jq -r --argjson k "$(jq -c '.kinds' <<< "$t")" '.properties | to_entries[]
-    | ((.value["x-quire-kinds"] // [])[], (.value["x-quire-association"].kind // empty))
-    | select(. as $x | $k | index($x) | not)' <<< "$s")
+  # every x-quire-kinds names kinds of the type; an association's kind one of its class_name's
+  bad=$(jq -r --argjson k "$(jq -c '.kinds' <<< "$t")" --argjson d "$(type_json document | jq -c .kinds)" '.properties | to_entries[]
+    | ((.value["x-quire-kinds"] // [])[] | select(. as $x | $k | index($x) | not)),
+      (.value["x-quire-association"] // {} | select(.kind) | . as $a | select((if $a.class_name == "document" then $d else $k end) | index([$a.kind]) | not) | $a.kind)' <<< "$s")
   [ -z "$bad" ]
   [ "$(jq -r '.required | index("unit_id")' <<< "$s")" = null ]
 }
@@ -144,13 +144,13 @@ ASSOC_KEYS="class_name inverse_of name external polymorphic kind same_kind"
 
 @test "the files: a pair a type, <type>.schema.yml and <type>.yml, each read as YAML" {
   local f t
-  for t in item report; do
+  for t in document item report; do
     for f in "$DATA/$t.schema.yml" "$DATA/$t.yml"; do
       yq -e 'type == "!!map"' "$f" >/dev/null || { echo "$f: not a YAML map" >&2; return 1; }
     done
   done
   [ "$(find "$DATA" -type f | sed 's|.*/||' | LC_ALL=C sort | tr '\n' ' ')" = \
-    "item.schema.yml item.yml report.schema.yml report.yml " ]
+    "document.schema.yml document.yml item.schema.yml item.yml report.schema.yml report.yml " ]
 }
 
 @test "the report's schema reads in anfs_schema_check: a report rsm writes has no error, a bad one is refused" {
@@ -217,4 +217,27 @@ ASSOC_KEYS="class_name inverse_of name external polymorphic kind same_kind"
   schema=$(schema_json report | jq -r '.properties | keys[]' | LC_ALL=C sort | tr '\n' ' ')
   [ -n "$table" ]
   [ "$table" = "$schema" ]
+}
+
+@test "the document: every property described; x-quire-kinds, lifecycles and capabilities name its kinds; a lifecycle's field is the kind's" {
+  local s t bad
+  s=$(schema_json document)
+  t=$(type_json document)
+  bad=$(jq -r '.properties | to_entries[] | select((.value.description // "") == "") | .key' <<< "$s")
+  [ -z "$bad" ]
+  [ "$(jq -c '.properties.type.enum' <<< "$s")" = '["document"]' ]
+  [ "$(jq -r '.properties.kind.enum' <<< "$s")" = null ]
+  bad=$(jq -r --argjson k "$(jq -c '.kinds' <<< "$t")" '.properties | to_entries[] | (.value["x-quire-kinds"] // [])[] | select(. as $x | $k | index([$x]) | not)' <<< "$s")
+  [ -z "$bad" ]
+  bad=$(jq -r '.kinds as $k | ((.lifecycles | keys[]), (.capabilities[] | .kinds[])) | select(. as $x | $k | index([$x]) | not)' <<< "$t")
+  [ -z "$bad" ]
+  # a lifecycle's field is a field its kind has, a string
+  bad=$(jq -r --argjson s "$s" '.lifecycles | to_entries[] | .key as $k | .value.field as $f | $s.properties[$f] as $p
+    | select($p == null or ($p.type != "string") or (($p["x-quire-kinds"] // [$k]) | index([$k]) | not)) | "\($k).\($f)"' <<< "$t")
+  [ -z "$bad" ]
+  # a generated kind names its tool; a part names the kind it is of
+  [ "$(jq -r '.capabilities.generated | (.kinds | sort) == (.by | keys | sort)' <<< "$t")" = true ]
+  [ "$(jq -r '.capabilities.part.of as $o | .kinds | index([$o]) != null' <<< "$t")" = true ]
+  # a kind is one type's: none of the item's is the document's
+  [ "$(jq -n --argjson a "$(jq -c .kinds <<< "$t")" --argjson b "$(type_json item | jq -c .kinds)" '$a - ($a - $b) | length')" = 0 ]
 }

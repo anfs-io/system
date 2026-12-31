@@ -21,6 +21,9 @@
 # x-quire-inherit: <field>: a record with no value of its own has the value of the record that
 # <field> names, up the chain (crag Q2: a subtask inherits its parent's epic); derived, never
 # written. Its own value, when it has one, stands.
+#
+# x-quire-writer: person: the field is the person's alone to write (an agent's write refused: OKF's
+# verified, the person's reviews).
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://anfs.io/quire/1/item.schema.json
 title: Item
@@ -54,7 +57,7 @@ properties:
   unit_id:
     description: The unit it belongs to, a unit's id.
     type: string
-    x-quire-association: {class_name: unit, inverse_of: items}
+    x-quire-association: {class_name: document, kind: unit, inverse_of: items}
   epic_id:
     description: The epic it is in, the narrowest (a child epic, when its epic has them); an item of kind epic.
     $ref: "#/$defs/id"
@@ -119,13 +122,14 @@ properties:
       by: {type: string}
       at: {type: string}
   verified:
-    description: The person's reviews, OKF's list of events.
+    description: The person's reviews, OKF's list of events; the person's alone to add.
     type: array
     items:
       type: object
       properties:
         by: {type: string}
         at: {type: string}
+    x-quire-writer: person
   tags:
     description: Free words; the namespaces with a meaning are the document type's tags.
     type: array

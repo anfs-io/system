@@ -19,11 +19,27 @@ states:
 default_state: draft
 categories: [open, active, done, dropped]
 # The behaviours of the type's kinds (crag Q10, Q5), declared here and never keyed by a kind's name
-# in a tool. rollup: a record of these kinds is done when every record under it is done or
-# dropped, its progress (n/m) counted over them, never written; a record is under the first record
-# its under: fields name (in that order, an inherited value included: x-quire-inherit), and so on
-# up; a record of a rollup kind is counted by none (its own are)
+# in a tool:
+#   workflow  its states, each in a category, blocking (blocked_by_ids), the queue (what can start),
+#             waiting on the person (needs), progress from git
+#   log       its ## Log, newest first (FORMAT.md 2.5), a line added by the tool (log create)
+#   sections  a record whose kind is changed to one of these is given the sections of that kind
+#             it lacks (a heading and a placeholder each), before its ## Log
+#   rollup    a record of these kinds is done when every record under it is done or dropped, its
+#             progress (n/m) counted over them, never written; a record is under the first record
+#             its under: fields name (in that order, an inherited value included: x-quire-inherit),
+#             and so on up; a record of a rollup kind is counted by none (its own are)
 capabilities:
+  workflow:
+    kinds: [plan, bug, idea, task, epic]
+  log:
+    kinds: [plan, bug, idea, task, epic]
+  sections:
+    kinds: [plan]
+    plan:
+      - {heading: Spec, text: "Acceptance (to write): When ..., the tool shall ..."}
+      - {heading: Plan, text: "(to write: the approach, the files to read first, the test spec)"}
+      - {heading: Tasks, text: "- [ ] T001 (to write)"}
   rollup:
     kinds: [epic]
     under: [epic_id, parent_id]

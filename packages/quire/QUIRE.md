@@ -1,31 +1,49 @@
-# Quire 2: items and reports
+# Quire 3: two document types, item and document
 
 Quire is anfs's standard set of **document types**: what a document store's records mean, their
 fields, the values each may take and their workflow, whichever tool shows them and whichever
 document store keeps them. It says what a record means, never where it is or how its bytes are
 written: that is the store engine's (dsm, over git and Markdown; FORMAT.md is Quire's encoding
-there). Quire 1 covered **items** (FORMAT.md 2.3-2.5); Quire 2 adds **reports** (rsm's, below).
-The other families (units, questions, references' resolving, attachments, releases and the rest)
-stay their tools' until their rounds (pasture, anfs-s38n0, section 7; scholar, anfs-9w5zq, Q12:
-releases next).
+there). There are two types (crag, anfs-e1zqi, Q14), and every sort of record is a **kind** of one:
+
+- **item** (`type: item`): the work, with the workflow (states in categories, blocking, the
+  queue, done): its kinds task, bug, plan, idea and epic.
+- **document** (`type: document`): everything else, with no workflow: its kinds unit (the word
+  decided is component: anfs-ootps, its rename deferred), the unit's parts feature and decision,
+  report, release, context, glossary, adr, standard, guide, note, research, review, findings,
+  roadmap and deliverable. A kind may have a **lifecycle**, a field and its values (an ADR
+  proposed to accepted, a unit idea to dropped).
+
+`type:` is the document type, as OKF names it; `kind:` the sort of record inside it (STI's role,
+Q13). A new sort of record is an item kind when it moves through the workflow, a document kind when
+it does not; either costs a line of `<type>.yml` and its fields in the schema, never code: the
+tools read (type, kind) by reflection, through core's library (`lib/anfs/quire.sh`) and its SDK
+twin (`Anfs::Model`). `report` is still a type of its own until rsm writes its reports as
+`type: document, kind: report` (treasure, anfs-ax51s): its fields are the report kind's, the two
+kept equal by `tests/type.bats`; the documents' records move onto the document type with their
+tools (okra, garden, daybreak; units with wim: `wim migrate`).
 
 **The one source** is this package's data, never a copy, a pair of files a type:
 
 - `<type>.schema.yml`: the JSON Schema (2020-12, written in YAML) of a record's stored front
-  matter, every field with its type, whether it is required, its shape and its description.
+  matter, every field with its type, whether it is required, its shape, its description and the
+  kinds that have it (`x-quire-kinds`).
 - `<type>.yml`: the standard document type, the values those fields take: its kinds, its
-  workflow states each in a category, the defaults, the tag namespaces with a meaning.
+  workflow states each in a category (an item's), its kinds' lifecycles (a document's), the
+  defaults, the tag namespaces with a meaning, its kinds' capabilities.
 
-Both are read through one command, `quire show <type>` (`--json` has the schema whole), never
-their files: the tool that keeps a type reads Quire through it (wim for items, rsm for reports),
-and its clients (the ui, the SDK's models) read the type through that tool (core AGENTS.md, "The
-document layers").
+Both are read through one command, `quire show [<type>] [--kind <kind>]` (`--json` has the schema
+whole; `--kind` one kind's view: its fields, its required ones, its lifecycle and the capabilities
+naming it), and `quire list` names the types, never their files: the tool that keeps a type reads
+Quire through core's library, and its clients (the ui, the SDK's models) read the type through
+that tool (`wim type show`; core AGENTS.md, "The document layers").
 
 ## Records in git
 
-Every record a Quire document type keeps in git is `<type's plural>/<id>-<slug>.md`: the type's
-directory (`items/`, `reports/`), the id the store engine gave it, then a slug for people browsing
-the repository. The id is the record's key and holds no meaning; the slug is never read: tools go
+Every record with an id of the store engine's is `<its kind's directory>/<id>-<slug>.md` (`items/`,
+`reports/`), the id the store engine gave it, then a slug for people browsing the repository; a
+unit is `units/<its name>.md`; a part is in its record's file; any other document's place is
+FORMAT.md 2.9's. The id is the record's key and holds no meaning; the slug is never read: tools go
 by the front matter's `id`, and a file renamed keeps its record.
 
 ## The item
@@ -186,8 +204,33 @@ name no record of a store: plain values.
   the item), backlinks; a report's name, an item's reports.
 - **The store engine's**: `path`, `sections`, `url`, `files`, `links_to`, the id's grammar, where a
   record's file is and how its front matter is written.
-- **Not yet**: units and their catalogs (FORMAT.md 2.2, 2.7), questions (2.10), references'
-  resolving and attachments.
+- **Not yet**: questions (2.10), notices (2.12), references' resolving.
+
+## The document
+
+A document is a record that is not work (crag Q14): its kind one of `document.yml`'s, its fields
+those of `document.schema.yml` its kind has (`x-quire-kinds`), its lifecycle (when its kind has one)
+`lifecycles.<kind>`'s field and values. Every document has `type` and `kind`; what each kind keeps:
+
+| Kind | Its own fields | Lifecycle | Capabilities |
+|---|---|---|---|
+| `unit` | `objective`, `state` | `state`: idea, active, paused, dropped | `index` (its items, by `unit_id`) |
+| `feature` | `slug`, `item_id`, `priority`, `area`, `what`, `ref`, `deferred`, `done`, `unit_id` | | `part` of a unit |
+| `decision` | `date`, `by`, `supersedes`, `ref`, `unit_id` | `status`: accepted, superseded | `part` of a unit |
+| `report` | the report's (below) | | `generated` by rsm |
+| `release` | `release`, `version`, `tag`, `resource`, `window`, `parts`, `gate`, `artifacts`, `steps`, `frozen` | | `generated` by vrm |
+| `context` | `space`, `space_id`, `store`, `definition`, `window`, `digest`, `summary`, `facts` | | `generated` by cxm |
+| `adr` | `decision_makers`, `superseded_ids`, `superseded_by` | `status`: proposed, accepted, rejected, deprecated, superseded | `frozen` when accepted |
+| `standard` | `decision_ids`, `superseded_ids`, `superseded_by` | `status`: draft, stable, deprecated | |
+| `guide` | `decision_ids` | `status`: draft, stable, deprecated | |
+| `note`, `roadmap`, `deliverable` | | `status`: draft, stable, deprecated | |
+| `research`, `review`, `findings` | | | `attached` |
+| `glossary` | | | |
+
+Every kind but a unit may have `unit_id` (a standard's owner); every kind `id`, `title`,
+`description`, `created_at`, `item_ids`, `generated`, `verified`, `tags` and `refs`. The keys a
+generated kind's tool writes are as it writes them today (a context's `space` and `store`); a
+key changes only by a migration.
 
 ## Associations: x-quire-association
 
@@ -197,7 +240,7 @@ ignores; the `quire` namespace keeps it apart from other tools' keys. Its keys a
 
 | Key | What it says |
 |---|---|
-| `class_name` | the target's document type (`item`, `unit`) |
+| `class_name` | the target's document type (`item`, `document`) |
 | `inverse_of` | the inverse association's name (never a field: an inverse is derived) |
 | `name` | the association's name, only when it is not the field's without `_id` or `_ids` |
 | `external` | its values point into other stores, each an `external_ref`, `{store_id, record_id}` |
@@ -205,7 +248,8 @@ ignores; the `quire` namespace keeps it apart from other tools' keys. Its keys a
 | `kind` | the target is of this kind of its type (STI's role: `epic_id`'s `epic`), checked on write |
 | `same_kind` | the target is of the record's own kind (a self-reference, `parent_id`); a chain back to the record is refused |
 
-Beside it, `x-quire-kinds: [<kind>...]` on a field: the kinds that have it (none: every kind);
+Beside it, `x-quire-kinds: [<kind>...]` on a field: the kinds that have it (none: every kind), the
+kinds of its own type;
 and `x-quire-inherit: <field>`: a record with no value of its own has the value of the record that
 `<field>` names, up the chain (`epic_id`'s `parent_id`: a subtask is in its parent's epic; crag
 Q2), derived by the tool, never written, and present to a store's `validates`.
@@ -213,7 +257,7 @@ Q2), derived by the tool, never written, and present to a store's `validates`.
 ## Capabilities
 
 A type's `<type>.yml` declares its kinds' behaviours as **capabilities** (crag Q10), so a tool
-binds to the capability, never to a kind's name:
+binds to the capability, never to a kind's name; each names the kinds that have it:
 
 ```yaml
 capabilities:
@@ -222,18 +266,42 @@ capabilities:
     under: [epic_id, parent_id]
 ```
 
+The item's:
+
+- `workflow`: its states, each in a category, blocking (`blocked_by_ids`), the queue (what can
+  start), waiting on the person (`needs`) and progress from git.
+- `log`: its `## Log`, newest first (FORMAT.md 2.5), a line added by the tool (`wim log create`).
+- `sections`: a record whose kind is changed to one of these is given that kind's sections it
+  lacks (a heading and a placeholder each, before its log): a plan's Spec, Plan and Tasks.
 - `rollup`: a record of these kinds is done when every record under it is done or dropped (none
   under it: not done), its progress `n/m` counted over them, both derived and never written
   (crag Q5: the person sets its intent, an open state or dropped; a done set by hand is refused).
   A record is under the first record its `under:` fields name, in that order (an inherited value
   included), and so on up; a record of a rollup kind counts none of its own (its records count).
 
+The document's:
+
+- `generated` (`by:` each kind's tool): written by its tool alone (report: rsm, release: vrm,
+  context: cxm); the generic verbs refuse to change one, naming the tool (yardstick Q1).
+- `attached`: a snapshot of the work it serves, an item's or a unit's attachment (FORMAT.md 2.9.1).
+- `frozen` (`when:` its lifecycle's values): its body is not edited once there (an accepted ADR).
+- `index` (`type:`, `by:`): the records of that type naming it in that field (a unit's items, by
+  `unit_id`), listed in its body by the tool that keeps it and counted (`items_count`,
+  `open_count`, `done_count`, derived).
+- `part` (`of:`): a part of a record of that kind (a unit's feature, a row of its catalog; its
+  decision, its `D<n>`), its id `<that record's id>#<its own>`, written through that record.
+
 `quire show <type> --json` gives them as `capabilities`.
+
+## x-quire-writer
+
+`x-quire-writer: person` on a field: the person's alone to write (OKF's `verified`, the person's
+reviews); a tool refuses an agent's write of it (77), as `wim update <id> verified=...` does.
 
 The macro is never declared: it comes from the field's shape. An id is `belongs_to`; an array of
 ids has many by ids; their inverses are has many, and has many by who lists me. The item declares:
 
-- `unit_id`: `{class_name: unit, inverse_of: items}`
+- `unit_id`: `{class_name: document, kind: unit, inverse_of: items}`
 - `epic_id`: `{class_name: item, kind: epic, inverse_of: items}`, `x-quire-kinds: [plan, bug, idea,
   task]`: an epic's `items`
 - `parent_id`: `{class_name: item, same_kind: true, name: parent, inverse_of: children}`

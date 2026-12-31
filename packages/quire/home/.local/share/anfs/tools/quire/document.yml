@@ -1,0 +1,66 @@
+# Quire 3: the standard document type document (QUIRE.md, "The document"), the values its fields
+# take. Its fields are document.schema.yml's; `quire show document` gives both, `--kind <kind>`
+# one kind's. Every sort of record a store holds that is not work is a kind of it (crag Q14): a
+# kind costs a line here and its fields in the schema, never code. A document has no workflow (the
+# item type's alone): its kinds may each have a lifecycle, a field and its values.
+name: document
+title: Document
+version: 1
+description: >-
+  What a document store holds that is not work: a unit and the features and decisions in it, a
+  report, a release, a context, the glossary, an ADR, a standard, a guide, a note, an item's
+  research, review or findings, a roadmap; each a kind, its lifecycle its own, no workflow.
+# unit: the word decided is component (anfs-ootps, its rename deferred: a schema, a migration and
+# labels, after this). feature and decision are a unit's parts (capabilities.part)
+kinds: [unit, feature, decision, report, release, context, glossary, adr, standard, guide, note,
+  research, review, findings, roadmap, deliverable]
+default_kind: note
+# A kind's lifecycle (crag Q14): the field that holds it and its values, in order; a kind not
+# here has none (a snapshot's lifecycle is its item's; a generated record's is its tool's)
+lifecycles:
+  unit: {field: state, values: [idea, active, paused, dropped]}
+  decision: {field: status, values: [accepted, superseded]}
+  adr: {field: status, values: [proposed, accepted, rejected, deprecated, superseded]}
+  standard: {field: status, values: [draft, stable, deprecated]}
+  guide: {field: status, values: [draft, stable, deprecated]}
+  note: {field: status, values: [draft, stable, deprecated]}
+  roadmap: {field: status, values: [draft, stable, deprecated]}
+  deliverable: {field: status, values: [draft, stable, deprecated]}
+# No workflow: the item type's states, their categories, blocking and the queue are its own
+states: []
+categories: []
+# The behaviours of the type's kinds (crag Q10), declared here and never keyed by a kind's name in
+# a tool:
+#   generated  written by its tool alone (by: the tool of each kind), never by the generic verbs:
+#              an update is refused, naming the tool (yardstick Q1)
+#   attached   a snapshot of the work it serves, an item's or a unit's attachment (FORMAT.md 2.9.1)
+#   frozen     its body is not edited once its lifecycle is at one of these values (an accepted
+#              ADR): only its front matter may change
+#   index      the records of type of that name it in field by, listed in its body (generated, by
+#              the tool that keeps it) and counted (items_count, open_count, done_count: derived)
+#   part       a part of a record of kind of (a unit's feature catalog row, its decision), its id
+#              <that record's id>#<its own>, written through that record's file
+capabilities:
+  generated:
+    kinds: [report, release, context]
+    by: {report: rsm, release: vrm, context: cxm}
+  attached:
+    kinds: [research, review, findings]
+  frozen:
+    kinds: [adr]
+    when: [accepted]
+  index:
+    kinds: [unit]
+    type: item
+    by: unit_id
+  part:
+    kinds: [feature, decision]
+    of: unit
+# The tag namespaces with a meaning (FORMAT.md 2.8), every other tag the store's own
+tags:
+  - tag: area/<x>
+    on: a unit, the product areas it has
+    means: a grouping inside a unit
+  - tag: proposal
+    on: a note
+    means: a legacy standalone proposal (FORMAT.md 2.9.1)

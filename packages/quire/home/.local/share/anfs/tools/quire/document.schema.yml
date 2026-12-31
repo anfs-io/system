@@ -1,0 +1,401 @@
+# Quire 3: a document's stored front matter (QUIRE.md, "The document"; FORMAT.md 2.9 its encoding),
+# every kind's fields in one schema (crag Q14): a field a kind has is declared once, with
+# x-quire-kinds the kinds that have it (none: every kind). JSON Schema 2020-12, written in YAML;
+# `quire show document --json` gives it as JSON under `schema`, `--kind <kind>` one kind's fields.
+# The one source of what a document's fields are: the tools read it through that command, never
+# this file. x-quire-association, x-quire-kinds and x-quire-inherit are item.schema.yml's.
+#
+# A kind's lifecycle (its field and values) is document.yml's, never an enum here, as an item's
+# states are item.yml's. The keys a generated kind's tool writes (report: rsm; release: vrm;
+# context: cxm) are as that tool writes them today: a record's keys change only by a migration.
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://anfs.io/quire/3/document.schema.json
+title: Document
+description: >-
+  What a document store holds that is not work, each sort a kind: its stored front matter. What is
+  derived (what names it, its successor, a unit's items and counts) is the tool's, never stored.
+type: object
+required: [type, kind]
+additionalProperties: true
+properties:
+  type:
+    description: The record's type, always document.
+    type: string
+    enum: [document]
+  kind:
+    description: What sort of document it is, one of the document type's kinds (unit, report, adr, note, ...).
+    type: string
+    minLength: 1
+  id:
+    description: >-
+      Its id: a unit's its name (its file's), a generated record's the store engine's (FORMAT.md
+      2.4), a part's <its record's id>#<its own>; a standalone document's identity is its path.
+    $ref: "#/$defs/id"
+  title:
+    description: What it is, one line of at most 100 characters (else its heading, else its file's name).
+    type: string
+    minLength: 1
+    maxLength: 100
+  description:
+    description: One sentence; for research, a review or findings, what it concluded.
+    type: string
+  created_at:
+    description: When it was decided or written, ISO 8601 with its offset.
+    type: string
+    format: date-time
+  status:
+    description: Its lifecycle's value, for a kind whose lifecycle is status (document.yml's lifecycles).
+    type: string
+    minLength: 1
+    x-quire-kinds: [decision, adr, standard, guide, note, roadmap, deliverable]
+  state:
+    description: A unit's lifecycle, one of its values (document.yml's lifecycles.unit).
+    type: string
+    minLength: 1
+    x-quire-kinds: [unit]
+  objective:
+    description: What the unit is for, one sentence.
+    type: string
+    minLength: 1
+    x-quire-kinds: [unit]
+  unit_id:
+    description: The unit it belongs to (a standard's owner; a part's, the unit it is a part of).
+    type: string
+    x-quire-association: {class_name: document, kind: unit, inverse_of: documents}
+    x-quire-kinds: [feature, decision, glossary, adr, standard, guide, note, research, review, findings, roadmap, deliverable]
+  item_ids:
+    description: The items it concerns or came from (a report's, those done and dropped in its window).
+    type: array
+    items: {$ref: "#/$defs/id"}
+    x-quire-association: {class_name: item, inverse_of: documents}
+  decision_ids:
+    description: What justifies it, ADRs' paths and units' decisions (units/<unit>.md#d<n>).
+    type: array
+    items: {type: string, minLength: 1}
+    x-quire-kinds: [standard, guide]
+  superseded_ids:
+    description: The documents it replaces, on the newer one, their paths from the store's root.
+    type: array
+    items: {type: string, minLength: 1}
+    x-quire-kinds: [adr, standard]
+  superseded_by:
+    description: The document that replaces it (OKF's, on the older one), derived when absent.
+    type: string
+    x-quire-kinds: [adr, standard]
+  decision_makers:
+    description: Who made the decision (MADR's decision-makers), actors.
+    type: array
+    items: {type: string}
+    x-quire-kinds: [adr]
+  generated:
+    description: Who wrote it and when it last changed meaningfully, OKF's map.
+    type: object
+    properties:
+      by: {type: string}
+      at: {type: string}
+  verified:
+    description: The person's reviews, OKF's list of events; the person's alone to add.
+    type: array
+    items:
+      type: object
+      properties:
+        by: {type: string}
+        at: {type: string}
+    x-quire-writer: person
+  tags:
+    description: Free words; the namespaces with a meaning are the document type's tags.
+    type: array
+    items: {type: string}
+  refs:
+    description: The records it names, of any kind, in this store or another (FORMAT.md 2.11).
+    type: array
+    items:
+      anyOf:
+        - {$ref: "#/$defs/external_ref"}
+        - {type: string, minLength: 1}
+    x-quire-association: {external: true, polymorphic: true}
+  # --- a unit's parts: a feature (a row of its catalog, FORMAT.md 2.7), a decision (its D<n>, 3) ---
+  slug:
+    description: A feature's slug, plain and unique in its unit; its id is <unit>#<slug>.
+    type: string
+    pattern: "^[a-z0-9][a-z0-9-]*$"
+    x-quire-kinds: [feature]
+  item_id:
+    description: The item that builds the feature, none yet when absent.
+    $ref: "#/$defs/id"
+    x-quire-association: {class_name: item, inverse_of: features}
+    x-quire-kinds: [feature]
+  priority:
+    description: The feature's priority, 0 the highest to 4 (the row's P cell).
+    type: integer
+    minimum: 0
+    maximum: 4
+    x-quire-kinds: [feature]
+  area:
+    description: The feature's area, one the unit declares (area/<x>).
+    type: string
+    x-quire-kinds: [feature]
+  what:
+    description: What the feature is, a sentence (the row's What cell).
+    type: string
+    x-quire-kinds: [feature]
+  ref:
+    description: >-
+      A feature's: where it was surveyed from; a decision's: its place (units/<unit>.md#d<n>).
+    type: string
+    x-quire-kinds: [feature, decision]
+  deferred:
+    description: The feature is put off on purpose (its row's Deferred).
+    type: boolean
+    x-quire-kinds: [feature]
+  done:
+    description: The feature is built (its row's ✓).
+    type: boolean
+    x-quire-kinds: [feature]
+  date:
+    description: When the decision was made, a date.
+    type: string
+    format: date
+    x-quire-kinds: [decision]
+  by:
+    description: Who made the decision.
+    type: string
+    x-quire-kinds: [decision]
+  supersedes:
+    description: The decisions it supersedes, by their place.
+    type: array
+    items: {type: string, minLength: 1}
+    x-quire-kinds: [decision]
+  # --- a report's (rsm's; QUIRE.md, "The report") ---
+  report_definition:
+    description: >-
+      The report definition it ran, <source>/<name> (anfs/release-notes): a source's resource, a
+      plain value.
+    type: string
+    minLength: 1
+    x-quire-kinds: [report]
+  entry:
+    description: The entry of its space's rsm.reports it ran for (a row of space.yml, a plain value).
+    type: string
+    minLength: 1
+    x-quire-kinds: [report]
+  space_id:
+    description: The space it is about, by its id (anfs/technical).
+    type: string
+    minLength: 1
+    x-quire-kinds: [report, context]
+  store_id:
+    description: The document store it is written in, by the store's id (FORMAT.md 2.11's store_id).
+    type: string
+    minLength: 1
+    x-quire-kinds: [report]
+  audience:
+    description: The role its narrative is written for, a seat's (owner by default).
+    type: string
+    x-quire-kinds: [report]
+  window_from_at:
+    description: Its window's start, ISO 8601 with its offset; where the last report of its entry ended.
+    type: string
+    format: date-time
+    x-quire-kinds: [report]
+  window_from_commits:
+    description: Each repository's commit at its window's start, by the repository's label.
+    $ref: "#/$defs/commits"
+    x-quire-kinds: [report]
+  window_to_at:
+    description: Its window's end, ISO 8601 with its offset; where the next report of its entry starts.
+    type: string
+    format: date-time
+    x-quire-kinds: [report]
+  window_to_commits:
+    description: Each repository's commit at its window's end, by the repository's label.
+    $ref: "#/$defs/commits"
+    x-quire-kinds: [report]
+  done_item_ids:
+    description: The items done in its window, the claims it checked.
+    type: array
+    items: {$ref: "#/$defs/id"}
+    x-quire-association: {class_name: item}
+    x-quire-kinds: [report]
+  dropped_item_ids:
+    description: The items dropped in its window.
+    type: array
+    items: {$ref: "#/$defs/id"}
+    x-quire-association: {class_name: item}
+    x-quire-kinds: [report]
+  added_item_ids:
+    description: The items added in its window.
+    type: array
+    items: {$ref: "#/$defs/id"}
+    x-quire-association: {class_name: item}
+    x-quire-kinds: [report]
+  decisions_count: {description: The decisions recorded in its window., type: integer, minimum: 0, x-quire-kinds: [report]}
+  claims_count:
+    description: The items claimed done in its window, a rollup's child spaces' added.
+    type: integer
+    minimum: 0
+    x-quire-kinds: [report]
+  backed_count:
+    description: "The claims a commit names (Dsm-Item:), beyond the item's own record."
+    type: integer
+    minimum: 0
+    x-quire-kinds: [report]
+  commits_count:
+    description: The commits of its window, in the repositories it reads.
+    type: integer
+    minimum: 0
+    x-quire-kinds: [report]
+  trailered_count:
+    description: "The commits of its window with a Dsm-Item: trailer."
+    type: integer
+    minimum: 0
+    x-quire-kinds: [report]
+  blocking_count: {description: Its findings of blocking weight., type: integer, minimum: 0, x-quire-kinds: [report]}
+  minor_count: {description: Its findings of minor weight., type: integer, minimum: 0, x-quire-kinds: [report]}
+  findings:
+    description: What the reconcile found, each a check, its weight, its subject, what it found and its one fix.
+    type: array
+    items: {$ref: "#/$defs/finding"}
+    x-quire-kinds: [report]
+  missed_findings:
+    description: The last report's window reconciled again, its findings (check:subject) that report did not list.
+    type: array
+    items: {type: string, minLength: 1}
+    x-quire-kinds: [report]
+  claim_accuracy:
+    description: "The claims backed by a commit, of the claims, 0 to 1 (null: no claim)."
+    $ref: "#/$defs/ratio"
+    x-quire-kinds: [report]
+  docs_accuracy:
+    description: The documents checked that hold, 0 to 1 (null until documents are checked).
+    $ref: "#/$defs/ratio"
+    x-quire-kinds: [report]
+  coverage:
+    description: "The commits with a trailer, of the commits, 0 to 1 (null: no commit)."
+    $ref: "#/$defs/ratio"
+    x-quire-kinds: [report]
+  misses_count:
+    description: How many findings the last report missed (missed_findings).
+    type: integer
+    minimum: 0
+    x-quire-kinds: [report]
+  docs_checked:
+    description: The documents its checks read, by path.
+    type: array
+    items: {type: string}
+    x-quire-kinds: [report]
+  child_report_ids:
+    description: "A rollup's: the reports of its child spaces it read, each a store and an id."
+    type: array
+    items: {$ref: "#/$defs/external_ref"}
+    x-quire-association: {class_name: document, kind: report, external: true}
+    x-quire-kinds: [report]
+  # --- a release's (vrm's), as vrm writes it ---
+  release:
+    description: The release's name (anfs), its release.yml's.
+    type: string
+    minLength: 1
+    x-quire-kinds: [release]
+  version:
+    description: The version it released.
+    type: string
+    minLength: 1
+    x-quire-kinds: [release]
+  tag:
+    description: The tag its parts were given (v0.52.0).
+    type: string
+    x-quire-kinds: [release]
+  resource:
+    description: The release.yml it was cut from, by path.
+    type: string
+    x-quire-kinds: [release]
+  window:
+    description: "Its window: from and to, each a time, a version and each repository's commit (a context's: its facts' window)."
+    type: object
+    x-quire-kinds: [release, context]
+  parts:
+    description: Each part released, its repository, branch, commits and tag.
+    type: array
+    items: {type: object}
+    x-quire-kinds: [release]
+  gate:
+    description: The gate's outcome, its counts and findings.
+    type: object
+    x-quire-kinds: [release]
+  artifacts:
+    description: What it built, by part.
+    x-quire-kinds: [release]
+  steps:
+    description: Every step's outcome, in order.
+    type: array
+    items: {type: object}
+    x-quire-kinds: [release]
+  frozen:
+    description: When its record was frozen, ISO 8601 with its offset.
+    type: string
+    x-quire-kinds: [release]
+  # --- a context's (cxm's), as cxm writes it ---
+  space:
+    description: The space it is the context of, by its id.
+    type: string
+    x-quire-kinds: [context]
+  store:
+    description: The document store of its space, by the store's id.
+    type: string
+    x-quire-kinds: [context]
+  definition:
+    description: What it was gathered from (its space.yml).
+    type: object
+    x-quire-kinds: [context]
+  digest:
+    description: The digest of its facts; a new record is written only when it changed.
+    type: string
+    x-quire-kinds: [context]
+  summary:
+    description: Its summary, written by an agent or taken from the space's AGENTS.md.
+    type: object
+    x-quire-kinds: [context]
+  facts:
+    description: The facts of its window.
+    type: object
+    x-quire-kinds: [context]
+$defs:
+  id:
+    description: A record's id in its document store, unique there, stable and never reused.
+    type: string
+    minLength: 1
+  external_ref:
+    description: A record of another document store, its store id and its id there (FORMAT.md 2.11).
+    type: object
+    required: [store_id, record_id]
+    additionalProperties: false
+    properties:
+      store_id: {type: string, minLength: 1}
+      record_id: {type: string, minLength: 1}
+  ratio:
+    description: A share from 0 to 1, two places; null when there is nothing to share.
+    oneOf:
+      - {type: number, minimum: 0, maximum: 1}
+      - {type: "null"}
+  commits:
+    description: A repository's commit (its short sha) by the repository's label.
+    type: object
+    additionalProperties: {type: string, minLength: 1}
+  finding:
+    description: One finding of the reconcile.
+    type: object
+    required: [check, severity, subject]
+    properties:
+      check:
+        description: What found it, one of the report type's checks.
+        type: string
+        enum: [claim, untrailered, unknown-item, undocumented, silent, narrative]
+      severity:
+        description: Its weight, one of the report type's severities.
+        type: string
+        enum: [blocking, minor]
+      subject:
+        description: "What it is about: an item, a repository, a child space."
+        type: string
+      detail: {description: What was found., type: string}
+      fix: {description: The one fix., type: string}
