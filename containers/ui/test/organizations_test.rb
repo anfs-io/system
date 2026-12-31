@@ -14,7 +14,7 @@ module OrgFixtures
       "ui" => false, "sources" => [] }
   ].freeze
 
-  # `anfs catalog list <kind> --json`'s rows, as core writes them
+  # `anfs catalog list --json`'s rows, as core writes them
   def self.catalog_row(id, source:, spec:, implementations: {}, error: nil)
     org, name = id.split("/", 2)
     spec ||= {}
@@ -38,29 +38,26 @@ module OrgFixtures
                               error: "defined by two of anfs's sources (anfs/extensions, anfs/kernel): refused until " \
                                      "one of them drops it"),
     catalog_row("lgat/site", source: "lgat/anfs", spec: { "description" => "lgat's" })
-  ].freeze
+  ].map { it.merge("kind" => "blueprints") }.freeze
   TARGETS = [
     catalog_row("anfs/cf-prod", source: "anfs/extensions",
                                 spec: { "description" => "Cloudflare, production", "provider" => "cloudflare",
                                         "credentials" => { "api_token" => { "env" => "CF_TOKEN" } } })
-  ].freeze
+  ].map { it.merge("kind" => "targets") }.freeze
 
   # hrm's people: a kind of the register the ui has no page of its own for (its generic pages)
   PEOPLE = [
     catalog_row("anfs/rob", source: "anfs/extensions",
                             spec: { "description" => "Rob, who runs anfs", "email" => "rob@example.com",
                                     "roles" => %w[owner maintainer], "links" => { "github" => "rob" } })
-  ].freeze
+  ].map { it.merge("kind" => "people") }.freeze
 
-  # A resource kind of the register's with none of the organisations' is an empty list; any other
-  # kind, core's refusal
+  # Every kind's resources, in one list (the ui asks for no kind of its own: Anfs::Catalog); a kind
+  # of the register's with none of the organisations' has no row
   def catalog_answer(params)
-    kind = params["kind"]
-    lists = { "blueprints" => BLUEPRINTS, "targets" => TARGETS, "people" => PEOPLE }
-    return lists[kind] if lists.key?(kind)
+    return FakeTools.failure("asked for #{params}: the ui reads every kind in one call") unless params.empty?
 
-    resource = FakeTools::CATALOG_KINDS.any? { it["kind"] == kind && it["type"] == "resource" }
-    resource ? [] : FakeTools.failure("no such kind")
+    BLUEPRINTS + TARGETS + PEOPLE
   end
 
   def org_tools(orgs = ORGS) = FakeTools.new({ "anfs.organization.list" => orgs })
@@ -190,6 +187,16 @@ class CatalogTest < UiTest
     assert_equal %w[site], catalog.list("blueprints", "lgat").map(&:name)
     assert_nil catalog.find("targets", "rws", "cf-prod")
     assert_nil catalog.find("blueprints", "anfs", "../etc")
+  end
+
+  test "reads every kind in one call, however many kinds a page lists (jersey anfs-6deiy)" do
+    tools = FakeTools.new { |_, params| catalog_answer(params) }
+    found = catalog(tools)
+    %w[blueprints targets people stacks].each { found.list(it, "anfs") }
+
+    assert_equal [["anfs.catalog.list", {}]], tools.calls
+    assert_equal %w[cf-prod], found.list("targets", "anfs").map(&:name)
+    assert_empty found.list("stacks", "anfs")
   end
 
   test "keeps the last good list when a read fails, and says why" do
@@ -492,7 +499,7 @@ class OrganizationKindPagesTest < AppTest
     assert last_response.ok?
     body = last_response.body
     assert_has body, "People", 'href="/anfs/people/rob"', "Rob, who runs anfs", "1 people"
-    assert_includes @tools.calls, ["anfs.catalog.list", { "kind" => "people" }]
+    assert_includes @tools.calls, ["anfs.catalog.list", {}]
 
     get "/anfs/people/rob"
     assert last_response.ok?
@@ -510,7 +517,6 @@ class OrganizationKindPagesTest < AppTest
       get path
       assert_equal 404, last_response.status, path
     end
-    refute_includes @tools.calls.map(&:last), { "kind" => "items" }
     get "/anfs/agents" # agm's plugin is not loaded here: its kind is the catalog's
     assert_has last_response.body, "Agents", "0 agents"
   end
@@ -524,7 +530,7 @@ class OrganizationHomeReadsTest < AppTest
     latch = Latch.new(2)
     met = Queue.new
     @answer = lambda do |method, params|
-      met << [method, latch.meet] if method == "wsm.space.show" || params == { "kind" => "blueprints" }
+      met << [method, latch.meet] if %w[wsm.space.show anfs.catalog.list].include?(method)
       page_answer(method, params)
     end
     get "/anfs"

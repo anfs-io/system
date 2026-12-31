@@ -453,7 +453,6 @@ class PluginOrganizationPagesTest < PluginTest
     rail = last_response.body[%r{<nav aria-label="Places \(rail\)".*?</nav>}m]
     assert_equal 1, rail.scan('href="/lgat/hello"').size
     assert_has rail, 'href="/lgat/people"'
-    refute_includes tools.calls, ["anfs.catalog.list", { "kind" => "hello" }]
   end
 
   test "refuses an organisation page that is not a space's resource: a kind of the register, or reserved-names'" do

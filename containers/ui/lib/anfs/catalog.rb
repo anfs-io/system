@@ -5,7 +5,8 @@ require_relative "register"
 module Anfs
   # The kinds of the kinds register (Anfs::Register: core's and the installed packages') and their
   # resources, read through the toolkit API: `anfs kind list` (anfs.kind.list) and `anfs
-  # catalog list <kind>` (anfs.catalog.list, one kind a call), core's read of every organisation's
+  # catalog list` (anfs.catalog.list, every kind in one call: a call is ~3 s however many kinds it
+  # lists, and Home's counts would ask eight at once), core's read of every organisation's
   # sources, resolved as core resolves any kind (by <org>/<name> across the organisation's sources
   # in their order; a name two of them define refused). Read only: the tool that applies them is
   # not core's. The ui lists in place every resource kind it has no page of its own for
@@ -22,8 +23,8 @@ module Anfs
   # kind its manifest, as it says.
   class Catalog
     NAME = /\A[a-z0-9][a-z0-9._-]*\z/
-    # A list is read again after TTL seconds (core reads the sources' files: a fraction of a second),
-    # served meanwhile (Anfs::ReadCache: stale while revalidate, as every read of a page's)
+    # A list is read again after TTL seconds (core reads the sources' files: ~3 s here, jersey
+    # anfs-6deiy), served meanwhile (Anfs::ReadCache: stale while revalidate, as every read of a page's)
     TTL = 15
 
     # address: <org>/<name>; source: the source that holds it (anfs/extensions); dir: its directory;
@@ -43,7 +44,7 @@ module Anfs
       @rpc = rpc
       @cache = ReadCache.new(clock:)
       @mutex = Mutex.new
-      @last = {} # kind => [Resource]: the last good list (:kinds, the register's)
+      @last = {} # :kinds, the register's; :catalog, {kind => [Resource]}: the last good lists
     end
 
     # The register's kinds (the last good list while it cannot be read; none before)
@@ -64,8 +65,11 @@ module Anfs
 
     private
 
-    # [rows, error]
-    def read(kind) = @cache.cached([:catalog, kind], TTL) { fresh(kind) }
+    # [rows, error]: the kind's, of the one read of every kind
+    def read(kind)
+      by_kind, error = @cache.cached([:catalog], TTL) { fresh }
+      [by_kind.fetch(kind.to_s, []), error]
+    end
 
     def fresh_kinds
       kinds, error = Register.read(@rpc)
@@ -75,15 +79,18 @@ module Anfs
       [kinds, nil]
     end
 
-    # [rows, error]: core's list, else the last good one (none) and why
-    def fresh(kind)
-      result = @rpc.list { it.anfs.catalog.list(kind:) }
-      return [@mutex.synchronize { @last[kind] } || [], result.error] unless result.ok?
+    # [{kind => rows}, error]: core's list of every kind, else the last good one (none) and why
+    def fresh
+      result = @rpc.list { it.anfs.catalog.list }
+      return [@mutex.synchronize { @last[:catalog] } || {}, result.error] unless result.ok?
 
-      rows = Array(result.rows).map { resource(kind, it) }
-      @mutex.synchronize { @last[kind] = rows }
-      [rows, nil]
+      by_kind = by_kind(result.rows)
+      @mutex.synchronize { @last[:catalog] = by_kind }
+      [by_kind, nil]
     end
+
+    # {kind => [Resource]}
+    def by_kind(rows) = Array(rows).group_by { it.kind.to_s }.to_h { |kind, of| [kind, of.map { resource(kind, it) }] }
 
     def resource(kind, row)
       Resource.new(kind:, name: row.name.to_s, org: row.organization.to_s, source: row.source.to_s, dir: row.path.to_s,
