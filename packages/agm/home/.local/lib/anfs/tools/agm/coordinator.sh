@@ -73,6 +73,9 @@ _co_show() {
   _co_harness_of "$_CO_SPATH"
   anfs_field harness "$REPLY"
   anfs_field harness_from "$CO_HFROM"
+  # the name its Remote Control takes (agm's one rule, _agm_remote_name: mx reads it here)
+  _agm_remote_name "$_CO_SPATH"
+  anfs_field remote_control_name "$REPLY"
   anfs_field coordinator "${L_ACTOR:--}"
   anfs_field status "$L_STATUS"
   anfs_field holder_session "$L_SESSION"

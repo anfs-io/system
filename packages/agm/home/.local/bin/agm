@@ -185,9 +185,14 @@ on PATH), signed-out (its adapter's auth check says it is not signed in:
 agm harness login, where it has a sign-in) or no-host (no session host to
 run it in). DETAIL says it in plain words, for a person with no terminal;
 --json's fix is the command that puts it right, login whether agm harness
-login can. The ui's Launch agent reads it" \
-  --arg "[harness...]" --example "agm harness check" --example "agm harness check claude --json" \
-  --table "HARNESS:harness STATUS:status DETAIL:detail :title :ready? :login? :fix :package :priority#"
+login can; remote_control whether it declares Remote Control (its title and
+help the words a person reads), remote_control_default whether agm session
+create turns it on for a session of it at the space's root now (it would take
+the coordinator), remote_control_name its name there. The ui's Launch agent
+reads it" \
+  --arg "[harness...]" --example "agm harness check" --example "agm harness check claude --json --space anfs/technical" \
+  --space "space: The space a session would start in (default: ANFS_SPACE, else the directory's)" \
+  --table "HARNESS:harness STATUS:status DETAIL:detail :title :ready? :login? :fix :package :priority# :remote_control? :remote_control_default? :remote_control_name :remote_control_title :remote_control_help"
 cli_cmd "harness login" "Sign a harness in: its sign-in in a terminal window
 
 The harness's own sign-in (its package's meta.harness.login: the words after
@@ -221,12 +226,13 @@ space's path for its coordinator's" \
 cli_cmd "session show" "One session: its space, harness, host, status and whether it holds its coordinator
 
 A session (its friendly name or the host's): its space, harness, host,
-status, and whether it holds its space's coordinator. A headless one (its id
+status, whether it holds its space's coordinator, and its Remote Control (on,
+and its name: agm help harnesses). A headless one (its id
 or the id's last 8): its record, the event and route that started it, its
 command line, its job, what it cost, its landing. A space's coordinator is agm
 coordinator show <space>. Exit 0 when found, 1 not" --arg "session" \
   --example "agm session show anfs/marketing/2 --json" --example "agm session show 0a1b2c3d" \
-  --detail "session:Session name space harness host coordinator status since model pid space_id \
+  --detail "session:Session name space harness host coordinator status since model remote_control? remote_control_name pid space_id \
 route event job repos[] cwd submitted started ended spent attempt held redispatch land landed[] events files approvals[] summary command event_record:Event_record"
 cli_cmd "session attach" "Join a session at your terminal (a space: its coordinator's)
 
@@ -250,7 +256,8 @@ space's id and a random suffix, labelled org, space, harness and model
 (when given; --model also goes to the harness), numbered in its space.
 Refused outside an organisation's spaces. It is not the coordinator unless it
 claims it (agm coordinator claim). Its environment is the host's (your login
-shell's). anfs/herdr's hc template runs this for \`hc run claude\`.
+shell's). anfs/herdr's hc template runs this for \`hc run claude\`. Remote
+Control: agm help harnesses
 
 --event ID: a headless session for an event of the log after all (a route
 did not start one, or a second try): what the routes would do with it, then a
@@ -258,15 +265,17 @@ request for anfsd (it waits for anfsd's start); the route's harness, brief and
 job. It skips stale, rate and loop. Refused by anfsd: a disabled route, a
 space whose dispatcher is none, an event the route handled (unless --again)
 or has a headless session of not ended; refused in a headless session
-(ANFS_RUN). -n prints the plan and starts nothing" \
+(ANFS_RUN)" \
   --arg "[harness]" \
-  --opt "-n --dry-run: Print the plan (with --event: the routes'); start nothing" \
+  --opt "-n --dry-run: Print the plan (--event: the routes'); start nothing" \
   --opt "--dir dir: The session's directory (default: the current one)" \
-  --space "space: The session's space (default: ANFS_SPACE, else --dir's)" \
+  --space "space: Its space (default: ANFS_SPACE, else --dir's)" \
   --opt "--model model: Its model: the harness's --model, and its label" \
-  --opt "--keep: The host keeps it after its stop (herdr: a shell in its folder)" \
-  --opt "--shell: Through your interactive login shell (\$SHELL -lic), so its wrappers apply (a harness's keys)" \
+  --opt "--keep: The host keeps it after its stop (herdr: a shell)" \
+  --opt "--shell: Through your login shell (\$SHELL -lic), wrappers too" \
   --opt "--continue: Resume the last conversation in its directory" \
+  --opt "--remote-control: Remote Control on (default: the coordinator's)" \
+  --opt "--no-remote-control: Remote Control off, the coordinator's too" \
   --opt "--event id: A headless session for this event of the log (its id)" \
   --opt "--route name: With --event: only this route of the event's space" \
   --opt "--again: With --event: also when its route handled it already" \
@@ -325,9 +334,10 @@ A space's path (none: the space at .'s): the harness whose sessions take its
 coordinator (the cascade: agm help coordinators) and its lease
 (lib/anfs/lease.sh): the holder (an actor), its status (listening, working:
 live; free, expired, dead: takeable), the session holding it when agm started
-that one, since and renewed. Exit 0 when its coordinator is live, 1 not" --arg "[space]" \
+that one, since and renewed; remote_control_name the name its Remote Control
+takes (agm help harnesses). Exit 0 when its coordinator is live, 1 not" --arg "[space]" \
   --example "agm coordinator show" --example "agm coordinator show anfs --json" \
-  --detail "space:Space harness harness_from coordinator status holder_session session pid kind since renewed claim ttl# work_ttl# listener space_id"
+  --detail "space:Space harness harness_from remote_control_name coordinator status holder_session session pid kind since renewed claim ttl# work_ttl# listener space_id"
 cli_cmd "coordinator claim" "Claim the coordinator of the space here, for this session
 
 The session it runs in claims the space's coordinator (its lease, keyed by the
@@ -549,7 +559,9 @@ cli_help_epilogue() { echo "agm help coordinators: a space's coordinator; agm he
 # The harness packages, a line each, tab-separated: name status package version title command
 # adapter skills instructions mcp hooks (those four compact JSON; - for none), contracts (the
 # contracts it meets, meta.harness.contracts: coordinate; space-separated) and priority
-# (meta.harness.priority, 0 when none: which one coordinates where nothing chooses). <all>: those not
+# (meta.harness.priority, 0 when none: which one coordinates where nothing chooses), and its Remote
+# Control (compact JSON: words, meta.harness.start.remote_control; title and help,
+# meta.harness.remote_control's, the ui's words for it: anfs-0pksx). <all>: those not
 # installed too. From one `ppm list --meta harness --json`; meta.skills from a second (the folders
 # psm and wsm already read)
 _agm_harness_rows() {
@@ -576,7 +588,10 @@ _agm_harness_rows() {
      (([$sk[] | select(.package == $p) | .value | from_json] | .[0]) // {} | to_json(0)),
      (($h.instructions // {}) | to_json(0)), (($h.mcp // {}) | to_json(0)), (($h.hooks // {}) | to_json(0)),
      ((($h.contracts // []) | select(tag == "!!seq") | map(select(tag == "!!str")) | join(" ")) // ""),
-     ((($h.priority // 0) | select(tag == "!!int")) // 0 | tostring)] | join(strenv(US))' <<< "$json" 2>/dev/null || true
+     ((($h.priority // 0) | select(tag == "!!int")) // 0 | tostring),
+     ({"words": ((($h.start // {}).remote_control // []) | select(tag == "!!seq") | map(select(tag == "!!str"))) // [],
+       "title": ((($h.remote_control // {}).title // "") | tostring), "help": ((($h.remote_control // {}).help // "") | tostring)} | to_json(0))
+    ] | join(strenv(US))' <<< "$json" 2>/dev/null || true
 }
 
 # A package's adapters' directory, into REPLY: _AGM_ADAPTERS/<package> when set, else
@@ -592,12 +607,13 @@ _agm_adapter() {
   [[ -x "$REPLY" ]]
 }
 
-# Each harness as an anfs_row of harness list, into AGM_H (name -> row) and AGM_HN (names, in order)
+# Each harness as an anfs_row of harness list, into AGM_H (name -> row) and AGM_HN (names, in order);
+# AGM_HRC (name -> its Remote Control's compact JSON: words, title, help)
 _agm_harnesses() {
-  local all="${1:-false}" name st pkg ver title cmd pn sk ins mcp hooks con pri adapter
-  declare -gA AGM_H=() AGM_HPKG=() AGM_HCMD=()
+  local all="${1:-false}" name st pkg ver title cmd pn sk ins mcp hooks con pri rcj adapter
+  declare -gA AGM_H=() AGM_HPKG=() AGM_HCMD=() AGM_HRC=()
   AGM_HN=()
-  while IFS="$ANFS_US" read -r name st pkg ver title cmd pn sk ins mcp hooks con pri; do
+  while IFS="$ANFS_US" read -r name st pkg ver title cmd pn sk ins mcp hooks con pri rcj; do
     [[ -n "$name" ]] || continue
     [[ "$title" != - ]] || title=""
     [[ "$cmd" != - ]] || cmd=""
@@ -607,7 +623,7 @@ _agm_harnesses() {
       if [[ -n "$cmd" ]] && ! command -v "$cmd" >/dev/null 2>&1; then st=missing; fi
     fi
     AGM_H[$name]=$(anfs_row "$name" "$st" "$pkg" "$ver" "$title" "$cmd" "$adapter" "$sk" "$ins" "$mcp" "$hooks" "$con" "${pri:-0}")
-    AGM_HPKG[$name]="$pn" AGM_HCMD[$name]="$cmd"
+    AGM_HPKG[$name]="$pn" AGM_HCMD[$name]="$cmd" AGM_HRC[$name]="${rcj:-"{}"}"
     AGM_HN+=("$name")
   done < <(_agm_harness_rows "$all")
 }
@@ -657,8 +673,21 @@ _agm_harness_words() {
 # first; the detail in plain words, the fix a command
 cmd_harness_check() {
   local n name st pkg ver title cmd adapter sk ins mcp hooks con pri host=true status detail fix login out rc
+  local sp="" sid="" sdir="" wls="" rname="" rcd rcdef rctitle rchelp
   local -a names=("$@") rows=()
   _agm_harnesses true
+  # the space a session would start in (session create's): its Remote Control's name, and whether
+  # a session of each harness at its root takes its coordinator (on by default then)
+  declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
+  rc=0
+  if [[ -n "${_ANFS_SPACE_OPT:-}${ANFS_SPACE:-}" ]]; then anfs_active_space >/dev/null 2>&1 || rc=$?
+  else anfs_space_at "$PWD" >/dev/null 2>&1 || rc=$?
+  fi
+  if (( rc == 0 )) && [[ -n "${_ANFS_ACTIVE_DIR:-}" && -n "${_ANFS_ACTIVE_SID:-}" ]]; then
+    sp="$_ANFS_ACTIVE_SPACE" sid="$_ANFS_ACTIVE_SID" sdir="$_ANFS_ACTIVE_DIR"
+    _agm_remote_name "$sp"; rname="$REPLY"
+    _agm_ls; wls="$REPLY"
+  fi
   for n in "${names[@]}"; do
     [[ -n "${AGM_H[$n]:-}" ]] || anfs_die_next "agm harness ls --all" "no harness $n (no package says it is one)"
   done
@@ -691,7 +720,16 @@ cmd_harness_check() {
         esac
       fi
     fi
-    rows+=("$(printf '%06d' $(( 500000 - ${pri:-0} )))$ANFS_US$name$ANFS_US$(anfs_row "$name" "$status" "$detail" "$title" "$( [[ $status == ready ]] && echo true || echo false)" "$login" "$fix" "$pkg" "${pri:-0}")")
+    _agm_remote_words "$name" "$rname"
+    rcd=false rcdef=false rctitle="" rchelp=""
+    if (( ${#REPLY_WORDS[@]} )); then
+      rcd=true
+      rctitle=$(yq -p json -r '.title // ""' <<< "${AGM_HRC[$name]}" 2>/dev/null) || rctitle=""
+      rchelp=$(yq -p json -r '.help // ""' <<< "${AGM_HRC[$name]}" 2>/dev/null) || rchelp=""
+      [[ -n "$rctitle" ]] || rctitle="Remote Control"
+      [[ -z "$sp" ]] || ! _agm_takes_coordinator "$sp" "$sid" "$sdir" "$sdir" "$name" "$wls" || rcdef=true
+    fi
+    rows+=("$(printf '%06d' $(( 500000 - ${pri:-0} )))$ANFS_US$name$ANFS_US$(anfs_row "$name" "$status" "$detail" "$title" "$( [[ $status == ready ]] && echo true || echo false)" "$login" "$fix" "$pkg" "${pri:-0}" "$rcd" "$rcdef" "$( $rcd && printf %s "$rname")" "$rctitle" "$rchelp")")
   done
   (( ${#rows[@]} )) || return 0
   printf '%s\n' "${rows[@]}" | LC_ALL=C sort -t "$ANFS_US" -k1,1 -k2,2 | cut -d "$ANFS_US" -f3- | anfs_table
@@ -1292,7 +1330,19 @@ package.yml, and ships its adapter:
       hooks: {user: ~/<file>}
       login: [<word>...]                    # its sign-in, after its command
                                             # (agm harness login: in a window)
+      start:
+        continue: [<word>...]               # resume (session create --continue)
+        remote_control: [<word>...]         # Remote Control on, {name} its name
+      remote_control: {title: <t>, help: <h>}  # what a person reads of it (the ui)
   links: [.local/lib/agm.d/<package>/]
+
+Remote Control (using a session from a phone or the harness's web app): agm
+session create puts start.remote_control's words after the command, on by
+default for the session that takes its space's coordinator (at the space's
+root, the coordinator's harness, none holding it); --no-remote-control off,
+--remote-control for any session. {name} is the space's path lowered, each
+run of characters not a-z 0-9 one '-' (anfs/technical: anfs-technical), the
+one rule; agm coordinator show --json gives it others (remote_control_name).
 
 The adapter, ~/.local/lib/agm.d/<package>/adapter, is how agm hands the
 harness what it needs. Its commands (69: one it does not have):

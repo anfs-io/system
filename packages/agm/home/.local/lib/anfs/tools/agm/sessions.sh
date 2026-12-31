@@ -7,6 +7,7 @@
 #   space    the rest of the path (marketing; none for the organisation's root space)
 #   harness  what runs in it (claude)
 #   model    its model, when one is chosen (claude-opus-5-5)
+#   remote_control  its Remote Control's name, when it was started with it on (anfs-technical)
 # Never the harness or the model in the name: several sessions of one harness, or of one harness on
 # different models, share a space.
 # agm keeps no index of its own: a session is found by its labels through the host's own filter
@@ -40,12 +41,53 @@ _agm_name_new() {
 
 # The labels of a session of space <path> (wsm's), as --label K=V words, into AGM_LABELS
 _agm_labels() {
-  local path="$1" harness="${2:-}" model="${3:-}" rest
+  local path="$1" harness="${2:-}" model="${3:-}" rc="${4:-}" rest
   rest="${path#*/}"; [[ "$path" == */* ]] || rest=""
   AGM_LABELS=(--label "org=${path%%/*}")
   [[ -z "$rest" ]] || AGM_LABELS+=(--label "space=$rest")
   [[ -z "$harness" || "$harness" == - ]] || AGM_LABELS+=(--label "harness=$harness")
   [[ -z "$model" || "$model" == - ]] || AGM_LABELS+=(--label "model=$model")
+  [[ -z "$rc" ]] || AGM_LABELS+=(--label "remote_control=$rc")
+}
+
+# A space's Remote Control name (anfs-0pksx), into REPLY: its path lowered, each run of what is
+# not a-z or 0-9 (its slashes) one '-', none at either end: anfs/technical is anfs-technical,
+# anfs/technical/ui anfs-technical-ui. Claude Code's docs say nothing of a name's characters, and
+# a name with a slash was taken one time and refused the next: a name holds none. agm's rule
+# alone: session create fills a harness's {name} with it, agm coordinator show gives it
+# (remote_control_name) to every other caller (mx)
+_agm_remote_name() {
+  REPLY=$(printf '%s' "$1" | LC_ALL=C tr '[:upper:]' '[:lower:]' | LC_ALL=C tr -c 'a-z0-9' '-' | tr -s '-')
+  REPLY="${REPLY#-}"
+  REPLY="${REPLY%-}"
+}
+
+# Whether a session of harness <h> started in <dir> takes space <path>'s coordinator (its id
+# <sid>, its root <sdir>; [json] wsm ls's, when read already): the space's coordinator harness
+# (agm.coordinator.harness by the cascade: _co_harness_of) is <h>, it starts at the space's root
+# (only there does a harness's hook take it: anfs/claude's), and no live session holds its lease.
+# 0 it does, 1 not
+_agm_takes_coordinator() {
+  local path="$1" sid="$2" sdir="$3" dir="$4" h="$5" json="${6:-}" a b
+  a=$(cd -P -- "$dir" 2>/dev/null && pwd) b=$(cd -P -- "$sdir" 2>/dev/null && pwd)
+  [[ -n "$a" && "$a" == "$b" ]] || return 1
+  _co_harness_of "$path" "$json"
+  [[ "$REPLY" == "$h" ]] || return 1
+  anfs_lease_paths "$sid"
+  anfs_lease_read "$_L_FILE" || true
+  _anfs_lease_now
+  anfs_lease_status "$REPLY"
+  [[ "$L_STATUS" != listening && "$L_STATUS" != working ]]
+}
+
+# Harness <h>'s Remote Control words (meta.harness.start.remote_control, AGM_HRC: _agm_harnesses
+# read first), {name} filled with <name>, into REPLY_WORDS; none declared: empty
+_agm_remote_words() {
+  local w
+  REPLY_WORDS=()
+  while IFS= read -r w; do
+    [[ -n "$w" ]] && REPLY_WORDS+=("${w//\{name\}/$2}")
+  done < <(yq -p json -r '(.words // [])[]' <<< "${AGM_HRC[$1]:-"{}"}" 2>/dev/null)
 }
 
 # The spaces' live coordinators, from their leases (lib/anfs/lease.sh), into AGM_CO: a line each,
@@ -77,7 +119,7 @@ _agm_find_labels() {
 # agm's sessions on host <adapter> carrying the labels given (--label K=V..., the host's filter),
 # into AGM_SESS: a line each, tab-separated: friendly name, name, status, created (ms), org, space
 # path (org[/space]), harness, coordinator (yes when it holds its space's: _agm_coordinators),
-# model (- for none). Numbered per space by start order (a filter by org, or by org and space,
+# model (- for none), its Remote Control's name (- for none: the remote_control label). Numbered per space by start order (a filter by org, or by org and space,
 # keeps a space whole)
 _agm_sessions() {
   local host="$1" raw
@@ -89,14 +131,14 @@ _agm_sessions() {
   AGM_SESS=$(AGM_CO="$AGM_CO" awk -F'\t' '
     BEGIN { m = split(ENVIRON["AGM_CO"], lines, "\n")
       for (i = 1; i <= m; i++) { t = index(lines[i], "\t"); if (t) co[substr(lines[i], 1, t - 1)] = substr(lines[i], t + 1) } }
-    { org = sp = h = mo = ""
+    { org = sp = h = mo = r = ""
       for (i = 4; i <= NF; i++) { k = $i; sub(/=.*/, "", k); v = substr($i, length(k) + 2)
         if (k == "org") org = v; else if (k == "space") sp = v; else if (k == "harness") h = v
-        else if (k == "model") mo = v }
+        else if (k == "model") mo = v; else if (k == "remote_control") r = v }
       if (org == "") next
       path = org (sp == "" ? "" : "/" sp)
       n++; name[n] = $1; st[n] = $2; cr[n] = $3 + 0; o[n] = org; p[n] = path
-      hh[n] = (h == "" ? "-" : h); mm[n] = (mo == "" ? "-" : mo)
+      hh[n] = (h == "" ? "-" : h); mm[n] = (mo == "" ? "-" : mo); rr[n] = (r == "" ? "-" : r)
       c = (path in co) ? co[path] : ""
       cc[n] = (c == "agm:" $1 || index(c, "agm:" $1 "/") == 1) ? "yes" : "-" }
     END {
@@ -105,18 +147,18 @@ _agm_sessions() {
       for (i = 2; i <= n; i++) { j = i; while (j > 1 && cr[idx[j-1]] > cr[idx[j]]) { t = idx[j]; idx[j] = idx[j-1]; idx[j-1] = t; j-- } }
       for (k = 1; k <= n; k++) { i = idx[k]
         f = p[i] "/" (++num[p[i]])
-        printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", f, name[i], st[i], cr[i], o[i], p[i], hh[i], cc[i], mm[i] } }' <<< "$raw")
+        printf "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", f, name[i], st[i], cr[i], o[i], p[i], hh[i], cc[i], mm[i], rr[i] } }' <<< "$raw")
 }
 
 # The session <spec> names on host <adapter> (a friendly name, a raw one, or a space's path: its
 # coordinator's session), into REPLY; 1 when none. A friendly name's sessions are its
 # organisation's, through the host's filter
 _agm_session_find() {
-  local host="$1" spec="${2%/}" f n st cr o p h c m
+  local host="$1" spec="${2%/}" f n st cr o p h c m rcn
   REPLY=""
   _agm_sessions "$host" --label "org=${spec%%/*}"
   [[ -n "$AGM_SESS" || "$spec" == */* ]] || _agm_sessions "$host"
-  while IFS=$'\t' read -r f n st cr o p h c m; do
+  while IFS=$'\t' read -r f n st cr o p h c m rcn; do
     [[ -n "$f" ]] || continue
     if [[ "$f" == "$spec" || "$n" == "$spec" ]]; then REPLY="$n"; return 0; fi
   done <<< "$AGM_SESS"
@@ -125,9 +167,9 @@ _agm_session_find() {
 
 # The live session that holds space <path>'s coordinator, among AGM_SESS, into REPLY; 1 when none
 _agm_session_coordinator() {
-  local path="$1" f n st cr o p h c m
+  local path="$1" f n st cr o p h c m rcn
   REPLY=""
-  while IFS=$'\t' read -r f n st cr o p h c m; do
+  while IFS=$'\t' read -r f n st cr o p h c m rcn; do
     [[ "$p" == "$path" && "$c" == yes ]] && { REPLY="$n"; return 0; }
   done <<< "$AGM_SESS"
   return 1
@@ -166,7 +208,7 @@ complete_session() {
 # The host's sessions, then the headless ones (lib/anfs/tools/agm/headless.sh); --headless: those alone. No
 # session host: the headless ones, said
 cmd_session_list() {
-  local host="" f n st cr o p h c m since age now headless="${CLI_OPT[headless]:-false}"
+  local host="" f n st cr o p h c m rcn since age now headless="${CLI_OPT[headless]:-false}"
   AGM_SESS=""
   if ! $headless; then
     # none installed: the headless ones, said; several of one priority and the rest: _agm_host's
@@ -179,7 +221,7 @@ cmd_session_list() {
   fi
   now=$EPOCHSECONDS
   {
-    while IFS=$'\t' read -r f n st cr o p h c m; do
+    while IFS=$'\t' read -r f n st cr o p h c m rcn; do
       [[ -n "$f" ]] || continue
       _agm_since "$cr"; since="$REPLY" age=-
       if (( cr > 0 )); then _co_ago $(( cr / 1000 )) "$now"; age="${REPLY% ago}"; fi
@@ -192,12 +234,12 @@ cmd_session_list() {
 # agm session show <session>: a session's row and whether it holds its space's coordinator; 0
 # found, 1 not (a space's path: agm coordinator show)
 cmd_session_show() {
-  local spec="${1%/}" host="" f n st cr o p h c m since
+  local spec="${1%/}" host="" f n st cr o p h c m rcn since
   # a headless one: by its id or the id's last 8
   if _agm_headless_word "$spec"; then _agm_headless_show "$spec"; return; fi
   # (the host found in a subshell, _agm_host exits when there is none: its name, AGM_HOST, brought out too)
   if host=$(_agm_host 2>/dev/null && printf '%s\n%s' "$REPLY" "$AGM_HOST") && AGM_HOST="${host#*$'\n'}" host="${host%%$'\n'*}" && _agm_sessions "$host" --label "org=${spec%%/*}"; then
-    while IFS=$'\t' read -r f n st cr o p h c m; do
+    while IFS=$'\t' read -r f n st cr o p h c m rcn; do
       [[ -n "$f" && ( "$f" == "$spec" || "$n" == "$spec" ) ]] || continue
       _agm_since "$cr"; since="$REPLY"
       anfs_field session "$f"
@@ -209,6 +251,8 @@ cmd_session_show() {
       anfs_field status "$st"
       anfs_field since "$since"
       anfs_field model "${m/#-/}"
+      anfs_field remote_control "$( [[ "$rcn" != - ]] && echo true || echo false)"
+      anfs_field remote_control_name "${rcn/#-/}"
       anfs_detail
       return 0
     done <<< "$AGM_SESS"
@@ -264,13 +308,17 @@ _agm_start_hook() {
 cmd_session_create() {
   if [[ -n "${CLI_OPT[event]:-}" ]]; then
     [[ -z "${1:-}" ]] || cli_usage_err "--event's headless session is its route's harness: no harness with it"
+    [[ "${CLI_OPT[remote-control]:-false}" != true && "${CLI_OPT[no-remote-control]:-false}" != true ]] ||
+      cli_usage_err "--remote-control is a session host's session's: not with --event"
     _agm_headless_create "${CLI_OPT[event]}" "${CLI_OPT[route]:-}"
     return
   fi
   local o
   for o in route again note; do [[ -z "${CLI_OPT[$o]:-}" || "${CLI_OPT[$o]}" == false ]] || cli_usage_err "--$o goes with --event"; done
   local h="${1:-claude}" dir="${CLI_OPT[dir]:-}" model="${CLI_OPT[model]:-}" host cmd friendly name f n rest rc=0 sp sid sdir
-  local -a keep=() margs=()
+  local rcon="${CLI_OPT[remote-control]:-false}" rcoff="${CLI_OPT[no-remote-control]:-false}" rcname="" rcwhy=""
+  local -a keep=() margs=() rcargs=()
+  ! { [[ "$rcon" == true ]] && [[ "$rcoff" == true ]]; } || cli_usage_err "--remote-control or --no-remote-control, not both"
   [[ -z "$model" ]] || { [[ "$model" =~ ^[A-Za-z0-9][A-Za-z0-9._:/@-]*$ ]] || anfs_fail 64 "--model $model: no model name"; margs=(--model "$model"); }
   # --continue: the harness's own words for its directory's last conversation (meta.harness.start.continue)
   if [[ "${CLI_OPT[continue]:-false}" == true ]]; then
@@ -301,17 +349,35 @@ cmd_session_create() {
   [[ -n "$cmd" ]] || anfs_fail_next 69 "agm harness ls" "no harness $h is installed"
   # by its path: hc would take a bare name of a template (claude's) for that template
   cmd=$(command -v -- "$cmd" 2>/dev/null) && [[ "$cmd" == /* ]] || anfs_fail 69 "harness $h: ${AGM_HCMD[$h]} is not on PATH"
+  # Remote Control (anfs-0pksx): the harness's start.remote_control words, {name} the space's
+  # Remote Control name (_agm_remote_name); --remote-control asks for it, on by default for the
+  # session that takes its space's coordinator, --no-remote-control off
+  if [[ "$rcoff" != true ]]; then
+    _agm_remote_name "$sp"
+    rcname="$REPLY"
+    _agm_remote_words "$h" "$rcname"
+    rcargs=("${REPLY_WORDS[@]}")
+    if (( ${#rcargs[@]} )); then
+      if [[ "$rcon" == true ]]; then rcwhy="asked (--remote-control)"
+      elif _agm_takes_coordinator "$sp" "$sid" "$sdir" "$dir" "$h"; then rcwhy="it takes $sp's coordinator"
+      fi
+      [[ -n "$rcwhy" ]] || { rcname=""; rcargs=(); }
+    else
+      rcname=""
+      [[ "$rcon" != true ]] || anfs_fail_next 69 "agm harness show $h" "harness $h says no way to turn on Remote Control (its package's meta.harness.start.remote_control)"
+    fi
+  fi
   _agm_host; host="$REPLY"
   _agm_find_labels "$sp"
   # the names live anywhere on the host: the new one clashes with none
   _agm_sessions "$host"; _agm_session_names; _agm_name_new "$sid" "$REPLY"; name="$REPLY"
-  _agm_labels "$sp" "$h" "$model"
-  local -a run=("$cmd" "${margs[@]}")
+  _agm_labels "$sp" "$h" "$model" "$rcname"
+  local -a run=("$cmd" "${rcargs[@]}" "${margs[@]}")
   # --shell: through your interactive login shell, so what only it defines applies (a
   # secrets wrapper handing a harness its keys)
   if [[ "${CLI_OPT[shell]:-false}" == true ]]; then
     local line="" w q="'" b='\'
-    for w in "${AGM_HCMD[$h]}" "${margs[@]}"; do line+="${line:+ }'${w//$q/$q$b$q$q}'"; done
+    for w in "${AGM_HCMD[$h]}" "${rcargs[@]}" "${margs[@]}"; do line+="${line:+ }'${w//$q/$q$b$q$q}'"; done
     run=("${SHELL:-/bin/zsh}" -lic "$line")
   fi
   if _agm_dry; then _agm_session_new_plan "$h" "$name" "$dir" "${run[@]}"; return 0; fi
@@ -323,7 +389,7 @@ cmd_session_create() {
   _agm_sessions "$host" "${AGM_FIND[@]}"
   friendly="$name"
   while IFS=$'\t' read -r f n rest; do [[ "$n" != "$name" ]] || friendly="$f"; done <<< "$AGM_SESS"
-  anfs_item "$friendly" started "$h on $AGM_HOST, as $name"
+  anfs_item "$friendly" started "$h on $AGM_HOST, as $name${rcname:+, Remote Control as $rcname}"
   anfs_next "agm session attach $friendly"
 }
 
@@ -338,6 +404,9 @@ _agm_session_new_plan() {
   _agm_say "  start    session $name on $AGM_HOST (a random suffix: another at the run), in $(anfs_display "$dir")${keep[*]:+, kept after its stop (--keep)}"
   _agm_say "  labels   $labels"
   _agm_say "  command  $*"
+  if [[ -n "${rcname:-}" ]]; then _agm_say "  remote   Remote Control as $rcname: $rcwhy (--no-remote-control: off)"
+  else _agm_say "  remote   off"
+  fi
   evs=$(_agm_harness_rows false | awk -F"$ANFS_US" -v h="$h" '$1 == h { print $11 }' | yq -p json -oy -r '(.events // []) | join(" ")' 2>/dev/null) || evs=""
   [[ " $evs " == *" start "* ]] || _agm_say "  deliver  the start hook's text (agm hook run start), if any, once it stops working"
   _agm_plan_end
@@ -411,7 +480,7 @@ _agm_message_deliver() {
 # (its outbox the space's, whichever session holds it at its next idle). --typed: the person's
 # own words (the ui's message box), as typed; an agent's is refused (anfs_actor_agent), as its skip is
 cmd_session_send() {
-  local to="${1%/}" text host name="" friendly="${1%/}" from id j dir="" f n st cr o p h c m rc=0 delivered=false
+  local to="${1%/}" text host name="" friendly="${1%/}" from id j dir="" f n st cr o p h c m rcn rc=0 delivered=false
   local typed="${CLI_OPT[typed]:-false}"
   shift
   text="$*"
@@ -427,7 +496,7 @@ cmd_session_send() {
     ! _agm_session_coordinator "$to" || name="$REPLY"
   elif _agm_session_find "$host" "$to"; then
     name="$REPLY"
-    while IFS=$'\t' read -r f n st cr o p h c m; do [[ "$n" != "$name" ]] || { friendly="$f"; dir="$p"; }; done <<< "$AGM_SESS"
+    while IFS=$'\t' read -r f n st cr o p h c m rcn; do [[ "$n" != "$name" ]] || { friendly="$f"; dir="$p"; }; done <<< "$AGM_SESS"
   else
     anfs_fail_next 1 "agm session ls" "no session $to, and no space it names"
   fi
@@ -587,7 +656,7 @@ _agm_watch_finding() {
 # from the session's directory, and at its idle what waits in its outbox goes in. Runs until the
 # host's connection ends (1); agm keeps no index: the friendly names are the labels', each time
 cmd_session_watch() {
-  local host space="${CLI_OPT[space]:-}" name word dir ev f n st cr o p h c m friendly coord
+  local host space="${CLI_OPT[space]:-}" name word dir ev f n st cr o p h c m rcn friendly coord
   local -a find=()
   _agm_host; host="$REPLY"
   if [[ -n "$space" ]]; then _agm_find_labels "$space"; find=("${AGM_FIND[@]}"); fi
@@ -605,7 +674,7 @@ cmd_session_watch() {
     [[ -n "$ev" ]] || continue
     friendly="" coord=""
     _agm_sessions "$host" "${find[@]}"
-    while IFS=$'\t' read -r f n st cr o p h c m; do [[ "$n" != "$name" ]] || { friendly="$f"; [[ "$c" != yes ]] || coord="$p"; }; done <<< "$AGM_SESS"
+    while IFS=$'\t' read -r f n st cr o p h c m rcn; do [[ "$n" != "$name" ]] || { friendly="$f"; [[ "$c" != yes ]] || coord="$p"; }; done <<< "$AGM_SESS"
     anfs_item "${friendly:-$name}" "$ev" "$word${dir:+ in $dir}"
     [[ -z "$dir" || ! -d "$dir" ]] || ( cd -- "$dir" && "$0" hook run "$ev" --dir "$dir" </dev/null >/dev/null 2>&1 ) || true
     # at its idle, one message a turn: its own first, then (when it holds its space's coordinator)

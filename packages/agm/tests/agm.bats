@@ -726,6 +726,103 @@ daemon() {
   [[ "$stderr$output" == *"says no way to resume a conversation"* ]]
 }
 
+# h1 declares Remote Control (meta.harness.start.remote_control, {name}), and
+# its title and help for the ui; it coordinates acme and what is under it
+remote_h1() {
+  yq -i -p json -o json '(.[] | select(.package == "mine/h1") | .value) |= (from_json |
+    .start = {"remote_control": ["--remote-control", "{name}", "-n", "{name}"]} |
+    .remote_control = {"title": "Remote Control (use it from your phone)", "help": "Answer in the message box."} | to_json(0))' "$FX/ppm-list-meta-harness.json"
+  printf 'id: acmeid1234\nagm: {coordinator: {harness: h1}}\n' > "$SP/acme/spaces/space.yml"
+}
+
+@test "the Remote Control name: the space's path lowered, its slashes and every other character not a-z 0-9 one '-'" {
+  local p
+  for p in "anfs/technical anfs-technical" "anfs/technical/ui anfs-technical-ui" "Roteoh/Clients/ACME roteoh-clients-acme" \
+           "lgat/next.v2 lgat-next-v2" "a//b_c/ a-b-c" "anfs anfs"; do
+    run "$BASH" -c 'source "$1/distro/lib/anfs/bash.sh" 2>/dev/null; source "$2"; _agm_remote_name "$3"; printf %s "$REPLY"' _ \
+      "$REPO" "$PKG/home/.local/lib/anfs/tools/agm/sessions.sh" "${p% *}"
+    [ "$output" = "${p#* }" ] || { echo "${p% *}: $output"; false; }
+  done
+}
+
+@test "session create: Remote Control on for the session taking its space's coordinator, {name} its path as a-b; --no-remote-control off; --remote-control anywhere; none declared: 69; show says it" {
+  harnesses; host; spike_spaces; remote_h1
+  # at the space's root, the coordinator's harness, none holding it: on, named acme-mkt
+  cd "$SP/acme/spaces/mkt"
+  agm session create h1
+  [ "$status" -eq 0 ] || { echo "$output$stderr"; false; }
+  [[ "$stderr$output" == *"Remote Control as acme-mkt"* ]] || { echo "$output$stderr"; false; }
+  n=$(the_session)
+  [ "$(cat "$FX/sessions/$n")" = "$T/bin/h1cmd --remote-control acme-mkt -n acme-mkt" ]
+  grep -qx 'remote_control=acme-mkt' "$FX/sessions/$n.labels"
+  _ANFS_TABLE= agm --json session show acme/mkt/1
+  [ "$(jq_ "$output" '[.remote_control, .remote_control_name]')" = '[true,"acme-mkt"]' ] || { echo "$output"; false; }
+  agm session show acme/mkt/1
+  [[ "$output" == *"Remote control: true"*"Remote control name: acme-mkt"* ]] || { echo "$output"; false; }
+  # --no-remote-control: off; its words not given, no label, show says so
+  rm -f "$FX/sessions/$n"*
+  agm session create h1 --no-remote-control
+  [ "$status" -eq 0 ]
+  n=$(the_session)
+  [ "$(cat "$FX/sessions/$n")" = "$T/bin/h1cmd" ]
+  [ -z "$(grep remote_control "$FX/sessions/$n.labels")" ]
+  _ANFS_TABLE= agm --json session show acme/mkt/1
+  [ "$(jq_ "$output" '[.remote_control, .remote_control_name]')" = '[false,null]' ] || { echo "$output"; false; }
+  # held by a live session: off by default; --remote-control on, with --model and --continue after it
+  rm -f "$FX/sessions/$n"*
+  take acmeid1234-hold
+  agm session create h1
+  [ "$status" -eq 0 ]
+  [[ "$(tail -n 1 "$FX/starts")" == *"--label harness=h1 -- $T/bin/h1cmd" ]] || { tail -n 1 "$FX/starts"; false; }
+  yq -i -p json -o json '(.[] | select(.package == "mine/h1") | .value) |= (from_json | .start.continue = ["--resume-last"] | to_json(0))' "$FX/ppm-list-meta-harness.json"
+  agm session create h1 --remote-control --model big-1 --continue
+  [ "$status" -eq 0 ] || { echo "$output$stderr"; false; }
+  grep -q -- "--label remote_control=acme-mkt -- $T/bin/h1cmd --remote-control acme-mkt -n acme-mkt --model big-1 --resume-last$" "$FX/starts"
+  kill "$SLEEPER"; wait "$SLEEPER" 2>/dev/null || true; SLEEPER=""
+  # below the space's root: not the coordinator's, off; the root space's (acme): acme
+  mkdir -p "$SP/acme/spaces/mkt/sub"
+  agm session create h1 --dir "$SP/acme/spaces/mkt/sub"
+  [[ "$(tail -n 1 "$FX/starts")" == *"--cwd $SP/acme/spaces/mkt/sub "*"-- $T/bin/h1cmd" ]] || { tail -n 1 "$FX/starts"; false; }
+  agm session create h1 --dir "$SP/acme/spaces"
+  grep -q -- "--cwd $SP/acme/spaces --label org=acme --label harness=h1 --label remote_control=acme -- $T/bin/h1cmd --remote-control acme -n acme$" "$FX/starts"
+  # --shell: the words in the login shell's line
+  SHELL=/bin/sh agm session create h1 --shell --remote-control --dir "$SP/acme/spaces/mkt/sub"
+  grep -q -- "-- /bin/sh -lic 'h1cmd' '--remote-control' 'acme-mkt' '-n' 'acme-mkt'$" "$FX/starts" || { cat "$FX/starts"; false; }
+  # another harness coordinates: off; -n says so
+  printf 'id: mktid12345\nagm: {coordinator: {harness: h2}}\n' > "$SP/acme/spaces/mkt/space.yml"
+  agm session create -n h1
+  [[ "$output" == *"remote   off"* ]] || { echo "$output"; false; }
+  printf 'id: mktid12345\n' > "$SP/acme/spaces/mkt/space.yml"
+  agm session create -n h1
+  [[ "$output" == *"remote   Remote Control as acme-mkt: it takes acme/mkt's coordinator (--no-remote-control: off)"* ]] || { echo "$output"; false; }
+  # a harness that declares none: --remote-control 69, nothing started; both flags: 64
+  printf '#!/bin/sh\n' > "$T/bin/h2cmd"; chmod +x "$T/bin/h2cmd"
+  local before; before=$(wc -l < "$FX/starts")
+  agm session create h2 --remote-control
+  [ "$status" -eq 69 ] && [[ "$stderr" == *"says no way to turn on Remote Control"* ]] || { echo "$status $stderr"; false; }
+  agm session create h1 --remote-control --no-remote-control
+  [ "$status" -eq 64 ]
+  [ "$(wc -l < "$FX/starts")" = "$before" ]
+}
+
+@test "harness check --space: whether it declares Remote Control, on by default there (it would take the coordinator), its name, title and help; coordinator show gives the name" {
+  harnesses; host; spike_spaces; remote_h1
+  touch "$FX/signed-in"; export FX
+  _ANFS_TABLE= agm --json harness check --space acme/mkt
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  [ "$(jq_ "$output" '[.[] | [.harness, .remote_control, .remote_control_default, .remote_control_name]]')" = '[["h1",true,true,"acme-mkt"],["h2",false,false,null],["h3",false,false,null]]' ] || { echo "$output"; false; }
+  [ "$(jq_ "$output" '[.[0].remote_control_title, .[0].remote_control_help]')" = '["Remote Control (use it from your phone)","Answer in the message box."]' ]
+  # held: not on by default; no space: never
+  take acmeid1234-hold
+  _ANFS_TABLE= agm --json harness check h1 --space acme/mkt
+  [ "$(jq_ "$output" '[.[0].remote_control, .[0].remote_control_default]')" = '[true,false]' ] || { echo "$output"; false; }
+  kill "$SLEEPER"; wait "$SLEEPER" 2>/dev/null || true; SLEEPER=""
+  ( cd "$T" && _ANFS_TABLE= "$HOME/.local/bin/agm" --json harness check h1 </dev/null ) > "$T/out"
+  [ "$(jq_ "$(cat "$T/out")" '[.[0].remote_control, .[0].remote_control_default, .[0].remote_control_name]')" = '[true,false,null]' ]
+  _ANFS_TABLE= agm --json coordinator show acme/mkt
+  [ "$(jq_ "$output" '.remote_control_name')" = '"acme-mkt"' ]
+}
+
 @test "session create -n, session remove -n: the host's start and stop, the processes it would end; nothing started, stopped or signalled" {
   harnesses; host; spike_spaces
   cd "$SP/acme/spaces/mkt"

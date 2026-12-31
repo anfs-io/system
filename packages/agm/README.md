@@ -6,14 +6,14 @@ each space's coordinator, and the headless sessions dispatch starts (anfs-io/doc
 
 ```bash
 agm harness ls|show          # the harness packages (meta.harness) and their adapters
-agm harness check [harness]  # whether a session of each can start now (ready, signed-out, missing, no-host), in plain words, with the fix
+agm harness check [harness]  # whether a session of each can start now (ready, signed-out, missing, no-host), in plain words, with the fix; --space: its Remote Control there
 agm harness login <harness>  # its sign-in (meta.harness.login) in a terminal window on this desktop
 agm apply [-n]                # every harness gets the instructions, skills, MCP servers, hooks
 agm installation validate       # the drift, a row a harness, scope and part, the session host's, agm's projection; exit 1 on a fail
 agm mcp ls [spec] [--all]    # the spaces' MCP servers (agm.mcp): SERVER SPACE KIND; wsm mcp apply hands them out
 agm section [--questions]    # agm's block of a new space.yml (agm: coordinator, hooks, mcp), for wsm create
-agm session ls|create        # SESSION SPACE HARNESS HOST COORDINATOR STATUS AGE (--headless, --coordinator=yes); start one here
-agm session show <session>   # a session: its space, harness, host, status, whether it holds the coordinator
+agm session ls|create        # SESSION SPACE HARNESS HOST COORDINATOR STATUS AGE (--headless, --coordinator=yes); start one here (--[no-]remote-control)
+agm session show <session>   # a session: its space, harness, host, status, whether it holds the coordinator, its Remote Control
 agm coordinator show [space] # a space's coordinator (default the space here): who holds its lease, since when
 agm coordinator claim|release # the coordinator of the space here, for this session; release never ends it
 agm session attach <session>        # join one: anfs/marketing/2, or anfs/marketing (its coordinator's)
@@ -65,6 +65,22 @@ agm help coordinators|harnesses|hosts|guard|hooks|jobs
   friendly names, `<space>/<n>` (its number in the space by start order); a space's path names
   the session holding its coordinator (the lease's, never a label). agm starts none outside an organisation's spaces. On herdr-core, everything in one core,
   `HC_SESSION=anfs`; anfs/herdr's `claude` template makes `hc run claude` an `agm session create`.
+- Remote Control (anfs-0pksx: using a session from a phone or the harness's web app): a harness
+  declares its words in `meta.harness.start.remote_control` (anfs/claude: `[--remote-control,
+  "{name}", -n, "{name}"]`) and what a person reads of it in `meta.harness.remote_control`
+  (`title`, `help`: the ui's checkbox). `agm session create` puts them after its command, on by
+  default for the session that takes its space's coordinator (started at the space's root, the
+  space's coordinator harness, no live session holding it), `--no-remote-control` off,
+  `--remote-control` for any session (69 for a harness that declares none); the session carries
+  the label `remote_control=<name>`, and `agm session show` says it (`remote_control`,
+  `remote_control_name`). `agm harness check --space S` gives each harness's `remote_control`,
+  `remote_control_default` (on by default there now) and the name, for the ui's Launch agent.
+- The Remote Control name is one rule, agm's (`_agm_remote_name`, sessions.sh): the space's path
+  lowered, each run of characters not a-z 0-9 (its slashes) one `-`, none at either end:
+  `anfs/technical` is `anfs-technical`, `anfs/technical/ui` `anfs-technical-ui`. Claude Code's
+  docs say nothing of a name's characters, and a name with a slash was taken one time and refused
+  the next, so a name holds none. `{name}` is filled with it; every other caller reads it from
+  `agm coordinator show <space> --json` (`remote_control_name`): anfs/mx does.
 - Lifecycle hooks (`agm help hooks`, lib/anfs/tools/agm/hooks.sh): space.yml's `agm.hooks` (start, idle,
   waiting, before-edit, stop; actions read, run, deliver, notify, guard), cascading from the
   machine's defaults (`~/.config/anfs/tools/agm/hooks.yml`, shipped) through the organisation and the space
