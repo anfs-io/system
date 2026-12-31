@@ -19,6 +19,22 @@
 #   anfs_table  "<HEADERS>" "<json keys>"  rows on stdin; both lists space-separated, one per
 #                                          field. Only for a command that prints more than one
 #                                          table (a status screen): it takes no list flags
+#   anfs_rows_json [key...]                a record's JSON a line (an object, or an array of them)
+#                                          on stdin: a row each, the running list's keys in its
+#                                          order (its --table's; --quire: Quire's, which a tool
+#                                          never writes down), for a list whose records are JSON:
+#                                          a key absent or null empty, a list's items space-
+#                                          separated, a {} key's value and any map as JSON, a
+#                                          newline, tab or US a blank. With keys, a line may go on
+#                                          after its JSON with a value a key, US-separated, as a
+#                                          row's field (what the tool derives over the record's
+#                                          own). Pipe it to anfs_table
+#   anfs_rows_sql <json>                   the SQL (SQLite's) of anfs_rows_json's row, for a command
+#                                          whose records are JSON in a query: into REPLY, a select
+#                                          list, a column each of the running list's keys in its
+#                                          order, from the JSON text <json> (a column, an
+#                                          expression): the same cells, for a query whose rows its
+#                                          caller prints US-separated (dsm record list --sql)
 #   anfs_sorted                            rows with a sort key as their first field: sorted by it
 #                                          (stable), the key dropped. A list by name whose first
 #                                          column is <org>/<name> keeps a name's rows together
@@ -71,8 +87,10 @@
 # for everything else. A key ending in [] is a list: its field holds the items separated by
 # spaces, shown as they are and given as an array in JSON ("provides[]" -> "provides": ["a","b"]).
 # A key ending in # is a number in JSON ("ahead#" -> "ahead": 2), in ? a boolean (true, yes, 1;
-# false, no, 0), as anfs_result and detail.sh type theirs, in {} an object (the field holds it as
-# compact JSON, given as it is: "ui{}" -> "ui": {"home": true}); a value that is not one is exit 70.
+# false, no, 0), as anfs_result and detail.sh type theirs, in {} JSON as written, an object or a list
+# (of maps: Quire's verified; the field holds it compact, given as it is: "ui{}" -> "ui": {"home":
+# true}; a JSON string too, a flow map as a store's index keeps it, its text); a value that is not
+# one is exit 70.
 # The key is its name without the mark everywhere else (--ahead=, --sort=ahead, --columns=ahead).
 #
 # LISTS. A command whose output is one table declares it (cli_cmd --table "HEADER:key ...") and
@@ -134,6 +152,50 @@
 # A bare anfs_table needs cli.sh (the declaration).
 
 ANFS_US=$'\x1f'
+
+anfs_rows_json() {
+  local name="${CLI_COMMAND:-}"
+  [[ -n "$name" && -n "${CLI_TABLE[$name]:-}" ]] ||
+    { echo "${CLI_TOOL:-anfs}: anfs_rows_json: ${name:-this command} declares no --table" >&2; return 70; }
+  jq -rR --arg keys "${CLI_TABLE_KEYS[$name]}" --arg types "${CLI_TABLE_TYPES[$name]:-}" --arg own "$*" '
+    ($keys | split(" ") | map(select(. != "") | rtrimstr("[]"))) as $ks
+    | ($types | split(" ") | map(select(endswith("{}")) | {(rtrimstr("{}")): true}) | add // {}) as $obj
+    | ($own | split(" ") | map(select(. != ""))) as $os
+    | def cell: if contains("\n") or contains("\t") or contains("\r") or contains("\u001f") then gsub("[\n\t\r\u001f]"; " ") else . end;
+    select(. != "") | split("\u001f") as $f
+    | ($f[0] | fromjson) as $j
+    | (if ($j | type) == "array" then $j[] else $j end)
+    | . as $o | ($f[1:] as $vs | [range(0; [($os | length), ($vs | length)] | min) | {($os[.]): $vs[.]}] | add // {}) as $w
+    | [$ks[] as $b
+       | if $w[$b] != null then $w[$b]
+         else $o[$b] as $v
+         | if $v == null then ""
+           elif $obj[$b] or ($v | type) == "object" then $v | tojson
+           elif ($v | type) == "array" then $v | map(if type == "string" then . else tojson end) | join(" ")
+           else $v | tostring end end
+       | cell]
+    | join("\u001f")'
+}
+
+anfs_rows_sql() {
+  local name="${CLI_COMMAND:-}" j="$1" k p out=""
+  [[ -n "$name" && -n "${CLI_TABLE[$name]:-}" ]] ||
+    { echo "${CLI_TOOL:-anfs}: anfs_rows_sql: ${name:-this command} declares no --table" >&2; return 70; }
+  for k in ${CLI_TABLE_KEYS[$name]}; do
+    k="${k%\[\]}" p="'\$.\"$k\"'"
+    if [[ " ${CLI_TABLE_TYPES[$name]:-} " == *" $k{} "* ]]; then
+      out+="${out:+, }CASE json_type($j, $p) WHEN 'object' THEN json_extract($j, $p) WHEN 'array' THEN json_extract($j, $p)"
+      out+=" WHEN 'text' THEN json_quote(json_extract($j, $p)) ELSE '' END"
+      continue
+    fi
+    out+="${out:+, }replace(replace(replace(CASE json_type($j, $p) WHEN 'null' THEN '' WHEN 'true' THEN 'true' WHEN 'false' THEN 'false'"
+    out+=" WHEN 'object' THEN json_extract($j, $p) WHEN 'array' THEN coalesce((SELECT group_concat(CASE a.type WHEN 'true' THEN 'true'"
+    out+=" WHEN 'false' THEN 'false' WHEN 'null' THEN 'null' WHEN 'object' THEN a.value WHEN 'array' THEN a.value"
+    out+=" ELSE CAST(a.value AS TEXT) END, ' ') FROM json_each($j, $p) a), '')"
+    out+=" ELSE coalesce(CAST(json_extract($j, $p) AS TEXT), '') END, char(10), ' '), char(9), ' '), char(13), ' ')"
+  done
+  REPLY="$out"
+}
 
 anfs_json_on() {
   case "${ANFS_JSON:-}" in ""|0|false|no|off) return 1 ;; *) return 0 ;; esac
@@ -240,7 +302,7 @@ BEGIN {
       v = "[" l "]"
     } else if (v == "") v = "null"
     else if (t == "number") { if (v !~ /^-?(0|[1-9][0-9]*)([.][0-9]+)?$/) bad(key[j] "# is a number, not '"'"'" v "'"'"'") }
-    else if (t == "object") { if (v !~ /^[{].*[}]$/) bad(key[j] "{} is a JSON object, not '"'"'" v "'"'"'") }
+    else if (t == "object") { if (v !~ /^([{].*[}]|\[.*\]|".*")$/) bad(key[j] "{} is JSON, a map or a list, not '"'"'" v "'"'"'") }
     else if (t == "bool") {
       b = tolower(v)
       if (b == "true" || b == "yes" || b == "1") v = "true"

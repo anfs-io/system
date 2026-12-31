@@ -6,7 +6,7 @@
  "tags":[],"capabilities":{"rollup":{"kinds":["flange"],"under":["flange_id"]},"generated":{"kinds":["doohickey"],"by":{"doohickey":"gizmotool"}}},
  "required":["type","id","kind","state"],
  "fields":["type","id","kind","state","title","teeth","flange_id","phase","colour","parts_ids","made_at","inspected"],
- "schema":{"type":"object","required":["type","id","kind","state"],"properties":{
+ "schema":{"x-quire-summary":{"default":["id","kind","state","wear","title"],"sprocket":["id:COG","teeth","flange_id","spin"]},"type":"object","required":["type","id","kind","state"],"properties":{
    "type":{"description":"The type.","type":"string","enum":["gadget"]},
    "id":{"description":"Its id.","$ref":"#/$defs/id"},
    "kind":{"description":"Its kind.","type":"string"},

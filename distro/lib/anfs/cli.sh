@@ -130,6 +130,19 @@
 #   --table "DEVICE:device STATUS:status TAGS:tags[] :serial"
 #                                      the command prints a list (LISTS, below): its columns,
 #                                      each a header and its JSON key, declared once
+#   --quire item, --quire document:report
+#                                      the list's rows are Quire's records of a type (any kind's)
+#                                      or of a kind (trinket, anfs-y3nnh): their stored columns,
+#                                      headers, types and order are Quire's (x-quire-summary;
+#                                      quire.sh's anfs_quire_columns), read when the command runs
+#                                      or its schema, help or completion is asked, never at load.
+#                                      Its --table is then only what the tool computes, each
+#                                      where the summary names it (else after the summary's, or
+#                                      in --json only): a key Quire has is Quire's, the tool's
+#                                      dropped (anfs tool validate's quire row fails it).
+#                                      --table-kind <type>:<kind>[=<computed>] adds another
+#                                      kind's rows, Quire's likewise (<kind>=<columns> one of
+#                                      its own, as declared)
 #   --detail "package:Name status categories[] by[]:Requested_by"
 #                                      the command prints one thing (detail.sh): its keys, each
 #                                      with its shape and its label; --detail text: exempt (a
@@ -180,6 +193,9 @@
 #   __summaries              each command's name and summary, a NUL after each (registry.bats
 #                            holds every tool's summaries to the rule below)
 #   __tables                 each --table command's name and its declaration, a NUL after each
+#   __quire                  each --quire command's name, a tab, then a line each kind: <type>[:<kind>],
+#                            the keys it computes, those Quire has, the summary's it computes none
+#                            of (US-separated), a NUL after each
 #   __commits                each --writes-source command's name, a NUL after each
 #   __changes                each --changes command's name, a NUL after each
 #   __hosts                  each --host or --bus command's name and its label, tab-separated,
@@ -430,6 +446,12 @@ declare -gA CLI_TABLE=() CLI_TABLE_HEADS=() CLI_TABLE_KEYS=() CLI_TABLE_TYPES=()
 # own rows' kind first, the noun's, as --table declares them. Its --table is then every kind's keys
 # (the filters, the schema's rows); cli_table_as <kind> narrows a run to one kind's
 declare -gA CLI_TABLE_KINDS=()
+# name -> its --quire (<type>[:<kind>]), the columns it computes as declared (its --table), its
+# Quire --table-kinds (<type>:<kind> US <computed>, a line each) until resolved (_cli_quire_tables),
+# and once resolved what it computes, a line each kind (its own rows' first): <type>[:<kind>] US the
+# keys it computes US those Quire has (dropped) US the summary's it derives none of (__quire, anfs
+# tool validate's quire row)
+declare -gA CLI_TABLE_QUIRE=() CLI_TABLE_QCOMP=() CLI_TABLE_QKINDS=() CLI_TABLE_QPEND=() CLI_TABLE_COMPUTED=() CLI_TABLE_OPEN=()
 # action -> the list it selects from, with that list's flags (cli_cmd --selects "package list --all")
 declare -gA CLI_SELECTS=()
 # What the running list was given: its patterns, its filters (key -> value, one per line),
@@ -613,9 +635,20 @@ cli_cmd() {
         spaceopts+=("--$a ${tok%%: *}: ${tok#*: }")
         ;;
       --table) table="${2:?cli_cmd $name: --table needs its columns}"; shift 2 ;;
+      --quire)
+        [[ "${2:-}" =~ ^[a-z][a-z0-9_]*(:[a-z][a-z0-9_]*)?$ ]] ||
+          { echo "$CLI_TOOL: cli_cmd $name: --quire is <type> or <type>:<kind>, not '${2:-}'" >&2; return 1; }
+        CLI_TABLE_QUIRE[$name]="$2"; shift 2 ;;
       --table-kind)
+        if [[ "${2:-}" =~ ^[a-z][a-z0-9_]*:[a-z][a-z0-9_]*(=.*)?$ ]]; then
+          a="${2%%=*}" tok=""
+          [[ "$2" != *=* ]] || tok="${2#*=}"
+          CLI_TABLE_QKINDS[$name]+="$a$_CLI_US$tok"$'\n'
+          shift 2
+          continue
+        fi
         [[ "${2:-}" =~ ^[a-z][a-z0-9_]*=.+$ ]] ||
-          { echo "$CLI_TOOL: cli_cmd $name: --table-kind is <kind>=<columns>, not '${2:-}'" >&2; return 1; }
+          { echo "$CLI_TOOL: cli_cmd $name: --table-kind is <kind>=<columns> (or <type>:<kind>[=<computed>] with --quire), not '${2:-}'" >&2; return 1; }
         tkinds+=("${2%%=*}$_CLI_US${2#*=}"); shift 2 ;;
       --selects) CLI_SELECTS[$name]="${2:?cli_cmd $name: --selects needs its list}"; shift 2 ;;
       --detail) detail="${2:?cli_cmd $name: --detail needs its keys}"; shift 2 ;;
@@ -640,6 +673,26 @@ cli_cmd() {
     if [[ "$kind" == ?*... ]]; then kind="${kind%...}"; CLI_OPT_MANY[$name$_CLI_US$long]=1; fi
     CLI_OPTSPEC[$name]+="$_CLI_US$long$_CLI_US$kind$_CLI_US${tok#*: }"$'\n'
   done
+  if [[ -n "${CLI_TABLE_QUIRE[$name]:-}" ]]; then
+    # Quire's columns, read when the command needs them (_cli_quire_tables): its --table the
+    # columns it computes, checked now as any --table's
+    local qtok
+    while IFS= read -r qtok; do
+      [[ -n "$qtok" && -n "${qtok#*"$_CLI_US"}" ]] || continue
+      _cli_table_declare "$name$_CLI_US" "HEAD:x_ ${qtok#*"$_CLI_US"}"
+    done <<< "${CLI_TABLE_QKINDS[$name]:-}"
+    # a kind of its own columns (not Quire's) beside them: as declared, when they are read
+    for qtok in "${tkinds[@]}"; do CLI_TABLE_QKINDS[$name]+="$qtok"$'\n'; done
+    tkinds=()
+    [[ -z "$table" ]] || _cli_table_declare "$name$_CLI_US" "HEAD:x_ $table"
+    unset "CLI_TABLE[$name$_CLI_US]" "CLI_TABLE_HEADS[$name$_CLI_US]" "CLI_TABLE_KEYS[$name$_CLI_US]" \
+      "CLI_TABLE_TYPES[$name$_CLI_US]" "CLI_TABLE_PATTERNS[$name$_CLI_US]" "CLI_ARGSPEC[$name$_CLI_US]"
+    CLI_TABLE_QCOMP[$name]="$table" CLI_TABLE_QPEND[$name]=1
+    [[ -n "${CLI_ARGSPEC[$name]:-}" ]] || { CLI_TABLE_PATTERNS[$name]=1; CLI_ARGSPEC[$name]="[pattern...]"$'\n'; }
+    table=""
+  elif [[ -n "${CLI_TABLE_QKINDS[$name]:-}" ]]; then
+    echo "$CLI_TOOL: cli_cmd $name: --table-kind <type>:<kind> needs --quire" >&2; return 1
+  fi
   if [[ ${#tkinds[@]} -gt 0 ]]; then
     [[ -n "$table" ]] || { echo "$CLI_TOOL: cli_cmd $name: --table-kind needs its own rows' --table" >&2; return 1; }
     _cli_table_kinds "$name" "$table" "${tkinds[@]}"; table="$REPLY"
@@ -718,6 +771,109 @@ _cli_table_kinds() {
   REPLY="$out"
 }
 
+# The lists declared --quire, their columns from Quire now (cli_cmd's --quire): <name>... those,
+# none every one still unread. A list's Quire columns (anfs_quire_columns), each of the summary's
+# that the tool derives its own token (headed as the summary heads it when it gives none), then
+# the tool's other headed ones, Quire's other fields (JSON only) and the tool's other JSON-only
+# ones; a key Quire has is Quire's, the tool's dropped. Quire missing or no such type or kind: the
+# tool's error, 69 (a type or kind it names is the tool's bug). For the plumbing (_CLI_QSOFT: the
+# schema, the tables, what validate reads), Quire missing leaves the list the tool's own columns,
+# its rows open (CLI_TABLE_OPEN: any other key), said on stderr, as item show's fields are
+_cli_quire_tables() {
+  local name line q spec own
+  local -a names=("$@")
+  [[ ${#names[@]} -gt 0 ]] || names=("${!CLI_TABLE_QPEND[@]}")
+  for name in "${names[@]}"; do
+    [[ -n "${CLI_TABLE_QPEND[$name]:-}" ]] || continue
+    unset "CLI_TABLE_QPEND[$name]"
+    if ! declare -F anfs_quire_columns >/dev/null; then
+      # shellcheck source=/dev/null
+      source "$_CLI_LIB/quire.sh"
+    fi
+    q="${CLI_TABLE_QUIRE[$name]}"
+    if ! _cli_quire_spec "$name" "$q" "${CLI_TABLE_QCOMP[$name]:-}"; then
+      [[ -n "${_CLI_QSOFT:-}" ]] || exit 69
+      echo "${CLI_TOOL:-anfs}: $name: Quire's columns ($q) unread: its rows the tool's own, open" >&2
+      CLI_TABLE_OPEN[$name]=1
+      _cli_table_declare "$name" "${CLI_TABLE_QCOMP[$name]:-}"
+      continue
+    fi
+    own="$REPLY" CLI_TABLE_COMPUTED[$name]="$q$_CLI_US$_CLI_QKEYS$_CLI_US$_CLI_QDUP$_CLI_US$_CLI_QMISS"
+    local -a tk=()
+    while IFS= read -r line; do
+      [[ -n "$line" ]] || continue
+      q="${line%%"$_CLI_US"*}"
+      # a kind of its own columns: as declared
+      if [[ "$q" != *:* ]]; then tk+=("$line"); continue; fi
+      _cli_quire_spec "$name" "$q" "${line#*"$_CLI_US"}" || exit
+      spec="$REPLY"
+      CLI_TABLE_COMPUTED[$name]+=$'\n'"$q$_CLI_US$_CLI_QKEYS$_CLI_US$_CLI_QDUP$_CLI_US$_CLI_QMISS"
+      tk+=("${q#*:}$_CLI_US$spec")
+    done <<< "${CLI_TABLE_QKINDS[$name]:-}"
+    if [[ ${#tk[@]} -gt 0 ]]; then
+      _cli_table_kinds "$name" "$own" "${tk[@]}"; own="$REPLY"
+    fi
+    _cli_table_declare "$name" "$own"
+  done
+}
+
+# One Quire list's --table (_cli_quire_tables): <type>[:<kind>] and the tool's computed tokens,
+# into REPLY; _CLI_QKEYS the keys the tool computes in it, _CLI_QDUP those it declares that Quire
+# has, _CLI_QMISS the summary's derived names it computes none of. 69 with the tool's error said
+_cli_quire_spec() {
+  local name="$1" q="$2" comp="$3" type kind="" tok key e n head rc=0 out="" json=""
+  local -A ctok=() used=() quire=()
+  local -a corder=()
+  type="${q%%:*}"
+  [[ "$q" != *:* ]] || kind="${q#*:}"
+  if [[ -z "${QQ_LOADED[$type]+x}" ]]; then
+    anfs_quire_load "$type" "" || rc=$?
+    if (( rc != 0 )); then
+      echo "${CLI_TOOL:-anfs}: ${ANFS_QUIRE_WHY:-quire show $type failed}" >&2
+      return 69
+    fi
+  fi
+  if [[ -n "$kind" ]] && ! _qq_in "$kind" "${QQ_KINDS[$type]:-}"; then
+    echo "${CLI_TOOL:-anfs}: cli_cmd $name: --quire $q: Quire's $type has no kind $kind (${QQ_KINDS[$type]// /, })" >&2
+    return 69
+  fi
+  anfs_quire_columns "$type" "$kind"
+  for tok in $comp; do
+    key="${tok#*:}" key="${key%\[\]}" key="${key%[#?]}" key="${key%\{\}}"
+    ctok[$key]="$tok" corder+=("$key")
+  done
+  for e in $QC_SUMMARY $QC_REST; do
+    [[ "$e" != @* ]] || continue
+    key="${e#*:}" key="${key%\[\]}" key="${key%[#?]}" key="${key%\{\}}"
+    quire[$key]=1
+  done
+  _CLI_QKEYS="" _CLI_QDUP="" _CLI_QMISS=""
+  for e in $QC_SUMMARY; do
+    if [[ "$e" == @* ]]; then
+      e="${e#@}" n="${e%%:*}" head=""
+      [[ "$e" != *:* ]] || head="${e#*:}"
+      [[ -n "${ctok[$n]:-}" ]] || { _CLI_QMISS+="${_CLI_QMISS:+ }$n"; continue; }
+      tok="${ctok[$n]}" used[$n]=1
+      [[ "$tok" != :* ]] || tok="${head:-${n^^}}$tok"
+      out+="${out:+ }$tok"
+    else
+      out+="${out:+ }$e"
+    fi
+  done
+  for key in "${corder[@]}"; do
+    [[ -z "${used[$key]:-}" && -z "${quire[$key]:-}" && "${ctok[$key]}" != :* ]] || continue
+    out+="${out:+ }${ctok[$key]}" used[$key]=1
+  done
+  for e in $QC_REST; do json+="${json:+ }$e"; done
+  for key in "${corder[@]}"; do
+    [[ -z "${quire[$key]:-}" ]] || { _CLI_QDUP+="${_CLI_QDUP:+ }$key"; continue; }
+    _CLI_QKEYS+="${_CLI_QKEYS:+ }$key"
+    [[ -z "${used[$key]:-}" ]] || continue
+    json+="${json:+ }:${ctok[$key]#*:}"
+  done
+  REPLY="$out${json:+ $json}"
+}
+
 # A --table declaration, checked: HEADER:key or :key (JSON only, after the headed ones), no key
 # twice, none reserved, none an --opt of the command's. A refusal is the tool's bug: 64 at load.
 _cli_table_declare() {
@@ -727,7 +883,7 @@ _cli_table_declare() {
     [[ "$tok" == *:* ]] || _cli_decl_err "$name" "--table: '$tok' is not HEADER:key (or :key)"
     head="${tok%%:*}" key="${tok#*:}"
     [[ "$key" =~ ^[a-z][a-z0-9_]*(\[\]|#|\?|\{\})?$ ]] ||
-      _cli_decl_err "$name" "--table: '$key' is no key (a-z, 0-9, _; [] a list, # a number, ? a boolean, {} a JSON object)"
+      _cli_decl_err "$name" "--table: '$key' is no key (a-z, 0-9, _; [] a list, # a number, ? a boolean, {} JSON: a map or a list)"
     # a typed scalar (# or ?) or object ({}) is its name everywhere but in --json (CLI_TABLE_TYPES, table.sh)
     case "$key" in *'#'|*'?') types+="${types:+ }$key" key="${key%?}" ;; *'{}') types+="${types:+ }$key" key="${key%\{\}}" ;; esac
     [[ " $CLI_LIST_RESERVED " != *" ${key%\[\]} "* ]] ||
@@ -1056,7 +1212,7 @@ _cli_synopsis() {
     out+="${out:+ }[${short:-$long}${kind:+ $kind}${CLI_OPT_MANY[$name$_CLI_US${long:-$short}]:+...}]"
   done <<< "${CLI_OPTSPEC[$name]:-}"
   [[ -z "${CLI_PASS[$name]:-}" ]] || out+="${out:+ }[options]"
-  [[ -z "${CLI_TABLE[$name]:-}" ]] || out+="${out:+ }[--<key> VALUES] [--sort=KEYS] [--columns=KEYS] [--limit N] [--after CURSOR|--offset N]"
+  [[ -z "${CLI_TABLE[$name]:-}${CLI_TABLE_QUIRE[$name]:-}" ]] || out+="${out:+ }[--<key> VALUES] [--sort=KEYS] [--columns=KEYS] [--limit N] [--after CURSOR|--offset N]"
   while IFS= read -r spec; do
     [[ -n "$spec" ]] || continue
     if [[ "$spec" == "["*"]" ]]; then
@@ -1473,6 +1629,7 @@ _cli_opt_set() {
 _cli_parse() {
   local name="$1" arg rest=false pass="${CLI_PASS[$1]:-}" i c spec min=0 max=0 many=false
   shift
+  [[ -z "${CLI_TABLE_QPEND[$name]:-}" ]] || _cli_quire_tables "$name"
   CLI_OPT=() CLI_POS=() CLI_PATTERNS=() CLI_FILTER=() CLI_SORT="" CLI_COLUMNS="" CLI_LIMIT="" CLI_AFTER="" CLI_OFFSET=""
   _CLI_SORT_GIVEN="" _CLI_COLUMNS_GIVEN="" CLI_SORT_FROM=""
   while [[ $# -gt 0 ]]; do
@@ -1867,6 +2024,8 @@ cli_dispatch() {
     _cli_complete "$@" 2>/dev/null || true
     return 0
   fi
+  # the plumbing below reads the lists' columns: those from Quire read now
+  [[ "${1:-}" != __* || ${#CLI_TABLE_QPEND[@]} -eq 0 ]] || _CLI_QSOFT=1 _cli_quire_tables
   if [[ "${1:-}" == __summaries ]]; then
     local i
     for i in "${!CLI_NAMES[@]}"; do printf '%s\t%s\0' "${CLI_NAMES[$i]}" "${CLI_SUMMARIES[$i]}"; done
@@ -1876,6 +2035,14 @@ cli_dispatch() {
     local t
     for t in "${CLI_NAMES[@]}"; do
       [[ -z "${CLI_TABLE[$t]:-}" ]] || printf '%s\t%s\0' "$t" "${CLI_TABLE[$t]}"
+    done
+    return 0
+  fi
+  # each --quire list: its name, then a line each kind as CLI_TABLE_COMPUTED holds them
+  if [[ "${1:-}" == __quire ]]; then
+    local t
+    for t in "${CLI_NAMES[@]}"; do
+      [[ -z "${CLI_TABLE_COMPUTED[$t]:-}" ]] || printf '%s\t%s\0' "$t" "${CLI_TABLE_COMPUTED[$t]}"
     done
     return 0
   fi
@@ -2445,7 +2612,10 @@ _cli_in_section() {
 cli_help() { _cli_s_top; }
 
 # One command's help, or a group's
-cli_help_command() { _cli_s_command "$1"; }
+cli_help_command() {
+  [[ -z "${CLI_TABLE_QPEND[$1]:-}" ]] || _cli_quire_tables "$1"
+  _cli_s_command "$1"
+}
 
 # The list flags of a --table command, for help: labels ([PATTERN]…) in _CL_LABELS, their help in _CL_HELPS; the rule of a VALUE in _CL_MORE
 _cli_list_help() {
@@ -3010,6 +3180,7 @@ _cli_complete() {
     return 0
   fi
   [[ "${CLI_KIND[$name]:-}" == cmd ]] || return 0
+  [[ -z "${CLI_TABLE_QPEND[$name]:-}" ]] || _cli_quire_tables "$name"
 
   # A list flag's value, typed after its = (--status=ad, --sort=name,st)
   if [[ "$cur" == --*=* ]] && _cli_opt "$name" "${cur%%=*}" && [[ -n "$_O_LIST" ]]; then

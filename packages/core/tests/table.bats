@@ -842,3 +842,101 @@ SH
   [ "$(jq -c '.properties | keys' <<< "$rows")" = '["id","size","slug","spare","state","tags"]' ]
   [ "$(jq -c '.["x-anfs-kinds"]' <<< "$rows")" = '{"thing":["id","state","tags"],"part":["slug","id","size","spare"]}' ]
 }
+
+
+# --- A list of Quire's records (trinket, anfs-y3nnh): --quire, its columns Quire's ---
+
+# A tool listing the made-up type gadget (core's fixtures/quire: a fake quire answering from
+# gadget.json), its rows from JSON (anfs_rows_json) or SQL (anfs_rows_sql); a log of each quire
+# call in $QLOG
+quire_tool() {
+  X="$BATS_TEST_TMPDIR/gq"
+  QLOG="$BATS_TEST_TMPDIR/quire.log"
+  local fake="$BATS_TEST_DIRNAME/fixtures/quire"
+  mkdir -p "$BATS_TEST_TMPDIR/qbin"
+  printf '#!/usr/bin/env bash\necho "$*" >> "%s"\nexec "%s/quire" "$@"\n' "$QLOG" "$fake" > "$BATS_TEST_TMPDIR/qbin/quire"
+  chmod +x "$BATS_TEST_TMPDIR/qbin/quire"
+  cat > "$X" <<SH
+#!/usr/bin/env bash
+set -euo pipefail
+PATH="$BATS_TEST_TMPDIR/qbin:\$PATH"
+source "$LIB/log.sh"
+source "$LIB/cli.sh"
+source "$LIB/table.sh"
+source "$LIB/methods.sh"
+CLI_TOOL=gq
+CLI_NOUN=gadget
+# wear: the summary's derived name; colour: Quire's own (dropped); url only in --json
+cli_cmd "gadget list" "The gadgets" \\
+  --quire gadget --table "WEAR:wear :url :colour" --table-kind "gadget:sprocket=:spin# :url"
+cli_cmd "gadget show" "A gadget" --arg "id" --detail "id"
+cmd_list() {
+  if [[ "\${CLI_FILTER[kind]:-}" == sprocket ]]; then
+    cli_table_as sprocket "sprockets"
+    printf '%s\n' '{"id":"g1","kind":"sprocket","teeth":12,"flange_id":"g2","spin":3,"url":"u1"}' | anfs_rows_json | anfs_table
+  else
+    cli_table_as gadget "gadgets"
+    printf '%s\n' '{"id":"g1","kind":"sprocket","state":"new","title":"One\nline","parts_ids":["a","b"],"inspected":[{"by":"p"}]}' \\
+      '{"id":"g2","kind":"flange","state":"queued","title":"Two"}' | anfs_rows_json wear | anfs_table
+  fi
+}
+cmd_show() { anfs_field id "\$1"; anfs_detail; }
+cli_standard
+cli_dispatch "\$@"
+SH
+  chmod +x "$X"
+}
+
+@test "--quire: the stored columns, headers, types and order Quire's (x-quire-summary), the tool's derived where the summary names them" {
+  quire_tool
+  run --separate-stderr "$X" __tables
+  [ "$status" -eq 0 ]
+  [ "$(tr '\0' '\n' <<< "$output" | grep '^list' | cut -f2 | cut -d' ' -f1-12)" = \
+    "GADGET:id KIND:kind STATE:state WEAR:wear TITLE:title :type :teeth# :flange_id :phase :colour :parts_ids[] :made_at" ]
+  run "$X" ls
+  [ "$status" -eq 0 ]
+  [ "$output" = $'g1\tsprocket\tnew\t-\tOne line\ng2\tflange\tqueued\t-\tTwo' ]
+  run "$X" ls --json
+  [ "$(jq -c '.[0] | [.id, .title, .parts_ids, .inspected, .teeth, .url]' <<< "$output")" = '["g1","One line",["a","b"],[{"by":"p"}],null,null]' ]
+  # a kind's own: its summary, its header; the tool's spin a number
+  run "$X" ls --kind sprocket --json
+  [ "$(jq -c '.[0] | [.id, .teeth, .flange_id, .spin, .url]' <<< "$output")" = '["g1",12,"g2",3,"u1"]' ]
+  run "$X" ls --kind sprocket
+  [ "$output" = $'g1\t12\tg2\t3' ]
+  # what the tool computes, what Quire has of its (colour: dropped), the summary's it derives none of
+  [ "$("$X" __quire | tr '\0\037' '\n|')" = $'list\tgadget|wear url|colour|\ngadget:sprocket|spin url||' ]
+  # the schema: x-anfs-kinds, Quire's keys typed (teeth a number)
+  run "$X" __schema
+  rows=$(jq -c '.methods[] | select(.name == "gq.gadget.list") | .result.schema.anyOf[0].items' <<< "$output")
+  [ "$(jq -c '.["x-anfs-kinds"].sprocket' <<< "$rows")" = '["id","teeth","flange_id","spin","type","kind","state","title","colour","parts_ids","made_at","inspected","url"]' ]
+  [ "$(jq -c '.properties.teeth.type, .properties.inspected.type' <<< "$rows")" = $'["number","null"]\n["array","null"]' ]
+}
+
+@test "--quire: read when the command needs it, never at load (help, another command); quire missing is the tool's 69" {
+  quire_tool
+  run "$X"
+  [ "$status" -eq 0 ]
+  run "$X" show g1
+  [ "$status" -eq 0 ]
+  [ ! -e "$QLOG" ]
+  run "$X" ls --help
+  [[ "$output" == *"title, type, teeth, flange_id"* ]]
+  [ "$(cat "$QLOG")" = "show gadget --json" ]
+  printf '#!/usr/bin/env bash\nexit 69\n' > "$BATS_TEST_TMPDIR/qbin/quire"
+  run --separate-stderr "$X" ls
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == "gq: quire show gadget failed (69): ppm install anfs/quire" ]]
+}
+
+@test "anfs_rows_sql: the same cells from a JSON column in SQLite (a list's words, a map as JSON, a newline a blank)" {
+  quire_tool
+  command -v sqlite3 >/dev/null || skip "no sqlite3"
+  # the list's select over a JSON column, as wim's views use it
+  run bash -c 'PATH="'"$BATS_TEST_TMPDIR"'/qbin:$PATH"; source "'"$LIB"'/log.sh"; source "'"$LIB"'/cli.sh"; source "'"$LIB"'/table.sh"
+    CLI_TOOL=gq CLI_NOUN=gadget
+    cli_cmd "gadget list" "x" --quire gadget --table "WEAR:wear"
+    _cli_quire_tables; CLI_COMMAND=list; anfs_rows_sql r.j
+    printf "SELECT %s FROM (SELECT %s AS j) r;" "$REPLY" "json('"'"'{\"id\":\"g1\",\"title\":\"a\\nb\",\"parts_ids\":[\"x\",\"y\"],\"inspected\":[{\"by\":\"p\"}],\"teeth\":3}'"'"')" | sqlite3 -separator "|" :memory:'
+  [ "$status" -eq 0 ]
+  [ "$(cut -d'|' -f1-5,7,11,13 <<< "$output")" = 'g1||||a b|3|x y|[{"by":"p"}]' ]
+}

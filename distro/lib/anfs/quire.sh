@@ -63,6 +63,20 @@
 #                         of a type with a workflow), the type's kinds (kind:), the schema's enum;
 #                         "" any
 #
+# A LIST'S COLUMNS (x-quire-summary: cove Q8 a, trinket anfs-y3nnh; cli.sh's --quire)
+#   anfs_quire_summary <type> [kind]       REPLY the kind's default list columns in order (its own
+#                         x-quire-summary entry, else the type's default), space-separated, each
+#                         <name>[:<HEADER>]: a field of the schema, or a value its tool derives
+#   anfs_quire_columns <type> [kind]       a list's columns from Quire, as cli.sh's --table writes
+#                         them: QC_SUMMARY the summary's, in order, each HEADER:<field><mark> for a
+#                         field the kind has, @<name>[:HEADER] for a value the tool derives;
+#                         QC_REST the kind's other fields (the type's every field with no kind),
+#                         :<field><mark> each.
+#                         The mark is the field's type as a list types it: # a number (a ratio
+#                         too), ? a boolean, [] a list of words, {} JSON as written (a map, a list
+#                         of maps); none a string. A field's header is its name's, upper case, its
+#                         _id or _ids off; id's the kind's (the type's with no kind)
+#
 # THE WORKFLOW (a type with states: the item's, its store's over Quire's)
 #   QQ_STATES[type] (in order), QQ_CATEGORY[type<US>state], QQ_CLOSED[type] (done and dropped),
 #   QQ_QUEUE[type] (the last open state: what can start), QQ_DONE[type] (the first done one),
@@ -100,7 +114,7 @@
 _ANFS_QUIRE_SH=1
 
 declare -gA QQ_LOADED=() QQ_JSON=() QQ_SCHEMA=() QQ_KINDS=() QQ_FIELDS=() QQ_REQUIRED=() QQ_ATTR=() QQ_FKINDS=()
-declare -gA QQ_CAPK=() QQ_CAPJ=() QQ_LIFE=() QQ_STATES=() QQ_CATEGORY=() QQ_CLOSED=() QQ_QUEUE=() QQ_DONE=()
+declare -gA QQ_SUMMARY=() QQ_CAPK=() QQ_CAPJ=() QQ_LIFE=() QQ_STATES=() QQ_CATEGORY=() QQ_CLOSED=() QQ_QUEUE=() QQ_DONE=()
 declare -gA QQ_STATE_DEFAULT=() QQ_KIND_DEFAULT=() QQ_MOVES=() QQ_MOVES_ANY=() QQ_TAGS=() QQ_VALIDATES=() QQ_PROB=()
 QQ_WORDS="" QQ_QFILE="" ANFS_QUIRE_WHY="" ANFS_QUIRE_FIELD=""
 _QQ_US=$'\x1f'
@@ -192,9 +206,14 @@ def first_sentence: tostring | gsub("[\t\n]"; " ") | (capture("^(?<s>.*?[.;:])(\
 ((.moves // {}) | to_entries[] | "V\t\(.key)=\(.value | join(" "))"),
 ((.capabilities // {}) | to_entries[] | "P\t\(.key)\u001f\((.value.kinds // []) | join(" "))\u001f\(.value | tojson)"),
 ((.lifecycles // {}) | to_entries[] | "L\t\(.key)\u001f\(.value.field // "")\u001f\((.value.values // []) | join(" "))"),
+((.schema["x-quire-summary"] // {}) | to_entries[] | "Y\t\(.key)\u001f\(.value | map(tostring) | join(" "))"),
 ((.schema.properties // {}) | to_entries[] | .key as $f | (.value | res) as $p | ($p["x-quire-association"] // null) as $a
   | (($p.items // null) | if . == null then null else res end) as $it
   | (if ($p.oneOf // null) != null then "oneOf" else ($p.type // "") end) as $ty
+  | (if $ty == "integer" or $ty == "number" then "#" elif $ty == "boolean" then "?" elif $ty == "object" then "{}"
+     elif $ty == "array" then (if ($it.type // "") == "object" or ([($it.anyOf // $it.oneOf // [])[] | res | .type // ""] | index("object")) != null then "{}" else "[]" end)
+     elif $ty == "oneOf" then (if [$p.oneOf[] | res | .type // ""] | all(. == "number" or . == "integer" or . == "null") then "#" else "" end)
+     else "" end) as $mark
   | ([["type", $ty], ["items", ($it.type // "")],
       ["enum", (($p.enum // ($it.enum // [])) | map(tostring) | join(" "))],
       ["pattern", ($p.pattern // ($it.pattern // ""))], ["format", ($p.format // ($it.format // ""))],
@@ -204,7 +223,7 @@ def first_sentence: tostring | gsub("[\t\n]"; " ") | (capture("^(?<s>.*?[.;:])(\
       ["many", (if $a != null and $ty == "array" then "true" else "" end)],
       ["external", (if ($a.external // false) then "true" else "" end)], ["polymorphic", (if ($a.polymorphic // false) then "true" else "" end)],
       ["inherit", ($p["x-quire-inherit"] // "")], ["kinds", (($p["x-quire-kinds"] // []) | join(" "))],
-      ["writer", ($p["x-quire-writer"] // "")], ["required", (($p["x-quire-required"] // []) | join(" "))], ["description", ($p.description // "" | first_sentence)]][]
+      ["writer", ($p["x-quire-writer"] // "")], ["mark", $mark], ["required", (($p["x-quire-required"] // []) | join(" "))], ["description", ($p.description // "" | first_sentence)]][]
      | select(.[1] != "") | "A\t\($f)\u001f\(.[0])\u001f\(.[1])"))'
 
 anfs_quire_load() {
@@ -246,8 +265,8 @@ anfs_quire_load() {
   QQ_PROB[$type]="${QQ_PROB[$type]%$'\n'}"
   # the arrays, from the merged type: what was another store's of this type cleared first
   for key in "${!QQ_ATTR[@]}"; do [[ "$key" != "$type$_QQ_US"* ]] || unset 'QQ_ATTR[$key]'; done
-  for key in "${!QQ_FKINDS[@]}" "${!QQ_CATEGORY[@]}" "${!QQ_MOVES[@]}" "${!QQ_CAPK[@]}" "${!QQ_LIFE[@]}"; do
-    [[ "$key" != "$type$_QQ_US"* ]] || unset "QQ_FKINDS[$key]" "QQ_CATEGORY[$key]" "QQ_MOVES[$key]" "QQ_CAPK[$key]" "QQ_CAPJ[$key]" "QQ_LIFE[$key]"
+  for key in "${!QQ_FKINDS[@]}" "${!QQ_CATEGORY[@]}" "${!QQ_MOVES[@]}" "${!QQ_CAPK[@]}" "${!QQ_LIFE[@]}" "${!QQ_SUMMARY[@]}"; do
+    [[ "$key" != "$type$_QQ_US"* ]] || unset "QQ_FKINDS[$key]" "QQ_CATEGORY[$key]" "QQ_MOVES[$key]" "QQ_CAPK[$key]" "QQ_CAPJ[$key]" "QQ_LIFE[$key]" "QQ_SUMMARY[$key]"
   done
   QQ_JSON[$type]="$merged" QQ_SCHEMA[$type]=$(jq -c '.schema // {}' <<< "$merged")
   QQ_VALIDATES[$type]=$(jq -c '.validates // {}' <<< "$merged")
@@ -264,6 +283,7 @@ anfs_quire_load() {
       V) QQ_MOVES[$type$_QQ_US${v%%=*}]="${v#*=}" ;;
       P) IFS="$_QQ_US" read -r f k x <<< "$v"; QQ_CAPK[$type$_QQ_US$f]="$k" QQ_CAPJ[$type$_QQ_US$f]="$x" ;;
       L) IFS="$_QQ_US" read -r k f x <<< "$v"; QQ_LIFE[$type$_QQ_US$k]="$f $x" ;;
+      Y) QQ_SUMMARY[$type$_QQ_US${v%%"$_QQ_US"*}]="${v#*"$_QQ_US"}" ;;
       A) IFS="$_QQ_US" read -r f a x <<< "$v"
          QQ_ATTR[$type$_QQ_US$f$_QQ_US$a]="$x"
          [[ "$a" != kinds ]] || QQ_FKINDS[$type$_QQ_US$f]="$x" ;;
@@ -384,6 +404,56 @@ anfs_quire_values() {
   if [[ "$field" == state && -n "${QQ_STATES[$type]:-}" ]]; then REPLY="${QQ_STATES[$type]}"; return 0; fi
   if [[ "$field" == kind ]]; then REPLY="${QQ_KINDS[$type]:-}"; return 0; fi
   REPLY="${QQ_ATTR[$type$_QQ_US$field${_QQ_US}enum]:-}"
+}
+
+# The directory of Quire's command, into REPLY: the quire package's in <packages dir> when it has
+# one (a checkout's, beside a tool validated there: anfs tool validate's quire row), else the
+# one on PATH, its links resolved (its data is beside it). 1 when there is none
+anfs_quire_bin_dir() {
+  local f="" l
+  REPLY=""
+  if [[ -n "${1:-}" && -x "$1/quire/home/.local/bin/quire" ]]; then f="$1/quire/home/.local/bin/quire"
+  elif f=$(command -v quire 2>/dev/null); then
+    while [[ -L "$f" ]]; do l=$(readlink "$f"); [[ "$l" == /* ]] || l="${f%/*}/$l"; f="$l"; done
+  fi
+  [[ -n "$f" ]] || return 1
+  REPLY=$(cd -P "${f%/*}" && pwd -P)
+}
+
+anfs_quire_summary() {
+  REPLY="${QQ_SUMMARY[$1$_QQ_US${2:-default}]-${QQ_SUMMARY[$1${_QQ_US}default]:-}}"
+}
+
+anfs_quire_columns() {
+  local type="$1" kind="${2:-}" e name head f out="" rest=""
+  local -A in=()
+  QC_SUMMARY="" QC_REST=""
+  anfs_quire_summary "$type" "$kind"
+  for e in $REPLY; do
+    name="${e%%:*}" head=""
+    [[ "$e" != *:* ]] || head="${e#*:}"
+    in[$name]=1
+    if anfs_quire_has "$type" "$kind" "$name"; then
+      if [[ -z "$head" ]]; then
+        case "$name" in
+          id) head="${kind:-$type}" ;;
+          *_ids) head="${name%_ids}" ;;
+          *_id) head="${name%_id}" ;;
+          *) head="$name" ;;
+        esac
+        head="${head^^}"
+      fi
+      out+="${out:+ }$head:$name${QQ_ATTR[$type$_QQ_US$name${_QQ_US}mark]:-}"
+    else
+      out+="${out:+ }@$e"
+    fi
+  done
+  anfs_quire_fields "$type" "$kind"
+  for f in $REPLY; do
+    [[ -z "${in[$f]:-}" ]] || continue
+    rest+="${rest:+ }:$f${QQ_ATTR[$type$_QQ_US$f${_QQ_US}mark]:-}"
+  done
+  QC_SUMMARY="$out" QC_REST="$rest"
 }
 
 # A JSON string of <text>, into REPLY

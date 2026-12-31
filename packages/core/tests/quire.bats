@@ -77,6 +77,42 @@ real() { PATH="$QUIRE_PKG/home/.local/bin:$(dirname "$(command -v jq)"):$(dirnam
   not anfs_quire_generated_by gadget sprocket
 }
 
+@test "a made-up type: a list's columns from its x-quire-summary (trinket): each kind's or the default, headed and typed, the rest JSON only" {
+  fake
+  anfs_quire_load gadget
+  anfs_quire_summary gadget; [ "$REPLY" = "id kind state wear title" ]
+  anfs_quire_summary gadget sprocket; [ "$REPLY" = "id:COG teeth flange_id spin" ]
+  # a kind with none: the type's default
+  anfs_quire_summary gadget flange; [ "$REPLY" = "id kind state wear title" ]
+  # a field headed by its name (id by the type's, a reference's without _id) and typed as a list
+  # types it; a name no field (wear) is the tool's to derive: @
+  anfs_quire_columns gadget
+  [ "$QC_SUMMARY" = "GADGET:id KIND:kind STATE:state @wear TITLE:title" ]
+  [ "$QC_REST" = ":type :teeth# :flange_id :phase :colour :parts_ids[] :made_at :inspected{}" ]
+  # a kind's: its own header (id:COG), its fields only (no phase)
+  anfs_quire_columns gadget sprocket
+  [ "$QC_SUMMARY" = "COG:id TEETH:teeth# FLANGE:flange_id @spin" ]
+  [ "$QC_REST" = ":type :kind :state :title :colour :parts_ids[] :made_at :inspected{}" ]
+  # a field of another kind in a kind's summary is derived there (doohickey has no teeth)
+  anfs_quire_columns gadget doohickey
+  [ "$QC_SUMMARY" = "DOOHICKEY:id KIND:kind STATE:state @wear TITLE:title" ]
+  # the marks: a number #, a list of maps {}, a string none
+  anfs_quire_attr gadget teeth mark; [ "$REPLY" = "#" ]
+  anfs_quire_attr gadget inspected mark; [ "$REPLY" = "{}" ]
+  anfs_quire_attr gadget title mark; [ "$REPLY" = "" ]
+  # Quire's own: the item's default (wim list's), a report's (a ratio: #), a unit's counts derived
+  real
+  anfs_quire_load item
+  anfs_quire_columns item
+  [ "$QC_SUMMARY" = "ITEM:id NAME:name KIND:kind STATE:state @progress UNIT:unit_id TITLE:title" ]
+  [[ " $QC_REST " == *" :blocked_by_ids[] "* && " $QC_REST " == *" :priority# "* && " $QC_REST " == *" :verified{} "* ]]
+  anfs_quire_load document
+  anfs_quire_columns document report
+  [ "$QC_SUMMARY" = "REPORT:id @name ENTRY:entry @findings_count COVERAGE:coverage#" ]
+  anfs_quire_columns document unit
+  [ "$QC_SUMMARY" = "UNIT:id STATE:state @items @open @done OBJECTIVE:objective" ]
+}
+
 @test "a made-up type: a value checked by its field's schema and the kind's values, given as the store engine takes it" {
   fake
   anfs_quire_load gadget

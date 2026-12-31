@@ -178,13 +178,19 @@ _am_params() {
 
 # The JSON Schema of a --table's rows, into REPLY
 _am_table_schema() {
-  local name="$1" k t props=""
+  local name="$1" k t props="" qt="${CLI_TABLE_QUIRE[$1]:-}"
+  qt="${qt%%:*}"
   for k in ${CLI_TABLE_KEYS[$name]}; do
     t='{"type":["string","null"]}'
     if [[ "$k" == *'[]' ]]; then t='{"type":"array","items":{"type":"string"}}' k="${k%\[\]}"
     elif [[ " ${CLI_TABLE_TYPES[$name]:-} " == *" $k# "* ]]; then t='{"type":["number","null"]}'
     elif [[ " ${CLI_TABLE_TYPES[$name]:-} " == *" $k? "* ]]; then t='{"type":["boolean","null"]}'
-    elif [[ " ${CLI_TABLE_TYPES[$name]:-} " == *" $k{} "* ]]; then t='{"type":["object","null"]}'
+    elif [[ " ${CLI_TABLE_TYPES[$name]:-} " == *" $k{} "* ]]; then
+      t='{"type":["object","null"]}'
+      # a field of Quire's that is a list of maps (cli_cmd --quire): its JSON a list
+      if [[ -n "$qt" ]] && declare -F anfs_quire_attr >/dev/null && anfs_quire_attr "$qt" "$k" type && [[ "$REPLY" == array ]]; then
+        t='{"type":["array","null"]}'
+      fi
     fi
     props+="${props:+,}\"$k\":$t"
   done
@@ -201,6 +207,8 @@ _am_table_schema() {
   done <<< "${CLI_TABLE_KINDS[$name]:-}"
   [[ -z "$kinds" ]] || kinds=",\"x-anfs-kinds\":{$kinds}"
   # the rows, or a page of them (limit, after or offset given: the Page, its rows these)
+  # a list of Quire's records with Quire unread (cli.sh's CLI_TABLE_OPEN): any other key too
+  [[ -z "${CLI_TABLE_OPEN[$name]:-}" ]] || kinds+=',"additionalProperties":true'
   REPLY="{\"anyOf\":[{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{$props}$kinds}},{\"\$ref\":\"#/components/schemas/Page\"}]}"
 }
 
