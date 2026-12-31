@@ -102,6 +102,24 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 0 ]
 }
 
+@test "doc create --from and doc list: Quire 3's document (type: document, kind: <kind>) is a document of its kind" {
+  doc=$'---\ntype: document\nkind: release\ntitle: acme 1.0\ncreated_at: "2026-12-15T00:00:00+00:00"\nrelease: acme\nversion: "1.0"\n---\n\n# acme 1.0\n'
+  run dsm doc create --json --type release --name acme-1.0.md --from - <<< "$doc"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  f=releases/acme-1.0.md
+  # written as given: its type and kind kept
+  [ "$(yq --front-matter=extract -r '"\(.type) \(.kind)"' "$f")" = "document release" ]
+  [ "$(dsm doc list --type release --json | jq -r '.[] | "\(.path) \(.type)"')" = "$f release" ]
+  [ "$(dsm show "$f" --json | jq -r .type)" = release ]
+  # a kind that is not --type's: refused
+  run dsm doc create --type release --name b.md --from - <<< "${doc/kind: release/kind: context}"
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"its type: is context, not --type's release"* ]]
+  run dsm validate
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" != *"$f"* ]] || { echo "$output"; false; }
+}
+
 @test "git history ls: the store's repos' and its own commits in a window, the items their trailers name (an id, as progress reads them: an old name is none); an item; --json's keys" {
   local t
   for t in "1799000000 code one acme-k3q7" "1799100000 code old-name alpha/01" "1799200000 code no-trailer -" "1799300000 docs docs acme-r3p0"; do

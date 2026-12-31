@@ -466,7 +466,7 @@ attachment's directory, or in the directory beside a document of the same name (
 | snapshot | `research` | an evaluation, a survey, a comparison, an inventory: things outside, options | `<id>-<slug>.research.md`; a unit's `<unit>.research-<topic>.md` | **attached** |
 | snapshot | `review` | an assessment of something of ours: a review, an audit, a critique | `<id>-<slug>.review.md` (`.critique.md`, `.audit-<x>.md`); `<unit>.review-<topic>-<date>.md` | **attached** |
 | snapshot | `findings` | what a piece of work turned up: residue, a bug hunt's results | `<id>-<slug>.findings.md` (`.inventory.md`, `.residue.md`) | attached |
-| record | `release` | a release's record: its window, its gate, every step's outcome (vrm's: anfs/vrm, written through `dsm doc create --from`) | `releases/` | standalone, generated |
+| record | `release` | a release's record: its window, its gate, every step's outcome (vrm's: anfs/vrm, written through `dsm doc create --from`; Quire 3's `type: document, kind: release`, read as its kind) | `releases/` | standalone, generated |
 | record | `context` | a space's context: the facts of its window and their digest, its summary (cxm's: anfs/cxm, written through `dsm doc create --from`; Quire 3's `type: document, kind: context`, read as its kind) | `context/` | standalone, generated |
 | record | `log` | what happened, newest first (2.5) | `.log.md`, `-log.md` | attached; no front matter (OKF) |
 | record | `transcript` | raw evidence (sessions, interviews) | an attachment directory | attached; untyped files inside |
@@ -487,7 +487,7 @@ attachment's directory, or in the directory beside a document of the same name (
 
 | Field | On | Rule |
 |---|---|---|
-| `type` | every document | 2.9.1's, or the project's; a document's place gives it when absent (an attachment's part name, a home) |
+| `type` | every document | 2.9.1's, or the project's; a document's place gives it when absent (an attachment's part name, a home). Quire 3's `type: document` with `kind: <kind>` is a document of that kind's type (vrm's releases: `kind: release`) |
 | `title` | standalone | SHOULD; else its `#` heading, else its file name |
 | `description` | every typed document | SHOULD: one sentence. For research, a review or findings, **what it concluded**: the line the ui lists |
 | `created_at` | adr, research, review, findings, release, context | required on these: when it was decided or written, a datetime, quoted. A living document's "updated" is derived from git, never written |
@@ -500,7 +500,7 @@ attachment's directory, or in the directory beside a document of the same name (
 | `decision_makers` | adr | MADR's `decision-makers`, snake_cased: actors |
 | `generated`, `verified`, `tags` | any | 2.1 |
 | `x-<name>` | any | the project's own, never checked (OKF's extension prefix; OKF v0.3 SHOULDs `x-<producer>-<name>`, which is one of these: a key shared with other tools SHOULD name its producer, `x-anfs-<name>`) |
-| a release's own | release | vrm's (its version, tag, window, parts, gate, artifacts, steps), never checked here: [lint: field] leaves a release's keys alone |
+| a release's own | release | Quire's kind release's, written by vrm (its version, tag, window, parts, gate, artifacts, steps), never checked here: [lint: field] leaves a release's keys alone (`vrm validate` checks them by Quire's rules) |
 | a context's own | context | Quire's kind context's, written by cxm (its space, store, window, digest, summary, facts), never checked here: [lint: field] leaves a context's keys alone (`cxm record validate` checks them by Quire's rules) |
 
 **Relations are written on one side and derived on the other**, as `blocked_by_ids` and `blocks`. A
@@ -1098,6 +1098,12 @@ pattern, its file's name), `required`, `title`, `enum` (kind, state), `field`. A
 units is refused on a fail among them (core's pre-commit); the rest are the store's.
 
 ## 11. Changes
+
+- **3.1**, 2026-12-31 (garden anfs-ithec): a document of Quire 3's document type (`type: document`,
+  `kind: <kind>`) is a document of its kind's type here (2.9.2's `type`): listed, shown, checked and
+  written (`dsm doc create --type <kind> --from`) as one. vrm writes a release's record so
+  (`kind: release`); `vrm migrate` moves a store's written before (`type: release`), one commit. A
+  store with no release record is unchanged.
 
 - **3.1**, 2026-12-30 (sagebrush anfs-89xei): the store engine reads the declared places and
   fields (1): its record directories from the kinds register, a record's state, closing time and
