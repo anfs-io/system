@@ -43,36 +43,25 @@ SELECT n, id, fm, blob, title, generated_at, day, path, url,
   CASE WHEN misses_count GLOB '[0-9]*' AND json_valid(misses_count) THEN misses_count END AS misses_count
 FROM rsm_report_list;
 
+-- the list's JSON, a report each (rsm list --json's records: rsm list reads them in the columns its
+-- declaration gives, Quire's and rsm's: anfs_rows_json): its front matter as the index keeps it,
+-- every field Quire has with no word here (trinket, anfs-y3nnh), then what rsm derives over it
+-- (its name, its findings' count, when it was written) and beside it (its path, url, version),
+-- and its counts and scores numbers, which the index keeps as text
 CREATE TEMP VIEW rsm_report_list_json AS
-SELECT n, id, json_object(
+SELECT n, id, json_patch(CASE WHEN json_valid(fm) AND json_type(fm) = 'object' THEN fm ELSE '{}' END, json_object(
   'id', nullif(id, ''),
   'name', nullif(coalesce(title, '') || CASE WHEN title IS NOT NULL AND day IS NOT NULL THEN ', ' ELSE '' END || coalesce(day, ''), ''),
-  'entry', nullif(CAST(fm ->> '$.entry' AS TEXT), ''),
   'findings_count', CASE WHEN blocking_count IS NOT NULL OR minor_count IS NOT NULL
     THEN coalesce(CAST(blocking_count AS INTEGER), 0) + coalesce(CAST(minor_count AS INTEGER), 0) END,
   'coverage', json(coverage),
-  'title', title,
-  'report_definition', nullif(CAST(fm ->> '$.report_definition' AS TEXT), ''),
-  'space_id', nullif(CAST(fm ->> '$.space_id' AS TEXT), ''),
-  'store_id', nullif(CAST(fm ->> '$.store_id' AS TEXT), ''),
-  'audience', nullif(CAST(fm ->> '$.audience' AS TEXT), ''),
-  'window_from_at', nullif(CAST(fm ->> '$.window_from_at' AS TEXT), ''),
-  'window_to_at', nullif(CAST(fm ->> '$.window_to_at' AS TEXT), ''),
   'generated_at', generated_at,
   'blocking_count', json(blocking_count),
   'minor_count', json(minor_count),
   'claim_accuracy', json(claim_accuracy),
   'docs_accuracy', json(docs_accuracy),
   'misses_count', json(misses_count),
-  'item_ids', json(CASE json_type(fm, '$.item_ids') WHEN 'array' THEN
-    (SELECT json_group_array(CAST(e.value AS TEXT)) FROM json_each(fm, '$.item_ids') e WHERE CAST(e.value AS TEXT) <> '') ELSE '[]' END),
-  'done_item_ids', json(CASE json_type(fm, '$.done_item_ids') WHEN 'array' THEN
-    (SELECT json_group_array(CAST(e.value AS TEXT)) FROM json_each(fm, '$.done_item_ids') e WHERE CAST(e.value AS TEXT) <> '') ELSE '[]' END),
-  'dropped_item_ids', json(CASE json_type(fm, '$.dropped_item_ids') WHEN 'array' THEN
-    (SELECT json_group_array(CAST(e.value AS TEXT)) FROM json_each(fm, '$.dropped_item_ids') e WHERE CAST(e.value AS TEXT) <> '') ELSE '[]' END),
-  'added_item_ids', json(CASE json_type(fm, '$.added_item_ids') WHEN 'array' THEN
-    (SELECT json_group_array(CAST(e.value AS TEXT)) FROM json_each(fm, '$.added_item_ids') e WHERE CAST(e.value AS TEXT) <> '') ELSE '[]' END),
   'path', nullif(path, ''),
   'url', nullif(url, ''),
-  'version', nullif(blob, '')) AS json
+  'version', nullif(blob, ''))) AS json
 FROM rsm_report_list_num;

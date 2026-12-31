@@ -66,8 +66,13 @@ report() {
   # when it was written (generated.at) and its window's items done, dropped and added, as written
   [ "$(jf "$output" '.[0].generated_at')" = "$(fm "$F" | jq -r .generated.at)" ]
   [ "$(jf "$output" '.[0] | [.done_item_ids, .dropped_item_ids, .added_item_ids] | map(join(",")) | join(" ")')" = "$(fm "$F" | jq -r '[.done_item_ids, .dropped_item_ids, .added_item_ids] | map(. // [] | join(",")) | join(" ")')" ]
-  # the rows are the view's, as dsmd answers dsm.record.list {view: rsm}
-  [ "$(jq -c . <<< "$output")" = "$(dsm record list --view rsm --json | jq -c .)" ]
+  # the rows are the view's, as dsmd answers dsm.record.list {view: rsm}: the report as written
+  # (Quire's fields), what rsm derives, in the list's cells
+  local keys='map({id, name, entry, findings_count, coverage, report_definition, blocking_count, claim_accuracy, item_ids, generated_at, path, url, version})'
+  [ "$(jq -c "$keys" <<< "$output")" = "$(dsm record list --view rsm --json | jq -c "$keys")" ]
+  # Quire's fields of the report, every one a key (trinket, anfs-y3nnh): its findings as written
+  [ "$(jf "$output" '.[0].findings | length')" = 2 ]
+  [ "$(jf "$output" '.[0] | has("missed_findings") and has("child_report_ids") and has("generated")')" = true ]
   run rsm list nothing
   [ "$status" -eq 0 ]
   [ -z "$output" ]
