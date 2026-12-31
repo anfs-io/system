@@ -204,7 +204,7 @@ module DsmUi
     end
   end
 
-  # The decisions log: the ADRs (dsm decision list) and the units' decisions (wim decision list:
+  # The decisions log: the ADRs (dsm decision list) and the units' decisions (wim list --kind decision:
   # a unit's D<n> is wim's, anfs-rp3dk; read through anfs rpc), one log newest first, each list's
   # own order kept within a day; the ADRs alone when the units' could not be read (no wim here)
   def self.decisions(adrs, units)

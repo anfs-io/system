@@ -33,7 +33,7 @@ explains the ideas; every command has `--help`.
   and what names it (an item's progress and what blocks it: `wim show`). An id with another
   store's prefix is read from that store; `--up` looks in the stores above too.
 - `dsm list [--type t]`: the store's records of every type (`--up` adds the stores above).
-- `dsm doc list`, `dsm decision list` (the ADRs; the units' decisions are `wim decision list`).
+- `dsm doc list`, `dsm decision list` (the ADRs; the units' decisions are `wim list --kind decision`).
 - `dsm store list` (`STORE SPACE KIND SOURCE REPOS`), `dsm store show [store]`, `dsm store path
   [store]`: the stores, one store, its directory (a store by its name or a space; none: the current
   directory's). `dsm store cd [store]` changes into it (dsm's shell function).
@@ -43,8 +43,8 @@ explains the ideas; every command has `--help`.
 
 ## Items and units
 
-Items (kinds, states, `blocked_by_ids:`, `needs: person`, names), units, their catalogs, an item's log,
-`promote` and `verify` are wim's: the `wim` skill. `dsm show`, `dsm list`, `dsm search` and `dsm
+Items (kinds, states, `blocked_by_ids:`, `needs: person`, names), units, their catalogs and
+decisions, an item's log and the person's review of it are wim's: the `wim` skill. `dsm show`, `dsm list`, `dsm search` and `dsm
 ask` read and ask about them as any record.
 
 ## Documents

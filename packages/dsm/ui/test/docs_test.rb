@@ -3,7 +3,7 @@
 # The documents' pages (dsm format 2.1, anfs-v19zc) against the ui: dsm doc list, decision and
 # show's real --json (test/fixtures, recorded 2026-12-18 from anfs-dev/docs after its migration to
 # 2.1, $HOME as /home/me; decisions.json both logs, the ADRs dsm decision list's and the units'
-# wim decision list's now: anfs-rp3dk). An item's and a unit's documents are wim's plugin's
+# wim list --kind decision's now: anfs-rp3dk). An item's and a unit's documents are wim's plugin's
 # sections (its documents_test.rb).
 require "plugin_helper"
 

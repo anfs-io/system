@@ -323,7 +323,7 @@ module Views
       end
     end
 
-    # A unit's feature catalog (FORMAT.md 2.7; wim feature list <unit> --json): one compact table in
+    # A unit's feature catalog (FORMAT.md 2.7; wim list --kind feature --unit <unit> --json): one compact table in
     # build order, the first row built first. A row with an item opens it (Enter, a click); a row
     # without one shows its slug, the id its commits' Dsm-Item: trailer takes. Done and deferred
     # rows are quieter; what each priority means (the store.s priorities) is said under the table.

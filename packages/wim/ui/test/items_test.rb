@@ -28,7 +28,7 @@ class WimItemsBase < PluginTest
       WimUi::WSM_SPACES => [],
       ["wim.item.list", { "store" => repo }] => fixture("list.json"),
       ["wim.item.show", { "ref" => "anfs-skck", "store" => repo }] => fixture("show-anfs-skck.json"),
-      # written for anfs-krnm (anfs's docs keep no catalog yet), in wim feature list's and dsm store show's keys
+      # written for anfs-krnm (anfs's docs keep no catalog yet), in wim list --kind feature's and dsm store show's keys
       ["wim.item.list", { "kind" => "feature", "unit" => "crm", "store" => repo }] => fixture("features-crm.json"),
       ["wim.item.list", { "kind" => "feature", "unit" => "toolkit-api", "store" => repo }] => [],
       ["dsm.store.show", { "store" => repo }] => fixture("store-show.json"),

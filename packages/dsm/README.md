@@ -230,7 +230,7 @@ list`, `store list`, `notice show` and the like, each read by its verb: core's `
 under either grant, every other command under the write grant only. The plugin reads and writes
 through the ui's Ruby SDK, by typed method (`plugin.read { it.dsm.doc.list(store: repo) }`; an action
 answers `anfs.dsm.record.answer(...)` or `anfs.dsm.notice.respond(...)`); the Decisions page also
-reads `wim.decision.list` (the units' decisions) through anfs rpc, the ADRs alone where wim is not
+reads `wim.item.list` with `kind: decision` (the units' decisions) through anfs rpc, the ADRs alone where wim is not
 installed. Its routes are the Roda conventions' (the anfs space's `standards/roda-apps.md`): the
 documents are a top-level resource of their own, documents' paths a Roda named matcher
 (`:doc_path`) and every URL one of Roda's paths (`docs_path`, `decisions_path`, `doc_path`),
