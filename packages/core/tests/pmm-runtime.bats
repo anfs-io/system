@@ -91,8 +91,12 @@ setup() {
   _PMM_SSH_CONFIG="$ANFS_PMM_STATE_HOME/ssh_config"
   local r="$ANFS_PMM_STATE_HOME/run/web1"
   mkdir -p "$r"
-  echo $$ > "$r/pid"; echo 2299 > "$r/port"; echo pmm > "$r/user"; echo "$T/key" > "$r/key"
+  # its qemu, as pmm knows a machine's process (mach_pid_own: qemu, with its QMP socket)
+  _PMM_SOCK_DIR="$T/s"
+  (exec -a "qemu-system-aarch64 -qmp unix:$(mach_sock web1),server=on,wait=off" sleep 60) >/dev/null 2>&1 &
+  echo $! > "$r/pid"; echo 2299 > "$r/port"; echo pmm > "$r/user"; echo "$T/key" > "$r/key"
   ssh_config_write
+  kill "$(cat "$r/pid")"
   grep -qx "Host web1" "$_PMM_SSH_CONFIG"
   grep -qx "  Port 2299" "$_PMM_SSH_CONFIG"
   [ ! -e "$HOME/.ssh" ]
