@@ -92,7 +92,8 @@ and list them with `wim` (`dsm show` and `dsm search` still read them, as they r
 
 ```markdown
 ---
-type: unit
+type: document
+kind: unit
 id: billing
 objective: "Customers can pay by card and see their invoices"
 state: active
@@ -132,7 +133,7 @@ wim list --unblocked                                        # what can start now
   `**Waiting on:**` in the item, in words.
 - An item waiting on you has `needs: person` (`create --needs person`) and the step under the
   line `**Needs the person:**`. `wim list --needs person` is your list.
-- After adding or closing items, `wim unit render` rewrites each unit's list of its items, and
+- After adding or closing items, `wim render` rewrites each unit's list of its items, and
   `wim validate` checks the work (the items, units, catalogs, `blocked_by_ids:`) as `dsm validate` checks
   the store.
 - Commit in the docs repo with `git commit --only -- <paths>`, so you commit only your files.
@@ -156,7 +157,7 @@ dsm doc create --type adr "Invoices are immutable"          # adr/myapp-001-invo
 dsm doc create --attach research myapp-7k3q "PDFKit fits"  # the item's research; its description is the conclusion
 dsm doc list --type research                                 # DOCUMENT TYPE DATE STATUS UNIT TITLE
 dsm decision list                                            # every ADR, newest first
-wim decision list                                            # every unit's decision (D<n>), newest first
+wim list --kind decision                                            # every unit's decision (D<n>), newest first
 ```
 
 ## 4. Questions for you

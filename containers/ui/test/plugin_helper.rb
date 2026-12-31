@@ -30,7 +30,7 @@ class PluginTest < UiTest
 
   # The methods anfsd keeps by store version: rpc.discover's "x-anfs-cache": "store", the commands
   # core's AGENTS.md names declared `cli_cmd --cache store` (the ui never keeps them)
-  KEPT_BY_VERSION = %w[wim.count wim.graph.show wim.item_type.show wim.unit.list wim.unit.show dsm.count
+  KEPT_BY_VERSION = %w[wim.count wim.graph.show wim.type.show dsm.count
                        dsm.question.list dsm.record.list dsm.record.show dsm.record.resolve].freeze
 
   # Records the jobs an action starts, in place of Anfs::Jobs (nothing runs): each one running, its

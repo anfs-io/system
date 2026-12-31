@@ -3586,7 +3586,7 @@ Every tool has a `git` group, from cli.sh as it has `--json` (`cli_standard` dec
   {checks: [commit-msg]}}`, which the hook runner reads: "Git hooks"). `wim log create` is no git
   command: it writes a line in an item's log.
 - `--at <rev>` (the records as at a commit) is each read's own, where a tool has it (`wim list
-  --at`, `wim unit list --at`).
+  --at`, `wim list --kind unit --at`).
 
 ### Is it right: the validate group (lib/anfs/validate.sh)
 
@@ -3760,8 +3760,7 @@ cli_dispatch "$@"
   `--cache store`: a read whose result depends only on the stores it names (its `--store`,
   `--space`, the stores above for `--up`), which a resident server may keep while each store is
   at the version it was read at: its method says `"x-anfs-cache": "store"` (anfsd's cache,
-  anfs-klmu0). Declared on `wim count`, `graph show`, `item-type show`, `unit list` and `unit
-  show`, and `dsm count`, `question list`, `record list`, `record show` and `record resolve`.
+  anfs-klmu0). Declared on `wim count`, `graph show` and `type show`, and `dsm count`, `question list`, `record list`, `record show` and `record resolve`.
 - **Every tool's schema** (lib/anfs/methods.sh, read only when asked): `<tool> __schema` is its
   commands as JSON-RPC methods (OpenRPC's, with each command's grant), `<tool> __argv <words>`
   maps a method's params (JSON on stdin) to the argv, and `<tool> __grant <argv>` answers read,

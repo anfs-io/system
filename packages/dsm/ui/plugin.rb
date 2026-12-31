@@ -8,7 +8,7 @@
 # dsm's package.yml opens it, meta: {rpc: true}; its commands' verbs say which are reads); written
 # only by dsm.notice.respond as the ui's job (an action's typed call), and only by a viewer who may
 # act (the ui's may_act?: this machine, unless ANFS_UI_REMOTE_ACTIONS=1): elsewhere the pages read
-# only, and say so. The units' decisions are wim's (wim.decision.list, read through anfs rpc as any
+# only, and say so. The units' decisions are wim's (wim.item.list kind: decision, read through anfs rpc as any
 # tool's, never its plugin's code); an item's and a unit's pages are wim's plugin's, linked by
 # their paths (DsmUi.item_href). An item's questions are answered on its page (wim's plugin's
 # write, dsm.record.answer).
@@ -105,7 +105,7 @@ Anfs::Plugin.define("docs", label: "Docs store") do
   end
 
   # The documents: the list (dsm doc list), the decisions log (the ADRs, dsm decision list, and the
-  # units' decisions, wim decision list), search (dsm search), a document (dsm show <path>),
+  # units' decisions, wim list --kind decision), search (dsm search), a document (dsm show <path>),
   # filtered here over the one read; in Admin every store's lists, each document at its space's page
   routes do |r|
     projects, failed, project = DsmUi.context(plugin, r, self)
@@ -124,7 +124,7 @@ Anfs::Plugin.define("docs", label: "Docs store") do
     r.get "decisions" do
       # the two logs at once; the ADRs alone where wim is not (DsmUi.decisions)
       adrs, units = DsmUi.concurrently(-> { read.call { |anfs, repo| anfs.dsm.decision.list(store: repo) } },
-                                       -> { read.call { |anfs, repo| anfs.wim.decision.list(store: repo) } })
+                                       -> { read.call { |anfs, repo| anfs.wim.item.list(kind: "decision", store: repo) } })
       result = DsmUi.decisions(adrs, units)
       filters = DsmUi::DocFilters.new(result&.ok? ? Array(result.rows) : [], r.query_string,
                                       declared: DsmUi::DocFilters::DECISIONS)

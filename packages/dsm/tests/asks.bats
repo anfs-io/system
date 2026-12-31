@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # What the store engine asks of the kinds' tool besides the meaning and the rows (anfs-l2a6f,
-# island): the units' decisions (decisions:, wim's decision list --json), whether a ref
+# island): the units' decisions (decisions:, wim's list --kind decision --json), whether a ref
 # units/<unit>.md#d<n> is one, and the items with their states (list:, wim's list --json), the
 # glossary's vocabulary reading the open ones. dsm parses neither. Each once per store version,
 # only when needed; no tool: a unit decision's ref is its file's, and every item is read. The
@@ -28,7 +28,7 @@ setup() {
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$HOME/wim.calls"
 case "$*" in
-  "decision list --json") printf '[{"ref":"units/alpha.md#d1","id":"D1"}]\n' ;;
+  "list --kind decision --json") printf '[{"ref":"units/alpha.md#d1","id":"D1"}]\n' ;;
   "list --json") printf '[{"id":"acme-k3q7","state":"done"},{"id":"acme-x9z2","state":"draft"}]\n' ;;
   *) exit 64 ;;
 esac
@@ -45,7 +45,7 @@ SH
   # the tool's draft item read, its done one not (whatever their files say)
   [[ "$output" == *$'items/acme-x9z2-two.md\tvocabulary\twarn\tresource hub'* ]]
   [[ "$output" != *"acme-k3q7-one.md"*vocabulary* ]]
-  [ "$(sort "$HOME/wim.calls" | tr '\n' ,)" = "decision list --json,list --json," ]
+  [ "$(sort "$HOME/wim.calls" | tr '\n' ,)" = "list --json,list --kind decision --json," ]
   # the same version: the cache's answers; a ref the tool does not give (D2 is in the file): a fail
   run dsm validate
   [ "$(wc -l < "$HOME/wim.calls")" -eq 2 ]

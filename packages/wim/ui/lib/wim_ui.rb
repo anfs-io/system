@@ -189,7 +189,7 @@ module WimUi
     "#{item.done_tasks_count.to_i} of #{total}" if total.positive?
   end
 
-  # A unit's feature catalog (wim feature list <unit> --json): its rows in build order, and how many
+  # A unit's feature catalog (wim list --kind feature --unit <unit> --json): its rows in build order, and how many
   # are done (✓ or their item done), scheduled (an item) and deferred
   def catalog_counts(rows)
     { "features" => rows.size, "done" => rows.count { it.state == "done" },

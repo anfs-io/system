@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # dsm format 2.1: a source's documents (FORMAT.md 2.9): typed by front matter or by their place,
-# dsm doc list and decision list (the ADRs; the units' D<n> are wim decision list's: wim's
+# dsm doc list and decision list (the ADRs; the units' D<n> are wim list --kind decision's: wim's
 # decisions.bats), show <path> with both directions of every relation, a record's documents, the
 # 2.1 validate rules (opt-in), doc create, doc create --attach, migrate --to 2.1, and
 # .anfs/store.yml's docs: (adr: its alias). The fixture is project acme's (prefix acme).

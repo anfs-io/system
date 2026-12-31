@@ -212,7 +212,7 @@ Anfs::Plugin.define("items", label: "Items") do
   end
 
   # A unit's page: its objective and text (wim show <unit>), its items (the list read, filtered to
-  # it, as the list filters), its feature catalog (wim feature list <unit>; what each priority
+  # it, as the list filters), its feature catalog (wim list --kind feature --unit <unit>; what each priority
   # means: dsm store show) and its documents
   branch "units" do |r|
     projects, failed, project = WimUi.context(plugin, r, self)
@@ -225,7 +225,7 @@ Anfs::Plugin.define("items", label: "Items") do
       # its five reads at once
       list, record, features, detail, graph = WimUi.read_all(
         plugin, ->(anfs) { anfs.wim.item.list(store: repo) }, ->(anfs) { anfs.wim.item.show(ref: unit, store: repo) },
-        ->(anfs) { anfs.wim.feature.list(unit_arg: unit, store: repo) }, ->(anfs) { anfs.dsm.store.show(store: repo) },
+        ->(anfs) { anfs.wim.item.list(kind: "feature", unit:, store: repo) }, ->(anfs) { anfs.dsm.store.show(store: repo) },
         ->(anfs) { anfs.wim.graph.show(unit_id: unit, store: repo) }
       )
       rows = list.ok? ? Array(list.rows).select { it.unit_id == unit }.map { WimUi.with_repo(it) } : []

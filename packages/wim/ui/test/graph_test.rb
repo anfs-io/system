@@ -60,7 +60,7 @@ class WimGraphBase < PluginTest
       ["wim.item.show",
        { "ref" => "secrets", "store" => repo }] => { "id" => "secrets", "kind" => "unit", "state" => "active",
                                                     "fields" => {}, "body" => "# secrets\n", "documents" => [] },
-      ["wim.feature.list", { "unit_arg" => "secrets", "store" => repo }] => [],
+      ["wim.item.list", { "kind" => "feature", "unit" => "secrets", "store" => repo }] => [],
       ["dsm.store.show", { "store" => repo }] => fixture("store-show.json"),
       ["wim.graph.show", { "unit_id" => "secrets", "store" => repo }] => fixture("graph-unit-secrets.json"),
       ["agm.message.list", { "to" => "person" }] => []

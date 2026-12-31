@@ -23,7 +23,7 @@ The stores, their repos and the spaces below are dsm's, and so are a store's doc
 records, which records a commit's trailers name, and a report's file; its items and units are
 wim's; what a report is, Quire's: rsm asks their commands (`dsm store show`, `record list`,
 `record create`, `record update`, `show --text`, `question`, `git history ls`; `wim list --at`,
-`wim unit list --at`; `quire show report`; `depends: [dsm, wim, quire]`), never their files
+`wim list --kind unit --at`; `quire show report`; `depends: [dsm, wim, quire]`), never their files
 or wsm's layout (anfs-860hm: one tool keeps each kind).
 
 ## Install

@@ -29,8 +29,8 @@ class WimItemsBase < PluginTest
       ["wim.item.list", { "store" => repo }] => fixture("list.json"),
       ["wim.item.show", { "ref" => "anfs-skck", "store" => repo }] => fixture("show-anfs-skck.json"),
       # written for anfs-krnm (anfs's docs keep no catalog yet), in wim feature list's and dsm store show's keys
-      ["wim.feature.list", { "unit_arg" => "crm", "store" => repo }] => fixture("features-crm.json"),
-      ["wim.feature.list", { "unit_arg" => "toolkit-api", "store" => repo }] => [],
+      ["wim.item.list", { "kind" => "feature", "unit" => "crm", "store" => repo }] => fixture("features-crm.json"),
+      ["wim.item.list", { "kind" => "feature", "unit" => "toolkit-api", "store" => repo }] => [],
       ["dsm.store.show", { "store" => repo }] => fixture("store-show.json"),
       ["wim.item.show", { "ref" => "crm", "store" => repo }] => { "id" => "crm", "kind" => "unit", "state" => "active",
                                                                  "fields" => { "objective" => "Contacts and deals" },
@@ -909,7 +909,7 @@ class WimFeaturesTest < WimItemsBase
     get "/admin/units/crm"
 
     assert_predicate(last_response, :ok?)
-    assert_has(reads, ["wim.feature.list", { "unit_arg" => "crm", "store" => repo }])
+    assert_has(reads, ["wim.item.list", { "kind" => "feature", "unit" => "crm", "store" => repo }])
     assert_has(body, "crm: features", "4 features, in build order: 1 done, 1 scheduled as items, 1 deferred.",
                'href="/admin/items/graph?unit=crm"', "Their graph ›")
     features = body.scan(/<td class="title">(?:<a [^>]*>|<span>)([^<]+)</).flatten
@@ -1007,7 +1007,7 @@ class WimWaitingTest < WimItemsBase
       [{ "id" => "ADR-0002", "title" => "Stores declare their rules", "status" => "proposed", "date" => "2026-12-20",
          "unit" => nil, "ref" => "adr/0002.md" },
        { "id" => "ADR-0001", "title" => "One index", "status" => "accepted", "date" => "2026-12-01" }]
-    fixtures[["wim.decision.list", { "store" => repo }]] =
+    fixtures[["wim.item.list", { "kind" => "decision", "store" => repo }]] =
       [{ "id" => "D3", "title" => "Lanes by unit", "status" => "proposed", "date" => "2026-12-10", "unit" => "crm" }]
     fixtures["agm.job.overlap"] = [{ "repo" => "kernel", "path" => "a.rb", "jobs" => %w[navy old], "items" => [] },
                                    { "repo" => "kernel", "path" => "b.rb", "jobs" => %w[navy grammar], "items" => [] }]
@@ -1225,7 +1225,7 @@ module RwsProject
       fixture("list.json").first(3).map { it.merge("unit_id" => "sites", "store" => "rws") }
     fixtures[["wim.item.show", { "ref" => "sites", "store" => rws }]] =
       fixtures[["wim.item.show", { "ref" => "crm", "store" => repo }]]
-    fixtures[["wim.feature.list", { "unit_arg" => "sites", "store" => rws }]] = []
+    fixtures[["wim.item.list", { "kind" => "feature", "unit" => "sites", "store" => rws }]] = []
     fixtures[["dsm.store.show", { "store" => rws }]] = fixture("store-show.json")
   end
 end

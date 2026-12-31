@@ -54,7 +54,7 @@ dsm_setup() {
   # the kinds register's cache, as ppm's installs write it: dsm's kinds, and the record types a
   # tool declares with store: dsm (wim's items and units: the fixtures' records)
   BATS_TEST_TMPDIR=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P) seed_kinds dsm wim
-  # the items' meaning, as their kind's tool (wim item-type show) gives it: Quire's states and an
+  # the items' meaning, as their kind's tool (wim type show) gives it: Quire's states and an
   # active one (meaning.bats asks a stub tool instead)
   export _DSM_ITEM_TYPE="$_DSM_TESTS/item-type.json"
   cd "$HOME" || return 1
@@ -216,7 +216,7 @@ jf() { jq -r "$2" <<< "$1"; }
 
 
 # wim_stub: a wim first on PATH answering what dsm asks the kinds' tool (anfs-l2a6f): list --json
-# (each item's id and state, from the current store's items/*.md), decision list --json (each
+# (each item's id and state, from the current store's items/*.md), list --kind decision --json (each
 # unit's ### D<n>. as its ref, units/<unit>.md#d<n>); anything else, 64. The real wim is wim's
 # tests' (features.bats, commands.bats): dsm's own read the answers' shape only
 wim_stub() {
@@ -229,7 +229,7 @@ case "$*" in
       [ -f "$f" ] || continue
       yq --front-matter=extract -o json -I0 '{"id": .id, "state": .state}' "$f"
     done | jq -s . ;;
-  "decision list --json")
+  "list --kind decision --json")
     for f in units/*.md; do
       [ -f "$f" ] || continue
       grep -oE '^### D[0-9]+\. ' "$f" | sed -E "s|^### D([0-9]+)\. |$f#d\1|"

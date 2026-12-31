@@ -20,7 +20,7 @@
 #
 # The stores, their spaces' repos and the spaces below, the items and units at a commit, the
 # documents and records, which items a commit's trailers name, and the report's file are dsm's,
-# asked through its commands (dsm store show, record list, record create, list --at, unit list
+# asked through its commands (dsm store show, record list, record create, list --at, list --kind unit
 # --at, commits); rsm never reads wsm's layout or a store's files. What a report is, Quire's:
 # quire show report, never its files. The libraries: ~/.local/lib/anfs/tools/rsm (facts.sh,
 # report.sh, prompt.md, views.sql).

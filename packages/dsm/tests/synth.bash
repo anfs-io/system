@@ -15,7 +15,7 @@
 #     naming items; a glossary with avoided words; the store declares format 3
 #   - the docs store's history: each item added (as a draft), then written as it is now, in
 #     ~2n commits; the units' generated lists in the last (synth_render, when the caller has one:
-#     wim's tests, wim unit render)
+#     wim's tests, wim render)
 #   - the code repo: each done item two commits with its Dsm-Item trailer, a ready one in three
 #     one, on main; five branches named for open items with an unmerged commit each
 # Every file is made by one awk, every history by git fast-import: 20k items in under a minute.

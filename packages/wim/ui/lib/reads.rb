@@ -46,7 +46,7 @@ module WimUi
   end
 
   # The decisions proposed and not yet accepted in every project, the ADRs (dsm decision list) and
-  # the units' (wim decision list), read at once, the oldest first: [[project, row]] (row a Hash of
+  # the units' (wim list --kind decision), read at once, the oldest first: [[project, row]] (row a Hash of
   # string keys: id, title, unit, date, status, ref)
   def proposed_decisions(plugin, projects)
     calls = projects.flat_map { |project| decision_calls(project.repo) }
@@ -61,7 +61,7 @@ module WimUi
 
   # A store's two logs of decisions: its ADRs (dsm's) and its units' (wim's)
   def decision_calls(repo)
-    [->(anfs) { anfs.dsm.decision.list(store: repo) }, ->(anfs) { anfs.wim.decision.list(store: repo) }]
+    [->(anfs) { anfs.dsm.decision.list(store: repo) }, ->(anfs) { anfs.wim.item.list(kind: "decision", store: repo) }]
   end
 
   # A result's rows, none when it failed

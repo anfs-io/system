@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # The store engine asks an item's meaning of its kind's tool (anfs-akuyt, optic; padlock Q1 b): the
 # kinds register's tool of the record type of id: prefix runs the command its declaration names
-# (type:, wim's item-type show --json), once per store version (cached beside the index); a
+# (type:, wim's type show --json), once per store version (cached beside the index); a
 # state's category then decides what dsm's rules read as open or closed. No tool: no meaning, and
 # the rules needing one are not run. The fixture is store acme's; its tool a stub wim.
 # Run: bats packages/dsm/tests/meaning.bats </dev/null
@@ -23,7 +23,7 @@ setup() {
   cat > "$BATS_TEST_TMPDIR/bin/wim" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$HOME/wim.calls"
-[ "$*" = "item-type show --json" ] || exit 64
+[ "$*" = "type show --json" ] || exit 64
 printf '{"name":"item","states":[{"name":"triage","category":"open"},{"name":"doing","category":"active"},{"name":"shipped","category":"done"}]}\n'
 SH
   chmod +x "$BATS_TEST_TMPDIR/bin/wim"
@@ -36,7 +36,7 @@ SH
   # triage is open: an active item with no name is warned of; shipped is done: not
   [[ "$output" == *$'items/acme-k3q7-one.md\tname\twarn\tno name: an active item'* ]]
   [[ "$output" != *"acme-x9z2-two.md"*"no name"* ]]
-  [ "$(cat "$HOME/wim.calls")" = "item-type show --json" ]
+  [ "$(cat "$HOME/wim.calls")" = "type show --json" ]
   # the same version: the cache's answer, no call
   run dsm validate
   [ "$(wc -l < "$HOME/wim.calls" | tr -d ' ')" -eq 1 ]

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # The store engine parses no feature catalog (anfs-1vgw0, bangle; FORMAT.md 2.7): what a trailer's
-# <unit>#<slug> counts for it asks the units' tool by their declaration (rows:, wim's feature list
+# <unit>#<slug> counts for it asks the units' tool by their declaration (rows:, wim's list --kind feature
 # --json), once per store version (cached beside the index) and only when a ref is a row's. No
 # tool: a row's slug counts as itself. The fixture is store acme's; its tool a stub wim.
 # Run: bats packages/dsm/tests/rows.bats </dev/null
@@ -27,7 +27,7 @@ setup() {
   cat > "$BATS_TEST_TMPDIR/bin/wim" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$HOME/wim.calls"
-[ "$*" = "feature list --json" ] || exit 64
+[ "$*" = "list --kind feature --json" ] || exit 64
 printf '[{"item":"acme-k3q7","unit":"alpha","slug":"alpha#login"},{"item":"","unit":"alpha","slug":"alpha#search"}]\n'
 SH
   chmod +x "$BATS_TEST_TMPDIR/bin/wim"
@@ -41,7 +41,7 @@ items_by_subject() { jf "$1" '[.[] | select(.repository == "code") | "\(.subject
   run dsm git history ls --json
   [ "$status" -eq 0 ]
   [ "$(items_by_subject "$output")" = "by a row with no item:alpha#search,by its row:acme-k3q7,by no row:,by the item:acme-k3q7,init:" ]
-  [ "$(cat "$HOME/wim.calls")" = "feature list --json" ]
+  [ "$(cat "$HOME/wim.calls")" = "list --kind feature --json" ]
   # the item's commits are its row's too; a row is found as its item
   run dsm git history ls --json acme-k3q7
   [ "$(jf "$output" 'map(select(.repository == "code") | .subject) | sort | join(",")')" = "by its row,by the item" ]

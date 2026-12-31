@@ -60,7 +60,7 @@ store, kept until their version moves. No regexp of an id, no `items/` and no st
 view or a plugin's lib: a route takes a path segment's shape and asks the store what it is.
 
 ```ruby
-store = Anfs::Model::Store.load(row, item_type:)   # dsm store list's row, wim item-type show's (reads)
+store = Anfs::Model::Store.load(row, item_type:)   # dsm store list's row, wim type show's (reads)
 r.get(:record_seg) do |seg|
   next not_found unless store.ref?(seg)            # an id by the store's grammar, not a copy
   ...

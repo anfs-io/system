@@ -112,7 +112,7 @@ a document is).
 |---|---|---|
 | `type` | `unit`, `item`; a document's type (2.9) | required on a unit and an item **[lint: type]**: `unit` under `units/`, `item` under `items/`; on a document, 2.9 |
 | `generated` | map `{by: <actor>, at: <datetime>}` | SHOULD when an agent wrote the document; actor `<harness>/<version>` (`claude-code/2.3.1`), `human:<id>`, `process:<id>`. `at` is OKF's: the last meaningful change to the content (a format, whitespace or link fix does not move it); the creation is `created_at` (2.3, 2.9.2). OKF's map, kept as a map: the standard's named exception |
-| `verified` | list of `{by, at}` | MAY: a person's review, OKF's list of events (each kept as history; a map, not flattened). A report marks a claim that rests on a document an agent generated and nobody verified since (`verified[].at` ≥ `generated.at`). `wim verify <id>` adds one (the person's; refused for an agent) |
+| `verified` | list of `{by, at}` | MAY: a person's review, OKF's list of events (each kept as history; a map, not flattened). A report marks a claim that rests on a document an agent generated and nobody verified since (`verified[].at` ≥ `generated.at`). `wim update <id> verified=true` adds one (the person's; refused for an agent) |
 | `tags` | list of strings | MAY; the namespaces dsm reads are 2.8's |
 | `status` | `draft`, `stable`, `deprecated` | MAY: OKF's meaning (settledness), never work state |
 | `x-<name>` | any | MAY: OKF's extension prefix, never checked; a key another tool shares is `x-anfs-<name>` |
@@ -121,7 +121,8 @@ a document is).
 
 | Field | Type | Req | Rule |
 |---|---|---|---|
-| `type` | `unit` | yes | |
+| `type` | `document` | yes | Quire 3 (cove, anfs-cfjg3): a unit is a document of Quire's, of kind `unit`; one written `type: unit` before it is a warning, `wim migrate` moves a store's |
+| `kind` | `unit` | yes | |
 | `id` | the file's stem | yes | **[lint: id]** equal to the stem |
 | `objective` | one sentence | yes | **[lint: required]** |
 | `state` | `idea`, `active`, `paused`, `dropped` | yes | intent only **[lint: enum]**; a unit is *done* when every item of it is `done` or `dropped` (derived) |
@@ -141,7 +142,7 @@ it is done when they all are: derived from Quire's `rollup` capability, never wr
 DELIVERABLE.md's milestones (5) fold into epics (crag Q8).
 
 Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `## Decisions` (3);
-`## Open questions`; `## Completion criteria`; and the generated list of its items, between two comment lines that `wim unit render` rewrites (the marker's words are the format's, from before the command's name changed):
+`## Open questions`; `## Completion criteria`; and the generated list of its items, between two comment lines that `wim render` rewrites (the marker's words are the format's, from before the command's name changed):
 
 ```
 ## Items
@@ -151,7 +152,7 @@ Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `##
 <!-- /dsm:items -->
 ```
 
-**[lint: items-list]** a unit's list differs from what `wim unit render` would write (warning).
+**[lint: items-list]** a unit's list differs from what `wim render` would write (warning).
 
 ### 2.3 Items: `items/<id>-<slug>.md`
 
@@ -237,13 +238,13 @@ falcon, question 3, yes").
 - **The word** is one of core's list (`lib/anfs/words`, beside core's libraries: common words of at most two
   syllables, easy to say and to hear, none a homophone of another, nothing offensive, none a word
   the asks are answered with, a letter's or a number's sound). `wim create` gives an active item
-  one (a promoted catalog row too; `--name` gives it its own).
+  one (an item made from a catalog's row too, `wim create --from`; `--name` gives it its own).
 - **One item's, for ever** (anfs-wzp7s; it reversed "reused once its item is closed"): no item, open
   or closed, has another's, nor an item's id or a unit's (those are found first). Closing an item
   releases nothing; a closed item made active again (`wim update <id> state=ready`) keeps its name.
   `wim create` gives a word no item of the document store has (a word a rename gives up,
   `wim update <id> name=`, is the person's to give up; dsm reads no history for it).
-- **Taken wherever an id is**: `wim show falcon`, `update`, `log create`, `promote`, `dsm show`,
+- **Taken wherever an id is**: `wim show falcon`, `update`, `log create`, `dsm show`,
   `dsm ask`, the ui's `/items/falcon`, the RPC: the one item that has it, open or closed. Links,
   `blocked_by_ids` and `Dsm-Item:` keep the id: `wim update <id> blocked_by_ids=falcon` writes the id.
 - Shown beside the id: `wim list`'s and `dsm list`'s NAME, `wim show`, `dsm show`, `--json`'s
@@ -399,7 +400,7 @@ file, 2.3) that the row names. Any project may keep one; none has to.
   crm#filters-sort-search`, and the trailer `Dsm-Item: crm#filters-sort-search` (7), so work on
   a row needs no item file. A feature renamed keeps its slug with a `Slug` cell.
 - **A row becomes an item** when it needs more than a row (a spec, a plan, a log, `needs`):
-  `wim promote <unit>#<slug>` writes a plan item (its title the feature, its Spec the row's What,
+  `wim create --from <unit>#<slug>` writes a plan item (its title the feature, its Spec the row's What,
   its unit, `priority`, area tag, `deferred`, state `done` for a ✓ row, and `name: <word>` (when
   it is active, 2.4) and names it in the row's `Item` cell, so trailers already written with the
   row's slug count for it (7).
@@ -408,7 +409,7 @@ file, 2.3) that the row names. Any project may keep one; none has to.
   done; a row's priority is its item's; a `Deferred` row's item is tagged `deferred` (warnings);
   a slug is unique in its unit and plain (errors); a `P` cell is one of the forms above, and an
   `Area` cell an area the unit declares when it declares any (warnings).
-- `wim feature list [<unit>]` is the catalog as one table (`ITEM UNIT RANK PRIORITY STATE PROGRESS
+- `wim list --kind feature [<unit>]` is the catalog as one table (`ITEM UNIT RANK PRIORITY STATE PROGRESS
   FEATURE AREA`, `--json` every column); `wim show <unit>` lists it; the ui's Items pages show a unit's
   catalog.
 - **Read once, by wim**: the catalog is wim's to parse. The store engine reads none: what dsm needs
@@ -548,7 +549,7 @@ Agents find standards by `dsm doc list --type standard`.
   snapshot is a warning.
 - **[lint: ref]** `unit_id`, `item_ids`, `decision_ids`, `superseded_ids` and `superseded_by` resolve (errors):
   a unit, an item (or an old name), a file of the source, a unit's `### D<n>.` (as the units' tool
-  gives them, `decisions:`, wim's `decision list --json`: the store engine parses no unit's
+  gives them, `decisions:`, wim's `list --kind decision --json`: the store engine parses no unit's
   decisions; with no tool to ask, the unit's file existing is enough).
 - **[lint: frozen]** an accepted ADR's body (below its front matter, its Status, Date and Deciders
   lines aside) changed since it was accepted, counted from the commit that declared 2.1 (warning).
@@ -567,7 +568,7 @@ Agents find standards by `dsm doc list --type standard`.
   `item_ids`, `attached_to`, `attached_kind`, `decision_ids`, `superseded_ids`, `superseded_by`,
   `justifies`, `linked_from`, `updated` (git), `generated`, `verified`, `tags`, `typed`, `frozen`,
   `file`. A list's flag is the word of a reference's key: `--unit` filters `unit_id`.
-- `dsm decision list`: every ADR, newest first; `wim decision list`: every unit's decision (its
+- `dsm decision list`: every ADR, newest first; `wim list --kind decision`: every unit's decision (its
   `### D<n>.`, and a list numbered under `## Decisions` before format 2), newest first.
 - `dsm show <path>`: a document, its fields and both directions of every relation; `dsm show`
   and `wim show` of an item or a unit list its `documents`.
@@ -585,7 +586,7 @@ Agents find standards by `dsm doc list --type standard`.
 When `ANFS_DSM_UI_URL` is set (dsm's settings: the anfs ui's base URL on this machine), dsm prints a
 record's page in the ui: `dsm record create` (so `wim create`), `doc create` and `doc create
 --attach` after the path, `dsm show <ref> --url` alone, and every `--json` of `list`, `show`, `doc
-list`, `record create` (and wim's `list`, `show`, `unit list`) as `url` (null when the setting is
+list`, `record create` (and wim's `list`, its units' too, and `show`) as `url` (null when the setting is
 empty). The mapping, the ui's routes (its `path` declarations, `item_path`, `unit_path`, `doc_path`;
 the CLI's `_fmt_url`, format.sh: change them together):
 
@@ -868,7 +869,7 @@ For <who reads it>: one or two lines.
   create --type adr` numbers it. A project whose ADRs are published under other names
   (`adrs/0008-sessions.md`, cited as "ADR 0008") keeps them: `docs.adr` in its `.anfs/store.yml` (2.6)
   names their directory and pattern.
-- `dsm decision list` lists the ADRs and `wim decision list` the units' decisions, each newest
+- `dsm decision list` lists the ADRs and `wim list --kind decision` the units' decisions, each newest
   first.
 
 ## 4. Markers: exactly three
@@ -1061,13 +1062,13 @@ id is the stable part, so a title change that renames the slug is a rename the l
   never `-a`, never a commit of the whole index.
 - An item's state, kind and fields change through wim where it can: `wim update <id>
   state=<state> [--note]` (`closed_at` and a `## Log` line; typed `wim set` too), `wim update <id>
-  priority|unit_id|blocked_by_ids|name|tags=<value>` (a field by its name; several in one), `wim promote <id>` (a plan, its
-  sections added; `<unit>#<slug>`: a catalog's row made an item), `wim verify <id>` (the person's
+  priority|unit_id|blocked_by_ids|name|tags=<value>` (a field by its name; several in one), `wim update <id> kind=plan` (a plan, its
+  sections added; `<unit>#<slug>`: a catalog's row made an item), `wim update <id> verified=true` (the person's
   review), each one commit of the item (and the units whose list changed) with its trailer.
 - New work, a finding or a bug is a new item: `wim create --kind idea --unit <unit> "<title>"`
   allocates the id. Never append to another agent's item to add work.
 - A shared file (a unit's decisions, ROADMAP) is changed in one small commit, at once.
-- `dsm validate` and `wim validate` before committing docs; `wim unit render` after adding or
+- `dsm validate` and `wim validate` before committing docs; `wim render` after adding or
   closing items.
 
 ## 10. Checks (`dsm validate`, `wim validate`)

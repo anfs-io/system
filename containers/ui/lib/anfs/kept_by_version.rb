@@ -4,7 +4,7 @@ module Anfs
   # The ui's read cache (the ui-kit's Anfs::ReadCache: kept TTL seconds, served stale while the ui
   # runs and read again behind the page) for every read but those anfsd keeps by the versions of the stores
   # they name (keel, anfs-klmu0; lifeboat Q4, keel Q7): a method that says "x-anfs-cache": "store"
-  # in rpc.discover (`cli_cmd --cache store`: wim count, wim graph show, wim unit list|show, dsm
+  # in rpc.discover (`cli_cmd --cache store`: wim count, wim graph show, wim type show, dsm
   # count, dsm question list, dsm record list|show, ...) is asked every time, since anfsd answers
   # it from its own cache while each store is at the version it was read at (never stale) and
   # reads it again only after a store moved: kept here too, a page would show the old rows up to

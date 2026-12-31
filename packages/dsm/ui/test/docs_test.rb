@@ -24,7 +24,7 @@ class DsmDocsBase < PluginTest
       DsmUi::WSM_SPACES => [],
       ["dsm.doc.list", { "store" => repo }] => fixture("docs.json"),
       ["dsm.decision.list", { "store" => repo }] => decisions.select { it["kind"] == "adr" },
-      ["wim.decision.list", { "store" => repo }] => decisions.select { it["kind"] == "unit" },
+      ["wim.item.list", { "kind" => "decision", "store" => repo }] => decisions.select { it["kind"] == "decision" },
       ["dsm.record.show", { "ref" => "standards/roda-apps.md", "store" => repo }] => fixture("show-roda-apps.json")
     }
   end
@@ -124,7 +124,7 @@ class DsmDecisionsTest < DsmDocsBase
   end
 
   test "shows the ADRs alone where the units' decisions cannot be read (no wim)" do
-    fixtures.delete(["wim.decision.list", { "store" => repo }])
+    fixtures.delete(["wim.item.list", { "kind" => "decision", "store" => repo }])
     get "/admin/docs/decisions"
 
     assert_predicate(last_response, :ok?)

@@ -13,7 +13,7 @@ module Views
       register_element :turbo_frame
 
       # unit: the record (wim show <unit>); list: the items read and filtered to it (WimUi::Filters);
-      # features: wim feature list <unit>; detail: dsm store show (what each priority means)
+      # features: wim list --kind feature --unit <unit>; detail: dsm store show (what each priority means)
       # graph: wim graph show --unit <unit>'s result (the unit's open items and what they wait on)
       def initialize(unit:, record:, list:, filters:, features:, detail: nil, params: {}, graph: nil)
         @graph = graph
@@ -125,7 +125,7 @@ module Views
         @rows.fields.to_h.except(:objective).reject { |_, value| value.nil? || value == [] }
       end
 
-      # The decisions log (dsm's plugin's /docs/decisions, the units' decisions wim decision list's
+      # The decisions log (dsm's plugin's /docs/decisions, the units' decisions wim list --kind decision's
       # among the ADRs), filtered to this unit; built, not named (a path's name is its plugin's)
       def decisions_href = WimUi.carry(paths, WimUi.with_query("/docs/decisions", unit: @unit))
     end

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # rsm's facts: what happened in a window, gathered with no AI, from a docs store and the repos of
 # its space. Sourced by rsm after lib/anfs's libraries; what a store holds is dsm's, asked through
-# its commands (store show, list --at, unit list --at, doc, question, commits: anfs-860hm).
+# its commands (store show, list --at, list --kind unit --at, doc, question, commits: anfs-860hm).
 #
 #   claims    the store at the window's end against its start: items whose state changed, added,
 #             done and dropped; decisions; documents; ROADMAP lines ticked; what waits on the
@@ -380,7 +380,7 @@ def norm: gsub("\\s+"; " ") | sub("^ "; "") | sub(" $"; "");
 ($was[0].items // []) as $then |
 ($now | map({key:.id, value:.}) | from_entries) as $I |
 ($then | map({key:.id, value:.state}) | from_entries) as $W |
-# a path is an item, a unit (wim list, unit list: then or now), else the document dsm says it is
+# a path is an item, a unit (wim list, list --kind unit: then or now), else the document dsm says it is
 ((($now + $then) | map({key:.path, value:"item"})) + ((($units[0].units // []) + ($was[0].units // [])) | map({key:.path, value:"unit"})) |
   from_entries) as $rec |
 (($docs[0] // []) | map({key:.path, value:(if (.type | IN("note", "review", "adr", "log")) then .type
@@ -420,7 +420,7 @@ _rs_stats() {
 }
 
 # The units and items the store in use held at <commit> ("": none), as wim reads them (wim list
-# --at, unit list --at), on stdout: {names, units: [{unit, path}], items: [{id, path, kind, state,
+# --at, list --kind unit --at), on stdout: {names, units: [{unit, path}], items: [{id, path, kind, state,
 # unit, title, aka, repo_names, tags, wait}], aka: {old name: id}}, each path the store's (relative). wait: an open
 # item that needs the person, its Needs the person line ({line, text}: needs_at, needs_line)
 _rs_units() {
@@ -431,7 +431,7 @@ _rs_units() {
     # the two reads at once (dsm's own processes; neither writes)
     { wim list --at "$at" --json "$RS_DIR" </dev/null 2>/dev/null > "$tmp/items.n" && [[ -s "$tmp/items.n" ]] && mv -- "$tmp/items.n" "$tmp/items"; } &
     local p=$!
-    { wim unit list --at "$at" --json "$RS_DIR" </dev/null 2>/dev/null > "$tmp/units.n" && [[ -s "$tmp/units.n" ]] && mv -- "$tmp/units.n" "$tmp/units"; } || true
+    { wim list --kind unit --at "$at" --json "$RS_DIR" </dev/null 2>/dev/null > "$tmp/units.n" && [[ -s "$tmp/units.n" ]] && mv -- "$tmp/units.n" "$tmp/units"; } || true
     wait "$p" || true
   fi
   jq -cn --slurpfile i "$tmp/items" --slurpfile u "$tmp/units" --arg root "$RS_DIR/" '

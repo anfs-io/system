@@ -95,11 +95,11 @@ jq_() { jq -c "$@"; }
   [ "$(jq_ -S '.' <<< "$output")" = "$(wim list --up --json | jq -cS '.')" ]
 }
 
-@test "record list --view wim.units: its rows equal wim unit list --json's on every unit, --where unit= the units" {
+@test "record list --view wim.units: its rows equal wim list --kind unit --json's on every unit, --where unit= the units" {
   run dsm record list --view wim.units --json
   [ "$status" -eq 0 ]
   view=$output
-  run wim unit list --json
+  run wim list --kind unit --json
   [ "$status" -eq 0 ]
   list=$output
   [ "$(jq_ 'map(.unit)' <<< "$view")" = '["alpha","beta","zeta"]' ] || { echo "$view"; false; }
