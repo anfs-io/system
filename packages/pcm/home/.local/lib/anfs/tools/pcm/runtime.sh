@@ -409,21 +409,27 @@ compose_run() {
   fi
 }
 
-# Wait until every container in a service's project that has a healthcheck is healthy
+# Wait until every container in a service's project that has a healthcheck is healthy; an
+# optional compose service's (x-pcm.optional) is not waited for
 wait_healthy() {
   local service="$1" deadline=$((SECONDS + ANFS_PCM_HEALTH_TIMEOUT))
-  local name status waiting
+  local name status waiting opt csvc
+  opt=" $(optional_services "$service" | paste -sd ' ' -) "
   while true; do
     waiting=""
-    while IFS= read -r name; do
+    while IFS=' ' read -r name csvc; do
       [[ -n "$name" ]] || continue
+      [[ -z "$csvc" || "$opt" != *" $csvc "* ]] || continue
       status=$(podman inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$name" 2>/dev/null || true)
       if [[ -n "$status" && "$status" != "healthy" ]]; then
         waiting+=" $name"
         # Rootless podman without systemd timers never runs checks on its own
         podman healthcheck run "$name" >/dev/null 2>&1 || true
       fi
-    done < <(project_containers "$service")
+    done < <(if [[ -n "${opt// /}" ]]; then
+               podman ps --filter "label=$PCM_LABEL_NAME=$(svc_name "$service")" --filter "label!=$PCM_LABEL_ONEOFF" \
+                 --format '{{.Names}} {{.Label "com.docker.compose.service"}}'
+             else project_containers "$service"; fi)
 
     [[ -z "$waiting" ]] && return 0
     if (( SECONDS >= deadline )); then

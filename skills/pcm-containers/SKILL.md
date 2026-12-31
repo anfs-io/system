@@ -231,6 +231,15 @@ missing file. Compose merges by adding, so what only one value has goes in that 
 not in compose.yml. Prefer this to a compose profile for a setting (a profile picks services,
 not a service's keys).
 
+### Optional services, and starting one alone
+
+- A compose service that may fail without failing the resource (a backup job on a NAS that is
+  not always up) is `x-pcm: {optional: true}` under that service: `pcm up` starts the others
+  first, then it alone; its failure is a warning (`pcm logs <name> -s <svc>`), and its health is
+  not waited for. Nothing that is not optional may `depends_on` it (`pcm validate` fails it).
+- `pcm up <name> --service <svc>...` (`-s`) starts only those compose services of the one
+  resource named (an optional one named is then required).
+
 ### Snapshots, run, exec, shell and logs
 
 - `pcm run <svc> [-s compose-svc] [-u user] [--keep] -- cmd` runs a command in a new one-off

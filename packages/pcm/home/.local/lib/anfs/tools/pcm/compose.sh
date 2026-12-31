@@ -61,6 +61,18 @@ compose_command() {
     args+=(-d)
   fi
 
+  # up --service: only those compose services, of the one resource named (anfs-epnzw)
+  if [[ "$subcmd" == up && -n "${PCM_UP_SERVICES:-}" ]]; then
+    (( ${#services[@]} == 1 )) || cli_usage_err "--service: one container at a time, and ${#services[@]} were named (${services[*]})"
+    local known
+    known=" $(yq -r '.services // {} | keys | .[]' "$(compose_file "${services[0]}")" 2>/dev/null | paste -sd ' ' -) "
+    picked=()
+    for s in $PCM_UP_SERVICES; do
+      [[ "$known" == *" $s "* ]] || cli_usage_err "--service: $(svc_name "${services[0]}") has no compose service '$s' (it has:${known% })"
+      in_list "$s" "${picked[@]}" || picked+=("$s")
+    done
+  fi
+
   # build: the services as validate sees them, podman there; what they depend on is not built
   if [[ "$subcmd" == "build" ]]; then
     pcm_podman_ready || return 1
@@ -159,7 +171,7 @@ compose_command() {
   local -a service_args
   for service in "${services[@]}"; do
     service_args=("${args[@]}")
-    ! is_project "$service" || service_args+=("${picked[@]}")
+    ! _pcm_picks "$service" || service_args+=("${picked[@]}")
     PROVISIONED=()
     if [[ "$subcmd" == "up" ]]; then
       check_not_running_elsewhere "$service" || { rc=1; ! $_PCM_ITEMS || _pcm_item "$service" failed "another resource runs"; continue; }
@@ -204,6 +216,7 @@ compose_command() {
       if (( crc == 0 )); then
         if [[ "$subcmd" == up ]]; then
           _pcm_item "$service" started $(_pcm_up_fact)
+          _pcm_optional_said "$service"
           _pcm_privileges "$service"
         elif [[ "$subcmd" == build ]]; then
           _pcm_item "$service" built
@@ -225,7 +238,7 @@ compose_command() {
       continue
     fi
     local runner=compose_run
-    [[ "$subcmd" != up ]] || runner=_pcm_compose_up
+    [[ "$subcmd" != up ]] || runner=_pcm_compose_up_split
     [[ "$subcmd" != down ]] || runner=_pcm_compose_down
     "$runner" "$service" "${PRE[@]}" "${FLAGS[@]}" "$subcmd" "${service_args[@]}" || {
       rc=$?
@@ -303,12 +316,13 @@ PCM_UP_MISSING=""
 _pcm_compose_up() {
   local service="$1"
   PCM_UP_MISSING=""
+  PCM_UP_OPTIONAL_FAILED=()
   # A pod with none of its containers is a leftover (a failed up; one made on cgroupfs before the
   # user's D-Bus, which fails every later up with "cgroup is not set": anfs-fn05): made again
   if [[ -z "$(project_containers "$service" -a)" ]] && ! is_project "$service"; then
     project_objects_rm "$(svc_name "$service")" || echo "pcm: could not remove what $service's last run left (podman pod ls)" >&2
   fi
-  compose_run "$@" || return
+  _pcm_compose_up_split "$@" || return
   local name file want have running=0 c st s
   local -a missing=()
   name=$(svc_name "$service")
@@ -319,9 +333,10 @@ _pcm_compose_up() {
     [[ -n "$c" ]] || continue
     [[ "$st" != running ]] || running=$((running + 1))
   done <<< "$have"
-  # The compose services up starts: those not behind a profile, or the project's picked ones
-  want=$(yq -r '.services // {} | to_entries | .[] | select((.value.profiles // []) | length == 0) | .key' "$file" 2>/dev/null) || want=""
-  if is_project "$service" && [[ ${#picked[@]} -gt 0 ]]; then want=$(printf '%s\n' "${picked[@]}"); fi
+  # The compose services up must start: those not behind a profile and not optional, or the
+  # picked ones (a project's, --service's)
+  want=$(yq -r '.services // {} | to_entries | .[] | select((.value.profiles // []) | length == 0) | select(.value["x-pcm"].optional != true) | .key' "$file" 2>/dev/null) || want=""
+  if _pcm_picks "$service"; then want=$(printf '%s\n' "${picked[@]}"); fi
   while read -r s; do
     [[ -n "$s" ]] || continue
     grep -q "^$s " <<< "$have" || missing+=("$s")
@@ -335,6 +350,53 @@ _pcm_compose_up() {
   fi
   echo "pcm: $PCM_UP_MISSING" >&2
   return 1
+}
+
+# True when up's picks (picked: a project's compose services named, or --service's) are service
+# $1's: only those start. A dependency has none (start_deps)
+_pcm_picks() {
+  [[ ${#picked[@]} -gt 0 ]] && { is_project "$1" || [[ -n "${PCM_UP_SERVICES:-}" ]]; }
+}
+
+# The compose services of service $1 marked optional (services.<name>.x-pcm.optional: true), one
+# a line, those behind a profile left out: up starts them when it can, and their failure is said,
+# never the service's (anfs-epnzw)
+optional_services() {
+  yq -r '.services // {} | to_entries | .[] | select((.value.profiles // []) | length == 0) | select(.value["x-pcm"].optional == true) | .key' "$(compose_file "$1")" 2>/dev/null || true
+}
+
+# compose up for service $1 (compose's arguments after it), its optional compose services apart:
+# the others in one up, whose failure is the up's, then each optional one alone, its failure said
+# on stderr (the run's log) and kept in PCM_UP_OPTIONAL_FAILED. With picks (_pcm_picks) or no
+# optional service it is one compose up: what is named is not optional.
+# Usage: _pcm_compose_up_split <service> <compose args>...
+PCM_UP_OPTIONAL_FAILED=()
+_pcm_compose_up_split() {
+  local service="$1" s
+  local -a opt=() req=()
+  PCM_UP_OPTIONAL_FAILED=()
+  if ! _pcm_picks "$service"; then
+    while IFS= read -r s; do [[ -z "$s" ]] || opt+=("$s"); done < <(optional_services "$service")
+  fi
+  (( ${#opt[@]} > 0 )) || { compose_run "$@"; return; }
+  while IFS= read -r s; do [[ -z "$s" ]] || req+=("$s"); done < <(yq -r '.services // {} | to_entries | .[] | select((.value.profiles // []) | length == 0) | select(.value["x-pcm"].optional != true) | .key' "$(compose_file "$service")" 2>/dev/null)
+  if (( ${#req[@]} > 0 )); then compose_run "$@" "${req[@]}" || return; fi
+  for s in "${opt[@]}"; do
+    compose_run "$@" "$s" && continue
+    PCM_UP_OPTIONAL_FAILED+=("$s")
+    echo "pcm: $(svc_name "$service")'s optional service $s did not start (podman compose up $s failed); the rest runs" >&2
+  done
+  return 0
+}
+
+# What an up said of service $1's optional services that did not start: a warning each, naming
+# their logs
+_pcm_optional_said() {
+  local s
+  for s in "${PCM_UP_OPTIONAL_FAILED[@]}"; do
+    anfs_warn "$(svc_name "$1"): its optional service $s did not start (pcm logs $(svc_name "$1") -s $s); the rest runs"
+  done
+  return 0
 }
 
 # compose down, then what it left: a stopped container (a crash-looping restart: policy) pins
@@ -430,7 +492,8 @@ _pcm_named() {
 }
 # up, build and down; -n (pcm_planning) walks the same steps and prints the plan (plan.sh)
 cmd_up() {
-  local _PCM_ITEMS=true
+  local _PCM_ITEMS=true PCM_UP_SERVICES="${CLI_OPT[service]:-}"
+  PCM_UP_SERVICES="${PCM_UP_SERVICES//$'\n'/ }"
   _pcm_named "$@" || { project_default "up needs a <service>" >/dev/null; set -- "$@" "$PCM_FILE_SOURCE/$ANFS_PCM_PROJECT"; }
   _pcm_compose_cmd up "$@"
 }

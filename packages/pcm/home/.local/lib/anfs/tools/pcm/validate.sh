@@ -667,6 +667,35 @@ check_mount_sets() {
   return 0
 }
 
+# A compose service's own x-pcm (services.<name>.x-pcm): optional (true or false) alone. An optional
+# service is started when it can (up: _pcm_compose_up_split), so one that is not optional must not
+# depend on it (compose depends_on): its up would start it, and fail with it
+PCM_SERVICE_XPCM_KEYS="optional"
+check_optional() {
+  local svc="$1" file csvc key val opt dep
+  file=$(compose_file "$svc")
+  while IFS='|' read -r csvc key; do
+    [[ -n "$csvc" && "$key" != '!!map' ]] || continue
+    v_error "$svc" "services.$csvc.x-pcm is a map (optional: true)"
+  done < <(yq -r '.services // {} | to_entries | .[] | select(.value["x-pcm"] != null) | .key + "|" + (.value["x-pcm"] | tag)' "$file" 2>/dev/null)
+  while IFS='|' read -r csvc key val; do
+    [[ -n "$csvc" ]] || continue
+    if [[ " $PCM_SERVICE_XPCM_KEYS " != *" $key "* ]]; then
+      v_error "$svc" "services.$csvc.x-pcm.$key: unknown (known: $PCM_SERVICE_XPCM_KEYS)"
+    elif [[ "$val" != true && "$val" != false ]]; then
+      v_error "$svc" "services.$csvc.x-pcm.optional is '$val': true or false"
+    fi
+  done < <(yq -r '.services // {} | to_entries | .[] | .key as $s | .value["x-pcm"] | select(tag == "!!map") | to_entries | .[] | $s + "|" + .key + "|" + (.value | tostring)' "$file" 2>/dev/null)
+  opt=" $(yq -r '.services // {} | to_entries | .[] | select(.value["x-pcm"].optional == true) | .key' "$file" 2>/dev/null | paste -sd ' ' -) "
+  [[ -n "${opt// /}" ]] || return 0
+  while IFS='|' read -r csvc dep; do
+    [[ -n "$csvc" && -n "$dep" && "$opt" != *" $csvc "* && "$opt" == *" $dep "* ]] || continue
+    v_error "$svc" "services.$csvc depends on $dep, which is optional: make $csvc optional too, or $dep not"
+  done < <(yq -r '.services // {} | to_entries | .[] | .key as $s | .value.depends_on | select(tag == "!!seq") | .[] | $s + "|" + .' "$file" 2>/dev/null
+           yq -r '.services // {} | to_entries | .[] | .key as $s | .value.depends_on | select(tag == "!!map") | keys | .[] | $s + "|" + .' "$file" 2>/dev/null)
+  return 0
+}
+
 # --- what the commands run -----------------------------------------------------------------------
 
 # A container's static rules (the definition alone: _pcm_static), a row each
@@ -694,6 +723,7 @@ _pcm_v_container() {
   _pcm_v volumes "$compose" "bind mounts under its volumes, or read-only from its directory" check_volumes "$svc"
   _pcm_v x-pcm.privileges "$compose" "each elevated key declared, with its reason" check_privileges "$svc"
   _pcm_v x-pcm.mounts "$compose" "known sets, absolute targets" check_mount_sets "$svc"
+  _pcm_v x-pcm.optional "$compose" "optional services: true or false, none another needs" check_optional "$svc"
   _pcm_v x-pcm.depends_on "$compose" "services it reaches, once each, no cycle" check_deps "$svc"
   _pcm_v hooks "$(svc_dir "$svc")" "no hook under an old name" check_old_hooks "$svc"
   _pcm_v x-pcm.ingress "$compose" "a known role, a route the proxy can take, hosts its own" check_ingress "$svc"

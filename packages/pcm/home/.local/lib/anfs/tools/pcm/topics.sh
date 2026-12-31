@@ -250,6 +250,17 @@ override) by every up, run and down. It holds services: alone, of
 compose.yml's services, without image or build. Compose merges by adding
 and cannot take a key away: what only one value has (the port) goes in
 that value's file, not in compose.yml.
+
+A compose service that may fail without failing its resource is optional:
+
+  services:
+    snapshots:
+      x-pcm:
+        optional: true
+
+up starts the others first, then it alone: its failure is a warning, and
+its health is not waited for. pcm up <name> --service <svc> starts only
+the compose services named (an optional one named is then required).
 EOF
 }
 
@@ -268,6 +279,9 @@ fail      no .env.schema when compose.yml uses variables, or a schema line
           or with no single proxy (or one without a labels hook)
           an x-pcm.overrides file that is missing, not beside compose.yml,
           or holds more than services: of compose.yml's (no image, build)
+          a service's x-pcm with a key but optional, an optional that is
+          not true or false, a service not optional that depends_on one
+          that is
 warn      a variable compose.yml uses with no default that .env.schema
           does not declare; host ports also published by another pcm
           service; an ingress host also routed to another service; a

@@ -54,6 +54,28 @@ by every `up`, `run` and `down`. It holds `services:` alone, of `compose.yml`'s 
 merges by adding and cannot take a key away, so what only one value has (a published port) goes
 in that value's file. `pcm help configuration`.
 
+## Starting part of a resource
+
+`pcm up <container> --service <name>...` (`-s`) starts only those compose services of the one
+container named, with what they depend on; the others are left as they are. A compose service that
+may fail without failing its resource (a backup job on a NAS that is not always there) is marked
+optional:
+
+```yaml
+services:
+  snapshots:
+    image: docker.io/library/alpine:3
+    x-pcm:
+      optional: true      # started when it can; its failure is said, not the container's
+```
+
+`pcm up` starts the others first, in one compose up (their failure is the container's), then each
+optional one alone: one that does not start is a warning naming its logs (`pcm logs <container> -s
+<name>`), and the container is started. Its health is not waited for when another depends on the
+container. Named with `--service`, it is what was asked for, and its failure fails the up. `pcm
+validate` refuses an `x-pcm` on a service with any other key, an `optional` that is not true or
+false, and a service that is not optional with a compose `depends_on` on one that is.
+
 ## One-off commands
 
 `pcm run <service> [--] <cmd>...` runs a command in a new container of a service, as `docker

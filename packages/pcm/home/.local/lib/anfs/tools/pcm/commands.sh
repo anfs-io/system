@@ -48,11 +48,15 @@ next: what to run. In a project, none named is the project; a name of its
 file's is that compose service. What podman compose, varlock and the hooks
 print goes to the run's log; -v shows it. -n prints the plan (the podman
 machine, packages, networks, directories, edges, each service started and
-each bind hook) and changes nothing. Other options go on to podman
-compose" \
+each bind hook) and changes nothing. --service starts only those compose
+services of the one named (and what they depend on). A compose service
+marked x-pcm.optional: true is started when it can: its failure is said,
+not the service's. Other options go on to podman compose" \
   --opt "-n --dry-run: Print the plan: what starts, is made or bound, and why; change nothing" \
+  --opt "-s --service NAME...: Only that compose service of the one named (once each)" \
   --passthrough --arg "[container...]" \
   --example "pcm up glitchtip  # and postgres, valkey: what it depends on" \
+  --example "pcm up openbao -s openbao  # not its snapshots service" \
   --example "pcm up -v glitchtip  # show what podman compose prints" --changes --host \
   --timeout 600
 cli_cmd "container build" "Build services' images

@@ -138,7 +138,7 @@ _pcm_dep_failed() { ! ${_PCM_ITEMS:-false} || _pcm_item "$1" failed "$2"; }
 # x-pcm.depends_on lists, for the service itself (`pcm run`); its dependencies' in full.
 start_deps() {
   local service="$1" chain="${2:-}" lister=service_deps
-  local -a specs=() collected=()
+  local -a specs=() collected=() picked=()
   local spec dep
   [[ "${3:-}" == declared ]] && lister=declared_deps
 
@@ -174,10 +174,10 @@ start_deps() {
         PCM_PLAN_SAID+=("up:$dep")
       elif ${_PCM_ITEMS:-false}; then
         local rc=0
-        anfs_run "up $dep" -- compose_run "$dep" "${FLAGS[@]}" up -d || rc=$?
+        anfs_run "up $dep" -- _pcm_compose_up_split "$dep" "${FLAGS[@]}" up -d || rc=$?
         (( rc == 0 )) || { _pcm_dep_failed "$dep" "podman compose up exited $rc"; return 1; }
       else
-        compose_run "$dep" "${FLAGS[@]}" up -d || return 1
+        _pcm_compose_up_split "$dep" "${FLAGS[@]}" up -d || return 1
       fi
       verb=started
     fi
@@ -192,6 +192,7 @@ start_deps() {
     bind_dep "$service" "$dep" "$spec" || { _pcm_dep_failed "$dep" "its bind hook for $(svc_name "$service")"; return 1; }
     if ${_PCM_ITEMS:-false}; then
       _pcm_item "$dep" "$verb"
+      [[ "$verb" != started ]] || _pcm_optional_said "$dep"
       _pcm_privileges "$dep"
     fi
     collected+=("${PROVISIONED[@]}")
