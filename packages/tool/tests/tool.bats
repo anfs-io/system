@@ -240,6 +240,27 @@ rows() { awk -F'\t' -v s="$1" '$3 == s { t = $1; sub(/.*\//, "", t); print t " "
   [[ "$output" == *$'cols\tcolumns\tfail\t'*'PACKAGE STATUS SOURCE: a SOURCE column (the first is <org>/<name>)'* ]]
 }
 
+@test "validate: quire: a list of Quire's records declares only what it computes; a column Quire has, or a summary's name it computes none of, fails (trinket)" {
+  run anfs tool new qq
+  local b="$SRC/packages/qq/home/.local/bin/qq" q="$SRC/packages/quire/home/.local/bin"
+  run anfs tool validate "$SRC/packages/qq" -a
+  [[ "$output" == *$'qq\tquire\tskip\tlists no Quire records (no cli_cmd --quire)'* ]]
+  # the checkout's quire, beside the tool: core's fake, its made-up type gadget (its summary's
+  # wear is the tool's to compute)
+  mkdir -p "$q"
+  cp "$BATS_TEST_DIRNAME/../../core/tests/fixtures/quire/quire" "$BATS_TEST_DIRNAME/../../core/tests/fixtures/quire/gadget.json" "$q/"
+  sed -i.bak 's/--table "ITEM:item STATUS:status DESCRIPTION:description :path"$/--quire gadget --table "WEAR:wear :colour"/' "$b"
+  run anfs tool validate "$SRC/packages/qq" -a
+  [[ "$output" == *$'qq\tquire\tfail\tlist (gadget): Quire has colour: drop it from the --table'* ]]
+  sed -i.bak 's/--quire gadget --table "WEAR:wear :colour"/--quire gadget --table ":url"/' "$b"
+  run anfs tool validate "$SRC/packages/qq" -a
+  [[ "$output" == *$'qq\tquire\tfail\tlist (gadget): its summary\'s wear: the tool computes none'* ]]
+  sed -i.bak 's/--quire gadget --table ":url"/--quire gadget --table "WEAR:wear :url"/' "$b"
+  rm -f "$b.bak"
+  run anfs tool validate "$SRC/packages/qq" -a
+  [[ "$output" == *$'qq\tquire\tok\tQuire\'s columns: list (gadget)'* ]]
+}
+
 @test "validate: claims: a tool on record.sh without --by fails; matching a caller's prefix fails" {
   run anfs tool new rec --records
   local b="$SRC/packages/rec/home/.local/bin/rec"

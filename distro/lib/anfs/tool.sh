@@ -139,8 +139,8 @@ anfs_tool_columns_file() {
 # A line for each list under <dir>s' home/ whose headers break the rule, nothing when none does:
 # a list declared once (cli_cmd --table "HEADER:key ...", a library's <NAME>_TABLE="...", a
 # continued line joined) or printed with anfs_table "<HEADERS>" "<keys>". The first header is a
-# kind or a row; every other a word of the file; a kind's list has no SOURCE column (its source is
-# in the first, <org>/<name>); no header twice. Exit 2 when the file cannot be read.
+# kind or a row (a list of Quire's records, --quire: Quire's); every other a word of the file; a
+# kind's list has no SOURCE column (its source is in the first, <org>/<name>); no header twice. Exit 2 when the file cannot be read.
 # Usage: anfs_tool_columns <file> <dir>...
 anfs_tool_columns() {
   local file="$1" kinds rows words
@@ -151,11 +151,13 @@ anfs_tool_columns() {
   words="$kinds$(yq -r '.rows[], .columns[]' "$file" 2>/dev/null | tr '\n' ' ') "
   [[ "$kinds" != " " && "$rows" != " " ]] || return 2
   # (the patterns are spelled so that this file's own lines match none of them)
-  local d where line head tok first why seen q='"'
+  local d where line head tok first why seen quire q='"'
   for d in "$@"; do
     [[ -d "$d/home" ]] || continue
     while IFS=$'\t' read -r where line; do
-      head=""
+      head="" quire=""
+      # a list of Quire's records (--quire): its first column, the record's, is Quire's
+      [[ "$line" != *" --quire "* ]] || quire=1
       if [[ "$line" == *"anfs_table $q"* ]]; then
         head="${line#*"anfs_table $q"}" head="${head%%"$q"*}"
         # a declared list's headers, by reference: checked where it is declared
@@ -168,7 +170,7 @@ anfs_tool_columns() {
       fi
       [[ -n "$head" ]] || continue
       first="${head%% *}" why="" seen=" "
-      [[ "$kinds$rows" == *" $first "* ]] || why+="${why:+; }$first names no kind or row"
+      [[ -n "$quire" || "$kinds$rows" == *" $first "* ]] || why+="${why:+; }$first names no kind or row"
       for tok in $head; do
         [[ "$words" == *" $tok "* ]] || why+="${why:+; }$tok is no word of columns.yml"
         [[ "$seen" != *" $tok "* ]] || why+="${why:+; }$tok twice"
@@ -1177,6 +1179,7 @@ _tc_dynamic() {
   _tc_host "$t" "$bin"
   _tc_space "$t" "$id" "$bin"
   _tc_detail "$t" "$id" "$bin"
+  _tc_quire "$t" "$bin"
   _tc_kinds "$t" "$id" "$bin"
   if [[ ${#_TC_COLOR[@]} -gt 0 ]]; then
     _tc_row "$t" color fail "escape codes piped: $(_tc_some "${_TC_COLOR[@]}")"
@@ -1441,6 +1444,37 @@ _tc_validate() {
     local list="config validate"
     for noun in "$@"; do list+=", $noun validate"; done
     _tc_row "$t" validate ok "$list"
+  fi
+}
+
+# The quire rule (trinket, anfs-y3nnh): a list of Quire's records (cli_cmd --quire) has its stored
+# columns from Quire, one definition. A column the tool declares as its own that Quire has fails
+# (Quire's is the one), and so does a name its kind's x-quire-summary leaves to the tool that the
+# tool computes none of. Quire is the checkout's (the quire package beside the tool's), else the
+# caller's: the __quire plumbing's lines (cli.sh)
+# Usage: _tc_quire <tool> <bin>
+_tc_quire() {
+  local t="$1" bin="$2" name rest q comp dup miss qb="" keep="$_TC_PATH"
+  local -a bad=() ok=() unread=()
+  declare -F anfs_quire_bin_dir >/dev/null || source "$_ANFS_LIB_DIR/quire.sh"
+  ! anfs_quire_bin_dir "${_TC_PKG:+$_TC_PKG/..}" || qb="$REPLY"
+  _TC_PATH="${qb:+$qb:}$_TC_PATH"
+  _tc_run "$bin" __quire
+  _TC_PATH="$keep"
+  if (( _TC_RC != 0 )); then _tc_row "$t" quire skip "no __quire (exit $_TC_RC)"; return 0; fi
+  while IFS=$'\t' read -r -d '' name rest; do
+    if [[ -z "$rest" ]]; then unread+=("$name"); continue; fi
+    while IFS=$'\037' read -r q comp dup miss; do
+      [[ -n "$q" ]] || continue
+      [[ -z "$dup" ]] || bad+=("$name ($q): Quire has ${dup// /, }: drop it from the --table")
+      [[ -z "$miss" ]] || bad+=("$name ($q): its summary's ${miss// /, }: the tool computes none")
+      [[ -n "$dup$miss" ]] || ok+=("$name ($q)")
+    done <<< "$rest"
+  done < "$_TC_T/out"
+  if (( ${#bad[@]} )); then _tc_row "$t" quire fail "$(_tc_some "${bad[@]}")"
+  elif (( ${#unread[@]} )); then _tc_row "$t" quire skip "Quire unread here: $(_tc_some "${unread[@]}")"
+  elif (( ${#ok[@]} )); then _tc_row "$t" quire ok "Quire's columns: $(_tc_some "${ok[@]}")"
+  else _tc_row "$t" quire skip "lists no Quire records (no cli_cmd --quire)"
   fi
 }
 
