@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# wim update, log create, promote (anfs-zr85): an item changed by a command, one commit each with
+# wim update, log create (anfs-zr85): an item changed by a command, one commit each with
 # its trailer, its unit's list rewritten, validate left clean. The fixture is project acme's, its
 # source ~/docs, its code ~/code.
 # Run: bats packages/wim/tests/write.bats </dev/null
@@ -16,13 +16,13 @@ setup() {
   git init -q -b main "$HOME/docs"
   # format 3.1, as every store is now (an active item is given a word: FORMAT.md 2.4)
   file docs/.anfs/store.yml 'prefix: acme\nformat: "3.1"\n'
-  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
-  file docs/units/beta.md "---\ntype: unit\nid: beta\nobjective: The second\nstate: idea\n---\n\n# Beta\n"
+  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  file docs/units/beta.md "---\ntype: document\nkind: unit\nid: beta\nobjective: The second\nstate: idea\n---\n\n# Beta\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\ncreated_at: 2026-12-01\ngenerated: {by: agent-a, at: \"2026-12-01T00:00:00+08:00\"}\n" "# One\n\n## Spec\n\nIt.\n\n## Log\n\n### 2026-12-01\n\nStarted.\n"
   item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit_id: alpha\ncreated_at: 2026-12-02\n" "# Two\n\nAn idea, in one paragraph.\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
-  wim unit render >/dev/null
+  wim render >/dev/null
   git add -A && git commit -qm init
 }
 
@@ -145,26 +145,27 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(jf "$output" .result.commit)" = "$(git rev-parse --short HEAD)" ]
 }
 
-@test "promote: kind plan, the sections it lacks below the body, nothing removed, state unchanged; one commit" {
-  run wim promote acme-x9z2
+@test "kind=plan (cove: promote folded): the plan's sections it lacks below the body (Quire's sections), nothing removed, state unchanged; one commit" {
+  run wim update acme-x9z2 kind=plan
   [ "$status" -eq 0 ]
   f=items/acme-x9z2-two.md
   grep -q '^kind: plan$' "$f"
   grep -q '^state: draft$' "$f"
   grep -q 'An idea, in one paragraph.' "$f"
   [ "$(grep '^## ' "$f" | tr '\n' '|')" = "## Spec|## Plan|## Tasks|## Log|" ]
-  grep -q '^- promoted: kind idea → plan (human:tester)$' "$f"
+  grep -q '^- kind: idea → plan (human:tester)$' "$f"
   grep -q 'acme-x9z2.*plan, draft: Two' units/alpha.md
   [[ "$(last_msg)" == *"Dsm-Item: acme-x9z2"* ]]
   run wim validate
   [ "$status" -eq 0 ]
   # a plan that has its sections: nothing; one with some: the rest, before its log
   before=$(git rev-parse HEAD)
-  run wim promote acme-x9z2
-  [[ "$output" == *"a plan already"* ]]
+  run wim update acme-x9z2 kind=plan
+  [[ "$output" == *"kind plan already: nothing changed"* ]]
   [ "$(git rev-parse HEAD)" = "$before" ]
-  run wim promote acme-k3q7
+  run wim update acme-k3q7 kind=plan
   [ "$(grep '^## ' items/acme-k3q7-build-the-one.md | tr '\n' '|')" = "## Spec|## Plan|## Tasks|## Log|" ]
+  grep -q '^- sections added: ' items/acme-k3q7-build-the-one.md
   grep -q '^It\.$' items/acme-k3q7-build-the-one.md
 }
 
@@ -224,7 +225,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [[ "$output" == *"already: nothing changed"* ]]
 }
 
-@test "--store: state, promote and set from anywhere (a stub wsm); --trailer and --message on the commit" {
+@test "--store: state, kind and set from anywhere (a stub wsm); --trailer and --message on the commit" {
   cat > "$BATS_TEST_TMPDIR/bin/wsm" <<STUB
 #!/usr/bin/env bash
 printf '%s\n' '[{"repository":"acme/docs","space":"acme","path":"docs","dir":"$HOME/docs"}]'
@@ -235,7 +236,7 @@ STUB
   [ "$status" -eq 0 ]
   msg=$(git -C "$HOME/docs" log -1 --format=%B)
   [[ "$msg" == "two: first"*"Dsm-Item: acme-x9z2"*"Co-Authored-By: a <a@example.com>"* ]]
-  run wim promote acme-x9z2 --space acme --json
+  run wim update acme-x9z2 kind=plan --space acme --json
   [ "$(jf "$output" .result.to)" = plan ]
   run wim update acme-x9z2 state=ready --store acme/docs
   [ "$status" -eq 0 ]
@@ -306,7 +307,7 @@ STUB
   msg=$(last_msg)
   [[ "$msg" == *"Dsm-Item: acme-k3q7"*"Co-Authored-By: a <a@example.com>"*"Session: https://example.com/s"* ]]
   [ -z "$(git status --porcelain -- items)" ]
-  # update and promote read the same way
+  # update reads the same way
   run wim update acme-k3q7 priority=1
   [ "$status" -eq 0 ]
   grep -qx 'priority: 1' "$f"
@@ -384,14 +385,38 @@ STUB
   run --separate-stderr wim update acme-t009 kind=epic
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"its state done is derived for kind epic"* ]]
-  # promote: kind plan by the same rule
-  run --separate-stderr wim promote acme-p002
+  # kind plan: the same rule
+  run --separate-stderr wim update acme-p002 kind=plan
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"acme-p002: kind plan: named in epic_id by acme-p001, which names an item of kind epic"* ]]
   grep -q '^kind: epic$' "$f"
-  run wim promote acme-e001
+  run wim update acme-e001 kind=plan
   [ "$status" -eq 0 ]
   grep -q '^kind: plan$' items/acme-e001-launch.md
+  run wim validate
+  [ "$status" -eq 0 ]
+}
+
+@test "migrate (cove): -n plans the units written type: unit; the run writes type: document, kind: unit, one commit; again, nothing to do; validate warns before" {
+  file docs/units/gamma.md "---\ntype: unit\nid: gamma\nobjective: Old\nstate: idea\n---\n\n# Gamma\n"
+  git add -A && git commit -qm gamma
+  run wim validate
+  [[ "$output" == *"type: unit is Quire 2's"* ]]
+  [[ "$output" == *"wim migrate"* ]]
+  run wim migrate -n
+  [ "$status" -eq 0 ]
+  [[ "$output" == *units/gamma.md* ]]
+  [[ "$output" != *units/alpha.md* ]]
+  grep -q '^type: unit$' units/gamma.md
+  run wim migrate --item acme-k3q7
+  [ "$status" -eq 0 ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind, .id, .objective, .state]' units/gamma.md)" = '["document","unit","gamma","Old","idea"]' ]
+  [ "$(last_files)" = "units/gamma.md " ]
+  [[ "$(last_msg)" == *"Dsm-Item: acme-k3q7"* ]]
+  [ -z "$(git status --porcelain)" ]
+  run wim migrate
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nothing to move"* ]]
   run wim validate
   [ "$status" -eq 0 ]
 }

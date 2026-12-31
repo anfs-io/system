@@ -8,7 +8,7 @@
 # progress and graph as wim list derives them; each field's changes as commits made them (dsm's
 # record_changes: elk Q16 c); the trailered commits' times (commits.committed_at); the questions'
 # asked_at and answered_at. What done and dropped mean is Quire's: a state's category, as the
-# store's item type gives it (wim item-type show; no state's name here but ready, which wim list
+# store's item type gives it (wim type show; no state's name here but ready, which wim list
 # --unblocked's "can start now" names).
 #
 #   created   an item's first record_changes row of its id (it appeared), else its created_at
@@ -191,7 +191,7 @@ _wim_cmd_stats() {
   [[ -n "$json" ]] || anfs_fail 1 "the store's stats could not be read"
   # a unit no item and no unit file has
   if [[ -n "$unit" && "$(LC_ALL=C grep "^U$US" "$f" | head -1 | cut -d"$US" -f2-)" == "0${US}0" ]]; then
-    anfs_fail_next "$EX_NOTFOUND" "wim unit list" "$unit: no unit of $(anfs_display "$WM_SRC")"
+    anfs_fail_next "$EX_NOTFOUND" "wim list --kind unit" "$unit: no unit of $(anfs_display "$WM_SRC")"
   fi
   anfs_field store "$(jq -r '.store // ""' <<< "$json")"
   anfs_field unit_id "$unit"

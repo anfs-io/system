@@ -22,19 +22,19 @@ setup() {
   repo code
   git init -q -b main "$HOME/docs"
   file docs/.anfs/store.yml 'prefix: acme\nformat: "3.1"\n'
-  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-e001-launch "id: acme-e001\ntitle: Launch\nkind: epic\nstate: draft\nname: summit\ncreated_at: \"2026-12-01T09:00:00+00:00\"\n" "# Launch\n"
   item acme-e002-beta "id: acme-e002\ntitle: Beta\nkind: epic\nstate: draft\nname: ridge\nparent_id: acme-e001\ncreated_at: \"2026-12-01T10:00:00+00:00\"\n" "# Beta\n"
   item acme-t001-open-one "id: acme-t001\ntitle: Open one\nkind: task\nstate: ready\nunit_id: alpha\nname: heron\ncreated_at: \"2026-12-02T09:00:00+00:00\"\n" "# Open one\n"
   item acme-t002-done-one "id: acme-t002\ntitle: Done one\nkind: task\nstate: done\nunit_id: alpha\nname: falcon\ncreated_at: \"2026-12-02T10:00:00+00:00\"\nclosed_at: \"2026-12-03T09:00:00+00:00\"\n" "# Done one\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
-  wim unit render >/dev/null
+  wim render >/dev/null
   git add -A && git commit -qm init
 }
 
 @test "the item type: kind epic, epic_id and parent_id from Quire's schema" {
-  run wim item-type show --json
+  run wim type show --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.kinds | join(" ")')" = "plan bug idea task epic" ]
   [ "$(jf "$output" '.fields | index("epic_id") != null and index("parent_id") != null')" = true ]
@@ -143,7 +143,7 @@ setup() {
 
 @test "quire.yml validates: an open item with no epic_id fails validate, naming it; closed and epics pass" {
   printf 'item:\n  validates:\n    epic_id: {presence: true, if: open}\n' > quire.yml
-  run wim item-type show --json
+  run wim type show --json
   [ "$(jf "$output" '.validates | tojson')" = '{"epic_id":{"presence":true,"if":"open"}}' ]
   run wim validate
   [ "$status" -eq 1 ]
@@ -210,7 +210,7 @@ setup() {
   [[ "$output" == *"item.validates.tags: no rule"* ]]
   # not applied: nothing is refused for them
   [[ "$output" != *"can't be blank"* ]]
-  run wim item-type show --json
+  run wim type show --json
   [ "$(jf "$output" '.validates')" = "{}" ]
   run wim update acme-t001 priority=1
   [ "$status" -eq 0 ]

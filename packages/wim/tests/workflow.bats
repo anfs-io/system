@@ -41,18 +41,18 @@ setup() {
 words: words.txt
 '
   file docs/words.txt '# the store'"'"'s own\nquartz\nzephyr\n'
-  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-s001-shipped-one "id: acme-s001\ntitle: Shipped one\nkind: task\nstate: shipped\nunit_id: alpha\nname: falcon\ncreated_at: \"2026-12-01T09:00:00+00:00\"\nclosed_at: \"2026-12-02T09:00:00+00:00\"\n" "# Shipped one\n"
   item acme-t001-waits-on-it "id: acme-t001\ntitle: Waits on it\nkind: task\nstate: triage\nunit_id: alpha\nblocked_by_ids: [acme-s001]\nname: heron\ncreated_at: \"2026-12-03T09:00:00+00:00\"\n" "# Waits\n"
   item acme-i001-an-idea "id: acme-i001\ntitle: An idea\nkind: idea\nstate: idea\nunit_id: alpha\nblocked_by_ids: [acme-t001]\nname: osprey\ntags: [urgent]\ncreated_at: \"2026-12-04T09:00:00+00:00\"\n" "# Idea\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
-  wim unit render >/dev/null
+  wim render >/dev/null
   git add -A && git commit -qm init
 }
 
 @test "item-type show: the store's states, default, moves and tags over Quire's" {
-  run wim item-type show --json
+  run wim type show --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '[.states[].name] | join(" ")')" = "idea triage doing shipped dropped" ]
   [ "$(jf "$output" '.states[] | select(.name == "doing") | .category')" = active ]
@@ -78,7 +78,7 @@ words: words.txt
   printf 'item:\n  states:\n    - {name: idea, category: open}\n    - {name: idea, category: done}\n    - {name: odd, category: later}\n  default_state: nope\n  moves: {idea: [gone]}\n  fields: {unit_id: {}}\nwords: missing.txt\nkinds: [epic]\n' > quire.yml
   run wim validate
   [ "$status" -eq 1 ]
-  [[ "$output" == *"quire.yml: kinds: not a key of it (item, words)"* ]]
+  [[ "$output" == *"quire.yml: kinds: not a key of it (item, document, words)"* ]]
   [[ "$output" == *"quire.yml: item.fields: not one of states, default_state, moves, tags"* ]]
   [[ "$output" == *"quire.yml: item.states: idea twice"* ]]
   [[ "$output" == *'"odd"'*"a category of open, active, done, dropped"* ]]
@@ -105,7 +105,7 @@ words: words.txt
   # what can start: the store's last open state (triage)
   [ "$(wim list --unblocked --json | jq -r '[.[].id] | join(" ")')" = acme-t001 ]
   # a unit's open and done by category
-  run wim unit list --json
+  run wim list --kind unit --json
   [ "$(jf "$output" '.[0] | "\(.open) \(.done)"')" = "2 1" ]
   # graph's next: what can start
   run wim graph show --json
@@ -166,7 +166,7 @@ words: words.txt
 
 @test "a store with no quire.yml: Quire's states, any move, tags open" {
   git rm -q quire.yml && git commit -qm "no quire.yml"
-  run wim item-type show --json
+  run wim type show --json
   [ "$(jf "$output" '[.states[].name] | join(" ")')" = "draft ready done dropped" ]
   [ "$(jf "$output" '.moves | length')" = 0 ]
   item acme-q001-any "id: acme-q001\ntitle: Any\nkind: task\nstate: draft\nname: kestrel\ntags: [whatever]\n"

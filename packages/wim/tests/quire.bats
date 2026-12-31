@@ -16,22 +16,23 @@ setup() {
   export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   git init -q -b main "$HOME/docs"
   file docs/.anfs/store.yml 'prefix: acme\nformat: "3.1"\n'
-  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-k3q7-one "id: acme-k3q7\ntitle: One\nkind: plan\nstate: ready\nname: falcon\nunit_id: alpha\ncreated_at: \"2026-12-01T00:00:00+00:00\"\n" "# One\n"
   project acme "source: {type: docs, path: ~/docs}\nprefix: acme\n"
   cd "$HOME/docs"
-  wim unit render >/dev/null
+  wim render >/dev/null
   git add -A && git commit -qm init
   STUB="$BATS_TEST_TMPDIR/stub"
 }
 
-# A quire first on PATH whose item type adds the kind chore and the state doing (category active)
+# A quire first on PATH whose item type adds the kind chore and the state doing (category active);
+# its other types the real quire's
 stub_quire() {
   local real
   real=$(quire show item --json)
   mkdir -p "$STUB"
   jq -c '.kinds += ["chore"] | .states += [{"name": "doing", "category": "active"}]' <<< "$real" > "$STUB/item.json"
-  printf '#!/usr/bin/env bash\n[ "$*" = "show item --json" ] || exit 64\ncat "%s"\n' "$STUB/item.json" > "$STUB/quire"
+  printf '#!/usr/bin/env bash\n[ "$*" = "show item --json" ] || exec "%s" "$@"\ncat "%s"\n' "$(command -v quire)" "$STUB/item.json" > "$STUB/quire"
   chmod +x "$STUB/quire"
   export PATH="$STUB:$PATH"
   [ "$(command -v quire)" = "$STUB/quire" ]
@@ -97,9 +98,9 @@ no_quire() {
   [ "$status" -eq 0 ]
   run --separate-stderr wim graph show --json
   [ "$status" -eq 0 ]
-  # a change that needs no value checked runs too
+  # a change: its fields are Quire's schema's (cove), so none without it
   run --separate-stderr wim update acme-k3q7 priority=1
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 69 ]
 }
 
 @test "wim's code holds no copy of Quire's lists (its help text aside)" {
@@ -131,43 +132,55 @@ no_quire() {
     '{"type":"object","additionalProperties":true}' ]
 }
 
-@test "wim item-type show: quire's item type passed through (a stub's, its moves and validates added: none); text by detail.sh; a store" {
+@test "wim type show: quire's item type passed through (a stub's, its moves and validates added: none); text by detail.sh; a store" {
   stub_quire
-  run --separate-stderr wim item-type show --json
+  run --separate-stderr wim type show --json
   [ "$status" -eq 0 ]
   [ "$(jq -cS . <<< "$output")" = "$(jq -cS '. + {moves: {}, validates: {}}' "$STUB/item.json")" ]
   [ "$(jq -r '.schema.properties.blocked_by_ids["x-quire-association"].inverse_of' <<< "$output")" = blocks ]
-  run --separate-stderr wim item-type show
+  run --separate-stderr wim type show
   [ "$status" -eq 0 ]
   [[ "$output" == $'Name: item\nTitle: Item\nVersion: 1\n'* ]]
   [[ "$output" == *$'\nKinds:\n  - plan\n  - bug\n  - idea\n  - task\n  - epic\n  - chore\n'* ]]
   [[ "$output" == *$'  - doing  (active)\n'* ]]
   # --store names the store, from anywhere; an unknown one fails
   cd "$HOME"
-  run --separate-stderr wim item-type show --store acme --json
+  run --separate-stderr wim type show --store acme --json
   [ "$status" -eq 0 ]
-  run --separate-stderr wim item-type show --store nosuch --json
+  run --separate-stderr wim type show --store nosuch --json
   [ "$status" -ne 0 ]
 }
 
-@test "wim __schema: wim.item_type.show, a read; no quire: 69" {
+@test "wim __schema: wim.type.show, a read; no quire: 69" {
   run --separate-stderr wim __schema
   local m
-  m=$(jq -c '.methods[] | select(.name == "wim.item_type.show")' <<< "$output")
+  m=$(jq -c '.methods[] | select(.name == "wim.type.show")' <<< "$output")
   [ -n "$m" ]
   [ "$(jq -r '."x-anfs-grant"' <<< "$m")" = read ]
   [ "$(jq -r '.params | map(.name) | index("store") != null' <<< "$m")" = true ]
   no_quire
-  run --separate-stderr wim item-type show --json
+  run --separate-stderr wim type show --json
   [ "$status" -eq 69 ]
   [[ "$stderr" == *"ppm install anfs/quire"* ]]
 }
 
-@test "wim __schema: item-type show's result is typed (kinds, states' name and category), its schema the open object" {
+@test "wim type show document: Quire's document as the store applies it: wim's kinds of it, a unit's lifecycle, its capabilities" {
+  run --separate-stderr wim type show document --json
+  [ "$status" -eq 0 ]
+  [ "$(jq -r '.name' <<< "$output")" = document ]
+  [ "$(jq -c '.lifecycles.unit' <<< "$output")" = '{"field":"state","values":["idea","active","paused","dropped"]}' ]
+  [ "$(jq -c '.capabilities.index.kinds, .capabilities.part.kinds' <<< "$output")" = $'["unit"]\n["feature","decision"]' ]
+  run --separate-stderr wim type show document
+  [[ "$output" == *$'Lifecycles:\n  {"unit":{"field":"state"'* ]] && [[ "$output" == *$'Capabilities:\n'* ]]
+  run --separate-stderr wim type show nope
+  [ "$status" -eq 64 ]
+}
+
+@test "wim __schema: type show's result is typed (kinds, states' name and category), its schema the open object" {
   run --separate-stderr wim __schema
   local r
-  r=$(jq -c '.methods[] | select(.name == "wim.item_type.show") | .result.schema' <<< "$output")
-  [ "$(jq -r '.properties | keys | join(" ")' <<< "$r")" = "categories default_kind default_state description fields kinds name schema states tags title version" ]
+  r=$(jq -c '.methods[] | select(.name == "wim.type.show") | .result.schema' <<< "$output")
+  [ "$(jq -r '.properties | keys | join(" ")' <<< "$r")" = "capabilities categories default_kind default_state description fields kinds lifecycles name schema states tags title version" ]
   [ "$(jq -r '.properties.states.items.properties | keys | join(" ")' <<< "$r")" = "category name" ]
   [ "$(jq -r '.properties.schema.type' <<< "$r")" = object ]
   [ "$(jq -r '.properties.schema.properties // "open"' <<< "$r")" = open ]

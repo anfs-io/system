@@ -23,12 +23,12 @@ setup() {
   export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   repo code
   git init -q -b main "$HOME/docs"
-  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\ncreated_at: 2026-12-01\n" "# One\n\n## Spec\n\nIt.\n\n**Needs the person:** a key.\n"
   item acme-r3p0-a-report "id: acme-r3p0\ntitle: A report\nkind: bug\nstate: ready\nname: heron\ncreated_at: 2026-12-01\n" "# A report\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
-  wim unit render >/dev/null
+  wim render >/dev/null
   git add -A && git commit -qm init
 }
 
@@ -103,7 +103,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(wim __schema | jq -c '.methods[] | select(.name == "wim.log.create") | [.params[].name] | map(select(. == "item" or . == "text"))')" = '["item","text"]' ]
 }
 
-@test "list --at, unit list --at: the items and units as a past commit held them, from its files; no progress; each path the store's" {
+@test "list --at, list --kind unit --at: the items and units as a past commit held them, from its files; no progress; each path the store's" {
   first=$(git rev-parse HEAD)
   wim update acme-k3q7 state=done --note x >/dev/null
   wim create --kind task --commit 'Later' >/dev/null
@@ -115,38 +115,54 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(jf "$output" '[.[].progress] | unique | join(",")')" = "" ]
   [ "$(wim list --json | jq -r '.[] | select(.id == "acme-k3q7") | .state')" = done ]
   # the units then: alpha's counts as its items were
-  file docs/units/beta.md "---\ntype: unit\nid: beta\nobjective: Later\nstate: active\n---\n\n# Beta\n"
+  file docs/units/beta.md "---\ntype: document\nkind: unit\nid: beta\nobjective: Later\nstate: active\n---\n\n# Beta\n"
   git add units/beta.md && git commit -qm beta
-  [ "$(wim unit list --at "$first" --json | jq -c '[.[] | [.unit, .open, .done]]')" = '[["alpha","1","0"]]' ]
-  [ "$(wim unit list --at "$first" --json | jq -r '.[0].path')" = "$HOME/docs/units/alpha.md" ]
-  [ "$(wim unit list --json | jq -r '[.[].unit] | join(",")')" = "alpha,beta" ]
+  [ "$(wim list --kind unit --at "$first" --json | jq -c '[.[] | [.unit, .open, .done]]')" = '[["alpha","1","0"]]' ]
+  [ "$(wim list --kind unit --at "$first" --json | jq -r '.[0].path')" = "$HOME/docs/units/alpha.md" ]
+  [ "$(wim list --kind unit --json | jq -r '[.[].unit] | join(",")')" = "alpha,beta" ]
   run wim list --at nosuchrev
   [ "$status" -eq 1 ]
   [ -z "$(ls -A "$XDG_CACHE_HOME/anfs/tools/dsm/tmp")" ]
 }
 
-@test "unit show (anfs-8a2g5): unit list's row of it, then its title, tags and items' ids; --json a detail; no such unit 66" {
+@test "list --kind unit (cove): a unit's rows, its own columns; show <unit> the whole; the per-type commands gone" {
   item acme-d0n3-old "id: acme-d0n3\ntitle: Old\nkind: idea\nstate: done\nunit_id: alpha\n"
   git add -A && git commit -qm old
-  run wim unit show alpha --json
+  run wim list --kind unit --json
   [ "$status" -eq 0 ]
-  [ "$(jq -c '[.unit, .state, .items, .open, .done, .objective, .title, .tags, .item_ids]' <<< "$output")" = \
-    '["alpha","active","2","1","1","The first unit","Alpha",[],["acme-d0n3","acme-k3q7"]]' ]
-  [[ "$(jq -r '.path' <<< "$output")" == */docs/units/alpha.md ]]
-  # the list's keys, then more: the same values as unit list's row
-  [ "$(jq -c 'keys_unsorted[0:8]' <<< "$output")" = '["unit","state","items","open","done","objective","path","url"]' ]
-  row=$(wim unit list --json | jq -c '.[] | select(.unit == "alpha") | [.unit, .state, .items, .open, .done, .objective, .path]')
-  [ "$(jq -c '[.unit, .state, .items, .open, .done, .objective, .path]' <<< "$output")" = "$row" ]
-  run wim unit show alpha
+  [ "$(jq -c '.[] | select(.unit == "alpha") | [.unit, .state, .items, .open, .done, .objective, .kind]' <<< "$output")" = \
+    '["alpha","active","2","1","1","The first unit","unit"]' ]
+  [ "$(jq -c '.[0] | keys_unsorted' <<< "$output")" = '["unit","state","items","open","done","objective","kind","path","url"]' ]
+  run wim list --kind unit
+  [ "${lines[0]}" = $'alpha\tactive\t2\t1\t1\tThe first unit' ]
+  # a filter of a key a unit's rows lack, a flag of the items': usage
+  run --separate-stderr wim list --kind unit --epic_id x
+  [ "$status" -eq 64 ]
+  [[ "$stderr" == *"a unit's rows have no epic_id"* ]]
+  run --separate-stderr wim list --kind unit --unblocked
+  [ "$status" -eq 64 ]
+  # kinds of two types, or two of the document's: usage
+  run --separate-stderr wim list --kind unit,plan
+  [ "$status" -eq 64 ]
+  run --separate-stderr wim list --kind unit,feature
+  [ "$status" -eq 64 ]
+  # a document kind of dsm's: said so
+  run --separate-stderr wim list --kind adr
+  [ "$status" -eq 64 ]
+  [[ "$stderr" == *"dsm doc list --type adr"* ]]
+  # --unit: an item's unit_id
+  [ "$(wim list --unit alpha --json | jq -r '[.[].id] | sort | join(",")')" = "acme-d0n3,acme-k3q7" ]
+  run wim show alpha --json
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "Name: alpha" ]
-  [[ "$output" == *"Objective: The first unit"* ]]
-  [[ "$output" == *$'Item ids:\n  - acme-d0n3\n  - acme-k3q7'* ]] || { echo "$output"; false; }
-  run --separate-stderr wim unit show nope
-  [ "$status" -eq 66 ]
-  [[ "$stderr" == *"nope: no such unit"* ]]
-  # a read, its method wim.unit.show, kept by the store's version
-  [ "$(wim __schema | jq -c '.methods[] | select(.name == "wim.unit.show") | [.["x-anfs-grant"], .["x-anfs-cache"]]')" = '["read","store"]' ]
+  [ "$(jq -r '[.kind, .state, (.items | length)] | join(" ")' <<< "$output")" = "unit active 2" ]
+  for c in "unit list" "unit show alpha" "feature list" "decision list" "item-type show" "promote acme-k3q7" "verify acme-k3q7"; do
+    # shellcheck disable=SC2086
+    run --separate-stderr wim $c
+    [ "$status" -eq 64 ] || { echo "$c: $status"; false; }
+  done
+  # one list method, kept by the store's version; no per-type methods
+  [ "$(wim __schema | jq -r '[.methods[].name | select(test("unit|feature|decision|promote|verify|item_type"))] | join(",")')" = wim.unit.validate ]
+  [ "$(wim __schema | jq -c '.methods[] | select(.name == "wim.type.show") | [.["x-anfs-grant"], .["x-anfs-cache"]]')" = '["read","store"]' ]
 }
 
 @test "needs_at: the Needs the person line's number in the item's file, from the index and --at" {
@@ -163,6 +179,6 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(printf '%s\n' "$output" | LC_ALL=C sort | paste -sd, -)" = "acme-k3q7,acme-r3p0,alpha,falcon,heron" ]
   run wim __complete log create ""
   [ "$(printf '%s\n' "$output" | LC_ALL=C sort | paste -sd, -)" = "acme-k3q7,acme-r3p0,falcon,heron" ]
-  run wim __complete feature list ""
+  run wim __complete create --unit ""
   [ "$output" = alpha ]
 }

@@ -25,7 +25,7 @@ commit() { run git -C "$HOME/$1" commit -q --allow-empty -m "$2"; }
 
 @test "pre-commit: the items and units the index changes, their own rules (wim item|unit validate --staged): a fail refuses, a warn is said" {
   file docs/items/anfs-k3q7-one.md '---\ntype: item\nid: anfs-k3q7\ntitle: One\nkind: chore\nstate: ready\nunit_id: nope\n---\n# One\n'
-  file docs/units/alpha.md '---\ntype: unit\nid: alpha\nobjective: The first.\nstate: active\ncolour: red\n---\n'
+  file docs/units/alpha.md '---\ntype: document\nkind: unit\nid: alpha\nobjective: The first.\nstate: active\ncolour: red\n---\n'
   git -C "$HOME/docs" add items units
   before=$(git -C "$HOME/docs" rev-list --count HEAD)
   commit docs "$(printf 'one\n\nDsm-Item: anfs-k3q7')"

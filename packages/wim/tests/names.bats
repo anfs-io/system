@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # An item's name (FORMAT.md 2.4, anfs-w6ker, anfs-gzh5w, anfs-wzp7s): the word an active item is
-# given (wim create, a catalog's row promoted), one item's for ever, open or closed, never reused
+# given (wim create, from a catalog's row too), one item's for ever, open or closed, never reused
 # (two words joined by -, then three, once the list is spent); taken wherever an id is (show,
 # update, log, ask: the one item that has it); shown in list (NAME), show and --json; set by update
 # name=; a closed item made active again keeps its word (one with none is given one); the name rows
@@ -19,13 +19,13 @@ setup() {
   repo code
   git init -q -b main "$HOME/docs"
   file docs/.anfs/store.yml 'prefix: acme\nformat: "3.1"\n'
-  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\ncreated_at: 2026-12-01\n" "# One\n"
   item acme-d0n1-old-heron "id: acme-d0n1\ntitle: Old heron\nkind: idea\nstate: done\nname: heron\nclosed_at: \"2026-12-02T09:00:00+00:00\"\n" "# Old heron\n"
   item acme-d0n2-closed-unnamed "id: acme-d0n2\ntitle: Closed, no name\nkind: idea\nstate: dropped\nclosed_at: \"2026-12-10T09:00:00+00:00\"\n" "# Closed\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
-  wim unit render >/dev/null
+  wim render >/dev/null
   git add -A && git commit -qm init
 }
 
@@ -170,10 +170,10 @@ setup() {
   [[ "$output" == *$'field\twarn\tunknown field: aka'* ]]
 }
 
-@test "promote a catalog's row: the item's name a word (the row's Item cell names it)" {
-  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Features\n\n| P | Feature | What | Item |\n|---|---|---|---|\n| P1 | Login | A login | |\n"
+@test "create --from a catalog's row: the item's name a word (the row's Item cell names it)" {
+  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Features\n\n| P | Feature | What | Item |\n|---|---|---|---|\n| P1 | Login | A login | |\n"
   git add -A && git commit -qm catalog
-  _DSM_ALIAS_TRY=osprey run wim promote 'alpha#login'
+  _DSM_ALIAS_TRY=osprey run wim create --from 'alpha#login'
   [ "$status" -eq 0 ]
   grep -q '^name: osprey$' items/acme-*-login.md
 }
@@ -182,7 +182,7 @@ setup() {
   printf 'prefix: acme\nformat: "2.6"\n' > .anfs/store.yml
   git commit -qam "format 2.6"
   local c
-  for c in list "show falcon" validate "unit list"; do
+  for c in list "show falcon" validate "list --kind unit"; do
     # shellcheck disable=SC2086 # the command's words
     run wim $c
     [ "$status" -eq 1 ]

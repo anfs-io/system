@@ -1,21 +1,24 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC2153 # the globals are wim.sh's and items.sh's (I_*, U_*, R_*, WM_*)
-# An item changed by a command, not by hand (anfs-zr85): wim create, update, log create, promote
-# and verify. Sourced by wim for those commands only, after wim.sh, items.sh and graph.sh.
+# An item changed by a command, not by hand (anfs-zr85): wim create (from a catalog's row too),
+# update (its kind's sections, the person's review: verified:) and log create. Sourced by wim for those commands only, after wim.sh, items.sh and graph.sh.
 #
 # Each one reads the store (_wim_load: dsm record list), hands dsm the values it changed (dsm
 # record update KEY=VALUE..., a list as JSON: the store engine writes the front matter, zinc,
-# anfs-o3ny7) and the body when it changed it (its ## Log, a promote's sections: --body-from), --if
+# anfs-o3ny7) and the body when it changed it (its ## Log, a kind's sections: --body-from), --if
 # the blob it was read at (75 when it changed since); rewrites the generated list of
-# the units whose list changed (unit render's, those units only); commits the files in one commit
+# the units whose list changed (render's, those units only); commits the files in one commit
 # (dsm record commit: git commit --only, Dsm-Item: <id> and --trailer's), unless --no-commit; then
 # prints what it did, or with --json the result object (anfs_result). Exit 64 used wrongly, 1
 # otherwise (no such item, a refusal), dsm's code when dsm fails.
 
 # An item of a list set (blocked_by_ids, tags): no space, quote, bracket, brace or #
 WM_WORD_RE='^[^][:space:]"'"'"'[{}#,]+$'
-# and the schema's references to an item (WM_REF: epic_id, parent_id), read from it
-WM_UPDATE_FIELDS="state kind title priority unit_id blocked_by_ids needs tags name"
+# The fields update changes: Quire's item schema's (by reflection: _wim_update_fields), but those
+# wim writes itself (type, id, when it was made and closed, who generated it); those with a rule
+# of wim's own (below, _wim_set_value), the others checked by the schema (core's anfs_quire_check)
+WM_UPDATE_OWN="type id created_at closed_at generated"
+WM_UPDATE_RULED="state kind title priority unit_id blocked_by_ids needs tags name verified"
 WM_NEW_FIELDS="priority repo_names tags objective created_at"
 # A time as written (FORMAT.md 2.1: ISO 8601 with its offset)
 WM_TIME_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(Z|[+-][0-9]{2}:[0-9]{2})$'
@@ -292,32 +295,45 @@ _wim_unmerged_branches() {
 
 # wim update <id> <field>=<value>... [--note TEXT] (anfs-gptfs Q6): every change in one write and
 # one commit. The changes are checked before the item is read (usage, 64), each field once
+# The fields update changes (WM_UPDATE_OWN aside), into REPLY: Quire's item schema's
+_wim_update_fields() {
+  local f out=""
+  _wim_quire
+  for f in $WM_ITEM_FIELDS; do _wim_in "$f" "$WM_UPDATE_OWN" || out+="${out:+ }$f"; done
+  REPLY="$out"
+}
+
 _wim_cmd_update() {
-  local ref="$1" note="${CLI_OPT[note]:-}" a f v n msg="" first=""
+  local ref="$1" note="${CLI_OPT[note]:-}" a f v n msg="" first="" allowed
   shift
-  [[ $# -gt 0 ]] || cli_usage_err "what to change: <field>=<value>... (fields: $WM_UPDATE_FIELDS)"
+  _wim_update_fields; allowed="$REPLY"
+  [[ $# -gt 0 ]] || cli_usage_err "what to change: <field>=<value>... (fields: $allowed)"
   [[ "$note" != *$'\n'* ]] || cli_field_err note invalid "--note: one line"
   local -a fields=() values=()
   local -A seen=()
-  local allowed="$WM_UPDATE_FIELDS"
   for a in "$@"; do
     [[ "$a" == ?*=* ]] || cli_usage_err "$a: a change is <field>=<value> (state=done, priority=1)"
     f="${a%%=*}" v="${a#*=}"
-    # the schema's references to an item (epic_id, parent_id) are fields too: Quire read for them
-    if ! _wim_in "$f" "$allowed"; then _wim_quire; allowed="$WM_UPDATE_FIELDS${WM_REF[*]+ ${!WM_REF[*]}}"; fi
     _wim_in "$f" "$allowed" || cli_field_err "$f" unknown "$f: a field changed is one of: $allowed"
     [[ -z "${seen[$f]:-}" ]] || cli_field_err "$f" invalid "$f: given twice"
     seen[$f]=1
+    # a field only the person writes (x-quire-writer: person): never an agent's (77), as a guard's
+    # skip is
+    anfs_quire_attr item "$f" writer
+    if [[ "$REPLY" == person ]] && anfs_actor_agent; then
+      anfs_fail 77 "$f is the person's to write (their review of what an agent wrote): an agent ($ANFS_ACTOR) does not; ask the person to run it"
+    fi
     if [[ "$f" == state ]]; then
-      _wim_quire
       _wim_in "$v" "$WM_STATES" || cli_field_err state invalid "a state is one of: $WM_STATES"
     elif [[ "$f" == kind ]]; then
-      _wim_quire
       _wim_in "$v" "$WM_KINDS" || cli_field_err kind invalid "a kind is one of: $WM_KINDS"
     elif [[ "$f" == title ]]; then
       [[ -n "${v//[[:space:]]/}" && "$v" != *$'\n'* ]] || cli_field_err title invalid "title: one line of at most 100 characters"
       (( ${#v} <= 100 )) || cli_field_err title too_long "title: one line of at most 100 characters (it is ${#v})"
-    else
+    elif [[ "$f" == verified ]]; then
+      [[ "$v" == true || "$v" =~ ^[A-Za-z0-9_][A-Za-z0-9_.:@/+-]*$ ]] ||
+        cli_field_err verified invalid "verified: true (by human:${USER:-$(id -un)}) or who reviewed it (human:<id>); an entry is added, never taken out"
+    elif _wim_in "$f" "$WM_UPDATE_RULED" || [[ -n "${WM_REF[$f]+x}" ]]; then
       _wim_set_value "$f" "$v"; v="$REPLY"
     fi
     fields+=("$f") values+=("$v")
@@ -335,7 +351,11 @@ _wim_cmd_update() {
       state) _wim_state_apply "$v" "$note"; units+=("${I_UNIT[$W_ID]}") ;;
       kind) _wim_kind_apply "$v" "$note"; units+=("${I_UNIT[$W_ID]}") ;;
       title) _wim_title_apply "$v"; units+=("${I_UNIT[$W_ID]}") ;;
-      *) _wim_set_apply "$f" "$v"; units+=(${REPLY:+$REPLY}) ;;
+      verified) _wim_verified_apply "$v" ;;
+      *)
+        if _wim_in "$f" "$WM_UPDATE_RULED" || [[ -n "${WM_REF[$f]+x}" ]]; then _wim_set_apply "$f" "$v"; units+=(${REPLY:+$REPLY})
+        else _wim_field_apply "$f" "$v"
+        fi ;;
     esac
   done
   # a kind changed: its fields and references by the new kind's rules (the values as written)
@@ -428,12 +448,82 @@ _wim_state_apply() {
 _wim_kind_apply() {
   local to="$1" note="$2" from
   from="${I_KIND[$W_ID]}"
-  [[ "$from" != "$to" ]] || return 0
+  if [[ "$from" == "$to" ]]; then
+    # its kind already: the sections it lacks, its kind's (a plan's), all the change
+    _wim_sections_add "$to"
+    [[ -n "$W_ADDED" ]] || return 0
+    _wim_actor
+    _wim_log_add "- sections added: $W_ADDED ($REPLY)${note:+: $note}"
+    _wim_changed sections "" "$W_ADDED"
+    return 0
+  fi
   _wim_set kind "$to"
   _wim_actor
   _wim_log_add "- kind: ${from:-none} → $to ($REPLY)${note:+: $note}"
   _wim_changed kind "$from" "$to"
   W_KIND_TO="$to"
+  _wim_sections_add "$to"
+}
+
+# The sections a kind's records have (Quire's sections capability: a plan's Spec, Plan, Tasks),
+# those the open item (FL) lacks, below its body and before its ## Log (a log stays last), each its
+# heading and the text to write; nothing removed. W_ADDED: their headings, comma-separated
+_wim_sections_add() {
+  local kind="$1" j h t logat=-1
+  local -a add=()
+  local -A has=()
+  W_ADDED=""
+  _wim_quire
+  anfs_quire_capable item sections "$kind" || return 0
+  anfs_quire_capability_json item sections "$kind"
+  for (( j = FL_END + 1; j < ${#FL[@]}; j++ )); do
+    [[ ! "${FL[$j]}" =~ ^##[[:space:]]+(.+[^[:space:]])[[:space:]]*$ ]] || has[${BASH_REMATCH[1]}]=1
+  done
+  while IFS="$US" read -r h t; do
+    [[ -n "$h" && -z "${has[$h]:-}" ]] || continue
+    add+=("## $h" "" "$t" "")
+    W_ADDED+="${W_ADDED:+, }$h"
+  done < <(jq -r --arg us "$US" '(. // [])[] | [.heading, (.text // "")] | join($us)' <<< "$REPLY")
+  [[ ${#add[@]} -gt 0 ]] || return 0
+  W_BODY=true
+  while [[ ${#FL[@]} -gt 0 && -z "${FL[-1]//[[:space:]]/}" ]]; do unset 'FL[-1]'; done
+  for (( j = FL_END + 1; j < ${#FL[@]}; j++ )); do
+    [[ ! "${FL[$j]}" =~ ^##[[:space:]]+Log[[:space:]]*$ ]] || { logat=$j; break; }
+  done
+  if (( logat >= 0 )); then
+    FL=("${FL[@]:0:$logat}" "${add[@]}" "${FL[@]:$logat}")
+  else
+    FL+=("" "${add[@]}")
+    unset 'FL[-1]'
+  fi
+}
+
+# verified=<true|actor>: the person's review of the open item (FORMAT.md 2.1's verified): a {by,
+# at} entry added to its verified: list (one begun when it has none); true is the person running
+# it, human:<user>
+_wim_verified_apply() {
+  local by="$1" at entry
+  [[ "$by" != true ]] || by="human:${USER:-$(id -un)}"
+  _wim_now; _wim_iso "$REPLY"; at="$REPLY"
+  entry=$(printf '%s\n' "${FL[@]:1:$(( FL_END - 1 ))}" | yq -p=yaml -o=json -I0 '.verified // []' 2>/dev/null) &&
+    entry=$(jq -c --arg by "$by" --arg at "$at" 'if type == "array" then . + [{by: $by, at: $at}] else error end' <<< "$entry" 2>/dev/null) ||
+    anfs_fail 1 "$W_ID: its verified: is not a list of {by, at}: change it by hand"
+  _wim_set verified "$entry"
+  _wim_changed verified "" "$by"
+}
+
+# <field>=<value> on the open item, a field of Quire's schema with no rule of wim's own: checked
+# by the schema for its kind (core's anfs_quire_check: its type, values, the kinds that have it),
+# written as JSON; empty, or -, takes it out
+_wim_field_apply() {
+  local f="$1" v="$2" kind="${W_KIND_TO:-${I_KIND[$W_ID]}}" from
+  anfs_quire_check item "$kind" "$f" "$v" || cli_field_err --exit 1 "$f" invalid "$W_ID: ${ANFS_QUIRE_WHY:-$f: not a value of it}"
+  local val="$REPLY"
+  from=$(printf '%s\n' "${FL[@]:1:$(( FL_END - 1 ))}" | F="$f" yq -p=yaml -o=json -I0 '.[env(F)] // ""' 2>/dev/null) || from=""
+  [[ "$from" != '""' ]] || from=""
+  [[ "$from" != "$val" ]] || return 0
+  _wim_set "$f" "$val"
+  _wim_changed "$f" "$from" "${v#-}"
 }
 
 # The open item (W_ID) as it would be written with kind <to> against the schema's per-kind rules,
@@ -535,7 +625,7 @@ _wim_set_apply() {
   case "$field" in
     priority) from="${I_PRIORITY[$W_ID]}" ;;
     unit_id) from="${I_UNIT[$W_ID]}"
-      [[ -z "$value" || -n "${U_FILE[$value]:-}" ]] || cli_field_err --exit 1 --next "wim unit list" unit_id unknown "unit_id $value: no such unit"
+      [[ -z "$value" || -n "${U_FILE[$value]:-}" ]] || cli_field_err --exit 1 --next "wim list --kind unit" unit_id unknown "unit_id $value: no such unit"
       units="$from $value" ;;
     blocked_by_ids) from="${I_BLOCKED_BY[$W_ID]}"
       # each an item of the store (a name resolved to its id) or of another store on this
@@ -614,62 +704,20 @@ _wim_cmd_log() {
   _wim_write_said "logged" log "" "$text"
 }
 
-# wim promote <id>: the plan's sections it lacks, below its body, and kind plan (checked as
-# wim update <id> kind=plan is: _wim_kind_check; a kind is changed by update, crag Q10). A catalog's row
-# (<unit>#<slug>) with no item: _wim_promote_row
-_wim_cmd_promote() {
-  local ref="$1" from j
-  if [[ "$ref" == *#* && "$ref" != */* ]]; then _wim_promote_row "$ref"; return; fi
-  _wim_write_open "$ref"
-  from="${I_KIND[$W_ID]}"
-  local -A has=()
-  for (( j = FL_END + 1; j < ${#FL[@]}; j++ )); do
-    [[ ! "${FL[$j]}" =~ ^##[[:space:]]+(Spec|Plan|Tasks|Log)[[:space:]]*$ ]] || has[${BASH_REMATCH[1]}]=1
-  done
-  if [[ "$from" == plan && -n "${has[Spec]:-}" && -n "${has[Plan]:-}" && -n "${has[Tasks]:-}" ]]; then
-    anfs_info "$W_ID is a plan already, with its sections: nothing changed"
-    if anfs_json_on; then anfs_result id "$W_ID" path "$W_FILE" field kind from "$from" to plan commit "" "units[]" ""; fi
-    return 0
-  fi
-  # the kind through update's rule (kind=plan: the plan kind's fields and references)
-  _wim_set kind plan
-  [[ "$from" == plan ]] || _wim_kind_check plan
-  W_BODY=true
-  local -a add=()
-  while [[ ${#FL[@]} -gt 0 && -z "${FL[-1]//[[:space:]]/}" ]]; do unset 'FL[-1]'; done
-  # the sections go before an ## Log it has (a log stays last), else at the end
-  local logat=-1
-  for (( j = FL_END + 1; j < ${#FL[@]}; j++ )); do
-    [[ ! "${FL[$j]}" =~ ^##[[:space:]]+Log[[:space:]]*$ ]] || { logat=$j; break; }
-  done
-  [[ -n "${has[Spec]:-}" ]] || add+=("## Spec" "" "Acceptance (to write): When ..., the tool shall ..." "")
-  [[ -n "${has[Plan]:-}" ]] || add+=("## Plan" "" "(to write: the approach, the files to read first, the test spec)" "")
-  [[ -n "${has[Tasks]:-}" ]] || add+=("## Tasks" "" "- [ ] T001 (to write)" "")
-  if (( logat >= 0 )); then
-    FL=("${FL[@]:0:$logat}" "${add[@]}" "${FL[@]:$logat}")
-  else
-    FL+=("" "${add[@]}")
-    unset 'FL[-1]'
-  fi
-  _wim_actor
-  _wim_log_add "- promoted: kind ${from:-none} → plan ($REPLY)"
-  _wim_write_close "$W_ID: promoted to a plan" "${I_UNIT[$W_ID]}"
-  _wim_write_said "promoted: kind $from → plan" kind "$from" plan
-}
-
-# wim promote <unit>#<slug>: the row becomes an item (FORMAT.md 2.7), a plan: its title the
-# feature, its Spec the row's What, its unit, priority, area tag (one the unit declares), deferred,
-# state done for a ✓ row, and its name: a fresh word (an active one: dsm's); the row's Item cell
-# then names it. One commit: the item, the catalog, the unit's list
-_wim_promote_row() {
-  local ref="$1" r u title now state st tags="" line cat q json id rel
+# wim create --from <unit>#<slug>: the row becomes an item (FORMAT.md 2.7), of --kind (a plan by
+# default): its title the feature, its Spec the row's What (then its kind's sections, Quire's), its
+# unit, priority, area tag (one the unit declares), deferred, state done for a ✓ row, and its
+# name: a fresh word (an active one: dsm's); the row's Item cell then names it. One commit: the
+# item, the catalog, the unit's list
+_wim_create_from_row() {
+  local ref="$1" kind="${CLI_OPT[kind]:-plan}" r u title now state st tags="" line cat q json id rel
   _wim_source "${CLI_OPT[source]:-}"
   _wim_load
   _wim_rows_load
   r="${ROW_OF[$ref]:-}"
-  [[ -n "$r" ]] || anfs_fail_next "$EX_NOTFOUND" "wim feature list ${ref%%#*}" "$ref: no row of a feature catalog has that slug"
+  [[ -n "$r" ]] || anfs_fail_next "$EX_NOTFOUND" "wim list --kind feature --unit ${ref%%#*}" "$ref: no row of a feature catalog has that slug"
   if [[ -n "${R_ITEM[$r]}" ]]; then
-    anfs_fail_next 1 "wim promote ${R_ITEM[$r]}" "$ref is ${R_ITEM[$r]} already (its Item cell)"
+    anfs_fail_next 1 "wim show ${R_ITEM[$r]}" "$ref is ${R_ITEM[$r]} already (its Item cell)"
   fi
   (( ${R_ITEMCOL[$r]:-0} > 0 )) ||
     anfs_fail 1 "${R_FILE[$r]}:${R_LINE[$r]}: its table has no Item column, where the item is named: add one (| Item |)"
@@ -678,7 +726,9 @@ _wim_promote_row() {
   _wim_now; _wim_iso "$REPLY"; now="$REPLY"
   # the store's new item's state; a done row's, its first state of the done category
   _wim_quire
-  state="$WM_STATE_DEFAULT"
+  _wim_in "$kind" "$WM_KINDS" || cli_field_err kind invalid "--kind: one of $WM_KINDS"
+  state="${CLI_OPT[state]:-$WM_STATE_DEFAULT}"
+  _wim_in "$state" "$WM_STATES" || cli_field_err state invalid "--state: one of $WM_STATES"
   if [[ -n "${R_DONE[$r]}" ]]; then
     for st in $WM_STATES; do [[ "${WM_CATEGORY[$st]}" != done ]] || { state="$st"; break; }; done
   fi
@@ -686,7 +736,7 @@ _wim_promote_row() {
   [[ -z "${R_DEFER[$r]}" ]] || tags+="${tags:+ }deferred"
   # its values, the store engine's to write (zinc), and its body
   local -a sets=()
-  _wim_json_str "$title"; sets=("title=$REPLY" kind=plan "state=$state" "unit_id=$u")
+  _wim_json_str "$title"; sets=("title=$REPLY" "kind=$kind" "state=$state" "unit_id=$u")
   [[ -z "${R_PRIO[$r]}" ]] || sets+=("priority=${R_PRIO[$r]}")
   # shellcheck disable=SC2086 # the words
   if [[ -n "$tags" ]]; then _wim_json_list $tags; sets+=("tags=$REPLY"); fi
@@ -695,11 +745,11 @@ _wim_promote_row() {
   ! _wim_closed "$state" || sets+=("closed_at=$now")
   FL=("---" "---" "# $title" "" "## Spec" "" "${R_WHAT[$r]:-(to write)}" "") FL_END=1
   [[ -z "${R_REF[$r]}" ]] || FL+=("Surveyed from: ${R_REF[$r]}." "")
-  FL+=("Row ${R_N[$r]} of [$u's feature catalog](../${R_FILE[$r]}) (\`$ref\`)." ""
-       "Acceptance (to write): When ..., the tool shall ..." "" "## Plan" "" "(to write: the approach, the files to read first, the test spec)" ""
-       "## Tasks" "" "- [ ] T001 (to write)")
+  FL+=("Row ${R_N[$r]} of [$u's feature catalog](../${R_FILE[$r]}) (\`$ref\`).")
+  # the kind's sections it has not (a plan's Plan and Tasks; its Spec is the row's)
+  _wim_sections_add "$kind"
   _wim_actor
-  _wim_log_add "- promoted from the catalog's row $ref ($REPLY)"
+  _wim_log_add "- made from the catalog's row $ref ($REPLY)"
   # the item, its id and word dsm's
   local -a words=()
   [[ -z "${WM_WORDS:-}" ]] || words=(--words "$WM_WORDS")
@@ -712,35 +762,55 @@ _wim_promote_row() {
   printf '%s\n' "$line" | _wim_dsm record update "${R_FILE[$r]}" "${WM_SARGS[@]}" --from - >/dev/null
   W_ID="$id" W_FILE="$rel" W_REL="$WM_IDIR/${rel##*/}" W_UNITS=() W_EXTRA=("${R_FILE[$r]}") W_COMMIT=""
   _wim_units_render "$u"
-  _wim_commit "$id: promoted from $ref" "$id" "$W_REL" "${W_UNITS[@]}" "${W_EXTRA[@]}"
-  _wim_write_said "promoted from $ref" kind "" plan
+  _wim_commit "$id: new $kind from $ref" "$id" "$W_REL" "${W_UNITS[@]}" "${W_EXTRA[@]}"
+  _wim_write_said "new $kind from $ref" kind "" "$kind"
 }
 
-# wim verify <id> [--note text]: the person's review of an item (FORMAT.md 2.1's verified): a
-# {by, at} entry added to its verified: list (a block list; one is begun when it has none). The
-# person's, never an agent's: refused to an agent (ANFS_ACTOR, 77), as a guard's skip is. One commit
-_wim_cmd_verify() {
-  local ref="$1" by at entry
-  if anfs_actor_agent; then
-    anfs_fail 77 "verify is the person's review of what an agent wrote: an agent ($ANFS_ACTOR) does not verify; ask the person to run it"
+# wim migrate [dir]: the store's units written type: unit (before Quire 3) written type: document,
+# kind: unit, through the store engine (dsm record update, --if the blob read), then one commit
+_wim_cmd_migrate() {
+  local u json n=0 items="${CLI_OPT[item]:-}"
+  local -a todo=() rels=()
+  _wim_source "${1:-}"
+  _wim_load
+  for u in "${UNITS[@]}"; do [[ "${U_FTYPE[$u]}" != unit ]] || todo+=("$u"); done
+  if [[ ${#todo[@]} -eq 0 ]]; then
+    anfs_info "every unit is a document already (type: document, kind: unit): nothing to move"
+    return 0
   fi
-  _wim_write_open "$ref"
-  by="${CLI_OPT[by]:-human:${USER:-$(id -un)}}"
-  [[ "$by" =~ ^[A-Za-z0-9_][A-Za-z0-9_.:@/+-]*$ ]] || cli_usage_err "--by: an actor (human:<id>, <harness>/<version>)"
-  _wim_now; _wim_iso "$REPLY"; at="$REPLY"
-  # its list with the entry added, a value (the store engine writes it: zinc)
-  entry=$(printf '%s\n' "${FL[@]:1:$(( FL_END - 1 ))}" | yq -p=yaml -o=json -I0 '.verified // []' 2>/dev/null) &&
-    entry=$(jq -c --arg by "$by" --arg at "$at" 'if type == "array" then . + [{by: $by, at: $at}] else error end' <<< "$entry" 2>/dev/null) ||
-    anfs_fail 1 "$W_ID: its verified: is not a list of {by, at}: change it by hand"
-  _wim_set verified "$entry"
-  _wim_write_close "$W_ID: verified by $by${CLI_OPT[note]:+: ${CLI_OPT[note]}}"
-  _wim_write_said "verified by $by" verified "" "$at"
+  for u in "${todo[@]}"; do anfs_change "${U_FILE[$u]}" update plan "type: unit → document, kind: unit"; done
+  anfs_changes_plan "${#todo[@]} unit(s) to move to Quire 3"
+  for u in "${todo[@]}"; do
+    if _wim_dsm record update "$u" "${WM_SARGS[@]}" type=document kind=unit ${U_BLOB[$u]:+--if "${U_BLOB[$u]}"} >/dev/null </dev/null; then
+      anfs_change "${U_FILE[$u]}" update done "type: document, kind: unit"
+      rels+=("${U_FILE[$u]}") n=$(( n + 1 ))
+    else
+      anfs_change "${U_FILE[$u]}" update failed "dsm record update failed"
+    fi
+  done
+  if [[ $n -gt 0 && "${CLI_OPT[no-commit]:-false}" != true ]]; then
+    local -a tr=()
+    if [[ -n "${CLI_OPT[trailer]:-}" ]]; then
+      while IFS= read -r u; do [[ -z "$u" ]] || tr+=(--trailer "$u"); done <<< "${CLI_OPT[trailer]}"
+    fi
+    json=$(_wim_dsm record commit "${rels[@]}" "${WM_SARGS[@]}" -m "${CLI_OPT[message]:-units: Quire 3 (type: document, kind: unit)}" \
+      ${items:+--items "$items"} "${tr[@]}" --json)
+    anfs_change "$(jq -r '.result // . | .commit // "commit"' <<< "$json")" create done "the move, one commit"
+  fi
+  anfs_changes_end "$n of ${#todo[@]} unit(s) moved to Quire 3"
 }
 
 # --- wim create ------------------------------------------------------------------------------------
 
 # wim create <title...>: a new item (dsm record create: its id, its word, generated:)
 _wim_cmd_create() {
+  # a catalog's row made the item (FORMAT.md 2.7): its title the row's
+  if [[ -n "${CLI_OPT[from]:-}" ]]; then
+    [[ $# -eq 0 ]] || cli_usage_err "--from: the row's feature is its title (no title with it)"
+    [[ "${CLI_OPT[from]}" == ?*#?* && "${CLI_OPT[from]}" != */* ]] || cli_usage_err "--from: a feature catalog's row, <unit>#<slug>"
+    _wim_create_from_row "${CLI_OPT[from]}"
+    return
+  fi
   # the store first: its quire.yml's values (a new item's state, the states, the words)
   _wim_source "${CLI_OPT[source]:-}"
   _wim_quire
@@ -759,7 +829,7 @@ _wim_cmd_create() {
   $commit || [[ -z "${CLI_OPT[message]:-}${CLI_OPT[trailer]:-}" ]] || cli_usage_err "-m and --trailer are --commit's"
   _wim_new_item_input
   _wim_load
-  [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || cli_field_err --exit 1 --next "wim unit list" unit unknown "$unit: no such unit"
+  [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || cli_field_err --exit 1 --next "wim list --kind unit" unit unknown "$unit: no such unit"
   # a name is one item's, open or closed, never reused: one another item has (or an id, a
   # unit's) is refused, naming it (a retry finds it). A new item that is active gets a word of its
   # own when it is given none (FORMAT.md 2.4: dsm's)

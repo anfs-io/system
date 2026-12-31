@@ -12,8 +12,8 @@ item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 setup() {
   wim_setup
   git init -q -b main "$HOME/docs"
-  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Decisions\n\n### D1. A thing\n\n*Decided 2026-12-15 by human:person.*\n"
-  file docs/units/beta.md "---\ntype: unit\nid: beta\nobjective: \"The second: quoted\"\nstate: idea\n---\n\n# Beta\n"
+  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Decisions\n\n### D1. A thing\n\n*Decided 2026-12-15 by human:person.*\n"
+  file docs/units/beta.md "---\ntype: document\nkind: unit\nid: beta\nobjective: \"The second: quoted\"\nstate: idea\n---\n\n# Beta\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\ncreated_at: 2026-12-01\n" "# One\n\nSee [two](acme-x9z2-two.md).\n"
   item acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: draft\nunit_id: alpha\nblocked_by_ids: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
   item acme-d0n3-old "id: acme-d0n3\ntitle: Old\nkind: idea\nstate: done\nunit_id: beta\n"
@@ -21,7 +21,7 @@ setup() {
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
   cd "$HOME/docs"
-  wim unit render >/dev/null
+  wim render >/dev/null
   git -C "$HOME/docs" commit -qam sync
 }
 
@@ -67,18 +67,18 @@ setup() {
 }
 
 @test "units: UNIT STATE ITEMS OPEN DONE OBJECTIVE; sync writes each unit's generated list" {
-  run wim unit ls
+  run wim list --kind unit
   [ "${lines[0]}" = $'alpha\tactive\t2\t2\t0\tThe first unit' ]
   [ "${lines[1]}" = $'beta\tidea\t1\t0\t1\tThe second: quoted' ]
   grep -q '^<!-- dsm:items' units/alpha.md
   grep -q 'acme-k3q7' units/alpha.md
-  run wim unit render -n
+  run wim render -n
   [ -z "$output" ] || [[ "$output" != *"would update"* ]]
   item acme-n3w1-new "id: acme-n3w1\ntitle: New\nkind: task\nstate: draft\nunit_id: beta\n"
-  run wim unit render -n
+  run wim render -n
   [[ "$output" == *"units/beta.md"*"would update"* ]]
   not grep -q acme-n3w1 units/beta.md
-  wim unit render
+  wim render
   grep -q acme-n3w1 units/beta.md
 }
 
@@ -361,7 +361,7 @@ STUB
   [ "${#lines[@]}" -eq 3 ]
   run wim show acme-k3q7 --store acme/docs --json
   [ "$(jf "$output" .id)" = acme-k3q7 ]
-  run wim unit ls --space acme
+  run wim list --kind unit --space acme
   [[ "${lines[0]}" == alpha* ]]
   run wim validate --store acme/docs
   [ "$status" -eq 0 ]

@@ -23,21 +23,21 @@ It depends on dsm (and sqlite3, through it).
 
 | Command | What it does |
 | --- | --- |
-| `wim list [--unit u] [--state s] [--kind k] [--tags t] [--blocked-by id] [--up] [--unblocked] [--limit n] [--after cursor\|--offset n]` | The items of the store you are in: `ITEM NAME KIND STATE PROGRESS UNIT TITLE`; `--json` every field (FORMAT.md 3.1's names: `unit_id`, `blocked_by_ids`, `created_at`), with what git and `blocked_by_ids` derive (`blocks`, `blocked`, `depth`, `unblocks_count`; which entries are open is a filter, `wim show` saying each one's state); all rows unless `--limit`, then `--after` the page's `next_cursor` or `--offset` n |
+| `wim list [--unit u] [--state s] [--kind k] [--tags t] [--blocked-by id] [--up] [--unblocked] [--limit n] [--after cursor\|--offset n]` | The records of the store you are in, its items unless `--kind` names a kind of Quire's document wim keeps (`unit`, `feature`, `decision`: below), each with its kind's columns. The items: `ITEM NAME KIND STATE PROGRESS UNIT TITLE`; `--json` every field (FORMAT.md 3.1's names: `unit_id`, `blocked_by_ids`, `created_at`), with what git and `blocked_by_ids` derive (`blocks`, `blocked`, `depth`, `unblocks_count`; which entries are open is a filter, `wim show` saying each one's state); all rows unless `--limit`, then `--after` the page's `next_cursor` or `--offset` n |
 | `wim show <id\|name\|unit\|unit#slug\|path> [--url]` | One item (by its id or its name: `falcon`), unit or catalog row: its fields, its progress, its documents, what it names and what names it |
 | `wim create --kind k --unit u "<title>"` | A new item with a fresh id and, when active, a name: a word of core's list no item has had, never reused (`--name`: its own); `--kind epic` an epic (no unit: it crosses them), `--field epic_id=<epic>` its epic |
-| `wim update <id> <field>=<value>... [--note] [--if <version>]` (typed `set`) | An item's fields, one commit with its trailer (`--if`: only if the item is at the `version` its show or list gave, else 75 and nothing written; a refused value names its field, under `--json` `{error, field, code}`): `state=` draft, ready, done or dropped (`closed_at:`, a log line), `priority=`, `unit_id=`, `blocked_by_ids=`, `needs=`, `tags=`, `name=`, `kind=` (by the new kind's rules), `title=` (its file renamed by the store's place), `epic_id=` (an epic, by id or name), `parent_id=` (its own kind, never a cycle; a subtask with no epic_id inherits its parent's); an epic's `state=done` is derived, refused; what the store's `quire.yml` validates is refused (1) |
+| `wim update <id> <field>=<value>... [--note] [--if <version>]` (typed `set`) | An item's fields (any of Quire's item schema its kind has, checked by it), one commit with its trailer (`--if`: only if the item is at the `version` its show or list gave, else 75 and nothing written; a refused value names its field, under `--json` `{error, field, code}`): `state=` draft, ready, done or dropped (`closed_at:`, a log line), `priority=`, `unit_id=`, `blocked_by_ids=`, `needs=`, `tags=`, `name=`, `kind=` (by the new kind's rules; a kind with sections, a plan, gets the Spec, Plan and Tasks it lacks), `verified=true` or `=<actor>` (the person's review, a `{by, at}` entry; refused for an agent, 77: `x-quire-writer: person`), `title=` (its file renamed by the store's place), `epic_id=` (an epic, by id or name), `parent_id=` (its own kind, never a cycle; a subtask with no epic_id inherits its parent's); an epic's `state=done` is derived, refused; what the store's `quire.yml` validates is refused (1) |
 | `wim log create <item> <text> [--more <file>] [--trailer <text>]...` | A line in the item's log, under today's entry; one commit, `Dsm-Item:` and each `--trailer` (`wim.log.create`) |
-| `wim promote <id\|unit#slug>` | An idea made a plan; a catalog's row made an item |
-| `wim verify <id>` | The person's review of an item (refused for an agent) |
+| `wim create --from <unit>#<slug>` | A catalog's row made an item (a plan unless `--kind`), the row's Item cell naming it |
 | `wim list --unblocked` | What can start now: ready and not blocked, the first first |
 | `wim graph show [<id>\|--unit u\|--all] [--format mermaid]` | The blocked-by graph (`blocked_by_ids`), as layers or a Mermaid flowchart; `--all` every open item (an edge or none); `--json`'s `ready_next_ids` (the open items whose only open entry it is), `in_scope`, `recommended` (`wim list --unblocked`'s head among the rows in scope, the text's Next line) and `reason` (elk, anfs-m8uj0, Q2, Q3) |
 | `wim stats show [--unit u] [--since <n>d\|<date>\|<time>\|all] [--until <date>\|<time>]` | What the items say now (open by state, waiting, questions, blocked, ready now, active) and over a window (14d by default): its ISO weeks, the items created, done and dropped, lead time, work-in-progress age, answer time, the top 10 unblockers; created and closed when a commit made them (dsm's `record_changes`), done and dropped the item type's categories. One SQL query over the index; `--json` SQLite's object (`stats.schema.json` its keys' schemas). rsm's activity reads it (elk Q8, Q15, Q16 c) |
-| `wim item-type show [--store s]` | The store's item type: Quire's (`quire show item`, anfs/quire) as the store applies it; `--json` its object whole, the schema with `x-quire-association` (the SDK's models read it). wim's kinds, states and fields come from it |
-| `wim unit list \| render` | The units; `render` rewrites each unit's generated list of its items |
-| `wim unit show <unit>` | One unit: unit list's row, then its title, tags and its items' ids (an item's unit, for a reader: anfs-8a2g5) |
-| `wim feature list [<unit>]` | A unit's feature catalog, one row per feature in build order |
-| `wim decision list` | The units' decisions, newest first (the ADRs: `dsm doc list --type adr`) |
+| `wim type show [item\|document] [--store s]` | A document type of the store: Quire's (`quire show item\|document`, anfs/quire) as the store applies it, read through core's reflection library (`lib/anfs/quire.sh`); `--json` its object whole, the schema with `x-quire-association` (the SDK's models read it). wim's kinds, states, lifecycles, capabilities and fields come from it |
+| `wim list --kind unit` | The units (`type: document, kind: unit`): `UNIT STATE ITEMS OPEN DONE OBJECTIVE`; `wim show <unit>` the whole of one |
+| `wim list --kind feature [--unit u]` | The units' feature catalogs, one row per feature in build order |
+| `wim list --kind decision` | The units' decisions, newest first (the ADRs: `dsm doc list --type adr`) |
+| `wim render [-n]` | Rewrite each unit's generated list of its items (its kind's `index` capability) |
+| `wim migrate [-n] [--item id]` | Move the store's units to Quire 3 (`type: unit` written `type: document, kind: unit`), once, one commit |
 | `wim count --store <store>...` | The items waiting on the person in many stores, in one call, each a count and its first rows, with the store's version (the ui's rail and Home; the questions and notices: `dsm count`) |
 | `wim validate [dir] [-a] [--strict]` | The store's work against the format: each item's and unit's own rules, the units' lists, the catalogs, tags, `blocked_by_ids` (refs, cycles), the decisions, `needs:`, done items whose commits are not merged: `THING RULE STATUS DETAIL`; exit 1 on a fail (`--strict`: a warn too). The store's own rules (files, ids, aliases, links, refs, documents, the register, the glossaries) are `dsm validate`'s |
 | `wim item\|unit validate [ref...] [--staged]` | Each item's or unit's own rules (front matter, type, id, title, kind, state, objective, fields): what core's pre-commit runs on the records a commit changes |
@@ -92,7 +92,7 @@ store a page reads is its path's, as dsm's pages (dsm's README, The records in t
 | List | `/items` | a table, one line per item: ID, Title, State, Kind, Priority, Unit, Waiting on (you, else the assignee), Updated (closed, else created), each header sorting the whole filtered list on the server (below); not grouped unless the sidebar's Group asks (state, unit, area); done and dropped left out unless a state filter asks (this week's folded at the bottom after the last page, all of them a link away); on a phone two lines a row and a Sort select; 50 a page (`?page=`, `?per=` 1-200: below); the store's items and those of the stores above it (`wim list --up`, anfs-hw0r8), a Store facet when there are two, each item linked (and written) in its own store |
 | Board | `/items/board` | the filtered items: active (derived from git: read only), ready (what can start), blocked (ready, but an item of its `blocked_by_ids` is open: wim list's derived `blocked`, read only, each card saying what it waits on, the entries not done or dropped; the column only when one is), draft, done (the latest 30); on a phone one column at a time (`?column=`, Ready by default). A blocked draft is marked on its card |
 | Item | `/items/<id>` | its breadcrumb (Work › Items › its id: Items goes back to the list, board, Waiting on you or unit it was opened from, as it was), its id, state and unit, the title, what it needs from you (the whole ask, once), then the body's sections as Markdown on the left and its properties on the right (folded under the title on a phone); its documents (its typed attachments, the documents naming it: type, title, what it concluded); its commits folded to a line ("11 commits, all merged"), then its Log. Its properties say Blocked by, Blocks, Depth and Unblocks; its **Dependencies** (`wim graph show <id>`, anfs-rbv2c) are a Mermaid flowchart, both ways (anfs/ui's diagram), then the same as layers, each item linked (mermaid's strict security makes no node a link), none when it has no graph |
-| Unit | `/units/<unit>` | its objective and state, its items (the List's component over the items of the unit: open ones, sorted and paged in its own address; a link to `/items?unit=<unit>`), its feature catalog in build order (`wim feature list <unit>`: #, P, feature and what, area, state, the item or the row's slug; what each priority means), its documents (its own, its items' attachments, those naming its items) and its file's text; the dependencies of its open items (`wim graph show --unit <unit>`, as on an item's page); `/items/units/<unit>` redirects here |
+| Unit | `/units/<unit>` | its objective and state, its items (the List's component over the items of the unit: open ones, sorted and paged in its own address; a link to `/items?unit=<unit>`), its feature catalog in build order (`wim list --kind feature --unit <unit>`: #, P, feature and what, area, state, the item or the row's slug; what each priority means), its documents (its own, its items' attachments, those naming its items) and its file's text; the dependencies of its open items (`wim graph show --unit <unit>`, as on an item's page); `/items/units/<unit>` redirects here |
 | Waiting on you | `/items/waiting` | every project's `needs: person` items not done or dropped, the longest waiting first, each with its whole ask; on a phone one at a time (`?at=`, Previous, Next); then the messages for the person (`agm message ls --to person`, by name: `agm.message.list`), each with a button per answer its kind takes (an approval's Approve and Refuse, unhandled work's Redispatch and Dismiss: `POST /items/waiting/messages/<id>/answers` with `answer=`, which runs `agm message answer <id> <answer> --via ui -y` as the ui's job, the write grant; the browser confirms first; enabled for a writer only; a refusal is the job's last line under them; anfs-mhofg). Its count is on the ui's Work place, and the items are the first section of Home (the plugin's `attention`); both count with the one `wim count` call for every store (anfs-tfja3), and a store's list is read again only when its version moved |
 
 **The filter sidebar** (List and Board, the same filters; anfs-oyg9s): beside the list, anfs/ui's
@@ -149,6 +149,20 @@ params: `core/containers/ui/bin/plugin-test packages/wim/ui`.
 
 ## Changes
 
+- **0.53.0-dev.1**, 2026-12-31 (cove, anfs-cfjg3; yardstick, anfs-6blnc Q1, Q2; crag Q14): wim on
+  core's reflection library (`lib/anfs/quire.sh`): Quire's item and document types read at run
+  time (kinds, fields, required ones, references, lifecycles, capabilities), no list of wim's own
+  (the unit's states and fields, update's fields, the validates, the store's model). A unit is a
+  document of kind unit (`type: document, kind: unit`): `wim migrate [-n]` moves a store's units
+  once, and `validate` fails one not moved. The per-type commands folded into the verbs and the
+  kinds' capabilities, none kept: `unit list`, `feature list`, `decision list` are `wim list
+  --kind unit|feature|decision` (each its kind's columns, cli.sh's `cli_table_as`; a decision's
+  `kind` is `decision`, a feature's `file` its `path`, its `done` gone: its state says it);
+  `unit show` is `wim show <unit>`; `unit render` is `wim render`; `item-type show` is `wim type
+  show [item|document]` (`wim.type.show`); `promote <id>` is `wim update <id> kind=plan` (the
+  sections capability adds what it lacks) and `promote <unit>#<slug>` `wim create --from`;
+  `verify` is `wim update <id> verified=true|<actor>` (refused for an agent by the schema's
+  `x-quire-writer: person`). `update` takes any field of the schema its kind has, checked by it.
 - **0.53.0-dev.1**, 2026-12-31 (crag, anfs-e1zqi, Q2, Q5, Q10; cnfs's report f7878792): a subtask
   inherits its parent's epic (Quire's `x-quire-inherit: parent_id` on `epic_id`), derived and
   never written: `wim show` says `Epic: <id> (<name>: <title>; from its parent)`, the list's key
@@ -161,7 +175,7 @@ params: `core/containers/ui/bin/plugin-test packages/wim/ui`.
   blocks; `wim update <epic> state=done` refused, 1; one written done by hand a warning,
   `rollup`); nothing under it, not done. `wim update` takes `kind=` (the new kind's rules from
   the schema: a field it cannot have, its `parent_id`, the items naming it, a done it would
-  derive: refused, naming them; a line in its log; `promote` makes a plan by the same rule) and
+  derive: refused, naming them; a line in its log) and
   `title=` (its heading follows, its file renamed by the store's place, `items/<id>-<slug>.md`,
   in the same commit: dsm record update's).
 - **0.53.0-dev.1**, 2026-12-31 (yardstick, anfs-6blnc, step 1; crag, anfs-e1zqi): epics. Kind
@@ -173,7 +187,7 @@ params: `core/containers/ui/bin/plugin-test packages/wim/ui`.
   `children`, of an item its Epic and Parent; package.yml's `links:` gain both. A store's model:
   its `quire.yml`'s `item.validates` (presence, inclusion, format, length; `if:`/`unless:` a
   category), checked (a field Quire's schema lacks refused, naming it: `quire` rows), in `wim
-  item-type show --json`'s `validates` (the SDK's models read it), applied by create and update
+  type show --json`'s `validates` (the SDK's models read it), applied by create and update
   (1, naming the field) and `wim validate` (`validates`, a fail per item that breaks a rule).
 - **0.53.0-dev.1**, 2026-12-30 (anfs-89xei): the items' kind declares `roles:` (`{state: state,
   closed: closed_at, unit: unit_id}`) and the units' `{state: state}`, the fields dsm reads for what

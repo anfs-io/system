@@ -29,9 +29,9 @@ setup() {
   export _DSM_NOW
   git init -q -b main "$HOME/docs"
   repo code
-  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first\nstate: active\n---\n\n# Alpha\n"
-  file docs/units/beta.md "---\ntype: unit\nid: beta\nobjective: The second\nstate: active\n---\n\n# Beta\n"
-  file docs/units/gamma.md "---\ntype: unit\nid: gamma\nobjective: None yet\nstate: active\n---\n\n# Gamma\n"
+  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first\nstate: active\n---\n\n# Alpha\n"
+  file docs/units/beta.md "---\ntype: document\nkind: unit\nid: beta\nobjective: The second\nstate: active\n---\n\n# Beta\n"
+  file docs/units/gamma.md "---\ntype: document\nkind: unit\nid: gamma\nobjective: None yet\nstate: active\n---\n\n# Gamma\n"
   item acme-a1a1 ready alpha '' 'priority: 1\n'
   item acme-a2a2 draft alpha acme-a1a1 'needs: person\n'
   item acme-a3a3 ready beta

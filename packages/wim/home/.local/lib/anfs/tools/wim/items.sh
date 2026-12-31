@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2034,SC2153 # the globals are wim.sh's and the commands' (I_*, U_*, R_*, PG_*, DV_*)
 # wim's reads: the units' feature catalogs and generated lists, and the commands that read the
-# store (list, show, feature list, unit list, unit render, count, decision list). Sourced by
-# bin/wim after wim.sh.
+# store (list: its items, units, features and decisions; show, render, count). Sourced by bin/wim
+# after wim.sh.
 #
 #   _wim_rows_load        every unit's feature catalog, into ROWS and R_* (below)
 #   _wim_unit_block <u>   the generated list of a unit's items
@@ -396,7 +396,47 @@ _WIM_UNBLOCKED_SORT="priority,-unblocks_count,created_at"
 
 # wim list [dir]: the items of the store and what is derived of them (progress, the graph); --up
 # the stores above too, nearest first; --at as a commit held them (no progress)
+# The kind wim list's rows are, from --kind (crag Q14: the type from the record, its kind's): item
+# (none given, or the item's kinds), or a kind of Quire's document wim keeps (a unit, a unit's
+# part: the index and part capabilities), into REPLY; the kinds of two types, or two of the
+# document's (each its own columns), a usage error
+_wim_list_kind() {
+  local line v t="" k="" all=""
+  REPLY=item
+  [[ -n "${CLI_FILTER[kind]:-}" ]] || return 0
+  while IFS= read -r line; do all+="${all:+,}$line"; done <<< "${CLI_FILTER[kind]}"
+  for v in ${all//,/ }; do
+    # a glob, a !: the items' (their kinds are words)
+    [[ "$v" =~ ^[a-z][a-z0-9_-]*$ ]] || { t="${t:-item}"; [[ "$t" == item ]] || break; continue; }
+    _wim_quire_document
+    if anfs_quire_kind_type "$v" $WM_TYPES && [[ "$REPLY" == document ]]; then
+      anfs_quire_capable document index "$v" || anfs_quire_capable document part "$v" ||
+        cli_usage_err "--kind $v: a document of dsm's (dsm doc list --type $v); wim's: ${WM_DOC_KINDS// /, }"
+      [[ -z "$t" || "$t" == "$v" ]] || cli_usage_err "--kind: one kind of the document at a time (${WM_DOC_KINDS// /, }), or the items'"
+      t="$v"
+    else
+      [[ -z "$t" || "$t" == item ]] || cli_usage_err "--kind: the items' kinds, or one of the document's (${WM_DOC_KINDS// /, }): not both"
+      t=item
+    fi
+  done
+  [[ -z "$t" || "$t" == item || "$all" == "$t" ]] || cli_usage_err "--kind: one kind of the document at a time (${WM_DOC_KINDS// /, }), or the items'"
+  REPLY="${t:-item}"
+}
+
 _wim_cmd_list() {
+  _wim_list_kind
+  local kind="$REPLY"
+  case "$kind" in
+    unit) cli_table_as "$WM_TABLE_UNIT" "a unit's rows"; _wim_list_doc_only; _wim_cmd_unit_list "$@"; return ;;
+    feature) cli_table_as "$WM_TABLE_FEATURE" "a feature's rows"; _wim_list_doc_only at; _wim_cmd_feature "$@"; return ;;
+    decision) cli_table_as "$WM_TABLE_DECISION" "a decision's rows"; _wim_list_doc_only at; _wim_cmd_decision "$@"; return ;;
+  esac
+  # --unit: an item's unit_id (unit is a unit's own key, and its parts')
+  if [[ -n "${CLI_FILTER[unit]:-}" ]]; then
+    CLI_FILTER[unit_id]="${CLI_FILTER[unit_id]:+${CLI_FILTER[unit_id]}$'\n'}${CLI_FILTER[unit]}"
+    unset 'CLI_FILTER[unit]'
+  fi
+  cli_table_as "$WM_TABLE_ITEM" "an item's rows"
   _wim_source "${1:-}"
   # --unblocked: what can start now: the derived blocked false (graph.sh), the queue's state
   # (the store's last open state: ready) unless --state says, the first first (by priority, then by what it unblocks, then the oldest) unless --sort says
@@ -1023,7 +1063,7 @@ _wim_show_unit() {
     _wim_progress_of "$it"
     anfs_entry items "$it" "${I_KIND[$it]}, ${I_STATE[$it]}$( [[ "$REPLY" == - ]] || printf ', %s' "$REPLY"): ${I_TITLE[$it]}"
   done
-  # its feature catalog, in its order (wim feature list <unit> has every column)
+  # its feature catalog, in its order (wim list --kind feature has every column)
   _wim_rows_load
   anfs_field catalog "${U_CATALOG[$id]:+$WM_SRC/${U_CATALOG[$id]}}"
   for r in "${ROWS[@]}"; do
@@ -1066,13 +1106,25 @@ _wim_show_row() {
 
 # --- features, units ------------------------------------------------------------------------------
 
-# wim feature list [unit]: the units' feature catalogs as one table, a row per feature in the build
-# order (FORMAT.md 2.7): ITEM UNIT RANK PRIORITY STATE PROGRESS FEATURE AREA; --json every key
+# wim list --kind <a document kind>: what the items' flags are not ([what...]: --up, and those
+# named, the kind's rows have not)
+_wim_list_doc_only() {
+  local o
+  for o in unblocked blocked-by up "$@"; do
+    [[ -z "${CLI_OPT[$o]:-}" || "${CLI_OPT[$o]}" == false ]] || cli_usage_err "--$o: the items' (wim list), not --kind ${CLI_FILTER[kind]}'s"
+  done
+}
+
+# wim list --kind feature [--unit unit]: the units' feature catalogs as one table, a row per
+# feature in the build order (FORMAT.md 2.7): ITEM UNIT RANK PRIORITY STATE PROGRESS FEATURE AREA;
+# --json every key (kind feature; path the catalog's file, line its row's). One unit named (--unit,
+# a plain word): no such unit is EX_NOTFOUND, one with no catalog said
 _wim_cmd_feature() {
-  local unit="${1:-}" r st pg rows=()
-  _wim_source "${CLI_OPT[source]:-}"
+  local unit="" r st pg rows=()
+  [[ ! "${CLI_FILTER[unit]:-}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || unit="${CLI_FILTER[unit]}"
+  _wim_source "${1:-${CLI_OPT[source]:-}}"
   _wim_load
-  [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next "$EX_NOTFOUND" "wim unit list" "$unit: no such unit"
+  [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next "$EX_NOTFOUND" "wim list --kind unit" "$unit: no such unit"
   _wim_rows_load
   if [[ -n "$unit" && -z "${U_CATALOG[$unit]:-}" ]] && ! anfs_json_on; then
     anfs_info "$unit has no feature catalog (a ## Features section in its file, or its <unit>.features.md)"
@@ -1082,13 +1134,13 @@ _wim_cmd_feature() {
     _wim_row_state "$r"; st="$REPLY"
     _wim_row_progress "$r"; pg="$REPLY"; [[ "$pg" != - ]] || pg=""
     rows+=("$(anfs_row "${R_ITEM[$r]}" "${R_UNIT[$r]}" "${R_N[$r]}" "${R_PRIO[$r]}" "$st" "$pg" "${R_FEATURE[$r]}" \
-      "${R_AREA[$r]}" "${R_SLUG[$r]}" "${R_WHAT[$r]}" "${R_REF[$r]}" "$([[ -n "${R_DONE[$r]}" ]] && echo true || echo false)" \
+      "${R_AREA[$r]}" feature "${R_SLUG[$r]}" "${R_WHAT[$r]}" "${R_REF[$r]}" \
       "$([[ -n "${R_DEFER[$r]}" ]] && echo true || echo false)" "${R_P[$r]}" "$WM_SRC/${R_FILE[$r]}" "${R_LINE[$r]}")")
   done
   if [[ ${#rows[@]} -gt 0 ]]; then printf '%s\n' "${rows[@]}" | anfs_table; else anfs_table < /dev/null; fi
 }
 
-# wim unit list [dir]: UNIT STATE ITEMS OPEN DONE OBJECTIVE; --at as a commit held them
+# wim list --kind unit [dir]: UNIT STATE ITEMS OPEN DONE OBJECTIVE; --at as a commit held them
 _wim_cmd_unit_list() {
   local u id rows=()
   _wim_source "${1:-}"
@@ -1101,41 +1153,13 @@ _wim_cmd_unit_list() {
     if _wim_closed "${I_STATE[$id]}"; then cd[$u]=$(( ${cd[$u]:-0} + 1 )); else co[$u]=$(( ${co[$u]:-0} + 1 )); fi
   done
   for u in "${UNITS[@]}"; do
-    rows+=("$(anfs_row "$u" "${U_STATE[$u]}" "${cn[$u]:-0}" "${co[$u]:-0}" "${cd[$u]:-0}" "${U_OBJ[$u]}" "${U_PATH[$u]}" "${U_URL[$u]}")")
+    rows+=("$(anfs_row "$u" "${U_STATE[$u]}" "${cn[$u]:-0}" "${co[$u]:-0}" "${cd[$u]:-0}" "${U_OBJ[$u]}" unit "${U_PATH[$u]}" "${U_URL[$u]}")")
   done
   [[ ${#rows[@]} -gt 0 ]] || return 0
   printf '%s\n' "${rows[@]}" | anfs_table
 }
 
-# wim unit show <unit>: unit list's row of it, then its title, tags and its items' ids (in the
-# items' order); EX_NOTFOUND when the store has none of that id (anfs-8a2g5: an item's unit)
-_wim_cmd_unit_show() {
-  local u="$1" id n=0 o=0 d=0
-  local -a its=()
-  _wim_source ""
-  _wim_load
-  [[ -n "${U_FILE[$u]:-}" ]] || anfs_fail_next "$EX_NOTFOUND" "wim unit list" "$u: no such unit"
-  for id in "${ITEMS[@]}"; do
-    [[ "${I_UNIT[$id]}" == "$u" ]] || continue
-    n=$(( n + 1 )) its+=("$id")
-    if _wim_closed "${I_STATE[$id]}"; then d=$(( d + 1 )); else o=$(( o + 1 )); fi
-  done
-  anfs_field unit "$u"
-  anfs_field state "${U_STATE[$u]}"
-  anfs_field items "$n"
-  anfs_field open "$o"
-  anfs_field done "$d"
-  anfs_field objective "${U_OBJ[$u]}"
-  anfs_field path "${U_PATH[$u]}"
-  anfs_field url "${U_URL[$u]}"
-  anfs_field title "${U_TITLE[$u]}"
-  # shellcheck disable=SC2086 # the tags, words
-  anfs_items tags ${U_TAGS[$u]:-}
-  anfs_items item_ids "${its[@]}"
-  anfs_detail
-}
-
-# wim unit render [dir]: each unit's generated list of its items, rewritten where it changed (dsm
+# wim render [dir]: each unit's generated list of its items, rewritten where it changed (dsm
 # record update, its body: --if the blob it was read at)
 _wim_cmd_unit_render() {
   local u file changed=0 dry=${CLI_OPT[dry-run]:-false} lines
@@ -1153,7 +1177,7 @@ _wim_cmd_unit_render() {
   [[ $changed -gt 0 ]] || anfs_info "every unit's list of items is up to date"
 }
 
-# --- count, decision list -------------------------------------------------------------------------
+# --- count, decisions ------------------------------------------------------------------------------
 
 # wim count --store store... [--limit n]: per store, the items waiting on the person (needs: person,
 # not done or dropped): {repo, store, waiting: {count, rows}}, a store that cannot be read {repo,
@@ -1237,8 +1261,8 @@ _wim_decisions() {
   mapfile -t DECS < <(printf '%s\n' "${rows[@]}" | LC_ALL=C sort -t"$US" -k1,1r -k2,2V | awk -F"$US" '{ print $2 }')
 }
 
-# wim decision list [dir]: every unit's D<n>, newest first: DECISION DATE STATUS UNIT TITLE; --json
-# adds ref, kind (unit), path, line, by, supersedes, superseded_by
+# wim list --kind decision [dir]: every unit's D<n>, newest first: DECISION DATE STATUS UNIT TITLE;
+# --json adds ref, kind (decision), path, line, by, supersedes, superseded_by
 _wim_cmd_decision() {
   local k rows=()
   _wim_source "${1:-}"
@@ -1246,7 +1270,7 @@ _wim_cmd_decision() {
   _wim_decisions
   for k in "${DECS[@]}"; do
     rows+=("$(anfs_row "${DEC_ID[$k]}" "${DEC_DATE[$k]}" "${DEC_STATUS[$k]}" "${DEC_UNIT[$k]}" "${DEC_TITLE[$k]}" \
-      "$k" unit "${DEC_PATH[$k]}" "${DEC_LINE[$k]}" "${DEC_BY[$k]}" "${DEC_SUP[$k]}" "${DEC_SUPBY[$k]}")")
+      "$k" decision "${DEC_PATH[$k]}" "${DEC_LINE[$k]}" "${DEC_BY[$k]}" "${DEC_SUP[$k]}" "${DEC_SUPBY[$k]}")")
   done
   if [[ ${#rows[@]} -gt 0 ]]; then printf '%s\n' "${rows[@]}" | anfs_table; else anfs_table < /dev/null; fi
 }

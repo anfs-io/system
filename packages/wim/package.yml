@@ -4,8 +4,9 @@ description: "wim, the work item manager: a space's items, units, their graph an
 categories: [ai]
 # anfs: its libraries; dsm: the docs stores wim's records are kept in (wim calls dsm's commands:
 # dsm record list, show, create, update, commit, resolve; dsm git branch list; dsm store show),
-# never its library; quire: what an item means, its kinds, workflow states and fields (wim calls
-# quire show item --json, never its files: every tool that keeps a kind reads Quire for it;
+# never its library; quire: what an item and a unit mean, their kinds, workflow states, lifecycles,
+# capabilities and fields (wim calls quire show item|document --json through core's reflection
+# library, lib/anfs/quire.sh, never its files: every tool that keeps a kind reads Quire for it;
 # dsm, the store engine, never does)
 depends:
   - core
@@ -22,8 +23,8 @@ meta:
   rpc: true
   # dsm.view: wim's rules as SQL over dsm's index (views.sql), and the view whose rows are wim list
   # --json's (columns n, id, json): dsm record list --view wim, and dsmd over its snapshot (anfs-klmu0);
-  # kinds: the same SQL's view of its other kinds' rows, wim unit list --json's: --view wim.units
-  # (anfs-a58qo)
+  # kinds: the same SQL's view of its other kinds' rows, wim list --kind unit --json's: --view
+  # wim.units (anfs-a58qo)
   dsm:
     view: {sql: home/.local/lib/anfs/tools/wim/views.sql, rows: wim_list_json, kinds: {units: wim_unit_list_json}}
   # kinds: wim's record types, kept in a docs store by dsm (store: dsm: dsm's store layer keeps
@@ -53,22 +54,23 @@ meta:
       id: prefix
       alias: {fields: [name]}
       links: [unit_id, epic_id, parent_id, blocked_by_ids]
-      type: [item-type, show, --json]
+      type: [type, show, --json]
       list: [list, --json]
       roles: {state: state, closed: closed_at, unit: unit_id}
-    # rows: the command that gives a store's catalog rows (wim feature list --json: each row's slug,
+    # a unit: a document of Quire's (type: document, kind: unit), wim's to keep, its catalog's rows
+    # and its decisions its parts (the part capability); list: the command that lists them (wim
+    # list --kind unit); rows: the command that gives a store's catalog rows (each row's slug,
     # <unit>#<slug>, and its item), the store engine's route to what a row's ref names (dsm asks it,
     # never parses a catalog: anfs-1vgw0); decisions: the units' decisions (each one's ref,
     # units/<unit>.md#d<n>), what dsm checks a decision's ref by (anfs-l2a6f)
     - {name: units, class: record, noun: unit, files: ["units/*.md", "units/*/*.md"], store: dsm, place: "units/{name}.md", id: name,
-       rows: [feature, list, --json], decisions: [decision, list, --json], roles: {state: state}}
+       list: [list, --kind, unit, --json], rows: [list, --kind, feature, --json], decisions: [list, --kind, decision, --json],
+       roles: {state: state}}
     - {name: logs, class: state, noun: log}
-    - {name: features, class: state, noun: feature}
     - {name: graphs, class: state, noun: graph}
-    - {name: unit-decisions, class: state, noun: decision}
-    # a store's item type, Quire's as the store applies it (wim item-type show: hearth Q5; the
-    # models' read); quire keeps the standard types (its kind types), wim this store's view
-    - {name: item-types, class: state, noun: item-type}
+    # a store's document types, Quire's as the store applies them (wim type show [item|document]:
+    # hearth Q5; the models' read); quire keeps the standard types, wim this store's view
+    - {name: types, class: state, noun: type}
     # what a store's items say now and over a window (wim stats show: elk, anfs-m8uj0 Q8, Q15); its
     # own plural, as dispatch and mcp are
     - {name: stats, class: state, noun: stats}

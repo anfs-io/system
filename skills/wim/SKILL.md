@@ -1,6 +1,6 @@
 ---
 name: wim
-description: How to read and write a document store's work with wim - its items (kinds, states, blocked_by_ids, needs person, names), units, their feature catalogs, an item's log, promote, and what git says of an item's progress (the `Dsm-Item:` trailer). Use whenever you read or pick a space's plans, backlog or open work, create or update an item, close one, write its log, render a unit's list of items, or ask what waits on the person; also when asked what is open, blocked or ready to start.
+description: How to read and write a document store's work with wim - its items (kinds, states, blocked_by_ids, needs person, names), units, their feature catalogs, an item's log, a catalog row made an item, and what git says of an item's progress (the `Dsm-Item:` trailer). Use whenever you read or pick a space's plans, backlog or open work, create or update an item, close one, write its log, render a unit's list of items, or ask what waits on the person; also when asked what is open, blocked or ready to start.
 ---
 
 # wim: the work in a document store
@@ -34,8 +34,9 @@ a unit by hand. Every command has `--help`.
 - `wim list --unblocked`: what can start now (ready, and nothing open in its `blocked_by_ids:`). Take
   work from here, not from `--state ready`: a ready item may still be blocked (`wim show`'s Blocked by,
   `wim graph show <id>`).
-- `wim unit list`, `wim feature list <unit>` (a unit's catalog), `wim decision list` (the units'
-  `### D<n>.` decisions; the ADRs are `dsm decision list`).
+- `wim list --kind unit`, `wim list --kind feature --unit <unit>` (a unit's catalog), `wim list
+  --kind decision` (the units' `### D<n>.` decisions; the ADRs are `dsm decision list`): a unit is
+  a document of Quire's (`type: document, kind: unit`), its catalog's rows and decisions its parts.
 - `wim count`: what waits on the person in each store (WAITING).
 
 ## Items
@@ -47,8 +48,8 @@ a unit by hand. Every command has `--help`.
   characters). It prints the path and the item's ui link.
 - `wim update <id> state=<state> [--note]` and `wim update <id> priority|unit_id|blocked_by_ids|name|tags=<value>`
   (typed `wim set`: `wim set <id> state=done priority=1`, several fields in one commit)
-  change an item in one commit of their own. `wim promote <id>` makes an idea a plan;
-  `wim promote <unit>#<slug>` makes a catalog row an item.
+  change an item in one commit of their own. `wim update <id> kind=plan` makes an idea a plan;
+  `wim create --from <unit>#<slug>` makes a catalog row an item.
 - `wim log create <id> "<what happened>" [--more <file>]` writes a line in the item's log (its
   `## Log`, or `<id>-<slug>.log.md` beside it), one commit with `Dsm-Item: <id>`; an agent adds
   its own trailers with `--trailer` (once each: `--trailer "Co-Authored-By: ..."`), as on `wim
@@ -68,7 +69,7 @@ a unit by hand. Every command has `--help`.
   marker `**Needs the person:**` in the body. When the step is taken, take `needs` off; when the
   work is done, `wim set <id> state=done`. The only bold markers are `**Needs the person:**`,
   `**Waiting on:**` and `**Decided:**`.
-- `wim verify <id>` is the person's review: never run it.
+- `wim update <id> verified=true` is the person's review: never run it.
 - A question for the person is asked beside the item with dsm (`dsm ask <id>`: the `dsm` skill);
   a review or an evaluation for it is its attachment (`dsm doc create --attach
   research|review|findings <id> "<what it concluded>"`).
@@ -77,8 +78,8 @@ a unit by hand. Every command has `--help`.
 
 A unit (`units/<unit>.md`) holds an objective, a state and its decisions (`### D<n>.`); its list
 of items between the `<!-- dsm:items -->` markers is generated: when `wim validate` says it is out
-of date, `wim unit render`. Its feature catalog (`units/<unit>.features.md`) is read by `wim
-feature list <unit>`; a commit for a row with no item carries `Dsm-Item: <unit>#<slug>`.
+of date, `wim render`. Its feature catalog (`units/<unit>.features.md`) is read by `wim list
+--kind feature --unit <unit>`; a commit for a row with no item carries `Dsm-Item: <unit>#<slug>`.
 
 ## Progress is the trailer
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # wim's reading of the documents: a unit's documents (those naming it, and its items'
-# attachments), and wim decision list, the units' decisions (### D<n>., and a numbered list under
+# attachments), and wim list --kind decision, the units' decisions (### D<n>., and a numbered list under
 # ## Decisions), newest first, a superseded one said; the ADRs are dsm decision list's. The fixture
 # is dsm's docs.bats's: project acme's.
 # Run: bats packages/wim/tests/docs.bats </dev/null
@@ -14,8 +14,8 @@ setup() {
   git init -q -b main "$HOME/docs"
   file docs/README.md "# Docs\n"
   file docs/.anfs/store.yml "format: \"3.1\"\n"
-  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\nWhat alpha is.\n\n## Decisions\n\n### D1. Files, not a database\n\n*Decided 2026-12-01 by human:person.*\n\n### D2. Plain files\n\n*Decided 2026-12-10 by human:person; supersedes D1.*\n"
-  file docs/units/beta.md "---\ntype: unit\nid: beta\nobjective: The second\nstate: idea\n---\n\n# Beta\n\n## Decisions (with the person, 2026-11-20)\n\n1. **Beta waits.** Not before alpha.\n"
+  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\nWhat alpha is.\n\n## Decisions\n\n### D1. Files, not a database\n\n*Decided 2026-12-01 by human:person.*\n\n### D2. Plain files\n\n*Decided 2026-12-10 by human:person; supersedes D1.*\n"
+  file docs/units/beta.md "---\ntype: document\nkind: unit\nid: beta\nobjective: The second\nstate: idea\n---\n\n# Beta\n\n## Decisions (with the person, 2026-11-20)\n\n1. **Beta waits.** Not before alpha.\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\n" "# One\n\nThe rules: [the standard](../standards/files.md).\n"
   item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit_id: beta\n"
   file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: research\ncreated_at: 2026-12-02\ndescription: \"Files win: three tools agree.\"\n---\n\n# Research: one\n"
@@ -28,19 +28,19 @@ setup() {
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
   cd "$HOME/docs"
-  wim unit render >/dev/null
+  wim render >/dev/null
   git -C "$HOME/docs" commit -qam sync
 }
 
-@test "decision list: every unit's D<n> (and a numbered list's), newest first; superseded ones said; dsm asks it of a ref" {
-  run wim decision list
+@test "list --kind decision: every unit's D<n> (and a numbered list's), newest first; superseded ones said; dsm asks it of a ref" {
+  run wim list --kind decision
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "$(printf 'D2\t2026-12-10\taccepted\talpha\tPlain files')" ]
   [ "${lines[1]}" = "$(printf 'D1\t2026-12-01\tsuperseded\talpha\tFiles, not a database')" ]
   [ "${lines[2]}" = "$(printf 'D1\t2026-11-20\taccepted\tbeta\tBeta waits')" ]
   [ "${#lines[@]}" -eq 3 ]
-  run wim decision list --json
-  [ "$(jf "$output" 'map(select(.ref == "units/alpha.md#d2"))[0] | "\(.kind) \(.supersedes) \(.line)"')" = 'unit ["units/alpha.md#d1"] 18' ]
+  run wim list --kind decision --json
+  [ "$(jf "$output" 'map(select(.ref == "units/alpha.md#d2"))[0] | "\(.kind) \(.supersedes) \(.line)"')" = 'decision ["units/alpha.md#d1"] 19' ]
   [ "$(jf "$output" 'map(select(.ref == "units/alpha.md#d1"))[0].superseded_by | tojson')" = '["units/alpha.md#d2"]' ]
   # dsm parses no unit's decisions: it asks wim (the units' decisions:, anfs-l2a6f) whether a
   # document's ref is one

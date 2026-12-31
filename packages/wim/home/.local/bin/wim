@@ -11,8 +11,8 @@
 # dsm store show; --json), never its library or the files.
 #
 # Exit codes: 0 done; 1 not found (no such item, unit), a refusal, or validate's fail; 64 usage;
-# 69 unavailable; 73 exists; 75 the item changed since it was read; 77 refused (verify under
-# ANFS_ACTOR); dsm's code when dsm fails.
+# 69 unavailable; 73 exists; 75 the item changed since it was read; 77 refused (a field only the
+# person writes, verified:, under ANFS_ACTOR); dsm's code when dsm fails.
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
 # <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
@@ -35,7 +35,7 @@ fi
 source "$_anfs_lib/bash.sh"
 # shellcheck source=/dev/null
 source "$_anfs_lib/paths.sh"
-for _wim_lib in log cli table files kinds; do
+for _wim_lib in log cli table files kinds quire; do
   # shellcheck source=/dev/null
   source "$_ANFS_LIB_DIR/$_wim_lib.sh"
 done
@@ -72,26 +72,43 @@ CLI_DESCRIPTION="the work item manager: a document store's items and units, thei
 CLI_NOUN=item
 CLI_COMMON="list show create update graph validate"
 
-cli_cmd "item list" "The items of a document store: ITEM NAME KIND STATE PROGRESS UNIT TITLE
+# A list's rows are of the kind asked (crag Q14, yardstick: one list, by reflection): the items',
+# or a document kind's wim keeps (Quire's document: a unit, a unit's feature, a unit's decision),
+# each its own columns (cli_table_as); the declaration is every key, so its flags and schema hold
+# them all
+WM_TABLE_ITEM="ITEM:id NAME:name KIND:kind STATE:state PROGRESS:progress UNIT:unit_id TITLE:title :path :needs :needs_line :needs_at# :blocked_by_ids[] :blocks[] :created_at :closed_at :priority# :tags[] :repo_names[] :merged# :unmerged# :branches[] :commits[] :done_tasks_count# :tasks_count# :url :store :blocked? :depth# :unblocks_count# :version :epic_id :parent_id :effective_epic_id :rollup_count# :rollup_done_count#"
+WM_TABLE_UNIT="UNIT:unit STATE:state ITEMS:items OPEN:open DONE:done OBJECTIVE:objective :kind :path :url"
+WM_TABLE_FEATURE="ITEM:item UNIT:unit RANK:n# PRIORITY:priority# STATE:state PROGRESS:progress FEATURE:feature AREA:area :kind :slug :what :ref :deferred? :p :path :line#"
+WM_TABLE_DECISION="DECISION:id DATE:date STATUS:status UNIT:unit TITLE:title :ref :kind :path :line# :by :supersedes[] :superseded_by[]"
+cli_cmd "item list" "The records of a document store: ITEM NAME KIND STATE PROGRESS UNIT TITLE
 
 The store is DIR, --store's or --space's, else the current directory's (FORMAT.md).
-NAME is the word it is said by (FORMAT.md 2.4). STATE is written; PROGRESS is
-what git says (repo_names:, else the space's tree): active, merged, or -;
-an epic's are derived from the items under it: PROGRESS n/m done or dropped,
+Its items, or with --kind the records of a kind of Quire's document that wim
+keeps, each with its kind's columns: unit (UNIT STATE ITEMS OPEN DONE
+OBJECTIVE; OPEN the items draft or ready, DONE done or dropped), feature (a
+unit's catalog, a row per feature in build order, FORMAT.md 2.7: ITEM UNIT
+RANK PRIORITY STATE PROGRESS FEATURE AREA; --unit one unit's) or decision
+(the units' ### D<n>., newest first: DECISION DATE STATUS UNIT TITLE; ref
+units/<unit>.md#d<n>; the ADRs are dsm decision list's). An item's NAME is
+the word it is said by (FORMAT.md 2.4); STATE is written; PROGRESS is what
+git says (repo_names:, else the space's tree): active, merged, or -; an
+epic's are derived from the items under it: PROGRESS n/m done or dropped,
 STATE done when all are. Filter by any key, a comma list each: --state
 ready,draft --needs person --unit dsm, --epic_id falcon (an epic's items, its
 subtasks' too: effective_epic_id); --sort=priority, --columns. --json has every
 key (blocked, depth, unblocks_count, blocks: FORMAT.md 7.1; url; rollup_count,
 rollup_done_count; version, update --if's). --up: the stores above too, STORE
-after ID; --at: as a commit held them." \
+after ID; --at: as a commit held them (items and units)." \
   --arg "[dir]" \
+  --example "wim list --unblocked" --example "wim list --kind unit" \
+  --example "wim list --kind feature --unit crm --json  # a unit's catalog" \
   --opt "--unblocked: What can start: its last open state, nothing in its way" \
   --opt "--blocked-by ids: Only those blocked by one of these (blocked_by_ids; globs)" \
   --opt "--up: The stores above it too, to the top (each row's store)" \
-  --opt "--at rev: The items at the store's commit rev (no progress)" \
+  --opt "--at rev: The records at the store's commit rev (no progress)" \
   --opt "--store store: From anywhere: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
-  --table "ITEM:id NAME:name KIND:kind STATE:state PROGRESS:progress UNIT:unit_id TITLE:title :path :needs :needs_line :needs_at# :blocked_by_ids[] :blocks[] :created_at :closed_at :priority# :tags[] :repo_names[] :merged# :unmerged# :branches[] :commits[] :done_tasks_count# :tasks_count# :url :store :blocked? :depth# :unblocks_count# :version :epic_id :parent_id :effective_epic_id :rollup_count# :rollup_done_count#"
+  --table "$WM_TABLE_ITEM :unit :items :open :done :objective :item :n# :feature :area :slug :what :ref :deferred? :p :line# :date :status :by :supersedes[] :superseded_by[]"
 cli_cmd "item show" "One item, unit or catalog row: its fields, what git says of it, its files
 
 REF is an id (anfs-7k3q), a name (falcon: the one item that has it, open or
@@ -103,7 +120,7 @@ documents naming it: path, type, created_at, status, title, description,
 relation), body and sections (the body's ## sections as text, by heading:
 spec, plan, tasks, log, ...), fields (the front matter: its schema Quire's
 item, quire show item); a unit's catalog, features (its rows: wim
-feature list has every column), items, documents and body. url: its page in
+list --kind feature has every column), items, documents and body. url: its page in
 the anfs ui (ANFS_DSM_UI_URL; a catalog's row: its unit's page); --url prints
 only that. An id of another store on the machine
 (by its prefix, or <store id>:<id>) is read from that store. refs: what it
@@ -122,36 +139,6 @@ it in epic_id, an item's children those naming it in parent_id. An epic
   --space "id: The source: this wsm space's document store" \
   --detail "id name kind path version:- url:URL type state status progress title description created_at:Created updated frozen?:- unit_id:Unit epic_id:Epic effective_epic_id:- parent_id:Parent rollup_count#:- rollup_done_count#:- attached_to generated verified decision_makers priority# needs needs_line:Needs_the_person needs_at#:- closed_at:Closed done_tasks_count#:Tasks tasks_count#:- merged#:- unmerged#:- blocked_by_ids[]:Blocked_by blocks[] blocked? depth# unblocks_count#:Unblocks tags[] repo_names[]:Repos branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] children[] decision_ids[] justifies[] superseded_ids[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,type,created_at,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}" \
   --detail-schema fields=_wim_item_schema
-cli_group feature "A unit's feature catalog: its rows" --default list
-cli_cmd "feature list" "A unit's feature catalog, one row per feature in build order
-
-ITEM UNIT RANK PRIORITY STATE PROGRESS FEATURE AREA: the rows of the
-## Features section of units/<unit>.md (or of units/<unit>.features.md),
-every unit's without UNIT (FORMAT.md 2.7). ITEM is the item that builds it
-(-: none yet); RANK the row's place in its unit's order (the build order);
-PRIORITY its priority (0-4: P1 is 1); STATE its item's state, else done (✓
-in its P cell), deferred, or nothing (not scheduled); PROGRESS what git says
-of its item, else of commits whose Dsm-Item: is its slug (<unit>#<slug>).
---json adds slug, what, ref, done, deferred, p (the P cell as written), file
-and line." \
-  --arg "[unit]" \
-  --opt "--source dir: The source (default: the current directory's project's)" \
-  --opt "--store store: The store: its id, wsm repository id or label" \
-  --space "id: The source: this wsm space's document store" \
-  --table "ITEM:item UNIT:unit RANK:n# PRIORITY:priority# STATE:state PROGRESS:progress FEATURE:feature AREA:area :slug :what :ref :done? :deferred? :p :file :line#"
-
-cli_group decision "The units' decisions" --default list
-cli_cmd "decision list" "The units' decisions, newest first: DECISION DATE STATUS UNIT TITLE
-
-Every unit's decisions (### D<n>. under ## Decisions, FORMAT.md 3); the ADRs
-are dsm doc list --type adr's. A unit's decision is accepted, or superseded
-when a later one supersedes it. --json adds ref (units/<unit>.md#d<n>), kind
-(unit), path, line, by, supersedes and superseded_by." \
-  --arg "[dir]" \
-  --opt "--store store: The store: its id, wsm repository id or label" \
-  --space "id: The source: this wsm space's document store" \
-  --table "DECISION:id DATE:date STATUS:status UNIT:unit TITLE:title :ref :kind :path :line# :by :supersedes[] :superseded_by[]"
-
 cli_group graph "The blocked-by graph of the store's items" --default show
 cli_cmd "graph show" "The blocked-by graph as layers: ITEM DEPTH STATE UNBLOCKS TITLE
 
@@ -187,7 +174,7 @@ the items created, done and dropped, lead time (days from an item's first
 trailered commit to its close), work-in-progress age, answer time (hours),
 the top 10 unblockers. Created and closed are when a commit made them (dsm's
 record of each field's changes), done and dropped the states of those
-categories (wim item-type show). --unit: every figure over its items. rsm's
+categories (wim type show). --unit: every figure over its items. rsm's
 activity reads it." \
   --example "wim stats show --since 30d" --example "wim stats show --unit ui --json" \
   --opt "--unit unit: Only the unit's items" \
@@ -215,44 +202,28 @@ read is {repo, error}; the others are still counted." \
   --opt "--limit n: The first n rows of each list (default 5; 0: counts only)" \
   --cache store \
   --example "wim count --store anfs/docs --store rws/docs --json" --result records
-cli_group item-type "The item type of a store: Quire's, as the store applies it" --default show
-cli_cmd "item-type show" "The item type of a store: its kinds, states, fields and schema
+cli_group type "A store's document types: Quire's, as the store applies them" --default show
+cli_cmd "type show" "A document type of a store: its kinds, states, fields and schema
 
-The document type a store's items are (Quire's item: QUIRE.md in anfs/quire),
-as the store applies it: its kinds, its workflow states each in a category
-(open, active, done, dropped), the defaults, the tags with a meaning and its
-fields. --json is quire show item's object as it is, the schema whole
-(x-quire-association, \$defs); a store's own values (its quire.yml) are
-applied here once egret lands. The SDK's models read it once per store." \
-  --example "wim item-type show --json  # the store's item type, its schema" \
+The document type a store's records are (Quire's: QUIRE.md in anfs/quire): its
+items (item, the default) or the documents wim keeps, a unit and its parts
+(document), as the store applies it (its quire.yml: its model): the kinds, its
+workflow states each in a category (open, active, done, dropped), the
+kinds' lifecycles and capabilities, the defaults, the tags with a meaning and
+its fields. --json is quire show <type>'s object, the store's lists in it, the
+schema whole (x-quire-association, \$defs). The SDK's models read it once per
+store." --arg "[type]" \
+  --example "wim type show --json  # the store's item type, its schema" \
+  --example "wim type show document" \
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
   --cache store \
-  --detail "name:Name title version# description kinds[] default_kind states[name,category] default_state categories[] tags[tag,on,means] fields[] schema{}:-"
+  --detail "name:Name title version# description kinds[] default_kind states[name,category] default_state categories[] lifecycles{} capabilities{} tags[tag,on,means] fields[] schema{}:-"
 
-cli_group unit "The units of the project's source" --default list
-cli_cmd "unit list" "The units: UNIT STATE ITEMS OPEN DONE OBJECTIVE
-
-OPEN counts the items draft or ready; DONE those done or dropped. --at: as
-a commit of the store held them." --arg "[dir]" \
-  --opt "--at rev: The units at the store's commit rev" \
-  --opt "--store store: The store: its id, wsm repository id or label" \
-  --space "id: The source: this wsm space's document store" \
-  --cache store \
-  --table "UNIT:unit STATE:state ITEMS:items OPEN:open DONE:done OBJECTIVE:objective :path :url"
-cli_cmd "unit show" "One unit: its state, objective and items' counts, as unit list's row
-
-The unit's fields for a reader that holds an item's unit_id (an item's
-unit): unit list's row, then its title, tags and the ids of its items in
-their order; 1 when the store has no such unit. wim show <unit> is the
-whole of it (its documents, features and body)." --arg "unit" \
-  --opt "--store store: The store: its id, wsm repository id or label" \
-  --space "id: The source: this wsm space's document store" \
-  --example "wim unit show records --json" \
-  --cache store \
-  --detail "unit:Name state items open done objective path url:URL title tags[] item_ids[]:Item_ids"
-cli_cmd "unit render" "Rewrite each unit's generated list of its items (## Items)" --changes \
+# The documents' generated parts: each unit's list of its items (its kind's index capability,
+# Quire's: the items naming it in unit_id), rewritten where it changed
+cli_cmd render "Rewrite the generated parts of the units: each one's list of its items" --changes \
   --opt "-n --dry-run: Say which units would change; write nothing" --arg "[dir]" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store"
@@ -265,9 +236,13 @@ An active item is given a name (FORMAT.md 2.4): a word of dsm's list no
 item has had (two or three once they are spent), unless --name gives one; one
 another item has, open or closed (or an id, a unit's), is refused (73). An epic
 (--kind epic) crosses units: its items name it, --field epic_id=<epic>. What
-the store's quire.yml validates is refused (1, naming the field). Its
-research: dsm doc create --attach <id>." \
+the store's quire.yml validates is refused (1, naming the field). --from
+<unit>#<slug>: a feature catalog's row becomes the item (a plan unless --kind
+says): the feature its title, What its Spec, the row's priority, area and
+Deferred; the row's Item cell then names it (one commit, the catalog's too).
+Its research: dsm doc create --attach <id>." \
   --opt "--kind kind: plan, bug, idea (the default), task or epic" \
+  --opt "--from row: A feature catalog's row, <unit>#<slug>, made the item" \
   --opt "--unit unit: The unit it belongs to" \
   --opt "--state state: One of the store's (draft, the default)" \
   --opt "--blocked-by ids: Items to be done first (comma-separated)" \
@@ -281,9 +256,10 @@ research: dsm doc create --attach <id>." \
   --opt "--source dir: The source (default: the current directory's)" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
-  --arg "title..." \
+  --arg "[title...]" \
   --example "wim create --kind bug --unit machines 'pmm show misses snapshots'" \
   --example "wim create --kind bug --name kestrel --body - --commit 'x' < s.md" \
+  --example "wim create --from 'crm#deal-outcome'  # a catalog's row, a plan"
 # An item's lifecycle, one commit each (anfs-zr85; ~/.local/lib/anfs/tools/wim/write.sh)
 _WIM_WRITE_OPTS=(
   --opt "--store store: Its id, wsm repository id or label (default: here)"
@@ -292,19 +268,22 @@ _WIM_WRITE_OPTS=(
   --opt "-m --message text: The commit's subject (default: what changed)"
   --opt "--trailer text...: Another trailer for the commit (once per trailer)"
 )
-cli_cmd "item update" "Change an item's state, kind, title, priority, unit_id or more
+cli_cmd "item update" "Change an item's fields: state, kind, title, priority, unit_id or more
 
-Each FIELD=VALUE in one write and one commit with Dsm-Item: <id>. state is
+Each FIELD=VALUE in one write and one commit with Dsm-Item: <id>, any field
+of Quire's item schema its kind has, checked by it (wim type show). state is
 the store's (quire.yml's, its moves): closed_at: and a line in its ## Log
 (who, --note); done refused while its commits are on a branch not merged,
 warned of when none names it; an epic's done is derived (refused). kind by
-the new kind's rules from Quire's schema (a field it cannot have, its
-parent_id, the items naming it: refused, naming them; give field=- with it),
-logged. title one line of at most 100: the heading that was it follows, its
-file renamed by the store's place in the same commit. priority 0 to 4;
-unit_id a unit; blocked_by_ids items, comma-separated; needs person, or
-empty; tags words; name (FORMAT.md 2.4); epic_id an epic (id or name);
-parent_id its own kind (never a cycle; a subtask inherits its epic). Empty,
+the new kind's rules (a field it cannot have, its parent_id, the items
+naming it: refused, naming them; give field=- with it), logged; a kind with
+sections (plan: Spec, Plan, Tasks) gets those it lacks before its ## Log.
+title one line of at most 100: the heading that was it follows, its file
+renamed by the store's place in the same commit. unit_id a unit;
+blocked_by_ids items, comma-separated; name (FORMAT.md 2.4); epic_id an epic
+(id or name); parent_id its own kind (never a cycle). verified is the
+person's review: true (by human:<user>) or an actor, an entry {by, at}
+added; a field only the person writes is refused to an agent (77). Empty,
 or -, takes a field out; what quire.yml validates is refused (1). Made active
 again it keeps its name. Its unit's list is rewritten. --if VERSION: 75,
 nothing written, when the item moved since. --json: {id, path, field, from,
@@ -314,7 +293,9 @@ to, commit, units, fields}. A refused value's error names its field." \
   --opt "--if version: Only if the item is at this version (75 when not)" \
   --example "wim update anfs-7k3q state=done --note 'merged in stack 0.9.0'" \
   --example "wim set anfs-7k3q priority=1 blocked_by_ids=anfs-0ld1,anfs-f1x0" \
-  --example "wim update anfs-7k3q kind=epic  # a plan made an epic"
+  --example "wim update anfs-7k3q kind=epic  # a plan made an epic" \
+  --example "wim update anfs-7k3q kind=plan  # an idea a plan: its sections added" \
+  --example "wim update anfs-7k3q verified=true  # the person's review"
 # An item's log: a noun of its own, the item its first argument (anfs-gptfs Q28, Q36: wim.log.create)
 cli_group log "An item's log: what happened, newest first"
 cli_cmd "log create" "Add a line to an item's log: what happened
@@ -328,25 +309,19 @@ by hand; its state is wim update's." \
   --opt "--more file: More text under the line (- is stdin)" \
   --example "wim log create anfs-7k3q 'r-20261224-1: fixed in anfs/kernel 1a2b3c4'" \
   --example "wim log create anfs-7k3q 'step 2 merged' --trailer 'Co-Authored-By: a <a@b>'"
-cli_cmd "item promote" "Make an item a plan: kind plan, and the plan's sections it lacks
+# Quire 3 (cove, anfs-cfjg3): a unit is a document of kind unit, its type from the record; a store's
+# units written type: unit before it are moved once, by the person's run
+cli_cmd migrate "Move the store's units to Quire 3: type: document, kind: unit
 
-Spec (an acceptance line to write), Plan and Tasks go below its body (before
-its ## Log), nothing removed; a line in its log; its state is not changed.
-Its kind becomes plan by update's rule (wim update <id> kind=plan: refused as
-it is); another kind is update's (kind=).
-One commit, as update's. A feature catalog's row (crm#deal-outcome) becomes a
-plan item: the feature its title, What its Spec, the row's priority, area
-and Deferred, its name a word; the row's Item cell then names it." \
-  --arg "id" "${_WIM_WRITE_OPTS[@]}" \
-  --example "wim promote 'crm#deal-outcome'"
-cli_cmd "item verify" "Record the person's review of an item: verified: {by, at}
-
-The person's, never an agent's (refused under ANFS_ACTOR, 77): a report
-marks a claim resting on a document an agent generated and nobody verified
-since (FORMAT.md 2.1). One commit, as update's." \
-  --arg "id" "${_WIM_WRITE_OPTS[@]}" \
-  --opt "--by actor: Who reviewed it (default human:<user>)" \
-  --opt "--note text: Why, in one line (into the commit's subject)"
+Each unit written type: unit (before Quire 3) is written type: document,
+kind: unit (Quire's document: wim type show document), nothing else
+changed; one commit (Dsm-Item: --item's, else each unit's), or none with
+--no-commit. -n: the plan, nothing written. A store moved already: nothing to
+do. wim validate fails a unit not moved, naming this." --changes \
+  --opt "-n --dry-run: The units it would move; write nothing" --arg "[dir]" \
+  --opt "--item id: The item the move is for (its Dsm-Item:; default each unit)" \
+  "${_WIM_WRITE_OPTS[@]}" \
+  --example "wim migrate -n" --example "wim migrate --item anfs-cfjg3"
 
 # wim validate: the work's rules over a store, wim's whole domain (anfs-gptfs Q27: no noun; dsm
 # validate has the store's own); item validate and unit validate, the kinds' (the family's,
@@ -394,15 +369,10 @@ cmd_show() { _wim_cmd_show "$@"; }
 cmd_create() { _wim_write_lib; _wim_cmd_create "$@"; }
 cmd_update() { _wim_write_lib; _wim_cmd_update "$@"; }
 cmd_log_create() { _wim_write_lib; _wim_cmd_log "$@"; }
-cmd_promote() { _wim_write_lib; _wim_cmd_promote "$@"; }
-cmd_verify() { _wim_write_lib; _wim_cmd_verify "$@"; }
-cmd_feature_list() { _wim_cmd_feature "$@"; }
-cmd_unit_list() { _wim_cmd_unit_list "$@"; }
-cmd_unit_show() { _wim_cmd_unit_show "$@"; }
-cmd_unit_render() { _wim_cmd_unit_render "$@"; }
-cmd_decision_list() { _wim_cmd_decision "$@"; }
+cmd_render() { _wim_cmd_unit_render "$@"; }
+cmd_migrate() { _wim_write_lib; _wim_cmd_migrate "$@"; }
 cmd_count() { _wim_cmd_count "$@"; }
-cmd_item_type_show() { _wim_cmd_item_type "$@"; }
+cmd_type_show() { _wim_cmd_type "$@"; }
 cmd_graph_show() {
   if [[ "${CLI_OPT[format]:-text}" == mermaid ]] && anfs_json_on; then cli_usage_err "--format mermaid is text: drop --json"; fi
   _gr_cmd_graph "$@"
@@ -430,6 +400,7 @@ cmd_validate() {
 complete_ref() { dsm __complete show "" 2>/dev/null </dev/null; return 0; }
 complete_item() { dsm __complete ask "" 2>/dev/null </dev/null; return 0; }
 complete_id() { complete_item; }
+complete_type() { printf '%s\n' $WM_TYPES; }
 complete_unit() {
   local -A item=()
   local w

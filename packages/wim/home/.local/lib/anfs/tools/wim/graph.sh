@@ -412,7 +412,7 @@ _gr_cmd_graph() {
     if [[ -n "$unit" ]]; then
       local u=false
       for id in "${ITEMS[@]}"; do [[ "${I_UNIT[$id]}" != "$unit" ]] || { u=true; break; }; done
-      $u || [[ -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next "$EX_NOTFOUND" "wim unit list" "$unit: no unit of $(anfs_display "$WM_SRC")"
+      $u || [[ -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next "$EX_NOTFOUND" "wim list --kind unit" "$unit: no unit of $(anfs_display "$WM_SRC")"
     fi
     for id in "${ITEMS[@]}"; do
       [[ -n "${DV_DEPTH[$id]}" && -n "${has[$id]:-}" ]] || continue

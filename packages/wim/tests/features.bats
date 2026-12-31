@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # dsm: a unit's feature catalog (FORMAT.md 2.7), tags with a meaning (2.8), the project's other
-# settings (2.6: planned, priorities, adr) and wim verify. The fixture is project acme's: a unit
+# settings (2.6: planned, priorities, adr) and the person's review (wim update verified=). The fixture is project acme's: a unit
 # crm whose ## Features section holds a catalog as a product's FEATURES.md has it (P, Feature,
 # What, Item, and a column of its own), a table that is not a catalog, and a code repo.
 # Run: bats packages/wim/tests/features.bats </dev/null
@@ -15,42 +15,44 @@ CATALOG='## Features\n\n### Records\n\n| P | Feature | What | Item | Where |\n|-
 setup() {
   wim_setup
   git init -q -b main "$HOME/docs"
-  file docs/units/crm.md "---\ntype: unit\nid: crm\nobjective: CRM\nstate: active\ntags: [area/records, area/pipeline]\n---\n\n# crm\n\n$CATALOG"
+  file docs/units/crm.md "---\ntype: document\nkind: unit\nid: crm\nobjective: CRM\nstate: active\ntags: [area/records, area/pipeline]\n---\n\n# crm\n\n$CATALOG"
   item acme-k3q7-contacts "id: acme-k3q7\ntitle: Contacts\nkind: plan\nstate: done\nunit_id: crm\npriority: 1\n" "# Contacts\n"
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   repo code
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
-  wim unit render >/dev/null
+  wim render >/dev/null
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm sync
 }
 
 @test "features: the catalog's rows in build order; item, rank, priority, state, area; other tables are not read" {
-  run wim feature list crm
+  run wim list --kind feature --unit crm
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 4 ]
   [ "${lines[0]}" = $'acme-k3q7\tcrm\t1\t1\tdone\t-\tContacts\tRecords' ]
   [ "${lines[1]}" = $'-\tcrm\t2\t2\t-\t-\tFilters, sort | search\tRecords' ]
   [ "${lines[2]}" = $'-\tcrm\t3\t-\tdeferred\t-\tMerge\tRecords' ]
   [ "${lines[3]}" = $'-\tcrm\t4\t3\t-\t-\tDeal outcome\tpipeline' ]
-  run wim feature list --json
+  run wim list --kind feature --json
   [ "$(jf "$output" 'map(.slug) | join(" ")')" = "crm#contacts crm#filters-sort-search crm#merge crm#deal-outcome" ]
-  [ "$(jf "$output" '.[0] | "\(.done) \(.deferred) \(.p) \(.what) \(.line)"')" = "true false P1 ✓ people 17" ]
-  [ "$(jf "$output" '.[2] | "\(.done) \(.deferred) \(.priority)"')" = "false true null" ]
-  run wim feature list nope
+  [ "$(jf "$output" '.[0] | "\(.kind) \(.deferred) \(.p) \(.what) \(.line)"')" = "feature false P1 ✓ people 18" ]
+  [ "$(jf "$output" '.[2] | "\(.deferred) \(.priority)"')" = "true null" ]
+  [[ "$(jf "$output" '.[0].path')" == */docs/units/crm.md ]]
+  [ "$(jf "$output" '.[0] | has("file")')" = false ]
+  run wim list --kind feature --unit nope
   [ "$status" -eq 66 ]
 }
 
 @test "features: a sibling units/<unit>.features.md, read whole; a unit with none" {
-  file docs/units/ops.md "---\ntype: unit\nid: ops\nobjective: Ops\nstate: idea\n---\n\n# ops\n"
+  file docs/units/ops.md "---\ntype: document\nkind: unit\nid: ops\nobjective: Ops\nstate: idea\n---\n\n# ops\n"
   file docs/units/ops.features.md "---\ntype: note\ntitle: ops features\n---\n\n# Ops features\n\n## Backups\n\n| Priority | Feature | Slug |\n|---|---|---|\n| 0 | Nightly | nightly |\n"
-  run wim feature list ops
+  run wim list --kind feature --unit ops
   [ "$output" = $'-\tops\t1\t0\t-\t-\tNightly\tBackups' ]
-  file docs/units/empty.md "---\ntype: unit\nid: empty\nobjective: none\nstate: idea\n---\n"
-  run wim feature list empty
+  file docs/units/empty.md "---\ntype: document\nkind: unit\nid: empty\nobjective: none\nstate: idea\n---\n"
+  run wim list --kind feature --unit empty
   [ "$status" -eq 0 ]
   [[ "$output" == *"no feature catalog"* ]]
-  run wim --json feature list empty
+  run wim --json list --kind feature --unit empty
   [ "$output" = "[]" ]
 }
 
@@ -74,7 +76,7 @@ setup() {
   git -C "$HOME/code" commit -q --allow-empty -m "contacts" -m "Dsm-Item: crm#contacts"
   git -C "$HOME/code" checkout -q -b topic
   git -C "$HOME/code" commit -q --allow-empty -m "deal" -m "Dsm-Item: crm#deal-outcome"
-  run wim feature list crm
+  run wim list --kind feature --unit crm
   [[ "${lines[0]}" == $'acme-k3q7\tcrm\t1\t1\tdone\tmerged\t'* ]]
   [[ "${lines[2]}" == $'-\tcrm\t3\t-\tdeferred\tmerged\t'* ]]
   [[ "${lines[3]}" == $'-\tcrm\t4\t3\t-\tactive\t'* ]]
@@ -87,8 +89,8 @@ setup() {
   [ "$(jf "$output" '[.[] | select(.repository == "code") | "\(.subject):\(.items | join("+"))"] | sort | join(",")')" = "contacts:acme-k3q7,init:,merge dupes:crm#merge" ]
 }
 
-@test "promote <unit>#<slug>: a plan item from the row, the row's Item cell names it; one commit" {
-  run wim promote 'crm#filters-sort-search'
+@test "create --from <unit>#<slug>: a plan item from the row, the row's Item cell names it; one commit" {
+  run wim create --from 'crm#filters-sort-search'
   [ "$status" -eq 0 ]
   f=$(ls items/acme-*-filters-sort-search.md)
   id=$(basename "$f" | cut -d- -f1-2)
@@ -98,20 +100,24 @@ setup() {
   grep -Eq '^name: [a-z]+$' "$f"
   grep -q '^lists$' "$f"
   grep -qF "| P2 | Filters, sort \\| search | lists | [$id](../$f) | partitia |" units/crm.md
-  [ "$(git log -1 --format=%s)" = "$id: promoted from crm#filters-sort-search" ]
+  [ "$(git log -1 --format=%s)" = "$id: new plan from crm#filters-sort-search" ]
+  # its Spec the row's What, then the plan's sections (Quire's), its log
+  grep -q '^## Plan$' "$f"
+  grep -q '^## Tasks$' "$f"
+  grep -q "made from the catalog's row crm#filters-sort-search" "$f"
   [ -z "$(git status --porcelain)" ]
   run wim show 'crm#filters-sort-search'
   [[ "$output" == *"Id: $id"* ]]
   run wim validate
   [ "$status" -eq 0 ]
   # a row with an item already, a Deferred row (tagged), a row whose table has no Item column
-  run wim promote 'crm#contacts'
+  run wim create --from 'crm#contacts'
   [ "$status" -eq 1 ]
   [[ "$output" == *"acme-k3q7 already"* ]]
-  wim promote 'crm#merge'
+  wim create --from 'crm#merge'
   grep -q '^tags: \[area/records, deferred\]$' items/acme-*-merge.md
-  file docs/units/ops.md "---\ntype: unit\nid: ops\nobjective: Ops\nstate: idea\n---\n\n## Features\n\n| P | Feature |\n|---|---|\n| P1 | Nightly |\n"
-  run wim promote 'ops#nightly' --no-commit
+  file docs/units/ops.md "---\ntype: document\nkind: unit\nid: ops\nobjective: Ops\nstate: idea\n---\n\n## Features\n\n| P | Feature |\n|---|---|\n| P1 | Nightly |\n"
+  run wim create --from 'ops#nightly'
   [ "$status" -eq 1 ]
   [[ "$output" == *"no Item column"* ]]
 }
@@ -123,7 +129,7 @@ setup() {
   local c="## Features\n\n| P | Feature | Item | Area | Slug |\n|---|---|---|---|---|\n"
   c+="| P1 | Gone | acme-zzzz | | |\n| P1 | A | acme-k3q7 | | |\n| P1 ✓ | B | acme-n0d3 | | |\n| Deferred | C | acme-n0d3 | | |\n"
   c+="| P2 | Dup | | | same |\n| P2 | Dup2 | | | same |\n| P2 | Bad slug | | | Bad_Slug |\n| P2 | Elsewhere | | billing | |\n| P9 | Odd | | | |\n"
-  file docs/units/crm.md "---\ntype: unit\nid: crm\nobjective: CRM\nstate: active\ntags: [area/records]\n---\n\n# crm\n\n$c"
+  file docs/units/crm.md "---\ntype: document\nkind: unit\nid: crm\nobjective: CRM\nstate: active\ntags: [area/records]\n---\n\n# crm\n\n$c"
   run wim validate
   [ "$status" -eq 1 ]
   [[ "$output" == *$'features\tfail\tacme-zzzz: no such item'* ]]
@@ -172,16 +178,17 @@ setup() {
   [[ "$output" != *"priorities"* ]]
 }
 
-@test "verify: the person's review, a {by, at} entry each time; refused for an agent (77)" {
-  run wim verify acme-k3q7
+@test "verified=: the person's review, a {by, at} entry each time; refused for an agent (77: x-quire-writer person)" {
+  run wim update acme-k3q7 verified=true
   [ "$status" -eq 0 ]
   # a value of the store engine's, written in its flow form (zinc)
   grep -qE '^verified: \[\{by: human:tester, at: "20[0-9-]+T[0-9:]+[+-][0-9:]+"\}\]$' items/acme-k3q7-contacts.md
-  wim verify acme-k3q7 --by human:rob
+  wim update acme-k3q7 verified=human:rob
   [ "$(yq --front-matter=extract -o=json -I0 '[.verified[].by]' items/acme-k3q7-contacts.md)" = '["human:tester","human:rob"]' ]
-  [ "$(git log -1 --format=%s)" = "acme-k3q7: verified by human:rob" ]
+  [ "$(git log -1 --format=%s)" = "acme-k3q7: verified human:rob" ]
   run wim validate
   [ "$status" -eq 0 ]
-  ANFS_ACTOR=agent-a run wim verify acme-k3q7
+  ANFS_ACTOR=agent-a run wim update acme-k3q7 verified=true
   [ "$status" -eq 77 ]
+  [[ "$output" == *"verified is the person's to write"* ]]
 }

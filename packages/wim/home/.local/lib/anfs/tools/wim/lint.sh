@@ -6,14 +6,26 @@
 # unique, renames, links, refs, the glossaries, documents, aliases) are dsm validate's. Sourced by
 # wim for validate only, after wim.sh, items.sh and graph.sh.
 
-# A unit's own rules, those no other file is needed for, into LINT: its type, its id (validate
-# unit's), objective and state, its fields (validate's, and unit validate's alone)
+# A unit's own rules, those no other file is needed for, into LINT: by reflection over Quire's
+# document type (core's anfs_quire_record_rules: its type and kind, the fields its kind has and
+# requires, their values: its lifecycle's), its kind unit (a document of another kind is no unit),
+# its id (validate unit's). One written before Quire 3 (type: unit) is a warning, wim migrate's to
+# move (its other rules read it as moved): its store's commits are not refused for it
 _wim_lint_unit() {
-  local u="$1" rel st key
-  rel="${U_FILE[$u]}"
-  REPLY="${U_FTYPE[$u]}"
-  if [[ -z "$REPLY" ]]; then _lint "$rel" 1 type error "no type: a unit has type: unit"
-  elif [[ "$REPLY" != unit ]]; then _lint "$rel" 1 type error "type: $REPLY in $WM_UDIR/: a unit has type: unit"; fi
+  local u="$1" rel f rule lvl msg fm
+  rel="${U_FILE[$u]}" fm="${U_FM[$u]:-"{}"}"
+  _wim_quire_document
+  if [[ "${U_FTYPE[$u]}" == unit ]]; then
+    _lint "$rel" 1 type warning "type: unit is Quire 2's: a unit is type: document, kind: unit (wim migrate moves the store's)"
+    fm=$(jq -c '.type = "document" | .kind = (.kind // "unit")' <<< "$fm")
+  fi
+  while IFS="$US" read -r f rule lvl msg; do
+    [[ -n "$f" ]] || continue
+    _lint "$rel" 1 "$rule" "$lvl" "$msg"
+  done < <(anfs_quire_record_rules "$WM_TYPES" "$fm")
+  if [[ "${U_FTYPE[$u]}" == document && -n "${U_KIND[$u]}" && "${U_KIND[$u]}" != unit ]]; then
+    _lint "$rel" 1 kind error "kind: ${U_KIND[$u]} in $WM_UDIR/: a unit is kind: unit"
+  fi
   # its id (its file's name): unit validate's alone, for pre-commit (WM_LINT_IDS); a store's ids
   # are dsm validate's
   if [[ -n "${WM_LINT_IDS:-}" ]]; then
@@ -22,13 +34,6 @@ _wim_lint_unit() {
     if [[ -z "$REPLY" ]]; then _lint "$rel" 1 required error "no id: a unit's id is its file's name ($stem)"
     elif [[ "$REPLY" != "$stem" ]]; then _lint "$rel" 1 id error "id $REPLY is not the file's name ($stem)"; fi
   fi
-  [[ -n "${U_OBJ[$u]}" ]] || _lint "$rel" 1 required error "no objective: one sentence"
-  st="${U_STATE[$u]}"
-  if [[ -z "$st" ]]; then _lint "$rel" 1 required error "no state: one of $WM_UNIT_STATES"
-  elif ! _wim_in "$st" "$WM_UNIT_STATES"; then _lint "$rel" 1 enum error "state: $st is not one of $WM_UNIT_STATES"; fi
-  for key in ${U_KEYS[$u]}; do
-    _wim_in "$key" "$WM_UNIT_FIELDS" || _lint "$rel" 1 field warning "unknown field: $key"
-  done
 }
 
 # An item's own rules, those no other file is needed for, into LINT: its type, its id (validate
@@ -192,7 +197,13 @@ _wim_lint_derived() {
 # error each (that key is not applied: Quire's own values stand)
 _wim_lint_quire() {
   local p
-  for p in "${WM_QPROB[@]}"; do _lint quire.yml 1 quire error "$p"; done
+  local -A said=()
+  _wim_quire_document
+  for p in "${WM_QPROB[@]}" "${WM_DOC_PROB[@]}"; do
+    [[ -z "${said[$p]:-}" ]] || continue
+    said[$p]=1
+    _lint quire.yml 1 quire error "$p"
+  done
 }
 
 # A unit's decision heading: <file> <line> "<n> <supersedes or ->"
@@ -331,9 +342,9 @@ _wim_lint() {
       _wim_unit_block "$u"; v="$REPLY"
       while [[ "$v" == *$'\n' ]]; do v="${v%$'\n'}"; done
       [[ "${WM_UCUR["$WM_TREE/$rel"]}" == "$v" ]] ||
-        _lint "$rel" 0 items-list warning "its list of items is out of date: wim unit render"
+        _lint "$rel" 0 items-list warning "its list of items is out of date: wim render"
     else
-      _lint "$rel" 0 items-list warning "no generated list of its items: wim unit render"
+      _lint "$rel" 0 items-list warning "no generated list of its items: wim render"
     fi
   done
   # items: their own rules, the unit and needs they name
@@ -393,7 +404,8 @@ _wim_findings() {
       warning) st=warn bad=1 ;;
       *) st=ok ;;
     esac
-    [[ "$rule" != items-list ]] || fix="wim unit render"
+    [[ "$rule" != items-list ]] || fix="wim render"
+    [[ "$rule" != type || "$msg" != *"wim migrate"* ]] || fix="wim migrate"
     anfs_finding "$file" "$rule" "$st" "$msg" "${at[@]}" ${fix:+fix="$fix"}
   done < <(printf '%s\n' "${LINT[@]}" | LC_ALL=C sort -t"$US" -k1,1 -k2,2n)
   return "$bad"

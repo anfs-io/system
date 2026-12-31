@@ -50,8 +50,8 @@ machine() {
     items/alp-a7a7-seven.md "$(item alp-a7a7 ready 'bet-b1b1, alp-zzzz')" \
     items/alp-a8a8-eight.md "$(item alp-a8a8 ready 'bbbbbbbbb1:bet-b2b2' 3 other 4)" \
     items/alp-a9a9-nine.md "$(item alp-a9a9 ready 'zzzzzzzzz9:zzz-q1q1')" \
-    units/core.md '---\ntype: unit\nid: core\nobjective: The core\nstate: active\n---\n\n# core\n' \
-    units/other.md '---\ntype: unit\nid: other\nobjective: Others\nstate: active\n---\n\n# other\n'
+    units/core.md '---\ntype: document\nkind: unit\nid: core\nobjective: The core\nstate: active\n---\n\n# core\n' \
+    units/other.md '---\ntype: document\nkind: unit\nid: other\nobjective: Others\nstate: active\n---\n\n# other\n'
   rm -f .cache/anfs/tools/dsm/projects.tsv .cache/anfs/tools/dsm/stores.tsv
 }
 

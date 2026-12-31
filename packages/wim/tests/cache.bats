@@ -15,12 +15,12 @@ setup() {
   wim_setup
   git init -q -b main "$HOME/docs"
   file docs/.anfs/store.yml 'prefix: acme\nformat: "3.1"\n'
-  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\ncreated_at: 2026-12-01\n" "# One\n"
   item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: bug\nstate: draft\nunit_id: alpha\nname: heron\nblocked_by_ids: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
   cd "$HOME/docs"
-  wim unit render >/dev/null
+  wim render >/dev/null
   git add -A && git commit -qm init
   C="$XDG_CACHE_HOME/anfs/tools/wim"
 }
@@ -30,7 +30,7 @@ reads() {
   wim list --json | jq -c '[.[] | {id, state, title, blocked, blocked_by_ids}]'
   wim show acme-x9z2 --json | jq -c '{id, state, title, blocked, blocked_by_ids}'
   wim show alpha --json | jq -c '{id, state, title}'
-  wim unit list --json | jq -c '[.[] | {unit, state, open}]'
+  wim list --kind unit --json | jq -c '[.[] | {unit, state, open}]'
 }
 
 @test "a read keeps what it read, under the store's version; the next read of the same version reads it, and says the same" {
@@ -63,7 +63,7 @@ reads() {
   item acme-n3w1-new "id: acme-n3w1\ntitle: New\nkind: idea\nstate: draft\nname: osprey\n"
   [ "$(wim list --json | jq -r '[.[].id] | join(" ")')" = "acme-k3q7 acme-n3w1 acme-x9z2" ]
   [ "$(wim show osprey --json | jq -r .title)" = New ]
-  [ "$(wim unit list --json | jq -r '.[0] | "\(.unit) \(.open)"')" = "alpha 1" ]
+  [ "$(wim list --kind unit --json | jq -r '.[0] | "\(.unit) \(.open)"')" = "alpha 1" ]
 }
 
 @test "a cache another wim wrote (its first line not this one's) is not read: the store is read again" {
