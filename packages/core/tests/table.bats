@@ -788,3 +788,57 @@ SH
   run "$BATS_TEST_TMPDIR/e" list --json
   [ "$output" = "[]" ]
 }
+
+# --- A list of several kinds' rows (cove, anfs-cfjg3): --table-kind, cli_table_as ---
+
+kinds_tool() {
+  X="$BATS_TEST_TMPDIR/kinds"
+  cat > "$X" <<SH
+#!/usr/bin/env bash
+set -euo pipefail
+source "$LIB/log.sh"
+source "$LIB/cli.sh"
+source "$LIB/table.sh"
+source "$LIB/methods.sh"
+CLI_TOOL=kd
+CLI_NOUN=thing
+cli_cmd "thing list" "The things, or their parts" --opt "--kind kind: Whose rows" \\
+  --table "THING:id STATE:state :tags[]" --table-kind "part=PART:slug THING:id SIZE:size# :spare?"
+cmd_list() {
+  if [[ "\${CLI_OPT[kind]:-}" == part ]]; then
+    cli_table_as part "parts"
+    { anfs_row a#x a 3 true; anfs_row b#y b 1 false; } | anfs_table
+  else
+    cli_table_as thing "things"
+    { anfs_row a on x; anfs_row b off ""; } | anfs_table
+  fi
+}
+cli_standard
+cli_dispatch "\$@"
+SH
+  chmod +x "$X"
+}
+
+@test "--table-kind: each kind its own columns at run time (cli_table_as), the declaration every kind's keys, x-anfs-kinds in the schema" {
+  kinds_tool
+  run "$X" ls
+  [ "$status" -eq 0 ]
+  [ "$output" = $'a\ton\nb\toff' ]
+  run "$X" ls --kind part
+  [ "$output" = $'a#x\ta\t3\nb#y\tb\t1' ]
+  run "$X" ls --kind part --json
+  [ "$(jq -c '.[0]' <<< "$output")" = '{"slug":"a#x","id":"a","size":3,"spare":true}' ]
+  # a filter of the declaration's keys: the kind asked must have it, else 64 naming its keys
+  run "$X" ls --kind part --size 1
+  [ "$output" = $'b#y\tb\t1' ]
+  run --separate-stderr "$X" ls --kind part --state on
+  [ "$status" -eq 64 ]
+  [[ "$stderr" == *"--state: parts have no state (their keys: slug id size spare)"* ]]
+  run --separate-stderr "$X" ls --columns size
+  [ "$status" -eq 64 ]
+  [[ "$stderr" == *"things have no size"* ]]
+  run "$X" __schema
+  rows=$(jq -c '.methods[] | select(.name == "kd.thing.list") | .result.schema.anyOf[0].items' <<< "$output")
+  [ "$(jq -c '.properties | keys' <<< "$rows")" = '["id","size","slug","spare","state","tags"]' ]
+  [ "$(jq -c '.["x-anfs-kinds"]' <<< "$rows")" = '{"thing":["id","state","tags"],"part":["slug","id","size","spare"]}' ]
+}

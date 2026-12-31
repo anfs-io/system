@@ -425,6 +425,11 @@ _CLI_US=$'\x1f'
 # ? dropped); its typed scalar keys as declared (ahead#, linked?); and 1 when it takes patterns
 # (it declares no --arg)
 declare -gA CLI_TABLE=() CLI_TABLE_HEADS=() CLI_TABLE_KEYS=() CLI_TABLE_TYPES=() CLI_TABLE_PATTERNS=()
+# name -> the kinds its rows may be of (cli_cmd --table-kind <kind>=<columns>, its arguments choosing
+# one: wim list --kind unit): each kind and its columns, a line each (<kind> US <columns>), and its
+# own rows' kind first, the noun's, as --table declares them. Its --table is then every kind's keys
+# (the filters, the schema's rows); cli_table_as --kind <kind> narrows a run to one kind's
+declare -gA CLI_TABLE_KINDS=()
 # action -> the list it selects from, with that list's flags (cli_cmd --selects "package list --all")
 declare -gA CLI_SELECTS=()
 # What the running list was given: its patterns, its filters (key -> value, one per line),
@@ -501,6 +506,7 @@ _cli_verbs_short() {
 
 cli_cmd() {
   local name summary="${2:-}" parent="" a tok tok2 left short long kind table="" detail="" djson="" grant=""
+  local -a tkinds=()
   local -a spaceopts=()
   _cli_implicit "$1"; name="$REPLY"
   shift
@@ -607,6 +613,10 @@ cli_cmd() {
         spaceopts+=("--$a ${tok%%: *}: ${tok#*: }")
         ;;
       --table) table="${2:?cli_cmd $name: --table needs its columns}"; shift 2 ;;
+      --table-kind)
+        [[ "${2:-}" =~ ^[a-z][a-z0-9_]*=.+$ ]] ||
+          { echo "$CLI_TOOL: cli_cmd $name: --table-kind is <kind>=<columns>, not '${2:-}'" >&2; return 1; }
+        tkinds+=("${2%%=*}$_CLI_US${2#*=}"); shift 2 ;;
       --selects) CLI_SELECTS[$name]="${2:?cli_cmd $name: --selects needs its list}"; shift 2 ;;
       --detail) detail="${2:?cli_cmd $name: --detail needs its keys}"; shift 2 ;;
       --detail-json) djson="${2:-}"; shift 2 ;;
@@ -630,6 +640,10 @@ cli_cmd() {
     if [[ "$kind" == ?*... ]]; then kind="${kind%...}"; CLI_OPT_MANY[$name$_CLI_US$long]=1; fi
     CLI_OPTSPEC[$name]+="$_CLI_US$long$_CLI_US$kind$_CLI_US${tok#*: }"$'\n'
   done
+  if [[ ${#tkinds[@]} -gt 0 ]]; then
+    [[ -n "$table" ]] || { echo "$CLI_TOOL: cli_cmd $name: --table-kind needs its own rows' --table" >&2; return 1; }
+    _cli_table_kinds "$name" "$table" "${tkinds[@]}"; table="$REPLY"
+  fi
   [[ -z "$table" ]] || _cli_table_declare "$name" "$table"
   [[ -z "$detail" ]] || anfs_detail_declare "$name" "$detail" "$djson"
   for a in ${CLI_DETAIL_SCHEMA[$name]:-}; do
@@ -676,6 +690,32 @@ _cli_verb_grant() {
   [[ -z "$declared" ]] || CLI_GRANT_DECLARED[$name]="$declared"
   [[ "$declared" != read ]] || return 0
   [[ "$g" == write ]] || CLI_GRANT[$name]="$g"
+}
+
+# A list whose rows may be of several kinds (--table-kind): CLI_TABLE_KINDS (its own rows' kind,
+# the noun's, first), and into REPLY its --table, its own columns then every other kind's keys
+# it lacks, JSON only (:key, typed as that kind types it); each kind's columns declared as a
+# table of their own on load, so a refusal is the tool's bug at load as any --table's
+_cli_table_kinds() {
+  local name="$1" own="$2" a k b spec tok key seen=" " out
+  shift 2
+  out="$own"
+  for tok in $own; do key="${tok#*:}" key="${key%\[\]}" key="${key%[#?]}" key="${key%\{\}}"; seen+="$key "; done
+  CLI_TABLE_KINDS[$name]="${CLI_NOUN:-${name%% *}}$_CLI_US$own"$'\n'
+  for a in "$@"; do
+    k="${a%%"$_CLI_US"*}" spec="${a#*"$_CLI_US"}"
+    # checked as a --table, then forgotten: the command's table is the one declared
+    _cli_table_declare "$name$_CLI_US$k" "$spec"
+    unset "CLI_TABLE[$name$_CLI_US$k]" "CLI_TABLE_HEADS[$name$_CLI_US$k]" "CLI_TABLE_KEYS[$name$_CLI_US$k]" \
+      "CLI_TABLE_TYPES[$name$_CLI_US$k]" "CLI_TABLE_PATTERNS[$name$_CLI_US$k]" "CLI_ARGSPEC[$name$_CLI_US$k]"
+    CLI_TABLE_KINDS[$name]+="$k$_CLI_US$spec"$'\n'
+    for tok in $spec; do
+      key="${tok#*:}" b="${key%\[\]}" b="${b%[#?]}" b="${b%\{\}}"
+      [[ "$seen" == *" $b "* ]] && continue
+      seen+="$b " out+=" :$key"
+    done
+  done
+  REPLY="$out"
 }
 
 # A --table declaration, checked: HEADER:key or :key (JSON only, after the headed ones), no key
@@ -1523,15 +1563,19 @@ _cli_parse() {
   [[ -z "${CLI_TABLE[$name]:-}" ]] || _cli_list_defaults "$name"
 }
 
-# This run's list in another shape: <spec> a --table declaration (HEADER:key ...) in place of the
-# running command's, for a list whose rows are of what was asked (wim list --kind unit: a unit's
-# columns, not an item's). The filters given stay, by key: one no key of <spec>'s is a usage error
-# (64), saying <what> (a unit's rows); the list's settings (its sort and columns) are the command's
-# own shape's, not this one's: dropped unless the line gave them. The declared schema (__schema,
-# rpc.discover) stays the command's
+# This run's list as one of the kinds its rows may be of (--table-kind: its own rows' kind too):
+# <kind>'s columns in place of the running command's, for a list whose rows are of what was asked
+# (wim list --kind unit: a unit's columns, not an item's). The filters given stay, by key: one no
+# key of the kind's is a usage error (64), saying <what> (units); the list's settings (its sort
+# and columns) are the command's own shape's, not this one's: dropped unless the line gave them.
+# The declared schema (__schema, rpc.discover) stays the command's, every kind's keys
 cli_table_as() {
-  local spec="$1" what="${2:-these rows}" name="${CLI_COMMAND:-}" k kk ok
-  [[ -n "$name" && -n "${CLI_TABLE[$name]:-}" ]] || { echo "${CLI_TOOL:-anfs}: cli_table_as: ${name:-this command} declares no --table" >&2; return 70; }
+  local kind="$1" what="${2:-these rows}" name="${CLI_COMMAND:-}" k kk ok spec="" line
+  [[ -n "$name" && -n "${CLI_TABLE_KINDS[$name]:-}" ]] || { echo "${CLI_TOOL:-anfs}: cli_table_as: ${name:-this command} declares no --table-kind" >&2; return 70; }
+  while IFS= read -r line; do
+    [[ "${line%%"$_CLI_US"*}" != "$kind" ]] || { spec="${line#*"$_CLI_US"}"; break; }
+  done <<< "${CLI_TABLE_KINDS[$name]}"
+  [[ -n "$spec" ]] || { echo "${CLI_TOOL:-anfs}: cli_table_as: $name declares no kind $kind" >&2; return 70; }
   _cli_table_declare "$name" "$spec"
   for k in "${!CLI_FILTER[@]}"; do
     [[ "$k" != meta.* ]] || continue

@@ -188,8 +188,20 @@ _am_table_schema() {
     fi
     props+="${props:+,}\"$k\":$t"
   done
+  # a list of several kinds' rows (cli_cmd --table-kind): x-anfs-kinds, each kind's keys
+  local kinds="" line kind tok key ks
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    kind="${line%%"$_CLI_US"*}" ks=""
+    for tok in ${line#*"$_CLI_US"}; do
+      key="${tok#*:}" key="${key%\[\]}" key="${key%[#?]}" key="${key%\{\}}"
+      ks+="${ks:+,}\"$key\""
+    done
+    kinds+="${kinds:+,}\"$kind\":[$ks]"
+  done <<< "${CLI_TABLE_KINDS[$name]:-}"
+  [[ -z "$kinds" ]] || kinds=",\"x-anfs-kinds\":{$kinds}"
   # the rows, or a page of them (limit, after or offset given: the Page, its rows these)
-  REPLY="{\"anyOf\":[{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{$props}}},{\"\$ref\":\"#/components/schemas/Page\"}]}"
+  REPLY="{\"anyOf\":[{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{$props}$kinds}},{\"\$ref\":\"#/components/schemas/Page\"}]}"
 }
 
 # The JSON Schema of a --detail's object (an array of them with --detail-json array), into REPLY
