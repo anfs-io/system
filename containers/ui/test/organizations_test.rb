@@ -274,7 +274,8 @@ module OrgPages
 
   def spaces
     [{ "space" => "anfs", "status" => "ok", "dir" => "/s/anfs", "note" => nil, "id" => "aaaaaaaaaa", "holder" => nil },
-     { "space" => "anfs/orig", "status" => nil, "dir" => nil, "note" => nil, "id" => nil, "holder" => nil },
+     { "space" => "anfs/orig", "status" => nil, "state" => "not installed", "dir" => nil, "note" => nil, "id" => nil,
+       "holder" => nil, "description" => "The first anfs, kept to read" },
      { "space" => "lgat/next", "status" => "ok", "dir" => "/s/lgat/next", "note" => nil, "id" => "bbbbbbbbbb",
        "holder" => nil },
      { "space" => "anfs/technical", "status" => "ok", "dir" => "/s/anfs/technical", "note" => nil, "id" => "dddddddddd",
@@ -304,7 +305,7 @@ class OrganizationPagesTest < AppTest
 
     assert last_response.ok?
     body = last_response.body
-    assert_has body, "Organization", 'id="space"', "kernel", 'href="/anfs/orig"', 'href="/anfs/packages"',
+    assert_has body, "Organization", 'id="space"', "kernel", 'href="/anfs/technical"', 'href="/anfs/packages"',
                ">Events<"
     refute_has body, 'href="/anfs/anfs"', 'href="/lgat/next"', 'href="/anfs/spaces/', 'aria-label="Breadcrumb"'
     switcher = body[%r{<details[^>]*org-switcher.*?</details>}m]
@@ -375,7 +376,9 @@ class OrganizationCatalogPagesTest < AppTest
   test "lists its other spaces, and opens one at its path; its root space is its Home" do
     get "/anfs/spaces"
     assert_has last_response.body, 'href="/anfs/orig"'
-    refute_has last_response.body, "lgat/next", 'href="/anfs/anfs"', 'href="/anfs/spaces/'
+    refute_has last_response.body, "lgat/next", 'href="/anfs/anfs"'
+    # a space is at its path, never under /spaces/ (Add a space's page is: new)
+    refute_match %r{href="/anfs/spaces/(?!new")}, last_response.body
 
     get "/lgat/next"
     assert last_response.ok?
@@ -490,6 +493,95 @@ class OrganizationSubSpaceTest < AppTest
   end
 end
 
+# Add a space (hamster, anfs-8ph18): the spaces an organisation offers that are not installed here
+class OrganizationAddSpaceTest < AppTest
+  include OrgPages
+
+  # The spaces' latest jobs, a test's to fill (the app is made at setup)
+  def latest = (@latest ||= {})
+  def org_jobs = (@org_jobs ||= FakeJobs.new(latest: { "spaces" => latest }))
+
+  def job(subject, status, output = [], started_at: Time.now)
+    Anfs::Jobs::Job.new("ab12cd34", "spaces", subject, "install", ["wsm", "install", subject], status,
+                        (status == "ok" ? 0 : 1), output, started_at, nil, nil)
+  end
+
+  def offer = last_response.body[%r{<li[^>]*data-space="anfs/orig".*?</li>}m]
+
+  test "Home offers the spaces not installed here, each with its description and Add; its Spaces are installed" do
+    get "/anfs"
+
+    body = last_response.body
+    section = body[%r{<section[^>]*id="add-space".*?</section>}m]
+    assert_has section, "Add a space", "orig", "anfs/orig", "The first anfs, kept to read", "can take a minute",
+               '<form method="post" action="/anfs/orig/install"', ">Add<"
+    spaces = body[%r{<section[^>]*aria-label="Spaces".*?</section>}m]
+    assert_has spaces, 'href="/anfs/technical"'
+    refute_has spaces, "anfs/orig"
+  end
+
+  test "its own page, from the Spaces list's header: the offers, under the organisation and its Spaces" do
+    get "/anfs/spaces"
+    assert_has last_response.body, 'href="/anfs/spaces/new"', "Add a space"
+
+    get "/anfs/spaces/new"
+    assert last_response.ok?
+    body = last_response.body
+    assert_has body, "<h1", "Add a space", 'aria-label="breadcrumb"', 'href="/anfs/spaces"', "The first anfs",
+               'action="/anfs/orig/install"'
+    refute_has body, "lgat/next"
+  end
+
+  test "while it is added, says so in plain words with its last line; no button" do
+    latest["anfs/orig"] = job("anfs/orig", "running", ["space anfs/orig -> ~/x", "  cloned website"])
+    get "/anfs/spaces/new"
+
+    assert_has offer, "Adding…", "copying its repositories", "cloned website", 'href="/commands/ab12cd34"'
+    refute_has offer, "<form"
+  end
+
+  test "a failure says why as wsm says it, with what to do, and Try again" do
+    why = "wsm: clone failed: git@github.com:anfs-io/orig.git: no access to it (a private repository, or this " \
+          "computer's key is not on your account there): ask its owner for access, then wsm install anfs/orig again"
+    latest["anfs/orig"] = job("anfs/orig", "failed", ["ERROR: Repository not found.", why, "  0 cloned"])
+    get "/anfs/spaces/new"
+
+    again = "ask its owner for access, then Try again."
+    assert_has offer, "orig could not be added.", "anfs-io/orig: No access to it", again, ">Try again<",
+               'action="/anfs/orig/install"', "What it printed"
+    refute_has offer, "wsm install anfs/orig again", "git@github.com"
+  end
+
+  test "a space just added opens from here" do
+    latest["anfs/technical"] = job("anfs/technical", "ok", ["  cloned kernel"])
+    get "/anfs/spaces/new"
+    assert_has last_response.body, "technical is added.", 'href="/anfs/technical"', "Open technical"
+
+    latest["anfs/technical"] = job("anfs/technical", "ok", started_at: Time.now - 7200)
+    get "/anfs/spaces/new"
+    refute_has last_response.body, "technical is added."
+  end
+end
+
+# The part itself: its organisation's own space offered last, said to come with any of them
+class AddSpacesTest < UiTest
+  ORG = Anfs::Organizations::Organization.new(name: "acme", priority: 1, origin: nil, sources: [])
+
+  def row(space, **extra)
+    Anfs::Coordinators::Row.from({ "space" => space, "state" => "not installed", "dir" => nil }.merge(extra))
+  end
+
+  test "the root space is offered last, its own words; any of them brings it; nothing offered says so" do
+    html = Views::Org::AddSpaces.new(org: ORG, offered: [row("acme/mkt", "description" => "Marketing"), row("acme")],
+                                     jobs: {}).call
+    assert_has html, "Adding any of them adds acme&#39;s own space too.", "Marketing", "acme&#39;s own space: what the"
+    assert_operator html.index("acme/mkt"), :<, html.index("acme&#39;s own space:")
+    assert_empty Views::Org::AddSpaces.new(org: ORG, offered: []).call
+    assert_has Views::Org::AddSpaces.new(org: ORG, offered: [], page: true).call, "Every space acme offers is on"
+    refute_has Views::Org::AddSpaces.new(org: ORG, offered: [row("acme/x")], jobs: nil).call, "<form"
+  end
+end
+
 # A kind of the register the ui has no page of its own for: the catalog's generic pages
 class OrganizationKindPagesTest < AppTest
   include OrgPages
@@ -565,7 +657,7 @@ class OrganizationHomeReadsTest < AppTest
     get "/anfs"
 
     assert last_response.ok?
-    assert_has last_response.body, 'href="/anfs/orig"', 'href="/anfs/packages"'
+    assert_has last_response.body, 'href="/anfs/technical"', "anfs/orig", 'href="/anfs/packages"'
     refute_has last_response.body, "kernel"
   end
 end

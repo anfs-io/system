@@ -107,9 +107,11 @@ module Views
       # (Anfs::CatalogFilters::Row; Spaces' rows); counts: {key => n} of its catalog; events: its
       # log's entries, newest first
       # rubocop:disable-next Metrics/ParameterLists
+      # add: its Add a space (AddSpaces), nil for none
       def initialize(org:, needs: [], figures: [], containers: [], spaces: [], counts: {}, events: [],
-                     now: Time.now, root: nil)
+                     now: Time.now, root: nil, add: nil)
         @org = org
+        @add = add
         @root = root
         @needs = needs.reject { |_, lines| lines.empty? }
         @figures = figures
@@ -134,6 +136,7 @@ module Views
           render @root if @root
           div(class: "max-w-4xl space-y-6") do
             spaces
+            render @add if @add
             catalog
             activity unless @root
           end
@@ -182,7 +185,7 @@ module Views
       def spaces
         section(aria_label: "Spaces", class: "org-spaces") do
           heading("Spaces", @org.path("spaces"), @spaces.size)
-          next p(class: "muted m-0 text-sm") { "#{@org.name} has no #{"other " if @root}spaces." } if @spaces.empty?
+          next p(class: "muted m-0 text-sm") { none_here } if @spaces.empty?
 
           box do
             @spaces.each do |space, href|
@@ -191,6 +194,8 @@ module Views
           end
         end
       end
+
+      def none_here = "#{@org.name} has no #{"other " if @root}spaces on this computer."
 
       def activity
         section(aria_label: "Recent activity", class: "org-activity") do

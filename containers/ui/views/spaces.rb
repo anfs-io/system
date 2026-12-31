@@ -31,9 +31,11 @@ module Views
     # snapshot: the store's (nil until the list is first read); jobs: the latest job per subject,
     # nil for a viewer who may not act; query: the page's query string
     # path: the list's (Admin's, or an organisation's: /<org>/spaces, its rows only); org: the
-    # organisation whose list it is (nil: Admin's, every organisation's)
-    def initialize(snapshot:, jobs: nil, query: "", path: PATH, org: nil)
+    # organisation whose list it is (nil: Admin's, every organisation's); add: its Add a space's
+    # page (an organisation's list: Views::Org::AddSpaces), linked in the header when it offers one
+    def initialize(snapshot:, jobs: nil, query: "", path: PATH, org: nil, add: nil) # rubocop:disable Metrics/ParameterLists
       @snapshot = snapshot
+      @add = add
       @jobs = jobs
       @query = query.to_s
       @path = path
@@ -51,7 +53,7 @@ module Views
 
           filters = self.class.filters(@org).parse(@query, @snapshot.result.rows)
           sidebar = SpaceSidebar.new(filters:, path: @path)
-          render ListPage.new(filters:, sidebar:, title: "Spaces", noun: "spaces", name: "spaces") do
+          render ListPage.new(filters:, sidebar:, title: "Spaces", noun: "spaces", name: "spaces", summary: add_link) do
             render SpaceTable.new(filters:, sidebar:, params: Rack::Utils.parse_query(@query), jobs: @jobs)
           end
         end
@@ -61,6 +63,12 @@ module Views
     private
 
     def head = header(class: "page-head spaces-head") { h1 { "Spaces" } }
+
+    # Add a space, where it offers one not installed here
+    def add_link
+      offered = @snapshot.result.rows.count { it.dir.nil? && it.state == "not installed" }
+      Org::AddLink.new(href: @add, count: offered) if @add && offered.positive?
+    end
 
     def loading
       head

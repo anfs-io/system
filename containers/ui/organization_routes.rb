@@ -39,6 +39,8 @@ module OrganizationRoutes
   # Where an organisation's page refresh follows (the hub keys; page updates refresh it whole): by
   # its `show` (a catalog kind's list its sources: org_keys)
   ORG_WATCHES = { "org-spaces" => %w[spaces repos], "org-space" => %w[spaces repos], "org-events" => %w[events] }.freeze
+  # Add a space's page follows the spaces, and each install running from here as it prints (org_keys)
+  ADD_WATCHES = %w[spaces repos jobs].freeze
 
   # Its events: about one of its spaces (a space's path, or a space's id the Spaces kind has), or a
   # resource in its namespace (lgat/postgres)
@@ -216,11 +218,34 @@ module OrganizationRoutes
     needs, figures, root, counts = Anfs::Concurrent.all(-> { org_needs(org) }, -> { org_figures(org) },
                                                         -> { root_space(org) }, -> { catalog_counts(org) })
     Views::Org::Home.new(org:, needs:, figures:, spaces: org_space_links(org), counts:, events:, now:, root:,
-                         containers: catalog_rows("containers", org))
+                         containers: catalog_rows("containers", org), add: add_spaces(org))
   end
 
-  # Its other spaces, each with its page
-  def org_space_links(org) = org_rows("spaces", org).map { [it, space_href(it.space)] }
+  # Its other spaces on this computer, each with its page (the ones it offers are Add a space's)
+  def org_space_links(org) = org_rows("spaces", org).select(&:dir).map { [it, space_href(it.space)] }
+
+  # Add a space (hamster, anfs-8ph18): the spaces org's sources offer that are not installed here,
+  # at or under space under (the root: every one, its own last), and those just added from here
+  def add_spaces(org, under = org.name, page: false)
+    rows = store.rows("spaces").select { org.owns?(it.space) && at_or_under?(it.space, under) }
+    Views::Org::AddSpaces.new(org:, offered: offered(org, rows), added: added(rows), jobs: space_jobs,
+                              list: Anfs.place(under, "/spaces"), page:, now:)
+  end
+
+  def added(rows) = rows.select(&:dir).map { [it, space_href(it.space)] }
+
+  # The spaces' latest jobs, nil for a viewer who may not act
+  def space_jobs = (jobs.latest("spaces") if may_act?)
+
+  def at_or_under?(space, under) = space == under || space.start_with?("#{under}/")
+
+  # The rows not installed, by id, its own space last
+  def offered(org, rows)
+    rows.select { it.dir.nil? && it.state == "not installed" }.sort_by { [it.space == org.name ? 1 : 0, it.space] }
+  end
+
+  # The page updates' keys of Add a space's page: the spaces, and each install running from here
+  def add_keys = ADD_WATCHES + jobs.all.select { it.running? && it.key == "spaces" }.map { "job:#{it.id}" }
 
   # Each plugin's figures for the organisation (wim's Items: its stats now), the plugins at once
   def org_figures(org) = Anfs::Concurrent.map(plugins) { it.home_figures(org.name) }.flatten(1)
@@ -271,13 +296,15 @@ module OrganizationRoutes
   end
 
   # Its sub-spaces (the root's: every space of the organisation but the root), and their list's path
+  # Add a space: /<space>/spaces/new, the ones it offers at or under it
   def org_spaces(route, org, id)
     route.get(true) do
       org_layout("Spaces", "org-spaces",
                  Views::Spaces.new(snapshot: org_snapshot("spaces", org, under: id),
                                    jobs: (jobs.latest("spaces") if may_act?), query: request.query_string,
-                                   path: Anfs.place(id, "/spaces"), org:))
+                                   path: Anfs.place(id, "/spaces"), org:, add: Anfs.place(id, "/spaces/new")))
     end
+    route.get("new") { org_layout("Add a space", "org-add", add_spaces(org, id, page: true)) }
   end
 
   # One of its spaces: the space's page (wsm show), its events beside what the plugins add. Its
@@ -418,6 +445,8 @@ module OrganizationRoutes
   # What an organisation's page follows (its page updates refresh it whole when one changes): its
   # Home every kind and plugin, a list its kind
   def org_keys(show)
+    return add_keys if show == "org-add"
+
     ORG_WATCHES.fetch(show) do
       next [*Anfs::KINDS.keys, *plugins.map(&:key)] if show == "org"
 
