@@ -111,14 +111,17 @@ module Anfs
 
     # A recording's events, in order (from: a visit's index to the next visit's, for a heat map's
     # backdrop)
+    # (read from its file each time: what is kept in memory is a recording's summary and points)
     def events(id, visit: nil)
       return [] unless (data = parsed(id))
-      return data[:events] unless visit
+
+      events = Reader.sorted(read_events(file(id)))
+      return events unless visit
 
       visits = data[:summary].visits
       return [] unless (index = visits.index { it.index == visit })
 
-      data[:events][visit...(visits[index + 1]&.index || data[:events].size)]
+      events[visit...(visits[index + 1]&.index || events.size)]
     end
 
     # The pages recorded, each with its visits (every recording's), the most visited first
@@ -149,12 +152,12 @@ module Anfs
       cached = @mutex.synchronize { @parsed[id] }
       return cached[:data] if cached && cached[:key] == key
 
-      data = Reader.new(id, read_events(path), stat.size).call
-      @mutex.synchronize { @parsed[id] = { key:, data: } }
-      data
+      read(id, path, stat.size).tap { |data| @mutex.synchronize { @parsed[id] = { key:, data: } } }
     rescue SystemCallError
       nil
     end
+
+    def read(id, path, bytes) = Reader.new(id, read_events(path), bytes).call.except(:events)
 
     def read_events(path)
       File.foreach(path).flat_map do |line|

@@ -22,12 +22,15 @@ module Anfs
     class Reader
       def initialize(id, events, bytes)
         @id = id
-        @events = events.sort_by { it["timestamp"].to_f }
+        @events = self.class.sorted(events)
         @bytes = bytes
         @visits = []
         @points = []
         @moves = []
       end
+
+      # rrweb's events in time order (a batch sent late, at a page's close, is in order again)
+      def self.sorted(events) = events.sort_by.with_index { |event, i| [event["timestamp"].to_f, i] }
 
       def call
         @events.each_with_index { |event, index| read(event, index) }
