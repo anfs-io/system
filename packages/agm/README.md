@@ -13,6 +13,7 @@ agm installation validate       # the drift, a row a harness, scope and part, th
 agm mcp ls [spec] [--all]    # the spaces' MCP servers (agm.mcp): SERVER SPACE KIND; wsm mcp apply hands them out
 agm section [--questions]    # agm's block of a new space.yml (agm: coordinator, hooks, mcp), for wsm create
 agm session ls|create        # SESSION SPACE HARNESS HOST COORDINATOR STATUS AGE (--headless, --coordinator=yes); start one here (--[no-]remote-control)
+agm session ls --host=terminal  # the live ones agm did not start (a harness run in a terminal: its start hook's record, or the coordinator's lease)
 agm session show <session>   # a session: its space, harness, host, status, whether it holds the coordinator, its Remote Control
 agm coordinator show [space] # a space's coordinator (default the space here): who holds its lease, since when
 agm coordinator claim|release # the coordinator of the space here, for this session; release never ends it

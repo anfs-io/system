@@ -129,7 +129,7 @@ _agm_headless_rows() {
     [[ "$state" != submitted || -z "$held" ]] || st="held:$held"
     # landing (04): what anfsd does for it after its harness ended, or the step it waits on
     [[ -z "$step" ]] || st="$state ($step)"
-    anfs_row "${id: -8}" "$space" "$h" headless no "$st" "$REPLY" "$id" "${space%%/*}" "$sub" "" "$rule" "$job" "$spent" "$usd" "$state" "$reason"
+    anfs_row "${id: -8}" "$space" "$h" headless no "$st" "$REPLY" "$id" "${space%%/*}" "$sub" "" "$rule" "$job" "$spent" "$usd" "$state" "$reason" false "" ""
   done < <(_ag_records)
 }
 

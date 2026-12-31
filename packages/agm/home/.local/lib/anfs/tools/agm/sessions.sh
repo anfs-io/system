@@ -201,14 +201,15 @@ complete_session() {
      _agm_sessions "$host" 2>/dev/null; then
     while IFS=$'\t' read -r f n rest; do [[ -z "$f" ]] || printf '%s\n' "$f"; done <<< "$AGM_SESS"
   fi
+  _agm_terminal_sessions 2>/dev/null && while IFS=$'\t' read -r n rest; do [[ -z "$n" ]] || printf '%s\n' "$n"; done <<< "$AGM_TERM"
   while IFS=$'\t' read -r id rest; do [[ -z "$id" ]] || printf '%s\n' "${id: -8}"; done < <(_ag_records 2>/dev/null)
   return 0
 }
 
-# The host's sessions, then the headless ones (lib/anfs/tools/agm/headless.sh); --headless: those alone. No
-# session host: the headless ones, said
+# The host's sessions, those agm did not start (terminal.sh), then the headless ones (headless.sh);
+# --headless: those alone. No session host: the others, said
 cmd_session_list() {
-  local host="" f n st cr o p h c m rcn since age now headless="${CLI_OPT[headless]:-false}"
+  local host="" f n st cr o p h c m rcn pid since age now headless="${CLI_OPT[headless]:-false}"
   AGM_SESS=""
   if ! $headless; then
     # none installed: the headless ones, said; several of one priority and the rest: _agm_host's
@@ -216,7 +217,7 @@ cmd_session_list() {
       _agm_host; host="$REPLY"
       _agm_sessions "$host"
     else
-      anfs_warn "no session host is installed (agm installation validate): the headless sessions only"
+      anfs_warn "no session host is installed (agm installation validate): those started outside agm and the headless ones only"
     fi
   fi
   now=$EPOCHSECONDS
@@ -225,8 +226,20 @@ cmd_session_list() {
       [[ -n "$f" ]] || continue
       _agm_since "$cr"; since="$REPLY" age=-
       if (( cr > 0 )); then _co_ago $(( cr / 1000 )) "$now"; age="${REPLY% ago}"; fi
-      anfs_row "$f" "$p" "${h/#-/}" "$AGM_HOST" "${c/#-/no}" "$st" "$age" "$n" "$o" "$since" "${m/#-/}" "" "" "" "" "" ""
+      anfs_row "$f" "$p" "${h/#-/}" "$AGM_HOST" "${c/#-/no}" "$st" "$age" "$n" "$o" "$since" "${m/#-/}" "" "" "" "" "" "" \
+        true "" "${rcn/#-/}"
     done <<< "$AGM_SESS"
+    # those agm did not start (terminal.sh): joined where they run
+    if ! $headless; then
+      _agm_terminal_sessions
+      while IFS=$'\t' read -r n p h cr pid c; do
+        [[ -n "$n" ]] || continue
+        _agm_since $(( cr * 1000 )); since="$REPLY"
+        _co_ago "$cr" "$now"; age="${REPLY% ago}"
+        anfs_row "$n" "$p" "${h/#-/}" terminal "${c/#-/no}" unknown "$age" "$n" "${p%%/*}" "$since" "" "" "" "" "" "" "" \
+          false "$pid" ""
+      done <<< "$AGM_TERM"
+    fi
     _agm_headless_rows "${CLI_OPT[all]:-false}"
   } | anfs_table
 }
@@ -251,12 +264,15 @@ cmd_session_show() {
       anfs_field status "$st"
       anfs_field since "$since"
       anfs_field model "${m/#-/}"
+      anfs_field attach true
       anfs_field remote_control "$( [[ "$rcn" != - ]] && echo true || echo false)"
       anfs_field remote_control_name "${rcn/#-/}"
       anfs_detail
       return 0
     done <<< "$AGM_SESS"
   fi
+  # one agm did not start, by its actor (terminal.sh)
+  _agm_terminal_row "$spec" && { _agm_terminal_show; return 0; }
   ! anfs_event_space_named "$spec" || anfs_fail_next 1 "agm coordinator show $spec" "no session $spec: $spec is a space (its coordinator: agm coordinator show $spec)"
   anfs_fail_next 1 "agm session ls" "no session $spec"
 }
@@ -267,6 +283,7 @@ cmd_session_attach() {
   local host spec="${1%/}"
   _agm_host; host="$REPLY"
   _agm_session_find "$host" "$spec" && exec "$host" attach "$REPLY"
+  _agm_terminal_refuse "$spec"
   if anfs_event_space_named "$spec"; then
     anfs_fail_next 1 "agm coordinator show $spec" "no session on $AGM_HOST holds $spec's coordinator"
   fi
@@ -279,6 +296,7 @@ cmd_session_open() {
   local host spec="${1%/}" name self
   _agm_host; host="$REPLY"
   if ! _agm_session_find "$host" "$spec"; then
+    _agm_terminal_refuse "$spec"
     ! anfs_event_space_named "$spec" || anfs_fail_next 1 "agm coordinator show $spec" "no session on $AGM_HOST holds $spec's coordinator"
     anfs_fail_next 1 "agm session ls" "no session $spec"
   fi

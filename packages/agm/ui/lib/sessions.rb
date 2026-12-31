@@ -6,12 +6,15 @@
 # status means is agm's word; only its plain words for a person are here.
 module AgmUi
   # A session (agm session list): name is the host's (stable while it lives), session its friendly
-  # name (<space>/<n>, renumbered as others end); remote_control (agm session show's) whether it
-  # was started with Remote Control on, remote_control_name its name there
+  # name (<space>/<n>, renumbered as others end); one agm did not start (a harness run in a
+  # terminal: agm's host word terminal, firefly anfs-5np6d) is named by its actor and joined where
+  # it runs, never through agm (no page, no Open in Terminal, no message box); remote_control (agm
+  # session show's) whether it was started with Remote Control on, remote_control_name its name there
   Session = Data.define(:session, :name, :space, :harness, :host, :coordinator, :status, :age, :since, :model,
                         :remote_control, :remote_control_name) do
     def coordinator? = coordinator.to_s == "yes"
     def headless? = host.to_s == "headless"
+    def terminal? = host.to_s == "terminal"
     def remote_control? = AgmUi.true?(remote_control) && !remote_control_name.to_s.empty?
   end
 
@@ -80,8 +83,9 @@ module AgmUi
 
   def state(status) = STATES.fetch(status.to_s, [status.to_s.capitalize, :mute])
 
-  # The sessions of space (its own and those under it; nil: every one), the host's only: a
-  # headless one is anfsd's, its page is elsewhere
+  # The sessions of space (its own and those under it; nil: every one), the live ones a person
+  # works with: the host's and those started in a terminal; a headless one is anfsd's, its page is
+  # elsewhere
   def sessions(result, space = nil)
     rows(result, Session).reject(&:headless?).select do |row|
       space.nil? || row.space == space || row.space.to_s.start_with?("#{space}/")

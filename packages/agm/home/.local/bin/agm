@@ -21,7 +21,9 @@
 # anfsd's files; the pause is the bus's too.
 #
 # lib/anfs/tools/agm/sessions.sh: the host's sessions' names and labels, agm session list|show|create|
-# attach|logs|wait|remove|send|watch. lib/anfs/tools/agm/headless.sh: the headless sessions in those same
+# attach|logs|wait|remove|send|watch. lib/anfs/tools/agm/terminal.sh: the sessions agm did not start
+# (a harness run in a terminal), as their start hook recorded them, and the coordinators such a
+# session holds, in session list and show. lib/anfs/tools/agm/headless.sh: the headless sessions in those same
 # commands (anfsd's records), and session create --event. lib/anfs/tools/agm/coordinator.sh: each space's
 # coordinator, a noun of its own (anfs-gptfs Q32): agm coordinator claim|release|show, agm
 # __listen (its lease, lib/anfs/lease.sh). lib/anfs/tools/agm/dispatch.sh: agm dispatch pause|resume|show,
@@ -204,35 +206,35 @@ one is needed. -n prints the plan and opens nothing" \
   --example "agm harness login claude -n" --changes
 
 cli_group session "Agent sessions: the session host's, by friendly name, and the headless ones"
-cli_cmd "session list" "The agent sessions: the session host's, and the headless ones
+cli_cmd "session list" "Agent sessions: the host's, those run in a terminal, and the headless
 
-Each session agm started on the session host (or an hc template, through agm
-session create): SESSION its friendly name (the space's path and a number, by
-start order: anfs/marketing/2), HOST the session host's, COORDINATOR yes when
-it holds its space's coordinator (agm coordinator claim), STATUS running, idle,
-blocked, exited or unknown (the host's word), AGE since its start. Then each
-headless session anfsd started with a brief for an event (its route's): SESSION
-its id's last 8, HOST headless, STATUS its state (held:rate or held:queue
-while it waits; a landing one's step), and in --json its route, job and what
-it cost in USD (spent: ~ estimated, its whole allowance). Without --all the
-headless ones not ended and those that ended in the last day. --headless: the
-headless ones alone. name (--json) is the host's (the space's id and a random
-suffix) or the headless one's whole id; agm session attach takes either, or a
-space's path for its coordinator's" \
+Each one agm started on the session host (agm session create): SESSION the
+space's path and its number by start order (anfs/marketing/2), HOST the
+host's, COORDINATOR yes when it holds its space's coordinator, STATUS running,
+idle, blocked, exited or unknown (the host's word), AGE since its start. Then
+each live one agm did not start (a harness run in a terminal: its start
+hook's record, or the coordinator's lease): SESSION its actor
+(<harness>:1a2b3c4d), HOST terminal, STATUS unknown; joined where it runs. Then
+the headless ones anfsd started (--all: those ended over a day ago too):
+SESSION its id's last 8, HOST headless, STATUS its state. --json: name (the
+host's, or the whole id), attach (agm session attach and open can join it),
+pid, remote_control_name, a headless one's route, job and cost (spent: ~
+estimated). attach takes a name, or a space's path for its coordinator's" \
   --opt "--headless: Only the headless sessions (anfsd's, each with a brief)" \
   --opt "-a --all: Every headless session, those ended long ago too" \
   --example "agm session ls" --example "agm session ls --space=anfs --coordinator=yes" --example "agm session ls --headless --all" \
-  --table "SESSION:session SPACE:space HARNESS:harness HOST:host COORDINATOR:coordinator STATUS:status AGE:age :name :org :since :model :route :job :spent :spent_usd :state :reason"
+  --table "SESSION:session SPACE:space HARNESS:harness HOST:host COORDINATOR:coordinator STATUS:status AGE:age :name :org :since :model :route :job :spent :spent_usd :state :reason :attach? :pid :remote_control_name"
 cli_cmd "session show" "One session: its space, harness, host, status and whether it holds its coordinator
 
 A session (its friendly name or the host's): its space, harness, host,
 status, whether it holds its space's coordinator, and its Remote Control (on,
-and its name: agm help harnesses). A headless one (its id
+and its name: agm help harnesses). One agm did not start (its actor, as agm
+session list gives it): HOST terminal, its process. A headless one (its id
 or the id's last 8): its record, the event and route that started it, its
 command line, its job, what it cost, its landing. A space's coordinator is agm
 coordinator show <space>. Exit 0 when found, 1 not" --arg "session" \
   --example "agm session show anfs/marketing/2 --json" --example "agm session show 0a1b2c3d" \
-  --detail "session:Session name space harness host coordinator status since model remote_control? remote_control_name pid space_id \
+  --detail "session:Session name space harness host coordinator status since model attach? remote_control? remote_control_name pid space_id \
 route event job repos[] cwd submitted started ended spent attempt held redispatch land landed[] events files approvals[] summary command event_record:Event_record"
 cli_cmd "session attach" "Join a session at your terminal (a space: its coordinator's)
 
@@ -473,6 +475,7 @@ space: nothing, exit 0" \
   --arg "event" --arg "[path]" --detail text \
   --space "space: The space (default: ANFS_SPACE, else --dir's, else the current directory's)" \
   --opt "--dir dir: The session's directory (default: the current one)" \
+  --opt "--pid pid: start: the harness's process; a session agm did not start is recorded (agm session ls)" \
   --example "agm hook run start --dir \"\$(wsm path anfs)\"" --example "agm hook run before-edit -- kernel/README.md  # in wsm cd anfs"
 
 # agm's block of a new space.yml, agm: (the space-sections contract, lib/anfs/sections.sh;
@@ -518,6 +521,8 @@ cli_standard
 
 # shellcheck source=/dev/null
 source "$ANFS_AGM_LIB_HOME/sessions.sh"
+# shellcheck source=/dev/null
+source "$ANFS_AGM_LIB_HOME/terminal.sh"
 # shellcheck source=/dev/null
 source "$ANFS_AGM_LIB_HOME/coordinator.sh"
 
@@ -1777,13 +1782,15 @@ cmd_hook_run() {
   # every job, wherever it is (the job sandbox: presence.sh)
   # shellcheck source=/dev/null
   source "$ANFS_AGM_LIB_HOME/presence.sh"
-  if [[ "$ev" == stop ]]; then _agm_presence_end; else _agm_presence_note "$dir"; fi
+  if [[ "$ev" == stop ]]; then _agm_presence_end; _agm_terminal_end; else _agm_presence_note "$dir"; fi
   if ! _agm_hook_space "${CLI_OPT[space]:-}" "$dir"; then
     [[ -z "${CLI_OPT[space]:-}" ]] || anfs_die_next "agm hook ls" "no installed space ${CLI_OPT[space]}"
     ! $json || printf '{"event":"%s","space":null,"dir":null,"decision":"none","reason":"in no installed space","text":"","actions":[]}\n' "$ev"
     return 0
   fi
   s="$REPLY"
+  # a session agm did not start, recorded at its start for agm session ls (terminal.sh)
+  [[ "$ev" != start || -z "${CLI_OPT[pid]:-}" ]] || _agm_terminal_note "$s" "$dir" "${CLI_OPT[pid]}"
   # the actions run from the space's directory (its files, its tools' active space), wherever in
   # it the session is
   dir="${AH_DIR[$s]:-$dir}"

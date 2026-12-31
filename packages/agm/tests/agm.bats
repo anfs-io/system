@@ -60,6 +60,8 @@ STUB
 
 teardown() {
   [[ -z "${SLEEPER:-}" ]] || kill "$SLEEPER" 2>/dev/null || true
+  local p
+  for p in "${LIVE[@]}"; do kill "$p" 2>/dev/null || true; done
 }
 
 agm() { run --separate-stderr "$HOME/.local/bin/agm" "$@" </dev/null; }
@@ -633,6 +635,63 @@ take() {
   agm session attach acme/mkt
   [ "$status" -eq 0 ]
   [ "$output" = "attached mktid12345-bbbb" ]
+}
+
+# --- the sessions agm did not start (lib/anfs/tools/agm/terminal.sh; firefly, anfs-5np6d) ----------------
+
+# A live process for a session's harness (its pid into REPLY), killed at teardown
+live() { sleep 300 3>&- & REPLY=$!; LIVE+=("$REPLY"); }
+
+@test "session ls: the sessions agm did not start, their start hook's records and the coordinator's lease, beside the host's; never the dead" {
+  harnesses; host; spike_spaces
+  LIVE=()
+  local R="$XDG_STATE_HOME/anfs/tools/agm/sessions" a b c
+  sess mktid12345-aaaa x org=acme space=mkt harness=h1 remote_control=acme-mkt
+  # a harness run in a terminal at the space's root: its start hook records it (--pid its process)
+  live; a="$REPLY"
+  ( cd "$SP/acme/spaces/mkt" && ANFS_ACTOR=h1:aaaa1111 "$HOME/.local/bin/agm" hook run start --pid "$a" </dev/null >/dev/null )
+  [ -f "$R/h1_aaaa1111" ] || { ls -la "$R" 2>&1; false; }
+  # another, whose process ends; one whose pid was reused (another start time): neither is listed, and their records go
+  live; b="$REPLY"
+  ( cd "$SP/acme/spaces/mkt" && ANFS_ACTOR=h1:bbbb2222 "$HOME/.local/bin/agm" hook run start --pid "$b" </dev/null >/dev/null )
+  kill "$b"; wait "$b" 2>/dev/null || true
+  printf 'h1:dddd4444\t%s\tMon Jan  1 00:00:00 2001\t1\tacme/mkt\t%s\th1\n' "$a" "$SP/acme/spaces/mkt" > "$R/h1_dddd4444"
+  # none for a session agm started, one with no --pid, or a subagent
+  ( cd "$SP/acme/spaces/mkt" && ANFS_AGM_SESSION_NAME=mktid12345-aaaa "$HOME/.local/bin/agm" hook run start --pid "$a" </dev/null >/dev/null )
+  ( cd "$SP/acme/spaces/mkt" && ANFS_ACTOR=h1:eeee5555 "$HOME/.local/bin/agm" hook run start </dev/null >/dev/null )
+  ( cd "$SP/acme/spaces/mkt" && ANFS_ACTOR=h1:aaaa1111/ffff6666 "$HOME/.local/bin/agm" hook run start --pid "$a" </dev/null >/dev/null )
+  [ "$(cd "$R" && ls | sort | tr '\n' ' ')" = "h1_aaaa1111 h1_bbbb2222 h1_dddd4444 " ]
+  # the root space's coordinator, held by a terminal session the harness's own hook made the holder, with no record
+  live; c="$REPLY"
+  ( cd "$SP/acme/spaces" && ANFS_ACTOR=h1:cccc3333 "$HOME/.local/bin/agm" coordinator claim --pid "$c" --session cccc3333-full-id --kind h1 </dev/null >/dev/null )
+  agm session ls
+  [ "$status" -eq 0 ] || { echo "$output$stderr"; false; }
+  [ "$(cut -f1-6 <<< "$output")" = $'acme/mkt/1\tacme/mkt\th1\tsh1\tno\tidle\nh1:aaaa1111\tacme/mkt\th1\tterminal\tno\tunknown\nh1:cccc3333\tacme\th1\tterminal\tyes\tunknown' ] || { echo "$output"; false; }
+  [ "$(cd "$R" && ls | tr '\n' ' ')" = "h1_aaaa1111 " ]
+  # --json: how it can be joined (attach: the host's only), its process, the host's Remote Control name
+  _ANFS_TABLE= agm --json session ls
+  [ "$(jq_ "$output" '[.[] | [.session, .attach, .pid, .remote_control_name] | map(tostring) | join(" ")]')" = "[\"acme/mkt/1 true null acme-mkt\",\"h1:aaaa1111 false $a null\",\"h1:cccc3333 false $c null\"]" ] || { echo "$output"; false; }
+  # the recorded one takes mkt's coordinator: one row, its coordinator yes
+  ( cd "$SP/acme/spaces/mkt" && ANFS_ACTOR=h1:aaaa1111 "$HOME/.local/bin/agm" coordinator claim --pid "$a" --session aaaa1111-full-id --kind h1 </dev/null >/dev/null )
+  agm session ls --host=terminal
+  [ "$(cut -f1,5 <<< "$output")" = $'h1:aaaa1111\tyes\nh1:cccc3333\tyes' ] || { echo "$output"; false; }
+  # show: its detail; attach and open refused, said
+  agm session show h1:aaaa1111
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  [[ "$output" == *"Host: terminal"* && "$output" == *"Coordinator: yes"* && "$output" == *"Pid: $a"* ]] || { echo "$output"; false; }
+  _ANFS_TABLE= agm --json session show h1:aaaa1111
+  [ "$(jq_ "$output" '[.space, .host, .attach, .pid] | map(tostring) | join(" ")')" = "\"acme/mkt terminal false $a\"" ] || { echo "$output"; false; }
+  agm session attach h1:aaaa1111
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"h1:aaaa1111 was started outside agm (its process $a): join it where it runs"* ]] || { echo "$stderr"; false; }
+  agm session open h1:aaaa1111
+  [ "$status" -eq 1 ]
+  # its stop takes the record away; its process ended, the lease's holder is no one's either
+  ( cd "$SP/acme/spaces/mkt" && ANFS_ACTOR=h1:aaaa1111 "$HOME/.local/bin/agm" hook run stop </dev/null >/dev/null )
+  [ ! -e "$R/h1_aaaa1111" ]
+  kill "$a" "$c"; wait "$a" "$c" 2>/dev/null || true
+  agm session ls
+  [ "$(cut -f1 <<< "$output")" = acme/mkt/1 ] || { echo "$output"; false; }
 }
 
 @test "session send <space>: to the session that holds its coordinator; none holds it, its outbox, flushed at the idle of the one that takes it" {

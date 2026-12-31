@@ -204,6 +204,10 @@ module Views
     class List < Phlex::HTML
       include Parts
 
+      # A session agm did not start (agm session list's host terminal): its name and where it is joined
+      TERMINAL = "Agent started in a terminal"
+      TERMINAL_HINT = "It runs in the terminal it was started in: talk to it there."
+
       def initialize(result:, sessions:, titles:, frame: true)
         @result = result
         @sessions = sessions
@@ -229,16 +233,22 @@ module Views
         ul(class: "agm-sessions m-0 flex list-none flex-col gap-2 p-0") { @sessions.each { row(it) } }
       end
 
+      # A session agm can join links to its page; one started in a terminal says where it is joined
       def row(session)
         li(class: "agm-session flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border px-3 py-2",
-           data: { session: session.name }) do
-          a(href: AgmUi::Paths.session(session.space, session.name), data: { turbo_frame: "_top" },
-            class: "font-medium underline-offset-2 hover:underline") { agent_label(session) }
+           data: { session: session.name, host: session.host }) do
+          if session.terminal?
+            span(class: "font-medium", title: session.session.to_s) { TERMINAL }
+          else
+            a(href: AgmUi::Paths.session(session.space, session.name), data: { turbo_frame: "_top" },
+              class: "font-medium underline-offset-2 hover:underline") { agent_label(session) }
+          end
           span { harness_title(session.harness, @titles) }
           state(session.status)
           span(class: "text-xs #{TERM}") { "started #{session.age} ago" } unless session.age.to_s.empty?
           span(class: "text-xs #{TERM}") { "in #{session.space}" }
           span(class: "text-xs #{TERM}") { "the space's coordinator" } if session.coordinator?
+          span(class: "agm-where w-full text-xs #{TERM}") { TERMINAL_HINT } if session.terminal?
         end
       end
     end

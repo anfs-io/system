@@ -144,18 +144,30 @@ class AgmSessionsTest < PluginTest
     frame "/mine/marketing/sessions", "agm-sessions"
 
     assert_predicate last_response, :ok?
-    assert_equal %w[mktid12345-aaaa], body.scan(/data-session="([^"]+)"/).flatten
+    assert_equal %w[mktid12345-aaaa h1:aaaa1111], body.scan(/data-session="([^"]+)"/).flatten
     assert_has body, '<turbo-frame id="agm-sessions"', ">Agent 1<", "Harness One", "Waiting for you",
                'href="/mine/marketing/sessions/mktid12345-aaaa"', "started 4m ago"
     frame "/mine/sessions", "agm-sessions"
 
-    assert_equal %w[mktid12345-aaaa acmeid1234-bbbb], body.scan(/data-session="([^"]+)"/).flatten
+    assert_equal %w[mktid12345-aaaa acmeid1234-bbbb h1:aaaa1111], body.scan(/data-session="([^"]+)"/).flatten
     assert_has body, "Working"
     fixtures["agm.session.list"] = []
     plugin_app_changed!
     frame "/mine/marketing/sessions", "agm-sessions"
 
     assert_has body, "No agents are running here yet. Launch one to get started."
+  end
+
+  test "a space's sessions: one started in a terminal (its coordinator), never linked, said where it is joined" do
+    frame "/mine/marketing/sessions", "agm-sessions"
+
+    item = body[%r{<li [^>]*data-session="h1:aaaa1111".*?</li>}m]
+
+    assert item, body
+    assert_has item, 'data-host="terminal"', ">Agent started in a terminal<", "Harness One", ">Running<",
+               "started 10m ago", "coordinator", "talk to it there", 'title="h1:aaaa1111"'
+    refute_includes item, "href="
+    refute_includes body, "No agents are running here yet"
   end
 
   test "Agents: every session on this host (Admin's), each linked to its space's page" do
