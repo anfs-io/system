@@ -31,6 +31,12 @@ image's current build (a fresh disk). Its settings (`pmm help resource`): `image
 `user`, `gui`, `provision:` (steps run after its first up, again with `pmm apply`) and
 `user_data` (its first boot, below).
 
+The pid pmm records for a running machine is trusted only while it is the machine's own process:
+qemu (`qemu-system-*`, its QMP socket in its arguments) or tart (`tart run` of its VM), recorded
+since this host booted (`sysctl kern.boottime` on macOS, `btime` in Linux's `/proc/stat`). Any
+other pid (the host rebooted and the number is another process's) is a stale record: removed, the
+machine read as stopped, and nothing signalled.
+
 ## Projects
 
 A directory with a `pmm.yml` is a project, in Compose's shape: `machines:` as Compose's

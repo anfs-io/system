@@ -114,6 +114,26 @@ pid_alive() {
   [[ -n "${1:-}" ]] && kill -0 "$1" 2>/dev/null
 }
 
+# When this host booted, in seconds since the epoch; nothing when it cannot be read. macOS's
+# kern.boottime ("{ sec = 1794274449, usec = ... } ..."), Linux's btime in /proc/stat.
+# _PMM_BOOT_TIME stands in for it (tests)
+host_boot_time() {
+  local v
+  if [[ -n "${_PMM_BOOT_TIME:-}" ]]; then echo "$_PMM_BOOT_TIME"; return 0; fi
+  case "$(uname -s)" in
+    Darwin) v=$(sysctl -n kern.boottime 2>/dev/null) || return 0
+            [[ "$v" =~ sec\ =\ ([0-9]+) ]] && echo "${BASH_REMATCH[1]}" ;;
+    *) awk '$1 == "btime" { print $2; exit }' /proc/stat 2>/dev/null || true ;;
+  esac
+  return 0
+}
+
+# A file's modification time, in seconds since the epoch (GNU stat, else BSD's)
+file_mtime() { stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || true; }
+
+# A process's command line, whole (ps -ww: never cut at the terminal's width); nothing when it is gone
+pid_args() { ps -ww -o args= -p "$1" 2>/dev/null || true; }
+
 # Human-readable size of a file
 file_size() {
   [[ -e "$1" ]] || { echo "-"; return; }

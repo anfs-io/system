@@ -12,13 +12,40 @@
 mach_sock() { echo "$(sock_dir)/$(mach_flat "$1").qmp"; }
 mach_ga()   { echo "$(sock_dir)/$(mach_flat "$1").ga"; }
 
-# True when <name> is running (a dead record is pruned)
+# True when <name> is running; a stale record is pruned (mach_pid_own)
 mach_running() {
   local r
   r=$(run_dir "$1")
   [[ -f "$r/pid" ]] || return 1
-  pid_alive "$(cat "$r/pid")" && return 0
+  mach_pid_own "$1" && return 0
   name_dir_rm "$ANFS_PMM_STATE_HOME/run" "$1"
+  return 1
+}
+
+# True when the pid in <name>'s record is that machine's own process, and so may be signalled
+# (anfs-epnzw): written since this host booted (an older one is another boot's number, which any
+# process may have now), alive, and its command the hypervisor naming the machine: qemu
+# (qemu-system-*) with the machine's QMP socket, or tart (the process that runs the machine on
+# Apple's Virtualization framework) with the machine's VM. Anything else is a stale record.
+mach_pid_own() {
+  local name="$1" r pid booted written args cmd
+  r=$(run_dir "$name")
+  pid=$(cat "$r/pid" 2>/dev/null) || return 1
+  [[ "$pid" =~ ^[1-9][0-9]*$ ]] || return 1
+  booted=$(host_boot_time) written=$(file_mtime "$r/pid")
+  if [[ -n "$booted" && -n "$written" ]] && (( written < booted )); then
+    anfs_debug "$name: its pid file is older than this boot: stale"
+    return 1
+  fi
+  pid_alive "$pid" || return 1
+  args=$(pid_args "$pid")
+  cmd="${args%% *}" cmd="${cmd##*/}"
+  if [[ "$(cat "$r/backend" 2>/dev/null)" == tart ]]; then
+    [[ "$cmd" == tart && " $args " == *" $(tart_vm "$name") "* ]] && return 0
+  else
+    [[ "$cmd" == qemu-system-* && "$args" == *"unix:$(mach_sock "$name"),"* ]] && return 0
+  fi
+  anfs_debug "$name: pid $pid is not its machine (${args:-no command}): stale"
   return 1
 }
 
@@ -47,7 +74,10 @@ mach_stop() {
   local name="$1" r ip
   r=$(run_dir "$name")
   [[ -d "$r" ]] || return 0
-  if [[ "$(cat "$r/backend" 2>/dev/null)" == tart ]]; then
+  # a record whose pid is not the machine's (mach_pid_own) is gone: nothing is signalled
+  if ! mach_running "$name"; then
+    :
+  elif [[ "$(cat "$r/backend" 2>/dev/null)" == tart ]]; then
     BOOT_USER=$(state_get "$name" .boot.user) BOOT_PW=$(state_get "$name" .boot.password)
     ip=$(tart ip "$(tart_vm "$name")" --wait 10 2>/dev/null || cat "$r/ip")
     _tart_shutdown "$(tart_vm "$name")" "$(cat "$r/pid")" "$(cat "$r/key")" "$ip"

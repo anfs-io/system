@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # tart, as far as pmm's machines and its image list use it: a VM is a file in $TART_STUB holding its state
 # (running or stopped). `run` runs until killed or stopped, as the real one does.
+# run's process is named tart, as pmm checks a machine's pid is (mach_pid_own): this script again,
+# its argv[0] tart
+[[ "${1:-}" != run || -n "${_TART_STUB_RUN:-}" ]] || _TART_STUB_RUN=1 exec -a tart bash "$0" "$@"
 echo "tart $*" >> "$PMM_CALLS"
 cmd="$1"; shift
 case "$cmd" in

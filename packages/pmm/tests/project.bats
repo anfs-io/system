@@ -451,6 +451,10 @@ lab-zed source/lab" ]
   mkdir -p "$ANFS_PMM_STATE_HOME/run/${old%/*}"
   mv "$ANFS_PMM_STATE_HOME/run/app/web" "$ANFS_PMM_STATE_HOME/run/$old"
   rmdir "$ANFS_PMM_STATE_HOME/run/app"
+  # and its qemu, started under that name (its QMP socket: mach_pid_own)
+  kill "$(cat "$ANFS_PMM_STATE_HOME/run/$old/pid")"
+  (exec -a "qemu-system-aarch64 -qmp unix:$(mach_sock "$old"),server=on,wait=off" sleep 300) >/dev/null 2>&1 &
+  echo $! > "$ANFS_PMM_STATE_HOME/run/$old/pid"
   mkdir -p "$MACHINES/${old%/*}"
   mv "$MACHINES/app/web" "$MACHINES/$old"
   rmdir "$MACHINES/app"

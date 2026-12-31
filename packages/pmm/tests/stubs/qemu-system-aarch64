@@ -2,16 +2,18 @@
 # --version: what nested_check reads (PMM_STUB_QEMU_VERSION)
 [[ "${1:-}" != --version ]] || { echo "QEMU emulator version ${PMM_STUB_QEMU_VERSION:-11.1.4}"; exit 0; }
 # The installer (-kernel) "powers off" at once; a disk boot runs until killed, as a VM would
+# Its process is named for qemu, with qemu's arguments (exec -a), as pmm checks a machine's pid
+# is (mach_pid_own)
 echo "qemu-system-aarch64 $*" >> "$PMM_CALLS"
 for a; do [[ "$a" == -kernel ]] && exit "${PMM_STUB_INSTALL_RC:-0}"; done
 for a; do
   if [[ "$a" == -daemonize ]]; then
     pidfile=""; prev=""
     for b; do [[ "$prev" == -pidfile ]] && pidfile="$b"; prev="$b"; done
-    sleep 300 >/dev/null 2>&1 &
+    (exec -a "qemu-system-aarch64 $*" sleep 300) >/dev/null 2>&1 &
     echo $! > "$pidfile"
     exit 0
   fi
 done
 echo $$ > "$BATS_TEST_TMPDIR/qemu.pid"
-exec sleep 300
+exec -a "qemu-system-aarch64 $*" sleep 300

@@ -95,7 +95,8 @@ EOF
 
 @test "migrate --check: refused while a machine runs, the stop said" {
   mkdir -p "$ANFS_PMM_STATE_HOME/run/web1"
-  sleep 30 &
+  # its qemu, as pmm knows a machine's process (mach_pid_own: qemu, with its QMP socket)
+  (exec -a "qemu-system-aarch64 -qmp unix:$(mach_sock web1),server=on,wait=off" sleep 30) >/dev/null 2>&1 &
   echo $! > "$ANFS_PMM_STATE_HOME/run/web1/pid"
   run --separate-stderr "$PMM" __migrate --check </dev/null
   kill %1 2>/dev/null || true
