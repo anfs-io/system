@@ -3036,15 +3036,32 @@ cmd___detached() {
 # The versions, into REPLY: the API's (version: anfs's release, else anfs/core's own; the contract
 # an SDK checks, rpc.discover's info.version), anfs's, the release's and each installed tool's
 _rpc_versions() {
-  local t v out="" release=null line
+  local t v out="" release=null line dir max
+  local -a ts=()
   [[ -n "$CLI_VERSION" ]] || cli_package_version
+  # each tool's --version side by side, at most a CPU's worth at once; read back in order
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/anfs-versions.$$.XXXXXX")
+  max=$(getconf _NPROCESSORS_ONLN 2>/dev/null) && [[ "$max" =~ ^[1-9][0-9]*$ ]] || max=4
   for t in $ANFS_TOOLS; do
     anfs_tool_bin "$t"
-    [[ -x "$REPLY" ]] || continue
-    v=$(ANFS_LOG=off "$REPLY" --version </dev/null 2>/dev/null) || continue
+    [[ -x "$REPLY" ]] && ts+=("$t")
+  done
+  (
+    n=0
+    for t in "${ts[@]}"; do
+      if (( n >= max )); then wait -n || true; else n=$((n + 1)); fi
+      anfs_tool_bin "$t"
+      { ANFS_LOG=off "$REPLY" --version </dev/null 2>/dev/null > "$dir/$t.v" && mv -f "$dir/$t.v" "$dir/$t"; } &
+    done
+    wait
+  ) || true
+  for t in "${ts[@]}"; do
+    [[ -f "$dir/$t" ]] || continue
+    v=$(<"$dir/$t")
     _rpc_str "${v##* }"
     out+=",\"$t\":$REPLY"
   done
+  rm -rf "$dir"
   # anfsd (anfs/anfsd's pinned binary, or a build: "dev"), when installed
   anfs_tool_bin anfsd
   if [[ -x "$REPLY" ]] && v=$("$REPLY" version </dev/null 2>/dev/null) && [[ -n "$v" ]]; then
@@ -3135,6 +3152,14 @@ _rpc_pkg_source() {
   REPLY=""
 }
 
+# The package of tool <tool>'s executable <exe> into REPLY: ppm's tracker's, else a declared
+# tool's package; empty for none
+_rpc_tool_pkg() {
+  _rpc_owners
+  REPLY=${RPC_OWNER[$2]:-}
+  [[ -z "$1" || "$1" == anfs || -z "${RPC_DECL[$1]:-}" ]] || REPLY=${REPLY:-${RPC_DECL[$1]}}
+}
+
 # One tool's schema (JSON on stdin) as discover's methods (an array's members), into REPLY, and
 # its entry of x-anfs-tools into RPC_TOOL_ENTRY ("<name>":{...}): each method with the API's
 # streaming, its tool, package and source; what is refused left out.
@@ -3143,9 +3168,7 @@ _rpc_discover_tool() {
   local tool="$1" exe="$2" skip="" json pkg src
   [[ "$tool" != anfs ]] || skip="rpc ${!ANFS_TOOL_OF[*]} ${!ANFS_FROM_PACKAGE[*]}"
   json=$(cat)
-  _rpc_owners
-  pkg=${RPC_OWNER[$exe]:-}
-  [[ -z "$tool" || "$tool" == anfs || -z "${RPC_DECL[$tool]:-}" ]] || pkg=${pkg:-${RPC_DECL[$tool]}}
+  _rpc_tool_pkg "$tool" "$exe"; pkg=$REPLY
   _rpc_pkg_source "$pkg"; src="$REPLY"
   RPC_TOOL_ENTRY=$(PKG="$pkg" SRC="$src" yq -p json -o json -I0 '{.tool: {"summary": (.summary | select(. != "") // null),
       "description": (.description | select(. != "") // null), "version": (.version // null),
@@ -3208,51 +3231,202 @@ _rpc_discover_by() {
   _rpc_result "$doc"
 }
 
+# --- Each tool's __schema: at once, and kept by what changes it -------------------------------
+#
+# rpc.discover runs each tool's __schema (a bash process loading its libraries, ~0.5 s each) and
+# makes its methods of it (_rpc_discover_tool): side by side, at most a CPU's worth at once. Both
+# are kept in anfs's cache directory (the paths register's tool cache, <cache>/schemas/<name>: the
+# schema; <name>.entry: its methods and x-anfs-tools entry) beside their key: the stamps (mtime,
+# ctime, size, inode) of what the schema is built from, the executable (its links followed), its
+# package's package.yml and everything it ships in .local/lib, its <tool>.d extensions, every
+# file of core's libraries (cli.sh, methods.sh, the verbs ...), the kinds register's cache and
+# ppm's tracker (an install, upgrade or remove), ANFS_LIB and ANFS_PACKAGE_ROOT; an entry's key adds
+# what its methods are made with (this script, the tool's package, source and served methods).
+# anfs's own methods (this process's cli_methods) are kept the same way, by this script's stamp
+# and the commands it takes from packages. A key that differs is made again; one that cannot be
+# read (a file gone) is made and nothing kept. Under ANFS_JOB (a job's copies run instead) nothing
+# is kept: every __schema runs, at once still.
+
+# The stamps of files into REPLY, one line each: mtime ctime size inode path (links followed)
+_rpc_stamps() {
+  REPLY=""
+  (( $# )) || return 0
+  if [[ -z "${_RPC_STAT:-}" ]]; then
+    if [[ "$(stat -L -c '%.9Y' / 2>/dev/null)" =~ ^[0-9]+\.[0-9]+$ ]]; then _RPC_STAT=gnu9
+    elif stat -L -c '%Y' / >/dev/null 2>&1; then _RPC_STAT=gnu
+    else _RPC_STAT=bsd; fi
+  fi
+  case "$_RPC_STAT" in
+    gnu9) REPLY=$(stat -L -c '%.9Y %.9Z %s %i %n' -- "$@" 2>/dev/null) ;;
+    gnu) REPLY=$(stat -L -c '%Y %Z %s %i %n' -- "$@" 2>/dev/null) ;;
+    *) REPLY=$(stat -L -f '%Fm %Fc %z %i %N' -- "$@" 2>/dev/null) ;;
+  esac
+}
+
+# The files under directories (links followed), one per line, sorted, into REPLY; none, empty
+_rpc_files_under() {
+  local d
+  local -a dirs=()
+  for d; do [[ -d "$d" ]] && dirs+=("$d"); done
+  REPLY=""
+  (( ${#dirs[@]} )) || return 0
+  # a link that loops or dangles is left out, the rest kept
+  REPLY=$(find -L "${dirs[@]}" -type f 2>/dev/null | LC_ALL=C sort) || true
+}
+
+# What every key shares, into RPC_SCHEMA_KEY0 (empty: keep nothing), and this script's stamp into
+# RPC_SCHEMA_SELF; the cache's directory into RPC_SCHEMA_DIR
+_rpc_schema_prep() {
+  RPC_SCHEMA_KEY0="" RPC_SCHEMA_SELF="" RPC_SCHEMA_DIR=""
+  [[ -z "${ANFS_JOB:-}" ]] || return 0
+  anfs_path_reply tool cache tool=anfs 2>/dev/null || return 0
+  local dir="$REPLY/schemas" state="${ANFS_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/anfs}" tracker key
+  local -a files=()
+  _rpc_ppm; ppm_installed_watch; tracker=$REPLY
+  _rpc_files_under "${_CLI_LIB%/*}" "$tracker"
+  [[ -z "$REPLY" ]] || mapfile -t files <<< "$REPLY"
+  [[ ! -f "$state/kinds/declared" ]] || files+=("$state/kinds/declared")
+  [[ ! -d "$tracker" ]] || files+=("$tracker")
+  _rpc_stamps "${files[@]}" && [[ -n "$REPLY" ]] || return 0
+  key="v1 lib=${ANFS_LIB:-} root=${ANFS_PACKAGE_ROOT:-}"$'\n'"$REPLY"
+  _rpc_stamps "${BASH_SOURCE[0]}" && [[ -n "$REPLY" ]] || return 0
+  RPC_SCHEMA_SELF=$REPLY RPC_SCHEMA_KEY0=$key RPC_SCHEMA_DIR=$dir
+}
+
+# The key of tool <name>'s schema (executable <path>; none: anfs's own) into REPLY; empty: keep
+# nothing
+# Usage: _rpc_schema_key <name> [<path>]
+_rpc_schema_key() {
+  local name="$1" path="${2:-}" real="${2:-}" l root n
+  local -a files=()
+  REPLY=""
+  [[ -n "${RPC_SCHEMA_KEY0:-}" ]] || return 0
+  if [[ -z "$path" ]]; then
+    REPLY="$RPC_SCHEMA_KEY0"$'\n'"self=$RPC_SCHEMA_SELF"
+    for n in $(printf '%s\n' "${!ANFS_FROM_PACKAGE[@]}" | sort); do REPLY+=$'\n'"from $n=${ANFS_FROM_PACKAGE[$n]}"; done
+    for n in $(printf '%s\n' "${!ANFS_TOOL_OF[@]}" | sort); do REPLY+=$'\n'"of $n=${ANFS_TOOL_OF[$n]}"; done
+    return 0
+  fi
+  while [[ -L "$real" ]]; do
+    l=$(readlink "$real") || break
+    case "$l" in /*) real=$l ;; *) real=${real%/*}/$l ;; esac
+  done
+  files=("$real")
+  if [[ "$real" == */home/.local/bin/* ]]; then
+    root=${real%/home/.local/bin/*}
+    [[ ! -f "$root/package.yml" ]] || files+=("$root/package.yml")
+    _rpc_files_under "$root/home/.local/lib"
+    [[ -z "$REPLY" ]] || mapfile -t -O "${#files[@]}" files <<< "$REPLY"
+  fi
+  _rpc_files_under "$_ANFS_LIB_LOCAL/$name.d" ${ANFS_PACKAGE_ROOT:+"$ANFS_PACKAGE_ROOT/.local/lib/$name.d"}
+  [[ -z "$REPLY" ]] || mapfile -t -O "${#files[@]}" files <<< "$REPLY"
+  _rpc_stamps "${files[@]}" && [[ -n "$REPLY" ]] || { REPLY=""; return 0; }
+  REPLY="$RPC_SCHEMA_KEY0"$'\n'"path=$path"$'\n'"$REPLY"
+}
+
+# The value kept in cache file <name> under key <key>, into REPLY (its lines); fails when there is
+# none or its key differs
+_rpc_cache_get() {
+  local f="$RPC_SCHEMA_DIR/$1" k="" v=""
+  [[ -n "$2" && -f "$f" ]] || return 1
+  { IFS= read -r -d $'\x1e' k; IFS= read -r -d '' v; } < "$f" || true
+  [[ "$k" == "$2" && -n "$v" ]] || return 1
+  REPLY=$v
+}
+
+# Keep <value> in cache file <name> under key <key> (written whole, then moved into place)
+_rpc_cache_put() {
+  local f="$RPC_SCHEMA_DIR/$1"
+  [[ -n "$2" ]] && mkdir -p "$RPC_SCHEMA_DIR" 2>/dev/null || return 0
+  { printf '%s\x1e%s' "$2" "$3" > "$f.$BASHPID" && mv -f "$f.$BASHPID" "$f"; } 2>/dev/null ||
+    rm -f "$f.$BASHPID" 2>/dev/null || true
+}
+
+# One tool's methods and its x-anfs-tools entry, two lines into file <out> (none: no schema);
+# <path> empty is anfs's own, this process's
+# Usage: _rpc_discover_one <out> <tool> <name> [<path>]
+_rpc_discover_one() {
+  local out="$1" tool="$2" name="$3" path="${4:-}" json key ekey="" pkg src
+  _rpc_schema_key "$name" "$path"; key=$REPLY
+  if [[ -n "$key" ]]; then
+    _rpc_tool_pkg "$tool" "$name"; pkg=$REPLY
+    _rpc_pkg_source "$pkg"; src=$REPLY
+    _rpc_served_of "$pkg"
+    ekey="$key"$'\n'"entry tool=$tool pkg=$pkg src=$src served=$REPLY self=$RPC_SCHEMA_SELF"
+    [[ "$tool" != anfs ]] || ekey+=" skip=$(printf '%s\n' "${!ANFS_TOOL_OF[@]}" "${!ANFS_FROM_PACKAGE[@]}" | sort | paste -sd' ' -)"
+    if _rpc_cache_get "$name.entry" "$ekey"; then
+      printf '%s' "$REPLY" > "$out"
+      return 0
+    fi
+  fi
+  if [[ -z "$path" ]]; then
+    json=$(cli_methods)
+  elif _rpc_cache_get "$name" "$key"; then
+    json=${REPLY%$'\n'}
+  else
+    json=$(ANFS_LOG=off "$path" __schema </dev/null 2>/dev/null) && [[ "$json" == '{'* ]] || return 0
+    _rpc_cache_put "$name" "$key" "$json"$'\n'
+  fi
+  _rpc_discover_tool "$tool" "$name" <<< "$json"
+  printf '%s\n%s\n' "$REPLY" "$RPC_TOOL_ENTRY" > "$out"
+  _rpc_cache_put "$name.entry" "$ekey" "$REPLY"$'\n'"$RPC_TOOL_ENTRY"$'\n'
+}
+
 # Usage: _rpc_discover [<tool>...]: only those tools' methods (a method's first word: anfs for the
 # API's own and anfs's, rpc.discover's too); none, every tool's
 _rpc_discover() {
-  local methods="" t json f name version tools="" builtins pkg src only=" ${1:-} "
+  local methods="" t f name version tools="" builtins pkg src only=" ${1:-} " i m e dir max
+  local -a e_tool=() e_name=() e_path=()
   declare -F cli_methods >/dev/null || source "$_CLI_LIB/methods.sh"
   _rpc_declared
   # anfs's validate family is declared on first use (cli.sh): its methods are anfs's too
   [[ -z "${_CLI_VALIDATE_SUBS:-}" ]] || _cli_validate_subs
+  # what each tool's entry reads, read once here, before the tools are asked side by side
+  _rpc_owners; _rpc_served
+  [[ " ${RPC_OWNER[*]} ${RPC_DECL[*]} " != */* ]] || gitsrc_collect || true
   if [[ "$only" == "  " || "$only" == *" anfs "* ]]; then
-    _rpc_discover_tool anfs anfs < <(cli_methods)
-    methods=$REPLY tools=$RPC_TOOL_ENTRY
-    # the API's own methods are anfs's
-    _rpc_builtins; builtins=$REPLY
-    pkg=${RPC_OWNER[anfs]:-}
-    _rpc_pkg_source "$pkg"; src="$REPLY"
-    if [[ -n "$pkg" ]]; then _rpc_str "$pkg"; pkg=$REPLY; else pkg=null; fi
-    if [[ -n "$src" ]]; then _rpc_str "$src"; src=$REPLY; else src=null; fi
-    builtins=${builtins//',"x-anfs-grant":'/',"x-anfs-tool":"anfs","x-anfs-package":'"$pkg"',"x-anfs-source":'"$src"',"x-anfs-stability":"experimental","x-anfs-grant":'}
-    methods="$builtins${methods:+,$methods}"
+    e_tool+=(anfs) e_name+=(anfs) e_path+=("")
     for name in $(printf '%s\n' "${!ANFS_FROM_PACKAGE[@]}" | sort); do
       f=${ANFS_FROM_PACKAGE[$name]}
-      json=$(ANFS_LOG=off "$f" __schema </dev/null 2>/dev/null) && [[ "$json" == '{'* ]] || continue
-      _rpc_discover_tool anfs "${f##*/}" <<< "$json"
-      [[ -z "$REPLY" ]] || methods+="${methods:+,}$REPLY"
-      [[ -z "$RPC_TOOL_ENTRY" ]] || tools+="${tools:+,}$RPC_TOOL_ENTRY"
+      e_tool+=(anfs) e_name+=("${f##*/}") e_path+=("$f")
     done
   fi
-  for t in $ANFS_TOOLS; do
+  for t in $ANFS_TOOLS $(printf '%s\n' "${!RPC_DECL[@]}" | sort); do
     [[ "$only" == "  " || "$only" == *" $t "* ]] || continue
     anfs_tool_bin "$t"
     [[ -x "$REPLY" ]] || continue
-    json=$(ANFS_LOG=off "$REPLY" __schema </dev/null 2>/dev/null) && [[ "$json" == '{'* ]] || continue
-    _rpc_discover_tool "$t" "$t" <<< "$json"
-    [[ -z "$REPLY" ]] || methods+="${methods:+,}$REPLY"
-    [[ -z "$RPC_TOOL_ENTRY" ]] || tools+="${tools:+,}$RPC_TOOL_ENTRY"
+    e_tool+=("$t") e_name+=("$t") e_path+=("$REPLY")
   done
-  for t in $(printf '%s\n' "${!RPC_DECL[@]}" | sort); do
-    [[ "$only" == "  " || "$only" == *" $t "* ]] || continue
-    anfs_tool_bin "$t"
-    [[ -x "$REPLY" ]] || continue
-    json=$(ANFS_LOG=off "$REPLY" __schema </dev/null 2>/dev/null) && [[ "$json" == '{'* ]] || continue
-    _rpc_discover_tool "$t" "$t" <<< "$json"
-    [[ -z "$REPLY" ]] || methods+="${methods:+,}$REPLY"
-    [[ -z "$RPC_TOOL_ENTRY" ]] || tools+="${tools:+,}$RPC_TOOL_ENTRY"
+  # each tool's entry side by side, at most a CPU's worth at once; read back in this order
+  _rpc_schema_prep
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/anfs-discover.$$.XXXXXX")
+  max=$(getconf _NPROCESSORS_ONLN 2>/dev/null) && [[ "$max" =~ ^[1-9][0-9]*$ ]] || max=4
+  (
+    n=0
+    for i in "${!e_tool[@]}"; do
+      if (( n >= max )); then wait -n || true; else n=$((n + 1)); fi
+      _rpc_discover_one "$dir/$i" "${e_tool[$i]}" "${e_name[$i]}" "${e_path[$i]}" &
+    done
+    wait
+  ) || true
+  for i in "${!e_tool[@]}"; do
+    m="" e=""
+    [[ ! -f "$dir/$i" ]] || { IFS= read -r m; IFS= read -r e; } < "$dir/$i" || true
+    if [[ "$i" == 0 && -z "${e_path[0]}" ]]; then
+      # anfs's own, the API's own methods (anfs's) before them
+      _rpc_builtins; builtins=$REPLY
+      pkg=${RPC_OWNER[anfs]:-}
+      _rpc_pkg_source "$pkg"; src="$REPLY"
+      if [[ -n "$pkg" ]]; then _rpc_str "$pkg"; pkg=$REPLY; else pkg=null; fi
+      if [[ -n "$src" ]]; then _rpc_str "$src"; src=$REPLY; else src=null; fi
+      builtins=${builtins//',"x-anfs-grant":'/',"x-anfs-tool":"anfs","x-anfs-package":'"$pkg"',"x-anfs-source":'"$src"',"x-anfs-stability":"experimental","x-anfs-grant":'}
+      methods="$builtins${m:+,$m}" tools=$e
+      continue
+    fi
+    [[ -z "$m" ]] || methods+="${methods:+,}$m"
+    [[ -z "$e" ]] || tools+="${tools:+,}$e"
   done
+  rm -rf "$dir"
   _rpc_versions
   version=${REPLY#\{\"version\":} version=${version%%,*}
   # checked by both callers (anfs rpc, __rpctable)

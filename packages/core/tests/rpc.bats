@@ -890,6 +890,56 @@ SH
   [[ "$(q '[.discover.methods[].name] | join(" ")')" != *rpctable* ]]
 }
 
+@test "rpc.discover: each tool's __schema kept by its stamps (the register's cache): asked again, none runs; a changed tool's runs again; the document the same" {
+  mapped_tool
+  # pcm counts its __schema calls
+  sed -i.bak '2a\
+[[ "${1:-}" != __schema ]] || echo x >> "'"$BATS_TEST_TMPDIR"'/schemas"' "$BIN/pcm"
+  calls() { [[ -f "$BATS_TEST_TMPDIR/schemas" ]] && wc -l < "$BATS_TEST_TMPDIR/schemas" | tr -d ' ' || echo 0; }
+  first=$("$ANFS" __rpctable)
+  [ "$(calls)" = 1 ]
+  [ -f "$HOME/.cache/anfs/tools/anfs/schemas/pcm" ]
+  [ -f "$HOME/.cache/anfs/tools/anfs/schemas/pcm.entry" ]
+  second=$("$ANFS" __rpctable)
+  [ "$(calls)" = 1 ]
+  [ "$second" = "$first" ]
+  run rpc <<<"$(req rpc.discover)"
+  [ "$(calls)" = 1 ]
+  [[ "$output" == '{"jsonrpc":"2.0","id":1,"result":{"openrpc":'*'"name":"pcm.list"'* ]]
+  # a changed tool: its schema made again
+  sed -i.bak 's/^cli_standard$/cli_cmd restart "Stop, then start" --arg "service"\n&/' "$BIN/pcm"
+  third=$("$ANFS" __rpctable)
+  [ "$(calls)" = 2 ]
+  [[ "$third" == *'"name":"pcm.restart"'* ]]
+  [ "$("$ANFS" __rpctable)" = "$third" ]
+  [ "$(calls)" = 2 ]
+  # a changed library (core's, the test's distro: stub_distro): every tool's made again
+  echo '# more' > "$BATS_TEST_TMPDIR/distro/lib/more.sh"
+  [ "$("$ANFS" __rpctable)" = "$third" ]
+  [ "$(calls)" = 3 ]
+  # nothing kept: the same document made from every tool
+  rm -rf "$HOME/.cache/anfs/tools/anfs/schemas"
+  [ "$("$ANFS" __rpctable)" = "$third" ]
+  [ "$(calls)" = 4 ]
+}
+
+@test "rpc.discover: the tools' __schema run side by side, not one after another" {
+  (( $(getconf _NPROCESSORS_ONLN) > 1 )) || skip "one CPU: one at a time"
+  mapped_tool
+  sed 's/CLI_TOOL=pcm /CLI_TOOL=pmm /' "$BIN/pcm" > "$BIN/pmm"; chmod +x "$BIN/pmm"
+  # each, asked for its schema, waits up to 5 s for the other to have been asked
+  local t o
+  for t in pcm pmm; do
+    o=pmm; [[ "$t" == pcm ]] || o=pcm
+    sed -i.bak '2a\
+if [[ "${1:-}" == __schema ]]; then touch "'"$BATS_TEST_TMPDIR/$t"'.asked"; for _i in $(seq 50); do [[ -f "'"$BATS_TEST_TMPDIR/$o"'.asked" ]] \&\& break; sleep 0.1; done; [[ -f "'"$BATS_TEST_TMPDIR/$o"'.asked" ]] \&\& echo saw > "'"$BATS_TEST_TMPDIR/$t"'.saw"; fi' "$BIN/$t"
+  done
+  json=$("$ANFS" __rpctable)
+  [[ "$json" == *'"name":"pcm.list"'* && "$json" == *'"name":"pmm.list"'* ]]
+  [ -f "$BATS_TEST_TMPDIR/pcm.saw" ]
+  [ -f "$BATS_TEST_TMPDIR/pmm.saw" ]
+}
+
 @test "rpc.discover: each method's tool, package and source (ppm's tracker), each tool's summary, an action's Messages" {
   mapped_tool
   # the organisation anfs, its source anfs/kernel holding both packages
