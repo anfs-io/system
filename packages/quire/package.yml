@@ -10,7 +10,7 @@ categories: [ai]
 depends:
   - core
 # ~/.local/share/anfs/tools/quire is one link: the document types' data (<type>.schema.yml,
-# <type>.yml: item, report), read by quire's command beside it, never by another package (it
+# <type>.yml: item, document), read by quire's command beside it, never by another package (it
 # reads quire show --json)
 links: [.local/share/anfs/tools/quire/]
 meta:

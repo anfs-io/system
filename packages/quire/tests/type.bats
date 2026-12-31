@@ -115,22 +115,14 @@ setup() { quire_setup; }
   (( best < 2000 ))
 }
 
-@test "quire show report: the report type from its two files, no kinds and no workflow; its schema whole" {
-  run --separate-stderr quire show report --json
-  [ "$status" -eq 0 ]
-  [ -z "$stderr" ]
-  local j="$output"
-  [ "$(jq -c '[.name, .title, .version, .kinds, .default_kind, .states, .default_state, .categories, .tags, .capabilities]' <<< "$j")" = \
-    '["report","Report",1,[],null,[],null,[],[],{}]' ]
-  [ "$(jq -c '.fields' <<< "$j")" = "$(schema_json report | jq -c '.properties | keys_unsorted')" ]
-  [ "$(jq -cS '.schema' <<< "$j")" = "$(schema_json report | jq -cS .)" ]
+@test "quire show report: no type of its own (Quire 3: a report is the document type's kind report)" {
   run --separate-stderr quire show report
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"one of document, item"* ]]
+  run --separate-stderr quire show --kind report --json
   [ "$status" -eq 0 ]
-  [[ "$output" == $'Name: report\nTitle: Report\nVersion: 1\nDescription: '* ]]
-  [[ "$output" != *Kinds:* && "$output" != *States:* ]]
-  [[ "$output" == *$'\nFields:\n  - type\n  - id\n  - title\n'* ]]
-  run --separate-stderr quire show unit
-  [[ "$stderr" == *"one of document, item, report"* ]]
+  [ "$(jq -r '.name, .kind' <<< "$output")" = $'document\nreport' ]
+  [ "$(jq -c '.capabilities' <<< "$output")" = '{"generated":{"kinds":["report"],"by":{"report":"rsm","release":"vrm","context":"cxm"}}}' ]
 }
 
 @test "quire show document: every kind, each kind's lifecycle, the capabilities; no workflow" {
@@ -180,17 +172,6 @@ setup() { quire_setup; }
 @test "quire list: each type, its title and kinds" {
   run --separate-stderr quire list --json
   [ "$status" -eq 0 ]
-  [ "$(jq -r '.[].name' <<< "$output" | tr '\n' ' ')" = "document item report " ]
+  [ "$(jq -r '.[].name' <<< "$output" | tr '\n' ' ')" = "document item " ]
   [ "$(jq -c '.[] | select(.name == "item") | .kinds' <<< "$output")" = '["plan","bug","idea","task","epic"]' ]
-}
-
-@test "the report kind of document has exactly the report type's fields, until rsm moves onto it (treasure, anfs-ax51s)" {
-  # one source once rsm writes type: document, kind: report; until then the two must not drift
-  local a b
-  a=$(schema_json report | jq -cS '.properties | del(.type, .id)')
-  b=$(quire show --kind report --json | jq -cS --argjson r "$(schema_json report)" '.schema.properties | with_entries(select(.key as $k | $r.properties | has($k))) | del(.type, .id)
-    | map_values(del(."x-quire-kinds", ."x-quire-required")) | .item_ids."x-quire-association".inverse_of = "reports"
-    | .child_report_ids."x-quire-association" = {class_name: "report", external: true}')
-  [ "$(jq -r 'keys | join(" ")' <<< "$a")" = "$(jq -r 'keys | join(" ")' <<< "$b")" ]
-  [ "$(jq -cS 'map_values(del(.description))' <<< "$a")" = "$(jq -cS 'map_values(del(.description))' <<< "$b")" ]
 }

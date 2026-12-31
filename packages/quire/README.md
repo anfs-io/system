@@ -10,9 +10,7 @@ type:
   on the fields that hold references; `item.yml`: the standard type's values: kinds, workflow
   states each in a category, defaults, tags;
 - `document.schema.yml` and `document.yml`: every other record's, its kinds (unit, feature,
-  decision, report, release, context, glossary, adr, ...), each kind's lifecycle and capabilities;
-- `report.schema.yml` and `report.yml`: a report's (rsm's), until rsm writes its reports as the
-  document type's kind report (treasure, anfs-ax51s); the two kept equal by the tests.
+  decision, report, release, context, glossary, adr, ...), each kind's lifecycle and capabilities.
 
 Data and its specification, no library (core AGENTS.md, "The document layers"). Its one command
 gives both:
@@ -28,8 +26,8 @@ quire show --kind unit --json  # one kind's view: its fields, lifecycle, capabil
 
 **Who reads it.** Core's reflection library (`lib/anfs/quire.sh`), sourced by the tool that keeps
 each kind (its `package.yml` depends on anfs/quire): wim for items and units, rsm for reports
-(their keys and their order). The ui and the SDK read a type through that tool's commands (`wim
-type show [item|document]`, `rsm report-type show`), never quire or its files. dsm, the store engine, never reads
+(their keys, their order and their checks). The ui and the SDK read a type through wim's command
+(`wim type show [item|document]`), never quire or its files. dsm, the store engine, never reads
 Quire. FORMAT.md 2.3-2.5 is Quire's encoding in a document store; its 2.3 table names exactly the
 schema's fields (`tests/data.bats` holds it).
 

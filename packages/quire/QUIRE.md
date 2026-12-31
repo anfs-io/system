@@ -18,10 +18,10 @@ there). There are two types (crag, anfs-e1zqi, Q14), and every sort of record is
 Q13). A new sort of record is an item kind when it moves through the workflow, a document kind when
 it does not; either costs a line of `<type>.yml` and its fields in the schema, never code: the
 tools read (type, kind) by reflection, through core's library (`lib/anfs/quire.sh`) and its SDK
-twin (`Anfs::Model`). `report` is still a type of its own until rsm writes its reports as
-`type: document, kind: report` (treasure, anfs-ax51s): its fields are the report kind's, the two
-kept equal by `tests/type.bats`; the documents' records move onto the document type with their
-tools (okra, garden, daybreak; units with wim: `wim migrate`).
+twin (`Anfs::Model`). A report is the document type's kind report (`type: document, kind:
+report`, rsm's: treasure, anfs-ax51s; a store's written before moved once by `rsm migrate`); the
+documents' other records move onto the document type with their tools (okra, garden, daybreak;
+units with wim: `wim migrate`).
 
 **The one source** is this package's data, never a copy, a pair of files a type:
 
@@ -149,20 +149,19 @@ The store engine's view read (dsmd's) keeps Quire's state names until rocket (an
 
 ## The report
 
-A report is what a space did in a window, accounted from its records and its repos: written once
-by rsm from a **report definition** (a source's `report-definitions/<name>/report.md`) for an
-entry of its space's `rsm.reports`, a snapshot (FORMAT.md 2.9.1's class): no kinds, no workflow.
-The keys follow the naming standard (acorn, anfs-gzh5w; cowboy, anfs-stvz8): no nested map of
-our own.
+A report is what a space did in a window, accounted from its records and its repos: a document of
+kind report (`type: document, kind: report`), written once by rsm (the kind's `generated`
+capability) from a **report definition** (a source's `report-definitions/<name>/report.md`) for an
+entry of its space's `rsm.reports`, a snapshot (FORMAT.md 2.9.1's class): no lifecycle. The keys
+follow the naming standard (acorn, anfs-gzh5w; cowboy, anfs-stvz8): no nested map of our own.
+Beside every document's fields (its `id`, given by the store engine when it is written, no meaning
+in it; its `title`, its report definition's; `description`, one sentence of its counts;
+`created_at` and `generated`, when it was written and by whom), its own:
 
 | Field | Required | What it means |
 |---|---|---|
-| `type` | yes | always `report` |
-| `id` | yes | its id, given by the store engine when it is written; no meaning in it |
-| `title` | yes | its report definition's title |
-| `description` | no | one sentence of its counts |
-| `created_at`, `generated` | no | when it was written; who wrote it and when (OKF's) |
-| `item_ids` | no | the items done and dropped in its window; their inverse is `reports` |
+| `type`, `kind` | yes | always `document` and `report` |
+| `item_ids` | no | the items done and dropped in its window; their inverse is an item's documents |
 | `report_definition` | no | the definition it ran, `<source>/<name>` (a plain value) |
 | `entry` | no | the entry of its space's `rsm.reports` it ran for (a plain value) |
 | `space_id`, `store_id` | no | the space it is about; the store it is written in (the store's id) |
@@ -180,22 +179,22 @@ our own.
 | `docs_checked` | no | the documents its checks read |
 | `child_report_ids` | no | a rollup's: the reports of its child spaces it read, each `{store_id, record_id}` |
 
-rsm writes every key; only `type`, `id` and `title` are required, so a report written by hand
-holds what it has. A finding's `check` is one of the reconcile's (`claim`, `untrailered`,
-`unknown-item`, `undocumented`, `silent`, `narrative`) and its `severity` `blocking` or `minor`:
-enums of the schema, since a store cannot add a check.
+rsm writes every key, each checked by Quire before it is written (core's library); only `type` and
+`kind` are required, so a report written by hand holds what it has. A finding's `check` is one of
+the reconcile's (`claim`, `untrailered`, `unknown-item`, `undocumented`, `silent`, `narrative`) and
+its `severity` `blocking` or `minor`: enums of the schema, since a store cannot add a check.
 
 **Its name** is derived for display, never stored and never its key: the definition's title and
 the date of `generated.at` ("Release notes, 2026-12-29"); its file's slug is the name's
 (`reports/<id>-release-notes-2026-12-29.md`).
 
-**Derived, never stored** (rsm's): its name; an item's `reports` (the reports whose `item_ids`
+**Derived, never stored** (rsm's): its name; an item's reports (the reports whose `item_ids`
 name it). A report with recipients, and anything about people, waits with hrm (scholar Q2).
 
-**Associations**: `item_ids` `{class_name: item, inverse_of: reports}`; `done_item_ids`,
+**Associations**: `item_ids` `{class_name: item, inverse_of: documents}`; `done_item_ids`,
 `dropped_item_ids` and `added_item_ids` `{class_name: item}`; `child_report_ids` `{class_name:
-report, external: true}`. `report_definition`, `entry`, `space_id`, `store_id` and `audience`
-name no record of a store: plain values.
+document, kind: report, external: true}`. `report_definition`, `entry`, `space_id`, `store_id`
+and `audience` name no record of a store: plain values.
 
 ## What is not Quire's
 
