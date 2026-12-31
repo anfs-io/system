@@ -11,7 +11,7 @@ there). There are two types (crag, anfs-e1zqi, Q14), and every sort of record is
 - **document** (`type: document`): everything else, with no workflow: its kinds unit (the word
   decided is component: anfs-ootps, its rename deferred), the unit's parts feature and decision,
   report, release, context, glossary, adr, standard, guide, note, research, review, findings,
-  roadmap and deliverable. A kind may have a **lifecycle**, a field and its values (an ADR
+  roadmap, deliverable, log and transcript. A kind may have a **lifecycle**, a field and its values (an ADR
   proposed to accepted, a unit idea to dropped).
 
 `type:` is the document type, as OKF names it; `kind:` the sort of record inside it (STI's role,
@@ -226,9 +226,11 @@ those of `document.schema.yml` its kind has (`x-quire-kinds`), its lifecycle (wh
 | `note`, `roadmap`, `deliverable` | | `status`: draft, stable, deprecated | |
 | `research`, `review`, `findings` | | | `attached` |
 | `glossary` | | | |
+| `log`, `transcript` | | | `raw` |
 
 Every kind but a unit may have `unit_id` (a standard's owner); every kind `id`, `title`,
-`description`, `created_at`, `item_ids`, `generated`, `verified`, `tags` and `refs`. The keys a
+`description`, `created_at` (required on the dated kinds: adr, research, review, findings, release,
+context), `item_ids`, `generated`, `verified`, `tags` and `refs`. The keys a
 generated kind's tool writes are as it writes them today (a context's `space` and `store`); a
 key changes only by a migration.
 
@@ -290,6 +292,8 @@ The document's:
   `open_count`, `done_count`, derived).
 - `part` (`of:`): a part of a record of that kind (a unit's feature, a row of its catalog; its
   decision, its `D<n>`), its id `<that record's id>#<its own>`, written through that record.
+- `raw`: kept as it was written (an item's log file, a transcript): no front matter asked, never
+  checked, listed only when asked for (`dsm doc list --all`).
 
 `quire show <type> --json` gives them as `capabilities`.
 

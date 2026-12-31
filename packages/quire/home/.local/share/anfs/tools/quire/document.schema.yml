@@ -41,9 +41,10 @@ properties:
     description: One sentence; for research, a review or findings, what it concluded.
     type: string
   created_at:
-    description: When it was decided or written, ISO 8601 with its offset.
+    description: When it was decided or written, ISO 8601 with its offset; required on a dated kind.
     type: string
     format: date-time
+    x-quire-required: [adr, research, review, findings, release, context]
   status:
     description: Its lifecycle's value, for a kind whose lifecycle is status (document.yml's lifecycles).
     type: string

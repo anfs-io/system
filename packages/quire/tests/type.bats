@@ -144,7 +144,7 @@ setup() { quire_setup; }
   [ "$(jq -c '[.states, .categories]' <<< "$j")" = '[[],[]]' ]
   [ "$(jq -c '.lifecycles.unit' <<< "$j")" = '{"field":"state","values":["idea","active","paused","dropped"]}' ]
   [ "$(jq -c '.lifecycles.adr.values' <<< "$j")" = '["proposed","accepted","rejected","deprecated","superseded"]' ]
-  [ "$(jq -c '.capabilities | keys_unsorted' <<< "$j")" = '["generated","attached","frozen","index","part"]' ]
+  [ "$(jq -c '.capabilities | keys_unsorted' <<< "$j")" = '["generated","attached","frozen","index","part","raw"]' ]
   [ "$(jq -c '.capabilities.generated.by' <<< "$j")" = '{"report":"rsm","release":"vrm","context":"cxm"}' ]
   [ "$(jq -c '.required' <<< "$j")" = '["type","kind"]' ]
   [ "$(jq -cS '.schema' <<< "$j")" = "$(schema_json document | jq -cS .)" ]
@@ -189,7 +189,7 @@ setup() { quire_setup; }
   local a b
   a=$(schema_json report | jq -cS '.properties | del(.type, .id)')
   b=$(quire show --kind report --json | jq -cS --argjson r "$(schema_json report)" '.schema.properties | with_entries(select(.key as $k | $r.properties | has($k))) | del(.type, .id)
-    | map_values(del(."x-quire-kinds")) | .item_ids."x-quire-association".inverse_of = "reports"
+    | map_values(del(."x-quire-kinds", ."x-quire-required")) | .item_ids."x-quire-association".inverse_of = "reports"
     | .child_report_ids."x-quire-association" = {class_name: "report", external: true}')
   [ "$(jq -r 'keys | join(" ")' <<< "$a")" = "$(jq -r 'keys | join(" ")' <<< "$b")" ]
   [ "$(jq -cS 'map_values(del(.description))' <<< "$a")" = "$(jq -cS 'map_values(del(.description))' <<< "$b")" ]

@@ -480,9 +480,11 @@ anfs_quire_assign() {
   ANFS_QUIRE_FIELD=""
 }
 
+# jq: a record's fields (but type and kind), a line each: field US its value as typed (a list
+# comma-joined), "{map}" for a map or a list of maps (its tool's to write, never checked here)
 # shellcheck disable=SC2016
 _QQ_JQ_RECORD='
-. as $r | keys_unsorted[] as $k | select($k != "type" and $k != "kind") | [$k, ($r[$k] | if type == "array" then map(tostring) | join(",") elif type == "object" then "{map}" elif . == null then "" else tostring end)] | join("\u001f")'
+. as $r | keys_unsorted[] as $k | select($k != "type" and $k != "kind") | [$k, ($r[$k] | if type == "array" and any(.[]; type == "object" or type == "array") then "{map}" elif type == "array" then map(tostring) | join(",") elif type == "object" then "{map}" elif . == null then "" else tostring end)] | join("\u001f")'
 
 anfs_quire_record_rules() {
   local types="$1" fm="$2" type kind k v f row

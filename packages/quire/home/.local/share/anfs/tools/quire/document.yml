@@ -9,11 +9,12 @@ version: 1
 description: >-
   What a document store holds that is not work: a unit and the features and decisions in it, a
   report, a release, a context, the glossary, an ADR, a standard, a guide, a note, an item's
-  research, review or findings, a roadmap; each a kind, its lifecycle its own, no workflow.
+  research, review or findings, a roadmap, a log or a transcript kept as written; each a kind,
+  its lifecycle its own, no workflow.
 # unit: the word decided is component (anfs-ootps, its rename deferred: a schema, a migration and
 # labels, after this). feature and decision are a unit's parts (capabilities.part)
 kinds: [unit, feature, decision, report, release, context, glossary, adr, standard, guide, note,
-  research, review, findings, roadmap, deliverable]
+  research, review, findings, roadmap, deliverable, log, transcript]
 default_kind: note
 # A kind's lifecycle (crag Q14): the field that holds it and its values, in order; a kind not
 # here has none (a snapshot's lifecycle is its item's; a generated record's is its tool's)
@@ -40,6 +41,8 @@ categories: []
 #              the tool that keeps it) and counted (items_count, open_count, done_count: derived)
 #   part       a part of a record of kind of (a unit's feature catalog row, its decision), its id
 #              <that record's id>#<its own>, written through that record's file
+#   raw        kept as it was written (an attachment's log, a transcript): no front matter asked,
+#              never checked, listed only when asked for
 capabilities:
   generated:
     kinds: [report, release, context]
@@ -56,6 +59,8 @@ capabilities:
   part:
     kinds: [feature, decision]
     of: unit
+  raw:
+    kinds: [log, transcript]
 # The tag namespaces with a meaning (FORMAT.md 2.8), every other tag the store's own
 tags:
   - tag: area/<x>
