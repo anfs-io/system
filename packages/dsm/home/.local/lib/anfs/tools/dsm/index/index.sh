@@ -64,14 +64,14 @@
 # another finished first is thrown away and done again from what that one wrote. A failed refresh
 # fails the read, saying so (dsm index --rebuild).
 #
-# READERS AND WRITERS (flannel, anfs-c340b). The index is in WAL mode: a reader (dsmd's copy of
-# it, the ui's reads through dsmd, a dsm read, another organisation's process) never blocks a
-# refresh, and a refresh never blocks a reader; every connection dsm opens keeps the -wal and -shm
-# files when it closes (persist_wal), so a read-only reader (dsmd) always finds them. One
-# refresher at a time: the refresh takes <index>.lock (anfs_lock) once it finds the index stale,
-# waiting up to ANFS_DSM_INDEX_WAIT seconds for another refresher to finish, then reads the
-# index's state again (often current by then). A full build is made aside and copied in through
-# SQLite's backup API (.restore), never moved over a file a reader has open.
+# READERS AND WRITERS (flannel, anfs-c340b). One refresher at a time: the refresh takes
+# <index>.lock (anfs_lock) once it finds the index stale, waiting up to ANFS_DSM_INDEX_WAIT
+# seconds for another refresher (dsmd's, a write's) to finish, then reads the index's state again
+# (often current by then). The index stays in rollback (DELETE) journal mode: dsmd opens it
+# read-only, which cannot open a WAL database, so a reader's read delays a refresh's commit
+# (every connection busy-waits 10 s), never fails it; an index left in WAL is put back. A full
+# build is made aside and copied in through SQLite's backup API (.restore), moved in only when
+# that fails.
 
 IDX_SCHEMA=18
 # What a row's field may not hold: a newline, a list's separator
@@ -135,8 +135,8 @@ _idx_nl() { printf '%s' "replace(replace($1, '\\', '\\\\'), char(10), '\\n')"; }
 _idx_q() { REPLY="'${1//\'/\'\'}'"; }
 
 # sqlite3 with what every connection of dsm's to an index has (_idx_sqlite <options> <db> [sql]):
-# busy waits up to 10 s, and the WAL's files kept when it closes (persist_wal: a read-only reader,
-# dsmd, cannot open a WAL database without them; .filectrl's answer silenced)
+# busy waits up to 10 s; a WAL's files kept when it closes (persist_wal, .filectrl's answer
+# silenced), for an index left in WAL until its next refresh puts it back
 _IDX_SQLITE_CMDS=(-cmd '.timeout 10000' -cmd '.output /dev/null' -cmd '.filectrl persist_wal 1' -cmd '.output')
 _idx_sqlite() { sqlite3 "${_IDX_SQLITE_CMDS[@]}" "$@"; }
 
@@ -544,8 +544,9 @@ _idx_apply() {
   fi
   IDX_TARGET_WAS="$IDX_TARGET" IDX_TARGET=""
   rm -rf -- "$tmp"
-  # the index in WAL mode, once (an index made before it, or one just moved in)
-  [[ "$rc" != 0 || ( -z "$IDX_TARGET_WAS" && "${IDX_M[journal_mode]:-}" == wal ) ]] || _idx_wal
+  # the index in rollback (DELETE) journal mode, never WAL: dsmd's read-only connection cannot
+  # open a WAL index (flannel; an index a dsm of 2026-12-31 left in WAL is put back)
+  [[ "$rc" != 0 || ( -z "$IDX_TARGET_WAS" && "${IDX_M[journal_mode]:-delete}" == delete ) ]] || _idx_journal
   return "$rc"
 }
 
@@ -555,8 +556,7 @@ _idx_apply() {
 _idx_install() {
   local new="$1" out
   if [[ -s "$IDX_DB" ]]; then
-    # WAL first: a reader of the old one does not hold the copy up
-    _idx_wal
+    _idx_journal
     _idx_q "$new"
     if out=$(IDX_TARGET="" _idx_sql ".restore $REPLY" 2>&1); then return 0; fi
     anfs_warn "dsm index: the new index could not be copied in ($(head -1 <<< "$out")): it replaces the file"
@@ -565,13 +565,13 @@ _idx_install() {
   mv -f -- "$new" "$IDX_DB"
 }
 
-# The index in WAL mode (readers never block a refresh, nor it them): once, it is kept in the file
-_idx_wal() {
+# The index in rollback (DELETE) journal mode: one left in WAL is put back (kept in the file)
+_idx_journal() {
   local mode
   mode=$(IDX_TARGET="" _idx_sql "SELECT journal_mode FROM pragma_journal_mode;" 2>/dev/null) || return 0
-  [[ "$mode" != wal ]] || return 0
-  IDX_TARGET="" _idx_sql "PRAGMA journal_mode=WAL;" >/dev/null 2>&1 ||
-    anfs_debug "index: not yet in WAL mode (another holds it): the next refresh tries again"
+  [[ "$mode" != delete ]] || return 0
+  IDX_TARGET="" _idx_sql "PRAGMA journal_mode=DELETE;" >/dev/null 2>&1 ||
+    anfs_debug "index: still in $mode mode (another holds it): the next refresh tries again"
 }
 
 # What a path of the source is to the index: item (an item's own file), unit (a unit's), qa (a

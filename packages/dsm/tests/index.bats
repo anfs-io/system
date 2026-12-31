@@ -351,36 +351,33 @@ closed_at|-|2026-12-05T09:30:00+08:00|2026-12-05T09:30:00+08:00"
   [ "$incremental" = "$(dump)" ]
 }
 
-@test "index: a reader holding a read open never blocks a refresh, nor a rebuild (WAL); it reads on what it began with (flannel)" {
+@test "index: rollback journal, never WAL (dsmd's read-only open); a WAL index is put back; a reader holding a read delays a refresh and a rebuild, never fails them (flannel)" {
   dsm index >/dev/null
-  [ "$(DB "SELECT journal_mode FROM pragma_journal_mode;")" = wal ]
-  # a reader (dsmd's copy, the ui's reads through it, another process): one read transaction,
-  # read-only as dsmd opens the index, held open until the refresh and the rebuild are done (60 s
-  # at most): a refresh it blocked would wait for it, and fail
-  local go="$BATS_TEST_TMPDIR/go" n0
-  ( printf 'BEGIN;\nSELECT count(*) FROM records;\n.shell : > %s; n=0; until [ -e %s ] || [ $n -ge 600 ]; do n=$((n+1)); sleep 0.1; done\nSELECT count(*) FROM records;\nCOMMIT;\n' "$go.ready" "$go" |
+  [ "$(DB "SELECT journal_mode FROM pragma_journal_mode;")" = delete ]
+  # an index left in WAL (a dsm of 2026-12-31): its next refresh puts it back
+  DB "PRAGMA journal_mode=WAL;" >/dev/null
+  item acme-w4l1-wal "id: acme-w4l1\ntitle: Wal\nkind: idea\nstate: draft\n"
+  run dsm index
+  [ "$status" -eq 0 ]
+  [ "$(DB "SELECT journal_mode FROM pragma_journal_mode;")" = delete ]
+  # a reader (dsmd's copy, read-only as dsmd opens it): one read transaction held 2 s, under the
+  # writer's 10 s busy wait
+  local go="$BATS_TEST_TMPDIR/go" n0 k=0
+  ( printf 'BEGIN;\nSELECT count(*) FROM records;\n.shell : > %s; sleep 2\nSELECT count(*) FROM records;\nCOMMIT;\n' "$go.ready" |
       sqlite3 -readonly -cmd '.timeout 10000' "$(IDX)" > "$BATS_TEST_TMPDIR/reader" 2>&1 ) &
   local reader=$!
-  local k=0
   until [ -e "$go.ready" ] || (( k >= 300 )); do k=$(( k + 1 )); sleep 0.1; done
   [ -e "$go.ready" ]
-  n0=$(DB "SELECT count(*) FROM records;")
+  n0=$(sqlite3 -readonly -cmd '.timeout 10000' "$(IDX)" "SELECT count(*) FROM records;")
   item acme-n3w1-new "id: acme-n3w1\ntitle: New\nkind: idea\nstate: draft\n"
   run dsm index
   [ "$status" -eq 0 ]
-  # done while the reader still holds its read
-  kill -0 "$reader"
+  wait "$reader"
+  [ "$(sort -u "$BATS_TEST_TMPDIR/reader")" = "$n0" ]
   [ "$(DB "SELECT count(*) FROM records;")" -eq $(( n0 + 1 )) ]
   run dsm index --rebuild
   [ "$status" -eq 0 ]
-  kill -0 "$reader"
-  : > "$go"
-  wait "$reader"
-  # the reader's two reads: what it began with, both
-  [ "$(sort -u "$BATS_TEST_TMPDIR/reader")" = "$n0" ]
-  # still WAL, its files kept for a read-only reader after every connection closed
-  [ "$(DB "SELECT journal_mode FROM pragma_journal_mode;")" = wal ]
-  [ -e "$(IDX)-wal" ] && [ -e "$(IDX)-shm" ]
+  [ "$(DB "SELECT journal_mode FROM pragma_journal_mode;")" = delete ]
   [ "$(sqlite3 -readonly "$(IDX)" "SELECT count(*) FROM records;")" -eq $(( n0 + 1 )) ]
 }
 

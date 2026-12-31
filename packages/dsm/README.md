@@ -141,12 +141,12 @@ references between stores); a past commit's (`--at`) are read from git. A source
 git work tree's top has none: its reads fail, saying so (`dsm search --grep` still reads files). The stores found are cached in
 `~/.cache/anfs/tools/dsm/stores.tsv`, found again when a source, a space or a store's settings change, or when
 a space is installed or its store cloned after it was made.
-The index is in WAL mode, so a reader (dsmd, the ui through it, another process) never blocks a
-refresh, nor a refresh a reader, and its `-wal` and `-shm` files stay beside it for read-only
-readers. One process brings it current at a time (`<store id>.sqlite3.lock`): the others wait
-up to `ANFS_DSM_INDEX_WAIT` seconds (120), then read it as that one left it. A batch of writes
-(`dsm record update --no-refresh`, `record commit --no-refresh`: `wim migrate`'s) finds its
-records in the index as it is and brings it current once after (`dsm index`).
+One process brings the index current at a time (`<store id>.sqlite3.lock`): the others wait up
+to `ANFS_DSM_INDEX_WAIT` seconds (120), then read it as that one left it. It stays in rollback
+(DELETE) journal mode, never WAL (dsmd opens it read-only, which cannot open a WAL database): a
+reader's read delays a refresh's commit, under a 10 s busy wait, never fails it. A batch of
+writes (`dsm record update --no-refresh`, `record commit --no-refresh`: `wim migrate`'s) finds
+its records in the index as it is and brings it current once after (`dsm index`).
 `dsm list --json` is SQLite's JSON (`json_object`), filtered or not and with `--up`: bash only
 passes it through (and asks the list's filters once per distinct value). `dsm show <ref>` answers
 from it too: the record's own file, the documents the index says name it and its commits, never the
@@ -283,13 +283,13 @@ anfs/ui's, tested there).
 
 ## Changes
 
-- **0.53.0-dev.1**, 2026-12-31 (flannel, anfs-c340b; cnfs's report a5dc3147): the index in WAL
-  mode (a reader never blocks a refresh; persist_wal keeps its files for dsmd's read-only
-  connection), one refresher at a time under `<store id>.sqlite3.lock` (`ANFS_DSM_INDEX_WAIT`,
-  120 s) where concurrent refreshers (dsmd's on each file event, a write's own) had raced the guard
-  twice and failed; a full build copied in through the backup API (`.restore`), never moved over
-  a file a reader holds; `record update` and `record commit` take `--no-refresh` (a batch: the
-  index as it is, brought current only when the record is not in it).
+- **0.53.0-dev.1**, 2026-12-31 (flannel, anfs-c340b; cnfs's report a5dc3147): one refresher at a
+  time under `<store id>.sqlite3.lock` (`ANFS_DSM_INDEX_WAIT`, 120 s) where concurrent refreshers
+  (dsmd's on each file event, a write's own) had raced the guard twice and failed; a full build
+  copied in through the backup API (`.restore`); the index kept in rollback journal mode (a WAL
+  one, left by the first cut of this fix, put back: dsmd's read-only connection cannot open it);
+  `record update` and `record commit` take `--no-refresh` (a batch: the index as it is, brought
+  current only when the record is not in it).
 
 - **0.53.0-dev.1**, 2026-12-30 (anfs-89xei Q5 d): the store's rules, declared: `dsm store
   list|show --json` and `dsm index --json` give `rules` (each record kind's place and the pattern
