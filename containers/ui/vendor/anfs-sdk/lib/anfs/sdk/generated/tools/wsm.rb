@@ -80,7 +80,7 @@ module Anfs
         #
         # Rewrite each space.yml SPEC names (none: the space at ., a prefix: every
         # space under it) in its source, into the shape by package (anfs-98gdy): the
-        # space's own keys at the top (id, repositories, sections), then one block per
+        # space's own keys at the top (id, description, repositories, sections), then one block per
         # package that reads a part, keyed by the package (wsm, psm, dsm, pcm, pmm,
         # agm, anfsd, telemetry, rsm, cxm, hrm, in that order), each under its
         # package's one-line comment: skills: becomes psm.skills (wsm.inherit_skills
@@ -134,16 +134,17 @@ module Anfs
         # wsm space: 11 methods
         class Space < ::Anfs::SDK::Tool
           # The result of wsm.space.list: a row with the fields coordinator (String, nil), coordinator_holder
-          # (Hash, nil), coordinator_kind (String, nil), dir (String, nil), file (String, nil), harness (String,
-          # nil), id (String, nil), in_the_way (String, nil), lease (Hash, nil), lease_summary (String, nil),
-          # leftover (String, nil), missing (String, nil), next (String, nil), next_summary (String, nil), note
-          # (String, nil), parent (String, nil), reason (String, nil), sections (Hash, nil), sources (Hash,
-          # nil), space (String, nil), stamp (String, nil), state (String, nil), status (String, nil), version
-          # (String, nil), wrong (String, nil).
+          # (Hash, nil), coordinator_kind (String, nil), description (String, nil), dir (String, nil), file
+          # (String, nil), harness (String, nil), id (String, nil), in_the_way (String, nil), lease (Hash, nil),
+          # lease_summary (String, nil), leftover (String, nil), missing (String, nil), next (String, nil),
+          # next_summary (String, nil), note (String, nil), parent (String, nil), reason (String, nil), sections
+          # (Hash, nil), sources (Hash, nil), space (String, nil), stamp (String, nil), state (String, nil),
+          # status (String, nil), version (String, nil), wrong (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             coordinator: nil,
             coordinator_holder: nil,
             coordinator_kind: nil,
+            description: nil,
             dir: nil,
             file: nil,
             harness: nil,
@@ -168,10 +169,10 @@ module Anfs
             wrong: nil
           )
 
-          # The result of wsm.space.show: the object with the fields coordinator (String, nil), dir (String,
-          # nil), files (Array<Hash>), id (String, nil), links (Array<Hash>), merged (String, nil), next
-          # (String, nil), note (String, nil), parent (String, nil), reason (String, nil), recorded
-          # (Array<Hash>), repos (Array<Hash>), sections (String, nil), settings (String, nil), skills
+          # The result of wsm.space.show: the object with the fields coordinator (String, nil), description
+          # (String, nil), dir (String, nil), files (Array<Hash>), id (String, nil), links (Array<Hash>), merged
+          # (String, nil), next (String, nil), note (String, nil), parent (String, nil), reason (String, nil),
+          # recorded (Array<Hash>), repos (Array<Hash>), sections (String, nil), settings (String, nil), skills
           # (Array<Hash>), space (String, nil), space_yml (String, nil), stamp (String, nil), state (String,
           # nil), status (String, nil), version (String, nil).
           #
@@ -188,6 +189,7 @@ module Anfs
           # nil), status (String, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             coordinator: nil,
+            description: nil,
             dir: nil,
             files: ::Anfs::SDK::Result.many(
               file: nil,
@@ -318,6 +320,8 @@ module Anfs
           #   (--sections=GLOBS)
           # @param sources [String, Array<String>] Only the rows whose sources matches: globs (--sources=GLOBS)
           # @param version [String, Array<String>] Only the rows whose version matches: globs (--version=GLOBS)
+          # @param description [String, Array<String>] Only the rows whose description matches: globs
+          #   (--description=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -358,6 +362,7 @@ module Anfs
             sections: nil,
             sources: nil,
             version: nil,
+            description: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -393,6 +398,7 @@ module Anfs
               "sections" => sections,
               "sources" => sources,
               "version" => version,
+              "description" => description,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,

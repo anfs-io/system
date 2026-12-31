@@ -31,6 +31,14 @@ module Anfs
           :adapter, :command, :contracts, :harness, :hooks, :instructions, :mcp, :package,
           :priority, :skills, :status, :title, :version
         )
+
+        # Whether a session of each harness can start now, and if not, what to do (agm.harness.check)
+        def self.check(**params, &) = client.call("agm.harness.check", wire(params), &)
+
+        # Sign a harness in: its sign-in in a terminal window (agm.harness.login)
+        def login(**params, &)
+          run_verb("agm.harness.login", "harness", [], params, &)
+        end
       end
 
       # The agent sessions: the session host's, and the headless ones (agm session: its key session)
@@ -77,6 +85,11 @@ module Anfs
         # Join a session at your terminal (a space: its coordinator's) (agm.session.attach)
         def attach(**params, &)
           run_verb("agm.session.attach", "session", [], params, &)
+        end
+
+        # Join a session in a new terminal window on this desktop (agm.session.open)
+        def open(**params, &)
+          run_verb("agm.session.open", "session", [], params, &)
         end
 
         # A session's output: the host's screen and history, or a headless one's stream (agm.session.logs)

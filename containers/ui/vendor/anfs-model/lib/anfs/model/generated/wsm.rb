@@ -16,7 +16,7 @@ module Anfs
                 filters: %w[
                   space state harness lease_summary next_summary status coordinator_kind note dir
                   missing wrong in_the_way leftover id coordinator coordinator_holder file lease
-                  next reason parent stamp sections sources version
+                  next reason parent stamp sections sources version description
                 ],
                 options: %w[sort columns limit after offset spec]
               },
@@ -40,11 +40,11 @@ module Anfs
               version: :version
 
         attributes(
-          :coordinator, :coordinator_holder, :coordinator_kind, :dir, :file, :harness, :id,
-          :in_the_way, :lease, :lease_summary, :leftover, :missing, :next, :next_summary, :note,
-          :parent, :reason, :sections, :sources, :space, :stamp, :state, :status, :version,
-          :wrong, :files, :links, :merged, :recorded, :repos, :settings, :skills, :space_yml,
-          :answers
+          :coordinator, :coordinator_holder, :coordinator_kind, :description, :dir, :file,
+          :harness, :id, :in_the_way, :lease, :lease_summary, :leftover, :missing, :next,
+          :next_summary, :note, :parent, :reason, :sections, :sources, :space, :stamp, :state,
+          :status, :version, :wrong, :files, :links, :merged, :recorded, :repos, :settings,
+          :skills, :space_yml, :answers
         )
 
         # Link spaces and clone their repositories (wsm.space.install)

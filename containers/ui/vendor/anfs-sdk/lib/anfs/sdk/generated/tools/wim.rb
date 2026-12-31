@@ -451,11 +451,11 @@ module Anfs
           # item's
           # repo_names:, else its space's tree): active (a branch named for it, or its Dsm-Item
           # commits not merged), merged (all on a default branch), - (nothing). Filter by any
-          # key, a comma list each: --state ready,draft --needs person --unit dsm (unit_id);
-          # --epic_id falcon (an epic's id or name: its items; --columns=...,epic_id
-          # shows it); --sort=priority, --columns. --json has every key (blocked, depth, unblocks_count
+          # key, a comma list each: --state ready,draft --needs person --unit dsm (unit_id),
+          # --epic_id falcon (an epic's items); --sort=priority, --columns. --json has every key (blocked,
+          # depth, unblocks_count
           # derived from blocked_by_ids and blocks its inverse, FORMAT.md 7.1; url its page in the anfs ui;
-          # version its file's blob, what update --if takes). --up:
+          # version what update --if takes). --up:
           # the stores above too, nearest first, STORE after ID; --at: as a commit held them.
           #
           # Method wim.item.list (wim list; aliases: ls). Grant: read. Package: anfs/wim.
@@ -694,9 +694,9 @@ module Anfs
           # @param blocked_by [String, Numeric] Items to be done first (comma-separated) (ids)
           # @param needs [String, Numeric] person: a step only the person can take (who)
           # @param body [String, Numeric] Its Markdown under the title (- is stdin) (file)
-          # @param name [String, Numeric] The word it is said by (a-z; two or three joined by -) (word)
-          # @param field [String, Numeric, Array<String, Numeric>] priority repo_names tags created_at epic_id
-          #   parent_id (key=value; repeatable)
+          # @param name [String, Numeric] The word it is said by (FORMAT.md 2.4) (word)
+          # @param field [String, Numeric, Array<String, Numeric>] priority tags repo_names epic_id parent_id
+          #   ... (key=value; repeatable)
           # @param commit [Boolean] Commit it and its unit's list (Dsm-Item: <id>)
           # @param message [String, Numeric] The commit's subject (--commit) (text)
           # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (--commit)
@@ -756,24 +756,19 @@ module Anfs
           # and its moves): it writes closed_at: (done, dropped: the time; taken out
           # otherwise) and a line in its ## Log (the time, who, --note); done is refused
           # while the item's commits are on a branch not merged (it names the branch),
-          # and warned of when no commit in the space's repos names it yet. priority 0 (highest) to 4; unit_id a
-          # unit's id;
-          # blocked_by_ids item ids, comma-separated (each must be an item); needs person (a
-          # step only the person can take; its **Needs the person:** marker is the
-          # body's), empty when it is taken; tags comma-separated words; name the word
-          # it is said by (FORMAT.md 2.4: a word of a-z, or two or three joined by -;
-          # none another item has, never reused); epic_id an epic (an item of kind epic,
-          # by its id or name; not on an epic); parent_id an item of its own kind (a
-          # child epic's epic; never a cycle). An empty value, or -, takes the field
-          # out. What the store's quire.yml validates (item.validates) is refused (1,
-          # naming the field). A closed item made active again keeps its name (one with none is given
-          # a word). Its unit's list of items is rewritten (both units' when unit_id
-          # changes).
+          # and warned of when no commit in the space's repos names it yet. priority 0
+          # (highest) to 4; unit_id a unit's id; blocked_by_ids item ids, comma-separated
+          # (each an item); needs person (its **Needs the person:** marker is the body's),
+          # empty when the step is taken; tags comma-separated words; name the word it is
+          # said by (FORMAT.md 2.4; never another item's); epic_id an epic, by id or name
+          # (not on an epic); parent_id an item of its own kind (never a cycle). An empty
+          # value, or -, takes the field out; what the store's quire.yml validates is
+          # refused (1). A closed item made active again keeps its name (one with none
+          # is given a word). Its unit's list is rewritten (both when unit_id changes).
           # --if VERSION: refused (75), nothing written, when the item is no longer at
-          # the version it was read at (show's and list's version: its file's blob).
-          # --json: {id, path, field, from, to, commit, units, fields} (field, from
-          # and to: the first change's; fields: every field it changed). A refused
-          # value's error names its field (--json: {error, field, code}).
+          # the version it was read at (show's and list's version).
+          # --json: {id, path, field, from, to, commit, units, fields} (field, from,
+          # to: the first change's). A refused value's error names its field.
           #
           # Method wim.item.update (wim update; aliases: set). Grant: write. Package: anfs/wim.
           # Experimental: it may change or go in any release.
@@ -781,9 +776,9 @@ module Anfs
           # @param store [String, Numeric] Its id, wsm repository id or label (default: here) (store)
           # @param no_commit [Boolean] Write the file; commit nothing
           # @param message [String, Numeric] The commit's subject (default: what changed) (text)
-          # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
-          #   once per trailer) (text; repeatable)
-          # @param note [String, Numeric] Why, in one line (into the log and the commit's subject) (text)
+          # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (once per
+          #   trailer) (text; repeatable)
+          # @param note [String, Numeric] Why, one line (into the log and the commit's subject) (text)
           # @param if [String, Numeric] Only if the item is at this version (75 when not) (version)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -835,8 +830,8 @@ module Anfs
           # @param store [String, Numeric] Its id, wsm repository id or label (default: here) (store)
           # @param no_commit [Boolean] Write the file; commit nothing
           # @param message [String, Numeric] The commit's subject (default: what changed) (text)
-          # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
-          #   once per trailer) (text; repeatable)
+          # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (once per
+          #   trailer) (text; repeatable)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param id [String, Numeric] (required; the argument id; id)
@@ -877,8 +872,8 @@ module Anfs
           # @param store [String, Numeric] Its id, wsm repository id or label (default: here) (store)
           # @param no_commit [Boolean] Write the file; commit nothing
           # @param message [String, Numeric] The commit's subject (default: what changed) (text)
-          # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
-          #   once per trailer) (text; repeatable)
+          # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (once per
+          #   trailer) (text; repeatable)
           # @param by [String, Numeric] Who reviewed it (default human:<user>) (actor)
           # @param note [String, Numeric] Why, in one line (into the commit's subject) (text)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
@@ -1934,8 +1929,8 @@ module Anfs
           # @param store [String, Numeric] Its id, wsm repository id or label (default: here) (store)
           # @param no_commit [Boolean] Write the file; commit nothing
           # @param message [String, Numeric] The commit's subject (default: what changed) (text)
-          # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
-          #   once per trailer) (text; repeatable)
+          # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (once per
+          #   trailer) (text; repeatable)
           # @param more [String, Numeric] More text under the line (- is stdin) (file)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it

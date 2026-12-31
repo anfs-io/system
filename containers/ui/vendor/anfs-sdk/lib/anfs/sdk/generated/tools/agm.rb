@@ -131,7 +131,7 @@ module Anfs
           _call("agm.apply", params, &)
         end
 
-        # agm harness: 2 methods
+        # agm harness: 4 methods
         class Harness < ::Anfs::SDK::Tool
           # The result of agm.harness.list: a row with the fields adapter (String, nil), command (String, nil),
           # contracts (Array<String>), harness (String, nil), hooks (Hash, nil), instructions (Hash, nil), mcp
@@ -171,6 +171,21 @@ module Anfs
             status: nil,
             title: nil,
             version: nil
+          )
+
+          # The result of agm.harness.check: a row with the fields detail (String, nil), fix (String, nil),
+          # harness (String, nil), login (Boolean, nil), package (String, nil), priority (Numeric, nil), ready
+          # (Boolean, nil), status (String, nil), title (String, nil).
+          CheckResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            fix: nil,
+            harness: nil,
+            login: nil,
+            package: nil,
+            priority: nil,
+            ready: nil,
+            status: nil,
+            title: nil
           )
 
           # The harnesses installed, and whether agm can run each
@@ -286,9 +301,117 @@ module Anfs
             }
             _call("agm.harness.show", params, &)
           end
+
+          # Whether a session of each harness can start now, and if not, what to do
+          #
+          # Each harness (those named, or every one the sources have), the highest
+          # priority first: STATUS ready (agm session create can start it now),
+          # not-installed (its package is not installed), missing (its command is not
+          # on PATH), signed-out (its adapter's auth check says it is not signed in:
+          # agm harness login, where it has a sign-in) or no-host (no session host to
+          # run it in). DETAIL says it in plain words, for a person with no terminal;
+          # --json's fix is the command that puts it right, login whether agm harness
+          # login can. The ui's Launch agent reads it
+          #
+          # Method agm.harness.check (agm harness check). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param harness [String, Array<String>] Only the rows whose harness matches: globs (--harness=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
+          # @param ready [String, Array<String>] Only the rows whose ready matches: globs (--ready=GLOBS)
+          # @param login [String, Array<String>] Only the rows whose login matches: globs (--login=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param package [String, Array<String>] Only the rows whose package matches: globs (--package=GLOBS)
+          # @param priority [String, Array<String>] Only the rows whose priority matches: globs
+          #   (--priority=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param harness_arg [String, Numeric, Array<String, Numeric>] (the argument [harness...]; harness)
+          # @return [Array<CheckResult>, Anfs::SDK::Page] a row each: the fields are CheckResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def check(
+            yes: nil,
+            harness: nil,
+            status: nil,
+            detail: nil,
+            title: nil,
+            ready: nil,
+            login: nil,
+            fix: nil,
+            package: nil,
+            priority: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            harness_arg: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "harness" => harness,
+              "status" => status,
+              "detail" => detail,
+              "title" => title,
+              "ready" => ready,
+              "login" => login,
+              "fix" => fix,
+              "package" => package,
+              "priority" => priority,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "harness_arg" => harness_arg
+            }
+            _call("agm.harness.check", params, &)
+          end
+
+          # Sign a harness in: its sign-in in a terminal window
+          #
+          # The harness's own sign-in (its package's meta.harness.login: the words after
+          # its command) in a new terminal window on this desktop (macOS: Terminal; Linux:
+          # the desktop's terminal), for a person who has none open: the sign-in opens the
+          # browser, and the window says when it is done. agm harness check says whether
+          # one is needed. -n prints the plan and opens nothing
+          #
+          # Method agm.harness.login (agm harness login). Grant: write. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Print the plan: the window and what runs in it; open nothing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param harness [String, Numeric] (required; the argument harness; harness)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def login(
+            harness:,
+            dry_run: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "yes" => yes,
+              "harness" => harness
+            }
+            _call("agm.harness.login", params, &)
+          end
         end
 
-        # agm session: 9 methods
+        # agm session: 10 methods
         class Session < ::Anfs::SDK::Tool
           # The result of agm.session.list: a row with the fields age (String, nil), coordinator (String, nil),
           # harness (String, nil), host (String, nil), job (String, nil), model (String, nil), name (String,
@@ -526,6 +649,33 @@ module Anfs
             _call("agm.session.attach", params, &)
           end
 
+          # Join a session in a new terminal window on this desktop
+          #
+          # agm session attach in a new terminal window (macOS: Terminal; Linux: the
+          # desktop's terminal), for a person with none open (the ui's Open in Terminal):
+          # a friendly name (agm session ls), the host's, or a space's path, its
+          # coordinator's. The window's C-\ detaches; the session goes on
+          #
+          # Method agm.session.open (agm session open). Grant: write. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param session [String, Numeric] (required; the argument session; session)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def open(
+            session:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "session" => session
+            }
+            _call("agm.session.open", params, &)
+          end
+
           # Start a session of a harness in the space here, or a headless one for an event
           #
           # Start the harness's command (default claude) in a session on the session
@@ -727,11 +877,14 @@ module Anfs
           # person or not running, it waits in its outbox and goes in at its next idle
           # (agm session watch; a space's, at the idle of whichever session holds its
           # coordinator). It arrives as from its sender, a peer: information, never the
-          # person's instruction
+          # person's instruction. --typed: the person's own words (the ui's message
+          # box), delivered as they are typed, no sender's line; refused in an agent's
+          # shell (ANFS_ACTOR)
           #
           # Method agm.session.send (agm session send). Grant: write. Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
+          # @param typed [Boolean] The person's own words, as typed: no sender's line (refused for an agent)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param to [String, Numeric] (required; the argument to)
           # @param text [String, Numeric, Array<String, Numeric>] (required; the argument text...)
@@ -741,10 +894,12 @@ module Anfs
           def send_(
             to:,
             text:,
+            typed: nil,
             yes: nil,
             &
           )
             params = {
+              "typed" => typed,
               "yes" => yes,
               "to" => to,
               "text" => text
