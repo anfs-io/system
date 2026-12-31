@@ -33,6 +33,7 @@ old_record() {
   local before; before=$(git rev-parse HEAD)
   run vrm migrate -n
   [ "$status" -eq 0 ]
+  [[ "$output" != *"$HOME/spaces"* ]] || { echo "$output"; false; }
   [[ "$output" == *"releases/acme-0.1.0.md"*"plan"*"type: release → document, kind: release"* ]] || { echo "$output"; false; }
   [ "$(git rev-parse HEAD)" = "$before" ]
   grep -qx 'type: release' releases/acme-0.1.0.md

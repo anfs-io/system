@@ -1069,7 +1069,7 @@ cmd_migrate() {
   [[ "${CLI_OPT[no-commit]:-false}" != true ]] || commit=false
   _vr_store || anfs_fail_next 69 "dsm store list" "$REPLY"
   _vr_records
-  mapfile -t todo < <(jq -r --arg k "$VQ_KIND" 'select(.type == $k) | .file' <<< "$REPLY")
+  mapfile -t todo < <(jq -r --arg k "$VQ_KIND" --arg d "$VS_DIR/" 'select(.type == $k) | .file | ltrimstr($d)' <<< "$REPLY")
   if (( ${#todo[@]} == 0 )); then
     anfs_info "every release record is a document already (type: document, kind: $VQ_KIND): nothing to move"
     return 0
