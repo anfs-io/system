@@ -41,7 +41,8 @@ module Anfs
         end
       end
 
-      # The agent sessions: the session host's, and the headless ones (agm session: its key session)
+      # Agent sessions: the host's, those run in a terminal, and the headless (agm session: its key
+      # session)
       class Session < ::Anfs::Model::Base
         model "agm.session",
               key: :session,
@@ -49,7 +50,7 @@ module Anfs
                 method: "agm.session.list",
                 filters: %w[
                   session space harness host coordinator status age name org since model route job
-                  spent spent_usd state reason
+                  spent spent_usd state reason attach pid remote_control_name
                 ],
                 options: %w[headless all sort columns limit after offset pattern]
               },
@@ -76,11 +77,12 @@ module Anfs
               version: nil
 
         attributes(
-          :age, :coordinator, :harness, :host, :job, :model, :name, :org, :reason, :route,
-          :session, :since, :space, :spent, :spent_usd, :state, :status, :approvals, :attempt,
-          :command, :cwd, :ended, :event, :event_record, :events, :files, :held, :land, :landed,
-          :pid, :redispatch, :remote_control, :remote_control_name, :repos, :space_id, :started,
-          :submitted, :summary, :dir, :keep, :shell, :continue, :no_remote_control, :again, :note
+          :age, :attach, :coordinator, :harness, :host, :job, :model, :name, :org, :pid, :reason,
+          :remote_control_name, :route, :session, :since, :space, :spent, :spent_usd, :state,
+          :status, :approvals, :attempt, :command, :cwd, :ended, :event, :event_record, :events,
+          :files, :harness_running, :held, :land, :landed, :redispatch, :remote_control, :repos,
+          :space_id, :started, :submitted, :summary, :why, :dir, :keep, :shell, :continue,
+          :no_remote_control, :again, :note
         )
 
         # Join a session at your terminal (a space: its coordinator's) (agm.session.attach)

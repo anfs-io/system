@@ -457,13 +457,17 @@ module Anfs
           # file's is that compose service. What podman compose, varlock and the hooks
           # print goes to the run's log; -v shows it. -n prints the plan (the podman
           # machine, packages, networks, directories, edges, each service started and
-          # each bind hook) and changes nothing. Other options go on to podman
-          # compose
+          # each bind hook) and changes nothing. --service starts only those compose
+          # services of the one named (and what they depend on). A compose service
+          # marked x-pcm.optional: true is started when it can: its failure is said,
+          # not the service's. Other options go on to podman compose
           #
           # Method pcm.container.up (pcm up). Grant: write. Package: anfs/pcm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Print the plan: what starts, is made or bound, and why; change nothing
+          # @param service [String, Numeric, Array<String, Numeric>] Only that compose service of the one named
+          #   (once each) (NAME; repeatable)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param container [String, Numeric, Array<String, Numeric>] (the argument [container...]; container)
           # @param passthrough [Array<String>] Words the command passes on, appended as given
@@ -472,6 +476,7 @@ module Anfs
           #   is then {"exit" => 0}
           def up(
             dry_run: nil,
+            service: nil,
             yes: nil,
             container: nil,
             passthrough: nil,
@@ -479,6 +484,7 @@ module Anfs
           )
             params = {
               "dry_run" => dry_run,
+              "service" => service && Array(service),
               "yes" => yes,
               "container" => container,
               "passthrough" => passthrough

@@ -243,7 +243,7 @@ module Views
         plain " #{record.title}"
       end
 
-      # The reports that name it (item.reports, preloaded: the report type's item_ids' inverse), the
+      # The reports that name it (item.reports, preloaded: the kind report's item_ids' inverse), the
       # newest first, each its page (rsm's plugin's /reports/<id>) with its name
       def reports
         return unless @item.class.reflect_on_association(:reports)

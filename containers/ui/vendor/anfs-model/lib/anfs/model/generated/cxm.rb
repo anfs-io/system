@@ -70,6 +70,9 @@ module Anfs
         attributes(
           :date, :digest, :file, :record, :summary
         )
+
+        # Spaces' records against Quire's rules for their kind (cxm.record.validate)
+        def self.validate(**params, &) = client.call("cxm.record.validate", wire(params), &)
       end
 
       # The commits that touched its records, newest first (cxm git history: its key commit)

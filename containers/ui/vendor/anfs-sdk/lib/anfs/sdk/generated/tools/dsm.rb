@@ -1418,12 +1418,15 @@ module Anfs
           # place: (the new title's slug, in its directory; one there already refused,
           # 73), the old path's deletion in its commit. Written, not committed: dsm
           # record commit, or --commit. --json: id, type, name, path, blob, commit,
-          # changed, moved_from (the old path, when renamed).
+          # changed, moved_from (the old path, when renamed). --no-refresh: the record
+          # found in the index as it is (a batch of writes, its own --if each: dsm index
+          # once after it), brought current only when it is not there.
           #
           # Method dsm.record.update (dsm update; aliases: set). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param from [String, Numeric] Its text whole (- is stdin) (file)
+          # @param no_refresh [Boolean] Find it in the index as it is (a batch: dsm index after)
           # @param body_from [String, Numeric] Its body (- is stdin) (file)
           # @param if [String, Numeric] Only if its file is this blob (75 when not) (blob)
           # @param words [String, Numeric] The words its name is given from (default: core's) (file)
@@ -1445,6 +1448,7 @@ module Anfs
           def update(
             ref:,
             from: nil,
+            no_refresh: nil,
             body_from: nil,
             if: nil,
             words: nil,
@@ -1461,6 +1465,7 @@ module Anfs
           )
             params = {
               "from" => from,
+              "no_refresh" => no_refresh,
               "body_from" => body_from,
               "if" => binding.local_variable_get(:if),
               "words" => words,
@@ -1563,11 +1568,12 @@ module Anfs
           # Each REF a record (id, name, path) or a file of the store; git add, then
           # git commit --only of their files, with -m's subject and a Dsm-Item:
           # trailer per id of --items (default: the records named). --json: commit,
-          # paths.
+          # paths. --no-refresh: the records found in the index as it is (record update's).
           #
           # Method dsm.record.commit (dsm commit). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
+          # @param no_refresh [Boolean] Find them in the index as it is (record update's)
           # @param message [String, Numeric] The commit's subject (text)
           # @param items [String, Numeric] Its Dsm-Item: trailers (comma-separated; default: the records named)
           #   (ids)
@@ -1583,6 +1589,7 @@ module Anfs
           #   is then {"exit" => 0}
           def commit(
             ref:,
+            no_refresh: nil,
             message: nil,
             items: nil,
             trailer: nil,
@@ -1593,6 +1600,7 @@ module Anfs
             &
           )
             params = {
+              "no_refresh" => no_refresh,
               "message" => message,
               "items" => items,
               "trailer" => trailer && Array(trailer),

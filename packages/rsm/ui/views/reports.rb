@@ -174,7 +174,7 @@ module Views
     class Show < Phlex::HTML
       include Parts
 
-      # The fields of its front matter the page shows beside its row's (Quire's report type)
+      # The fields of its front matter the page shows beside its row's (Quire's kind report)
       FIELDS = %w[entry audience space_id store_id commits_count trailered_count claims_count backed_count
                   blocking_count minor_count coverage claim_accuracy docs_accuracy misses_count findings
                   child_report_ids].freeze

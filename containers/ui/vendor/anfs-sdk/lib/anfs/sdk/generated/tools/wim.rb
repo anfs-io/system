@@ -135,8 +135,11 @@ module Anfs
         # Each unit written type: unit (before Quire 3) is written type: document,
         # kind: unit (Quire's document: wim type show document), nothing else
         # changed; one commit (Dsm-Item: --item's, else each unit's), or none with
-        # --no-commit. -n: the plan, nothing written. A store moved already: nothing to
-        # do. wim validate fails a unit not moved, naming this.
+        # --no-commit. A unit that cannot be written is said and the rest moved; the
+        # store's index is brought current once, after (its failure said, the move
+        # kept); the commit takes the units an earlier run moved and left uncommitted.
+        # -n: the plan, nothing written. A store moved already: nothing to do. wim
+        # validate fails a unit not moved, naming this.
         #
         # Method wim.migrate (wim migrate). Grant: write. Package: anfs/wim.
         # Experimental: it may change or go in any release.

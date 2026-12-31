@@ -9,8 +9,8 @@ module Anfs
       # the toolkit: stacks of packages, containers, VMs, skills and spaces
       #
       # The tool anfs. anfs: 5 methods, the groups version, call, organization, catalog, kind, path,
-      # source, shell, service, notification, subscription, updates, event, config, git, installation,
-      # bus, callback, tool, ui.
+      # source, file, url, shell, service, notification, subscription, secret, updates, event, config,
+      # git, installation, bus, callback, tool, ui.
       class Anfs < ::Anfs::SDK::Tool
         # The anfs version commands
         def version
@@ -47,6 +47,16 @@ module Anfs
           @source ||= Source.new(@client)
         end
 
+        # The anfs file commands
+        def file
+          @file ||= File.new(@client)
+        end
+
+        # The anfs url commands
+        def url
+          @url ||= Url.new(@client)
+        end
+
         # The anfs shell commands
         def shell
           @shell ||= Shell.new(@client)
@@ -65,6 +75,11 @@ module Anfs
         # The anfs subscription commands
         def subscription
           @subscription ||= Subscription.new(@client)
+        end
+
+        # The anfs secret commands
+        def secret
+          @secret ||= Secret.new(@client)
         end
 
         # The anfs updates commands
@@ -182,7 +197,10 @@ module Anfs
         # other sources, then the toolkit (stm install system) and what --install
         # names. --dev makes this a developer's machine: ~/.local/bin/
         # {anfs,ppm,stm} and ANFS_LIB are the core checkout's distro/, so a pull
-        # of core is live. Writes nothing into your shell's config.
+        # of core is live (install.sh --dev runs it from the kernel's clone at
+        # main). --door takes one door's layer (a checkout has every one's).
+        # Writes nothing into your shell's config (install.sh puts anfs's line
+        # in your rc after it).
         #
         # Your steps, at a terminal or with -y (without either, the install only):
         # those of the profile onboard-full's packages (your name, an ssh key,
@@ -202,8 +220,12 @@ module Anfs
         #   priority), or local, new, skip (the repo step) (REPO)
         # @param as [String, Numeric] --repo's organisation name (default: its GitHub owner, or its
         #   directory's name); the name its organization.yml declares (NAME)
+        # @param install [String, Numeric, Array<String, Numeric>] Packages to install too, of what the
+        #   sources offer (a,b or repeated; all; ask: pick them) (PACKAGE; repeatable)
         # @param base [Boolean] Only core and its base packages: no other source, no toolkit, no steps
         # @param dev [Boolean] Run core's checkout: its distro/ commands and library (ANFS_LIB)
+        # @param door [String, Numeric] Only that door's layer: agents, fleet, or core (none); default: every
+        #   layer installed (a checkout: all) (NAME)
         # @param steps [Boolean] Only the steps: the install is done
         # @param check [Boolean] Only report each step's state (exit 1: one is to do)
         # @param dry_run [Boolean] Say what applying the steps would do; do nothing
@@ -232,8 +254,10 @@ module Anfs
           sources: nil,
           repo: nil,
           as: nil,
+          install: nil,
           base: nil,
           dev: nil,
+          door: nil,
           steps: nil,
           check: nil,
           dry_run: nil,
@@ -258,8 +282,10 @@ module Anfs
             "sources" => sources,
             "repo" => repo,
             "as" => as,
+            "install" => install && Array(install),
             "base" => base,
             "dev" => dev,
+            "door" => door,
             "steps" => steps,
             "check" => check,
             "dry_run" => dry_run,
@@ -2008,17 +2034,122 @@ module Anfs
           end
         end
 
+        # anfs file: 1 method
+        class File < ::Anfs::SDK::Tool
+          # The result of anfs.file.show: the object with the fields binary (Boolean, nil), content (String,
+          # nil), entries (Array<Hash>), kind (String, nil), lines (Numeric, nil), note (String, nil), path
+          # (String, nil), refused (Boolean, nil), repository (String, nil), size (Numeric, nil), type (String,
+          # nil).
+          #
+          # ShowResult::EntriesItem: kind (String, nil), name (String, nil), secret (Boolean, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            binary: nil,
+            content: nil,
+            entries: ::Anfs::SDK::Result.many(
+              kind: nil,
+              name: nil,
+              secret: nil
+            ),
+            kind: nil,
+            lines: nil,
+            note: nil,
+            path: nil,
+            refused: nil,
+            repository: nil,
+            size: nil,
+            type: nil
+          )
+
+          # One tracked file of a source or a space's repository, or a directory
+          #
+          # A file or a directory of a source (--source <org>/<label>) or of a
+          # space's repository (--repo, as wsm repo list names it: <space>/<path>),
+          # as its working tree has it now, read-only: only what git tracks (git
+          # ls-files), never an untracked or ignored file, nothing outside the
+          # clone, no link followed. PATH is relative to the clone (none: its top).
+          # A file whose name is a secret's (.env, *.env, *.pem, *key*, credentials,
+          # ...) or whose content holds a private key or a token is refused with a
+          # note, its bytes never read out; one over ANFS_FILE_MAX bytes too. A
+          # directory lists its tracked entries. --json: content, the file's bytes in
+          # base64 (the ui's pages read it), or entries. 66: no such tracked path
+          # (an untracked one alike)
+          #
+          # Method anfs.file.show (anfs file show). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param source [String, Numeric] The source (<org>/<label>, as anfs source list names it) (source)
+          # @param repo [String, Numeric] The space's repository (<space>/<path>, as wsm repo list names it)
+          #   (repository)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param path [String, Numeric] a path in the clone (none: its top) (the argument [path]; path)
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            source: nil,
+            repo: nil,
+            yes: nil,
+            path: nil,
+            &
+          )
+            params = {
+              "source" => source,
+              "repo" => repo,
+              "yes" => yes,
+              "path" => path
+            }
+            _call("anfs.file.show", params, &)
+          end
+        end
+
+        # anfs url: 1 method
+        class Url < ::Anfs::SDK::Tool
+          # Print a local path's page in the anfs ui, on the tailnet
+          #
+          # The address of PATH (a file or a directory) in the anfs ui, from the
+          # ui's address the tools' links use (ANFS_DSM_UI_URL, dsm's setting): a
+          # docs store's record or document at its page (dsm show --url), a file or
+          # directory of a space's repository at /<org>/<space>/repos/<repo>/<path>,
+          # of a source at /<org>/sources/<label>/<path>. Typed anfs url PATH. 69
+          # when no address is set, or PATH is in none of them
+          #
+          # Method anfs.url.show (anfs url show). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param path [String, Numeric] a local path (a file or a directory) (required; the argument path;
+          #   path)
+          # @return [String] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            path:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "path" => path
+            }
+            _call("anfs.url.show", params, &)
+          end
+        end
+
         # anfs shell: 1 method
         class Shell < ::Anfs::SDK::Tool
           # What a shell's rc evals: Homebrew, PATH and the tools' snippets
           #
-          # What a shell's rc evals: Homebrew's environment when the shell has
-          # none, ~/.local/bin on PATH, and the snippets the packages put under
-          # ~/.config ({sh,<shell>}/<band>/), band by band, through core's shell
-          # loader (lib/anfs/shell.sh: anfs_shell_load): 00-env in every shell,
-          # the rest in an interactive one. Optional: anfs writes into no rc. Add
-          # eval "$(anfs shell init <shell>)" to your rc, or let your shell's
-          # package carry it
+          # What a shell's rc evals: the XDG directories, Homebrew's environment
+          # when the shell has none, Homebrew's bin, the package root's and
+          # ~/.local/bin first on PATH, then the snippets the packages put under
+          # the package root's .config and ~/.config ({sh,<shell>}/<band>/), band
+          # by band, through core's shell loader (lib/anfs/shell.sh:
+          # anfs_shell_start): 00-env in every shell, the rest in an interactive
+          # one. Everything a shell package needs at a shell's start comes this
+          # way, never from an rc file of its own. install.sh puts the line,
+          # eval "$(anfs shell init <shell>)", at the end of your login shell's
+          # rc (a block marked # >>> anfs >>>; anfs implode --all takes it out);
+          # anfs's commands write into no rc
           #
           # Method anfs.shell.init (anfs shell init). Grant: write.
           # Experimental: it may change or go in any release.
@@ -2496,6 +2627,249 @@ module Anfs
               "id" => id
             }
             _call("anfs.subscription.remove", params, &)
+          end
+        end
+
+        # anfs secret: 3 methods, the groups reader
+        class Secret < ::Anfs::SDK::Tool
+          # The anfs secret reader commands
+          def reader
+            @reader ||= Reader.new(@client)
+          end
+
+          # Print a secret's value, for a program: nothing else on stdout
+          #
+          # <org>/<name> is an organisation's secret, read with this host's key;
+          # a bare name is your own. The value on stdout, one final newline; why it
+          # failed on stderr. Exits 0, 1 not found (or this host is not one of its
+          # readers), 64 usage, 69 unavailable (no secrets manager, or the store is
+          # not here), 77 locked (no key here, or it waited on a person: stopped
+          # after ANFS_SECRETS_TIMEOUT seconds). Never asks: stdin is closed. The
+          # answer comes from ANFS_SECRETS_CMD, else the one package that ships
+          # ~/.local/lib/anfs.d/<package>/secret
+          #
+          # Method anfs.secret.get (anfs secret get). Grant: terminal (it needs a person at a terminal: raises
+          # NeedsTerminal).
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param name [String, Numeric] <org>/<name>, or a bare name (yours) (required; the argument name;
+          #   name)
+          # @return [String] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def get(
+            name:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "name" => name
+            }
+            _call("anfs.secret.get", params, &)
+          end
+
+          # Run a command with secrets in its environment
+          #
+          # Each NAME (<org>/<name> or yours) is read as anfs secret get reads it,
+          # then CMD runs with it in a variable: its name upper-cased, - as _
+          # (rws/github-app-private-key: GITHUB_APP_PRIVATE_KEY), or VAR=NAME. A
+          # secret that cannot be read stops it first, with get's exit code;
+          # then the exit is CMD's. Only the reads are timed, never CMD
+          #
+          # Method anfs.secret.exec (anfs secret exec). Grant: terminal (it needs a person at a terminal: raises
+          # NeedsTerminal).
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param name [String, Numeric, Array<String, Numeric>] Each secret, or VAR=<name> (required; the
+          #   argument name...; name)
+          # @param cmd [String, Numeric, Array<String, Numeric>] The command, after -- (the argument [cmd...])
+          # @param passthrough [Array<String>] Words the command passes on, appended as given
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def exec(
+            name:,
+            yes: nil,
+            cmd: nil,
+            passthrough: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "name" => name,
+              "cmd" => cmd,
+              "passthrough" => passthrough
+            }
+            _call("anfs.secret.exec", params, &)
+          end
+
+          # Set a secret: the value from stdin, or a hidden prompt
+          #
+          # The value is read from stdin when it is piped, else from a hidden prompt
+          # at a terminal (asked twice): never an argument, never echoed, never
+          # logged. An organisation's secret is encrypted to its readers (anfs
+          # secret reader list), its file in the organisation's source: --commit
+          # commits it there. Exits as get does
+          #
+          # Method anfs.secret.update (anfs secret update; aliases: set). Grant: terminal (it needs a person at
+          # a terminal: raises NeedsTerminal).
+          # Experimental: it may change or go in any release.
+          #
+          # @param commit [Boolean] Commit the organisation's secrets file in its source
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param name [String, Numeric] <org>/<name>, or a bare name (yours) (required; the argument name;
+          #   name)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def update(
+            name:,
+            commit: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "commit" => commit,
+              "yes" => yes,
+              "name" => name
+            }
+            _call("anfs.secret.update", params, &)
+          end
+
+          # anfs secret reader: 3 methods
+          class Reader < ::Anfs::SDK::Tool
+            # The result of anfs.secret.reader.list: a row with the fields current (String, nil), host (String,
+            # nil), key (String, nil).
+            ListResult = ::Anfs::SDK::Result.define(
+              current: nil,
+              host: nil,
+              key: nil
+            )
+
+            # The hosts that can read an organisation's secrets
+            #
+            # Method anfs.secret.reader.list (anfs secret reader list; aliases: ls). Grant: terminal (it needs a
+            # person at a terminal: raises NeedsTerminal).
+            # Experimental: it may change or go in any release.
+            #
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param host [String, Array<String>] Only the rows whose host matches: globs (--host=GLOBS)
+            # @param key [String, Array<String>] Only the rows whose key matches: globs (--key=GLOBS)
+            # @param current [String, Array<String>] Only the rows whose current matches: globs (--current=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, total, offset, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+            #   not with after)
+            # @param org [String, Numeric] (required; the argument org)
+            # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+            # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def list(
+              org:,
+              yes: nil,
+              host: nil,
+              key: nil,
+              current: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              offset: nil,
+              &
+            )
+              params = {
+                "yes" => yes,
+                "host" => host,
+                "key" => key,
+                "current" => current,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "offset" => offset,
+                "org" => org
+              }
+              _call("anfs.secret.reader.list", params, &)
+            end
+
+            # Let a host read an organisation's secrets; re-encrypt them
+            #
+            # HOST is this host (none given, or its name), or a host's public key
+            # (age1..., the host's anfs secret's key show) with --name. The first reader
+            # makes the organisation's secrets file. Every secret is encrypted again to
+            # the readers, so this host must be one, when there are secrets; --commit
+            # commits the file in the organisation's source
+            #
+            # Method anfs.secret.reader.add (anfs secret reader add). Grant: terminal (it needs a person at a
+            # terminal: raises NeedsTerminal).
+            # Experimental: it may change or go in any release.
+            #
+            # @param name [String, Numeric] The reader's name (another host's) (NAME)
+            # @param commit [Boolean] Commit the organisation's secrets file in its source
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param org [String, Numeric] (required; the argument org)
+            # @param host [String, Numeric] This host, its name, or another host's public key (the argument
+            #   [host])
+            # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def add(
+              org:,
+              name: nil,
+              commit: nil,
+              yes: nil,
+              host: nil,
+              &
+            )
+              params = {
+                "name" => name,
+                "commit" => commit,
+                "yes" => yes,
+                "org" => org,
+                "host" => host
+              }
+              _call("anfs.secret.reader.add", params, &)
+            end
+
+            # Stop a host reading an organisation's secrets; re-encrypt them
+            #
+            # Every secret is encrypted again to the readers left; the last reader stays.
+            # What the host read before is not taken back (git keeps the old file):
+            # change those secrets' values too
+            #
+            # Method anfs.secret.reader.remove (anfs secret reader remove; aliases: rm). Grant: terminal (it needs
+            # a person at a terminal: raises NeedsTerminal).
+            # Experimental: it may change or go in any release.
+            #
+            # @param commit [Boolean] Commit the organisation's secrets file in its source
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param org [String, Numeric] (required; the argument org)
+            # @param reader [String, Numeric] Its name, or its public key (required; the argument reader)
+            # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def remove(
+              org:,
+              reader:,
+              commit: nil,
+              yes: nil,
+              &
+            )
+              params = {
+                "commit" => commit,
+                "yes" => yes,
+                "org" => org,
+                "reader" => reader
+              }
+              _call("anfs.secret.reader.remove", params, &)
+            end
           end
         end
 

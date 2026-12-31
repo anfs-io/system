@@ -8,10 +8,10 @@ module Anfs
   module Model
     module Quire
       # A store's document types (its item type, wim.type.show: Quire's type as the store applies
-      # it, hearth Q1 d; its document type, wim.type.show document: Quire 3's, cove, anfs-cfjg3;
-      # and its report type, rsm.report_type.show: Quire 2's, scholar) read into the parts the
-      # models are built from: a kind each (a document type's: each of its kinds the models read,
-      # unit, its fields those the kind has, its states its lifecycle's), its fields (the JSON Schema's
+      # it, hearth Q1 d; its document type, wim.type.show document: Quire 3's, cove, anfs-cfjg3)
+      # read into the parts the models are built from: a kind each (a document type's: each of its
+      # kinds the models read, unit and report, its fields those the kind has, its states its
+      # lifecycle's), its fields (the JSON Schema's
       # properties: types, enums, required, patterns, lengths, ranges, formats), its kinds and
       # workflow states, and its associations (x-quire-association, Rails' keys: seaside's Decided
       # lines), across the types (an item's reports are the inverse of a report's item_ids). Only
@@ -91,7 +91,7 @@ module Anfs
         attr_reader :kinds, :digest, :type, :doc
 
         # type: wim.type.show's result (a Hash: name, kinds, states, schema, ...); more: the
-        # store's other types, read as they are (wim.type.show document's, rsm.report_type.show's),
+        # store's other types, read as they are (wim.type.show document's),
         # each a kind of its own, but a document type (its kinds each a lifecycle of its own, no
         # workflow: lifecycles), whose kinds the models read (parts) are each a kind
         def initialize(type, *more, parts: [])
@@ -128,7 +128,7 @@ module Anfs
         def kinds_of(type, parts)
           return [build_kind(type)] unless document_type?(type)
 
-          (Array(type["kinds"]).map(&:to_s) & parts).map { build_part(type, it) }
+          (Array(type["kinds"]).map(&:to_s) & parts).map { inverses_for_kind(build_part(type, it), type) }
         end
 
         # A type's kind, its $refs resolved in its own $defs
@@ -145,10 +145,11 @@ module Anfs
                    validates: validates_of(name, fields, type["validates"]), capabilities: capabilities_of(type))
         end
 
-        # A document type's kind (unit) as a kind of its own: the fields it has (x-quire-kinds),
-        # those it requires (the schema's required, x-quire-required naming it), its states its
-        # lifecycle's (lifecycles: {field, values}; no categories: no workflow), the
-        # capabilities it has
+        # A document type's kind (unit, report) as a kind of its own: the fields it has
+        # (x-quire-kinds), those it requires (the schema's required, x-quire-required naming it),
+        # its states its lifecycle's (lifecycles: {field, values}; no categories: no workflow), the
+        # capabilities it has. An inverse named for the type's records (documents: item_ids') is,
+        # from a kind, that kind's records (an item's reports), as STI's subclass declares its own
         def build_part(type, name)
           doc = doc_of(type)
           @defs = doc.fetch("$defs", {})
@@ -159,6 +160,14 @@ module Anfs
                    states: Array(type.dig("lifecycles", name, "values")).map(&:to_s), categories: {},
                    validates: validates_of(name, fields, (type["validates"] || {}).slice(*fields.keys)),
                    capabilities: capabilities_of(type).select { |_, c| names?(c["kinds"], name) })
+        end
+
+        # An inverse named for the type's records (documents) is, from one of its kinds, that kind's
+        # (reports)
+        def inverses_for_kind(kind, type)
+          type_plural = type.fetch("name").to_s.pluralize
+          kind.associations.each { it.inverse_of = kind.plural if it.inverse_of == type_plural }
+          kind
         end
 
         # A kind's required fields: the type's, and those whose x-quire-required names it

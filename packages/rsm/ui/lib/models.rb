@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 
 module RsmUi
-  # The reports on the models (anfs-model: Quire 2's report type, scholar anfs-9w5zq): a store's
-  # Report built from its report type (rsm.report_type.show) beside its Item (wim.type.show),
+  # The reports on the models (anfs-model: Quire's document of kind report, scholar anfs-9w5zq;
+  # treasure, anfs-ax51s): a store's Report built from its document type's kind report (wim.type.show
+  # document) beside its Item (wim.type.show),
   # read through the ui's one connection (the app's Anfs::RPC#models: the toolkit API, where anfsd
   # answers the store engine's reads from its cache by the store's version, else dsmd, else the
   # tool). The list is rsm's view's rows (dsm.record.list {view: rsm}: rsm report list's, one
@@ -18,7 +19,7 @@ module RsmUi
 
     def client(scope) = scope.opts.fetch(:rpc).models
 
-    # A store's models, built once (dsm.store.show, wim.type.show, rsm.report_type.show), what
+    # A store's models, built once (dsm.store.show, wim.type.show: the item and document types), what
     # each request located forgotten (reset!)
     def registry(scope, store)
       registry = LOCK.synchronize { (KEPT[client(scope)] ||= {})[store] ||= Anfs::Model.load(store:, client: client(scope)) }

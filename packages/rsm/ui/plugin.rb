@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
-# rsm's pages in anfs-ui (scholar, anfs-9w5zq: reports are Quire 2's second type, a record of the
-# store, reports/<id>-<slug>.md): a space's reports and each one whole. Read only, through the
-# toolkit API: the models' Report (anfs-model, built from the store's report type: rsm's view's
+# rsm's pages in anfs-ui (scholar, anfs-9w5zq: a report is a record of the store, Quire's document
+# of kind report, reports/<id>-<slug>.md): a space's reports and each one whole. Read only, through
+# the toolkit API: the models' Report (anfs-model, built from the document type's kind report: rsm's view's
 # rows, dsm.record.list {view: rsm}, which are rsm report list's; its front matter; its items, an
 # association), dsm.record.show (its text, as the store keeps it) and dsm.store.show --space (the
 # store the page's space reads, the SDK's Store). It writes nothing: rsm writes a report once,

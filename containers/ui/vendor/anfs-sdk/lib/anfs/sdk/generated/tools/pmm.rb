@@ -1697,8 +1697,8 @@ module Anfs
           # Method pmm.network.create (pmm network create; aliases: new). Grant: write. Package: anfs/pmm.
           # Experimental: it may change or go in any release.
           #
-          # @param kind [String, Numeric] nat, isolated or bridged (KIND)
-          # @param subnet [String, Numeric] For nat and isolated: 10.20.0.0/24 (CIDR)
+          # @param kind [String, Numeric] nat, open, isolated or bridged (KIND)
+          # @param subnet [String, Numeric] For nat, open and isolated: 10.20.0.0/24 (CIDR)
           # @param interface [String, Numeric] For bridged: a bridge the host has (BRIDGE)
           # @param domain [String, Numeric] Names resolve under it: web1.lab (DOMAIN)
           # @param dry_run [Boolean] Print the plan: the libvirt network, bridge, record
@@ -1775,14 +1775,19 @@ module Anfs
 
           # Make the host's networks from networks.yml
           #
-          # Make the host's networks from ~/.config/anfs/tools/pmm/networks.yml. A machine's
-          # networks are made with it; a project's own with its machines
+          # Make the host's networks from ~/.config/anfs/tools/pmm/networks.yml, and give
+          # an installed one (a project's own too) what its definition says. A machine's
+          # networks are made with it; a project's own with its machines, or here before
+          # any of them, by its name (<project>_<name>) where its pmm.yml is. A change of
+          # kind (nat, open, isolated) stops the machines on the network that run,
+          # defines it again and restarts it, then starts them again: -n plans it, -y
+          # does it; without -y it is refused
           #
           # Method pmm.network.install (pmm network install). Grant: write. Package: anfs/pmm.
           # Experimental: it may change or go in any release.
           #
-          # @param dry_run [Boolean] Print the plan: each network made or kept; change nothing
-          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param yes [Boolean] Change an installed network's kind, stopping what runs on it
+          # @param dry_run [Boolean] Print the plan: each network made, kept or changed; change nothing
           # @param network [String, Numeric, Array<String, Numeric>] (required; the argument network...;
           #   network)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -1790,13 +1795,13 @@ module Anfs
           #   is then {"exit" => 0}
           def install(
             network:,
-            dry_run: nil,
             yes: nil,
+            dry_run: nil,
             &
           )
             params = {
-              "dry_run" => dry_run,
               "yes" => yes,
+              "dry_run" => dry_run,
               "network" => network
             }
             _call("pmm.network.install", params, &)

@@ -20,13 +20,13 @@ module Anfs
     class Gateway
       # The view a kind's rows are read through, the method its writes are, and its records' type
       # in the store engine, by kind (the tool that owns it declares the view: wim's views.sql,
-      # rsm's). A report has no write: rsm writes it once, from its definition (a snapshot); nor
-      # has a unit (Quire's document of kind unit, cove: wim writes it; part: a document type's
-      # kind). A view whose rows name their record otherwise than by id (wim.units: unit, wim list
-      # --kind unit's key) says so (id:)
+      # rsm's). A report has no write: rsm writes it once, from its definition (a snapshot; Quire's
+      # document of kind report, treasure, anfs-ax51s); nor has a unit (Quire's document of kind
+      # unit, cove: wim writes it). part: a document type's kind. A view whose rows name their
+      # record otherwise than by id (wim.units: unit, wim list --kind unit's key) says so (id:)
       KINDS = {
         "item" => { view: "wim", update: "wim.item.update", type: "items" },
-        "report" => { view: "rsm", type: "reports" },
+        "report" => { view: "rsm", type: "reports", part: true },
         "unit" => { view: "wim.units", type: "units", id: "unit", part: true }
       }.freeze
 
@@ -36,11 +36,10 @@ module Anfs
       # The store's document types, each read once at load (Quire's type as the store applies
       # it), by name: the method of the tool that keeps it and its params. The item type is the
       # first (item_type); the document type gives the kinds of it the models build (unit: cove,
-      # anfs-cfjg3), the report Quire 2's (rsm's)
+      # anfs-cfjg3; report: treasure, anfs-ax51s)
       TYPES = {
         "item" => ["wim.type.show", {}],
-        "document" => ["wim.type.show", { "type" => "document" }],
-        "report" => ["rsm.report_type.show", {}]
+        "document" => ["wim.type.show", { "type" => "document" }]
       }.freeze
 
       # The exits that say a store is not reachable from here: not found, used wrongly (no store of
@@ -69,9 +68,8 @@ module Anfs
       # The store's item type (wim.type.show: Quire's type as the store applies it): a Hash
       def item_type(store:) = type("item", store:)
 
-      # Its other types (TYPES: the document type, wim.type.show's; the report type,
-      # rsm.report_type.show), each a Hash; a type whose tool is not installed here (its method
-      # not found) is left out, and so are its kinds
+      # Its other types (TYPES: the document type, wim.type.show's), each a Hash; a type whose
+      # tool is not installed here (its method not found) is left out, and so are its kinds
       def types(store:)
         TYPES.keys.drop(1).filter_map do |name|
           type(name, store:)

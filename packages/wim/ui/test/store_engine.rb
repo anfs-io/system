@@ -8,10 +8,10 @@
 # type (fixtures/item-type.json, recorded from `wim type show --json`) and wim type show document
 # its document type (fixtures/document-type.json: a unit is its kind unit). A store is named by its id
 # (the models') or its wsm repository id (the pages'), dsm.store.list's fixture saying which is
-# which. A test that changes a fixture (a list, an item) changes what the models read too. The
-# store's report type (fixtures/report-type.json, recorded from `rsm report-type show --json`) is
-# its other type, and its reports (dsm record list --view rsm, rsm report list's rows) the test's
-# rsm.report.list of the store, none by default: an item's reports are their item_ids' inverse.
+# which. A test that changes a fixture (a list, an item) changes what the models read too. A
+# report is the document type's kind report: its reports (dsm record list --view rsm, rsm report
+# list's rows) the test's rsm.report.list of the store, none by default: an item's reports are
+# their item_ids' inverse.
 module StoreEngine
   # The schema's fields an item's front matter holds (fixtures/item-type.json's fields)
   FIELDS = %w[type id title kind state unit_id blocked_by_ids external_blocked_by needs created_at closed_at
@@ -26,7 +26,6 @@ module StoreEngine
   def answer(method, params, fixtures, item_type:)
     return if method != "dsm.store.show" && fixtures.key?([method, params])
     return DocumentEngine.type_show(params, item_type) if method == "wim.type.show"
-    return ReportEngine.report_type if method == "rsm.report_type.show"
 
     READS[method]&.call(params, fixtures)
   end
@@ -189,20 +188,26 @@ module DocumentEngine
   end
 end
 
-# The store's other type, its reports: its report type, Quire's as the store applies it (rsm
-# report-type show), and its reports (the test's rsm.report.list of it: rsm list's rows, the
-# view's), as the view's rows or as records with their front matter, those the where's match
+# The store's reports, the document type's kind report (the test's rsm.report.list of it: rsm list's
+# rows, the view's), as the view's rows or as records with their front matter (type: document,
+# kind: report, the kind's fields), those the where's match
 module ReportEngine
   module_function
 
-  def report_type = (@report_type ||= JSON.parse(File.read(File.join(__dir__, "fixtures", "report-type.json"))))
+  # The fields the document type's kind report has (x-quire-kinds naming it, or none)
+  def fields
+    @fields ||= DocumentEngine.document_type.dig("schema", "properties")
+                              .select { |_, p| (p["x-quire-kinds"] || ["report"]).include?("report") }.keys
+  end
 
   def list(params, fixtures)
     row = StoreEngine.store_row(params["store"], fixtures) or
       return { "exit" => 1, "error" => "no store #{params["store"]}" }
     reports = Array(fixtures[["rsm.report.list", { "store" => StoreEngine.repo_of(row) }]])
               .select { StoreEngine.where?(it, params["where"]) }
-    fields = report_type["fields"]
-    params["view"] ? reports : reports.map { { "id" => it["id"], "type" => "reports", "fields" => it.slice(*fields) } }
+    return reports if params["view"]
+
+    kind = { "type" => "document", "kind" => "report" }
+    reports.map { { "id" => it["id"], "type" => "reports", "fields" => kind.merge(it.slice(*fields)) } }
   end
 end

@@ -449,13 +449,15 @@ module Anfs
 
         # agm session: 10 methods
         class Session < ::Anfs::SDK::Tool
-          # The result of agm.session.list: a row with the fields age (String, nil), coordinator (String, nil),
-          # harness (String, nil), host (String, nil), job (String, nil), model (String, nil), name (String,
-          # nil), org (String, nil), reason (String, nil), route (String, nil), session (String, nil), since
-          # (String, nil), space (String, nil), spent (String, nil), spent_usd (String, nil), state (String,
-          # nil), status (String, nil).
+          # The result of agm.session.list: a row with the fields age (String, nil), attach (Boolean, nil),
+          # coordinator (String, nil), harness (String, nil), host (String, nil), job (String, nil), model
+          # (String, nil), name (String, nil), org (String, nil), pid (String, nil), reason (String, nil),
+          # remote_control_name (String, nil), route (String, nil), session (String, nil), since (String, nil),
+          # space (String, nil), spent (String, nil), spent_usd (String, nil), state (String, nil), status
+          # (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             age: nil,
+            attach: nil,
             coordinator: nil,
             harness: nil,
             host: nil,
@@ -463,7 +465,9 @@ module Anfs
             model: nil,
             name: nil,
             org: nil,
+            pid: nil,
             reason: nil,
+            remote_control_name: nil,
             route: nil,
             session: nil,
             since: nil,
@@ -474,17 +478,19 @@ module Anfs
             status: nil
           )
 
-          # The result of agm.session.show: the object with the fields approvals (Array<String>), attempt
-          # (String, nil), command (String, nil), coordinator (String, nil), cwd (String, nil), ended (String,
-          # nil), event (String, nil), event_record (String, nil), events (String, nil), files (String, nil),
-          # harness (String, nil), held (String, nil), host (String, nil), job (String, nil), land (String,
-          # nil), landed (Array<String>), model (String, nil), name (String, nil), pid (String, nil), redispatch
-          # (String, nil), remote_control (Boolean, nil), remote_control_name (String, nil), repos
-          # (Array<String>), route (String, nil), session (String, nil), since (String, nil), space (String,
-          # nil), space_id (String, nil), spent (String, nil), started (String, nil), status (String, nil),
-          # submitted (String, nil), summary (String, nil).
+          # The result of agm.session.show: the object with the fields approvals (Array<String>), attach
+          # (Boolean, nil), attempt (String, nil), command (String, nil), coordinator (String, nil), cwd
+          # (String, nil), ended (String, nil), event (String, nil), event_record (String, nil), events (String,
+          # nil), files (String, nil), harness (String, nil), harness_running (Boolean, nil), held (String,
+          # nil), host (String, nil), job (String, nil), land (String, nil), landed (Array<String>), model
+          # (String, nil), name (String, nil), pid (String, nil), redispatch (String, nil), remote_control
+          # (Boolean, nil), remote_control_name (String, nil), repos (Array<String>), route (String, nil),
+          # session (String, nil), since (String, nil), space (String, nil), space_id (String, nil), spent
+          # (String, nil), started (String, nil), status (String, nil), submitted (String, nil), summary
+          # (String, nil), why (String, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             approvals: :array,
+            attach: nil,
             attempt: nil,
             command: nil,
             coordinator: nil,
@@ -495,6 +501,7 @@ module Anfs
             events: nil,
             files: nil,
             harness: nil,
+            harness_running: nil,
             held: nil,
             host: nil,
             job: nil,
@@ -516,24 +523,24 @@ module Anfs
             started: nil,
             status: nil,
             submitted: nil,
-            summary: nil
+            summary: nil,
+            why: nil
           )
 
-          # The agent sessions: the session host's, and the headless ones
+          # Agent sessions: the host's, those run in a terminal, and the headless
           #
-          # Each session agm started on the session host (or an hc template, through agm
-          # session create): SESSION its friendly name (the space's path and a number, by
-          # start order: anfs/marketing/2), HOST the session host's, COORDINATOR yes when
-          # it holds its space's coordinator (agm coordinator claim), STATUS running, idle,
-          # blocked, exited or unknown (the host's word), AGE since its start. Then each
-          # headless session anfsd started with a brief for an event (its route's): SESSION
-          # its id's last 8, HOST headless, STATUS its state (held:rate or held:queue
-          # while it waits; a landing one's step), and in --json its route, job and what
-          # it cost in USD (spent: ~ estimated, its whole allowance). Without --all the
-          # headless ones not ended and those that ended in the last day. --headless: the
-          # headless ones alone. name (--json) is the host's (the space's id and a random
-          # suffix) or the headless one's whole id; agm session attach takes either, or a
-          # space's path for its coordinator's
+          # Each one agm started on the session host (agm session create): SESSION the
+          # space's path and its number by start order (anfs/marketing/2), HOST the
+          # host's, COORDINATOR yes when it holds its space's coordinator, STATUS running,
+          # idle, blocked, exited or unknown (the host's word), AGE since its start. Then
+          # each live one agm did not start (a harness run in a terminal: its start
+          # hook's record, or the coordinator's lease): SESSION its actor
+          # (<harness>:1a2b3c4d), HOST terminal, STATUS unknown; joined where it runs. Then
+          # the headless ones anfsd started (--all: those ended over a day ago too):
+          # SESSION its id's last 8, HOST headless, STATUS its state. --json: name (the
+          # host's, or the whole id), attach (agm session attach and open can join it),
+          # pid, remote_control_name, a headless one's route, job and cost (spent: ~
+          # estimated). attach takes a name, or a space's path for its coordinator's
           #
           # Method agm.session.list (agm session list; aliases: ls). Grant: read. Package: anfs/agm.
           # Experimental: it may change or go in any release.
@@ -560,6 +567,10 @@ module Anfs
           #   (--spent_usd=GLOBS)
           # @param state [String, Array<String>] Only the rows whose state matches: globs (--state=GLOBS)
           # @param reason [String, Array<String>] Only the rows whose reason matches: globs (--reason=GLOBS)
+          # @param attach [String, Array<String>] Only the rows whose attach matches: globs (--attach=GLOBS)
+          # @param pid [String, Array<String>] Only the rows whose pid matches: globs (--pid=GLOBS)
+          # @param remote_control_name [String, Array<String>] Only the rows whose remote_control_name matches:
+          #   globs (--remote_control_name=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -594,6 +605,9 @@ module Anfs
             spent_usd: nil,
             state: nil,
             reason: nil,
+            attach: nil,
+            pid: nil,
+            remote_control_name: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -623,6 +637,9 @@ module Anfs
               "spent_usd" => spent_usd,
               "state" => state,
               "reason" => reason,
+              "attach" => attach,
+              "pid" => pid,
+              "remote_control_name" => remote_control_name,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -637,7 +654,9 @@ module Anfs
           #
           # A session (its friendly name or the host's): its space, harness, host,
           # status, whether it holds its space's coordinator, and its Remote Control (on,
-          # and its name: agm help harnesses). A headless one (its id
+          # and its name: agm help harnesses). Status starting: the harness does not run
+          # in it yet (why: the last line on its screen). One agm did not start (its actor, as agm
+          # session list gives it): HOST terminal, its process. A headless one (its id
           # or the id's last 8): its record, the event and route that started it, its
           # command line, its job, what it cost, its landing. A space's coordinator is agm
           # coordinator show <space>. Exit 0 when found, 1 not
@@ -725,7 +744,11 @@ module Anfs
           # Refused outside an organisation's spaces. It is not the coordinator unless it
           # claims it (agm coordinator claim). Its environment is the host's (your login
           # shell's). anfs/herdr's hc template runs this for `hc run claude`. Remote
-          # Control: agm help harnesses
+          # Control: agm help harnesses. Its start log
+          # (~/.local/state/anfs/tools/agm/starts/<name>.log) keeps what is not the
+          # harness's: --shell's start-up stderr, and the start hook's text, which goes
+          # in as its first input at its first idle (agm session watch) for a harness
+          # whose adapter does not run it
           #
           # --event ID: a headless session for an event of the log after all (a route
           # did not start one, or a second try): what the routes would do with it, then a
@@ -1608,6 +1631,8 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param dir [String, Numeric] The session's directory (default: the current one) (dir)
+          # @param pid [String, Numeric] start: the harness's process; a session agm did not start is recorded
+          #   (agm session ls) (pid)
           # @param space [String, Numeric] The space (default: ANFS_SPACE, else --dir's, else the current
           #   directory's) (space)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -1619,6 +1644,7 @@ module Anfs
           def run(
             event:,
             dir: nil,
+            pid: nil,
             space: nil,
             yes: nil,
             path: nil,
@@ -1626,6 +1652,7 @@ module Anfs
           )
             params = {
               "dir" => dir,
+              "pid" => pid,
               "space" => space,
               "yes" => yes,
               "event" => event,

@@ -238,6 +238,7 @@ module Anfs
         # tool refused it (its errors say why); StaleObjectError when it changed since it was read
         def save
           Persistence.refuse_new!(self.class) if new_record?
+          Persistence.refuse_generated!(self.class)
           return false unless valid?
 
           Persistence.write(self)

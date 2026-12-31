@@ -59,8 +59,8 @@ module Anfs
                 method: "dsm.record.update",
                 key: "ref",
                 params: %w[
-                  from body_from if words commit message items trailer source store space yes ref
-                  assignment
+                  from no_refresh body_from if words commit message items trailer source store space
+                  yes ref assignment
                 ],
                 assignment: "assignment",
                 if: "if"

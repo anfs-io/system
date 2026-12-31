@@ -8,17 +8,12 @@ module Anfs
     module Tools
       # the report suite manager: a space's reports, from its records and repos
       #
-      # The tool rsm (anfs/rsm). rsm: 0 methods, the groups report, report_type, definition, entry,
-      # fact, activity, config, git.
+      # The tool rsm (anfs/rsm). rsm: 0 methods, the groups report, definition, entry, fact, activity,
+      # config, git.
       class Rsm < ::Anfs::SDK::Tool
         # The rsm report commands
         def report
           @report ||= Report.new(@client)
-        end
-
-        # The rsm report_type commands
-        def report_type
-          @report_type ||= ReportType.new(@client)
         end
 
         # The rsm definition commands
@@ -51,7 +46,7 @@ module Anfs
           @git ||= Git.new(@client)
         end
 
-        # rsm report: 4 methods
+        # rsm report: 5 methods
         class Report < ::Anfs::SDK::Tool
           # The result of rsm.report.list: a row with the fields added_item_ids (Array<String>), audience
           # (String, nil), blocking_count (Numeric, nil), claim_accuracy (Numeric, nil), coverage (Numeric,
@@ -92,13 +87,14 @@ module Anfs
           # The result of rsm.report.show: the object with the fields added_item_ids (Array<String>), audience
           # (String, nil), backed_count (Numeric, nil), blocking_count (Numeric, nil), child_report_ids
           # (Array<String>), claim_accuracy (Numeric, nil), claims_count (Numeric, nil), commits_count (Numeric,
-          # nil), coverage (Numeric, nil), decisions_count (Numeric, nil), docs_accuracy (Numeric, nil),
-          # done_item_ids (Array<String>), dropped_item_ids (Array<String>), entry (String, nil), findings
-          # (Array<Hash>), generated_at (String, nil), id (String, nil), item_ids (Array<String>), minor_count
-          # (Numeric, nil), missed_findings (Array<String>), misses_count (Numeric, nil), name (String, nil),
-          # path (String, nil), report_definition (String, nil), space_id (String, nil), store_id (String, nil),
-          # title (String, nil), trailered_count (Numeric, nil), url (String, nil), window_from_at (String,
-          # nil), window_to_at (String, nil).
+          # nil), coverage (Numeric, nil), created_at (String, nil), decisions_count (Numeric, nil), description
+          # (String, nil), docs_accuracy (Numeric, nil), docs_checked (Array<String>), done_item_ids
+          # (Array<String>), dropped_item_ids (Array<String>), entry (String, nil), findings (Array<Hash>),
+          # generated_at (String, nil), id (String, nil), item_ids (Array<String>), minor_count (Numeric, nil),
+          # missed_findings (Array<String>), misses_count (Numeric, nil), name (String, nil), path (String,
+          # nil), report_definition (String, nil), space_id (String, nil), store_id (String, nil), title
+          # (String, nil), trailered_count (Numeric, nil), url (String, nil), window_from_at (String, nil),
+          # window_to_at (String, nil).
           #
           # ShowResult::FindingsItem: check (String, nil), detail (String, nil), fix (String, nil), severity
           # (String, nil), subject (String, nil).
@@ -112,8 +108,11 @@ module Anfs
             claims_count: nil,
             commits_count: nil,
             coverage: nil,
+            created_at: nil,
             decisions_count: nil,
+            description: nil,
             docs_accuracy: nil,
+            docs_checked: :array,
             done_item_ids: :array,
             dropped_item_ids: :array,
             entry: nil,
@@ -306,8 +305,9 @@ module Anfs
           # One report: its window, counts, scores, findings and items
           #
           # REPORT is its id (rsm list), or its path. Its fields as written (Quire's
-          # report type) and its name, derived: its definition's title and the day it
-          # was written, when (generated_at). --json: its fields, path and url.
+          # document of kind report) and its name, derived: its definition's title and
+          # the day it was written, when (generated_at). --json: its fields, path and
+          # url.
           #
           # Method rsm.report.show (rsm show). Grant: read. Package: anfs/rsm.
           # Experimental: it may change or go in any release.
@@ -352,6 +352,8 @@ module Anfs
           # @param all [Boolean] With --due: every store dsm finds
           # @param since [String, Numeric] The start (default: where the last report ended) (when)
           # @param until [String, Numeric] The end (default now) (when)
+          # @param repos [String, Numeric] Of the space's repos, comma-separated: a name or a clone's path
+          #   (default: the entry's repos:) (names)
           # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
           # @param space [String, Numeric] The document store of this space (id)
           # @param dry_run [Boolean] Say the window, the report and the counts; write nothing
@@ -368,6 +370,7 @@ module Anfs
             all: nil,
             since: nil,
             until: nil,
+            repos: nil,
             store: nil,
             space: nil,
             dry_run: nil,
@@ -383,6 +386,7 @@ module Anfs
               "all" => all,
               "since" => since,
               "until" => binding.local_variable_get(:until),
+              "repos" => repos,
               "store" => store,
               "space" => space,
               "dry_run" => dry_run,
@@ -393,6 +397,50 @@ module Anfs
               "entry" => entry
             }
             _call("rsm.report.run", params, &)
+          end
+
+          # Move the store's reports to Quire 3: type: document, kind: report
+          #
+          # Each report written type: report (before Quire 3) is written type: document,
+          # kind: report (Quire's document type: wim type show document), nothing else
+          # changed, through the store (dsm record update). --commit: one commit of
+          # their files (Dsm-Item: --item's, else each report's). -n: the plan, nothing
+          # written. A store moved already: nothing to do. rsm validate warns of a
+          # report not moved, naming this.
+          #
+          # Method rsm.report.migrate (rsm migrate). Grant: write. Package: anfs/rsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
+          # @param space [String, Numeric] The document store of this space (id)
+          # @param dry_run [Boolean] The reports it would move; write nothing
+          # @param commit [Boolean] Commit the move in the store (the reports' files only)
+          # @param item [String, Numeric] The item the move is for (its Dsm-Item:; default each report) (id)
+          # @param message [String, Numeric] The commit's subject (--commit) (text)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def migrate(
+            store: nil,
+            space: nil,
+            dry_run: nil,
+            commit: nil,
+            item: nil,
+            message: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "store" => store,
+              "space" => space,
+              "dry_run" => dry_run,
+              "commit" => commit,
+              "item" => item,
+              "message" => message,
+              "yes" => yes
+            }
+            _call("rsm.report.migrate", params, &)
           end
 
           # Written reports' narratives against their window's facts
@@ -482,70 +530,6 @@ module Anfs
               "report" => report
             }
             _call("rsm.report.validate", params, &)
-          end
-        end
-
-        # rsm report_type: 1 method
-        class ReportType < ::Anfs::SDK::Tool
-          # The result of rsm.report_type.show: the object with the fields categories (Array<String>),
-          # default_kind (String, nil), default_state (String, nil), description (String, nil), fields
-          # (Array<String>), kinds (Array<String>), name (String, nil), schema (Hash), states (Array<Hash>),
-          # tags (Array<Hash>), title (String, nil), version (Numeric, nil).
-          #
-          # ShowResult::StatesItem: category (String, nil), name (String, nil).
-          #
-          # ShowResult::TagsItem: means (String, nil), on (String, nil), tag (String, nil).
-          ShowResult = ::Anfs::SDK::Result.define(
-            categories: :array,
-            default_kind: nil,
-            default_state: nil,
-            description: nil,
-            fields: :array,
-            kinds: :array,
-            name: nil,
-            schema: nil,
-            states: ::Anfs::SDK::Result.many(
-              category: nil,
-              name: nil
-            ),
-            tags: ::Anfs::SDK::Result.many(
-              means: nil,
-              on: nil,
-              tag: nil
-            ),
-            title: nil,
-            version: nil
-          )
-
-          # The report type of a store: its fields and schema
-          #
-          # The document type a store's reports are (Quire's report: QUIRE.md in
-          # anfs/quire), as the store applies it: a snapshot, no kinds and no workflow,
-          # and its fields in the order rsm writes them. --json is quire show
-          # report's object as it is, the schema whole (x-quire-association, $defs).
-          # The SDK's models read it once per store.
-          #
-          # Method rsm.report_type.show (rsm report-type show). Grant: read. Package: anfs/rsm.
-          # Experimental: it may change or go in any release.
-          #
-          # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
-          # @param space [String, Numeric] The document store of this space (id)
-          # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @return [ShowResult] a frozen Data: the fields are ShowResult's
-          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
-          #   is then {"exit" => 0}
-          def show(
-            store: nil,
-            space: nil,
-            yes: nil,
-            &
-          )
-            params = {
-              "store" => store,
-              "space" => space,
-              "yes" => yes
-            }
-            _call("rsm.report_type.show", params, &)
           end
         end
 
@@ -889,6 +873,8 @@ module Anfs
           #
           # @param since [String, Numeric] The start: 2026-12-15, '2026-12-15 13:05 +08', 2d (when)
           # @param until [String, Numeric] The end (default now) (when)
+          # @param repos [String, Numeric] Of the space's repos, comma-separated: a name or a clone's path
+          #   (default: the entry's repos:) (names)
           # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
           # @param space [String, Numeric] The document store of this space (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -900,6 +886,7 @@ module Anfs
             entry:,
             since: nil,
             until: nil,
+            repos: nil,
             store: nil,
             space: nil,
             yes: nil,
@@ -908,6 +895,7 @@ module Anfs
             params = {
               "since" => since,
               "until" => binding.local_variable_get(:until),
+              "repos" => repos,
               "store" => store,
               "space" => space,
               "yes" => yes,

@@ -4,8 +4,8 @@ module Anfs
   module Model
     # The models built from a store's document types (keel, anfs-klmu0; seaside Q2): read once at
     # load through the gateway (wim.type.show: Quire's item type as the store applies it, hearth
-    # Q1 d, and its document type, whose kind unit is the Unit model, cove, anfs-cfjg3;
-    # rsm.report_type.show, Quire 2's report, scholar; anfsd keeps them by the store's version),
+    # Q1 d, and its document type, whose kinds unit and report are the Unit and Report models,
+    # cove, anfs-cfjg3; treasure, anfs-ax51s; anfsd keeps them by the store's version),
     # built in about a millisecond, in models (a Module: Item, Unit, Report, Store). An app's
     # extension files reopen them (load_extensions). The stores are reached by the gateway
     # alone, named by their id on every call.
@@ -26,7 +26,7 @@ module Anfs
       # store: the store whose item type it builds from, and what Item.where reads (Store.current;
       # nil: the current directory's, as the tools take none);
       # item_type: the type itself, read already (bin/models-dump --type), or a list of the types
-      # read already, the item's first (then the document's, the report's); gateway: else one over client
+      # read already, the item's first (then the document's); gateway: else one over client
       # (Anfs::Model.client)
       def initialize(store:, client: nil, gateway: nil, item_type: nil, extensions: nil)
         @gateway = gateway || Gateway.new(client || Model.client)

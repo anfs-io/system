@@ -111,8 +111,9 @@ module WimUi
       model.in(repo).strict_loading.preload(:unit, :blocked_by, :blocks, *reports(model)).where(id:).first
     end
 
-    # The reports that name an item (Quire 2's report: its item_ids' inverse, item.reports; scholar,
-    # anfs-9w5zq), preloaded where the store has the report type (rsm installed): one call, rsm's view
+    # The reports that name an item (Quire's document of kind report: its item_ids' inverse,
+    # item.reports; scholar, anfs-9w5zq; treasure, anfs-ax51s), preloaded where the models have
+    # Report (the store's document type has the kind): one call, rsm's view
     def reports(model) = model.reflect_on_association(:reports) ? [:reports] : []
 
     # dsm record show <id>: the record as the store keeps it (front matter, body, sections, the

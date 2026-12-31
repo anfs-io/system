@@ -1502,10 +1502,9 @@ class WimModelsTest < WimItemsBase
 
   test "builds a store's models once: its show and its types, on the first page that reads them" do
     get "/admin/items"
-    built = reads.select { %w[dsm.store.show wim.type.show rsm.report_type.show].include?(it.first) }
+    built = reads.select { %w[dsm.store.show wim.type.show].include?(it.first) }
     assert_equal([["dsm.store.show", { "store" => repo }], ["wim.type.show", { "store" => store_id }],
-                  ["wim.type.show", { "type" => "document", "store" => store_id }],
-                  ["rsm.report_type.show", { "store" => store_id }]], built)
+                  ["wim.type.show", { "type" => "document", "store" => store_id }]], built)
 
     reads.clear
     get "/admin/items"

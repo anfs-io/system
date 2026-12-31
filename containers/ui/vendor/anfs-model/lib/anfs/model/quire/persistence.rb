@@ -35,6 +35,16 @@ module Anfs
                 "a new #{klass.kind.name} is its tool's create (wim create): not written through the models yet"
         end
 
+        # A kind Quire says its tool writes alone (the generated capability: a report, rsm's) is
+        # never written here, before any check (yardstick Q1)
+        def refuse_generated!(klass)
+          kind = klass.kind
+          return unless kind.capable?(:generated, kind.name)
+
+          tool = kind.capabilities.dig("generated", "by", kind.name)
+          raise NotSupported, "a #{kind.name} is written by #{tool || "its tool"} alone (read only)"
+        end
+
         # Values as KEY=VALUE: a list comma-separated, nil (taken out) empty, a time its ISO 8601
         # text with its offset; an external field's pairs and a map are not written yet (cabbage)
         def assignments(klass, changes)
