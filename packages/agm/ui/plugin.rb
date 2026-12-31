@@ -20,6 +20,8 @@
 #   /admin/sessions, /<org>/sessions    every agent session, the organisation's (agm session list)
 #   /<space>/sessions                   a space's (the Agents section's frame); POST: Start
 #   /<space>/sessions/new               the Launch dialog's choices (agm harness check)
+#   /<space>/sessions/new/<job>         its Start under way: starting, then the session's page or
+#                                       why it did not start (the ui's job of agm session create)
 #   /<space>/sessions/<name>            a session's page; DELETE: Stop
 #   /<space>/sessions/<name>/screen     its screen, the page's frame (agm session logs)
 #   /<space>/sessions/<name>/messages   POST: a message (agm session send --typed)
@@ -82,12 +84,32 @@ Anfs::Plugin.define("harnesses", label: "Harnesses") do
 
         plugin_page("Agents", Views::Sessions::Page.new(result:, sessions:, titles:, space: here))
       end
-      r.post { plugin_act("launch", here) if here }
+      # Start: the dialog's frame shows the job under way (Views::Sessions::Starting, which follows
+      # it), or the one already starting here
+      r.post do
+        next unless here
+
+        plugin_act("launch", here) do |job, call|
+          job ||= AgmUi.starting(jobs, plugin.key, here)
+          response["content-type"] = Anfs::UIKit::TURBO_STREAM
+          Views::PageUpdate.new(target: Views::Sessions::LAUNCH,
+                                content: Views::Sessions::Starting.new(space: here, job:, call:))
+        end
+      end
     end
     r.get "new" do
       next unless here
 
       Views::Sessions::Launch.new(space: here, result: plugin.read("agm.harness.check", { "space" => here }))
+    end
+    # The Start's progress, its frame read again until the job ends: then the session's page, found
+    # in the space's sessions by the name agm said it started (or why it did not start)
+    r.get "new", String do |id|
+      next unless here && (job = plugin_job(id, here))
+
+      session = (AgmUi.launched(job, plugin.read { it.agm.session.list }, here) unless job.running?)
+      titles = AgmUi.titles(plugin.read { it.agm.harness.list })
+      Views::Sessions::Launching.new(space: here, job:, session:, titles:)
     end
     r.on :session_name do |name|
       next unless here

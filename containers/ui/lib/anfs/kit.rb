@@ -16,8 +16,11 @@ require_relative "kept_by_version"
 # container's (pcm down ui, pcm up ui; container.yml; pcm's local.env), on hold
 root = File.expand_path("../..", __dir__)
 native = ENV["_ANFS_UI_NATIVE"] == "1"
+# The sessions' secret (anfs-iwhln): _ANFS_UI_SESSION_SECRET_FILE (anfs-ui __serve's: its state's),
+# else the tool's state as the paths register has it (ANFS_STATE_HOME/tools/anfs-ui/session.secret)
 Anfs::UIKit.configure(
   name: "anfs-ui", brand: "anfs", service: "ui", top: Anfs::ADMIN, root:, plugins_env: "_ANFS_UI_PLUGINS",
+  secret_file: ENV.fetch("_ANFS_UI_SESSION_SECRET_FILE", nil),
   **(if native
        { native: true, restart_with: [{ method: "anfs.ui.restart", params: {} }], restart_says: "anfs ui restart",
          logs_says: "anfs ui logs",

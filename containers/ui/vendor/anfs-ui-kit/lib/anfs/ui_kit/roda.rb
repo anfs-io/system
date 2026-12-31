@@ -18,6 +18,16 @@ module Anfs
     # (nil for all), and how to build it (nil: the page is refreshed whole)
     Watch = Data.define(:target, :keys, :content)
 
+    # What a refused write tells the person, by its status (refuse)
+    REFUSALS = {
+      400 => "This could not be done: something it needs was missing or wrong.",
+      403 => "Changes cannot be made from here: only from this computer, or a tailnet login the ui lets write.",
+      413 => "That was too large to send.",
+      422 => "This could not be done: what was sent was not accepted."
+    }.freeze
+    # A write whose session or CSRF token does not check: the page is from before (anfs-iwhln)
+    STALE_PAGE = "This page is out of date: reload and try again."
+
     # The names an app answers to (a page on any website can make the browser call localhost:
     # answering only to its own names stops it reading the inventory through DNS rebinding): this
     # machine's, and ANFS_UI_HOSTS's
@@ -77,12 +87,16 @@ class Roda
         app.include Anfs::Telemetry::Route
         app.add_match_hook { |matchers, captures| route_matched(matchers, captures) }
         # One CSRF token per session, not per path and method: a list's menus write to whichever item
-        # is selected. The session's secret is this process's: a page open across a restart gets 403
-        # on its next write, and a reload mends it.
-        app.plugin :sessions, secret: SecureRandom.random_bytes(64), key: session_key
-        # The token from the _csrf param, else the X-CSRF-Token header (check_header: off by default)
+        # is selected. The sessions' secret is the app's file (SessionSecret, anfs-iwhln: made once,
+        # 0600, in its state), so a page open across a restart keeps its session and its token.
+        app.plugin :sessions, secret: Anfs::UIKit::SessionSecret.load(Anfs::UIKit.config.session_secret_file),
+                              key: session_key
+        # The token from the _csrf param, else the X-CSRF-Token header (check_header: off by default).
+        # A token that does not check (a page from before the secret was made again, a session that
+        # ended) is answered "out of date: reload" (STALE_PAGE), which the page shows where the person
+        # acted, with its Reload (public/write_errors.js)
         app.plugin :route_csrf, require_request_specific_tokens: false, check_header: true,
-                                csrf_failure: :empty_403 # rubocop:disable Naming/VariableNumber
+                                csrf_failure: ->(_r) { refuse(403, Anfs::UIKit::STALE_PAGE, reload: true) }
         app.plugin :host_authorization, hosts
         app.plugin :public, root: Anfs::UIKit.config.public_dir, headers: Anfs::UIKit::NO_CACHE
         app.plugin :default_headers, "content-type" => "text/html; charset=utf-8",
@@ -305,13 +319,29 @@ class Roda
           # A parameter missing or of the wrong type (typecast_params): the request's fault
           if error.is_a?(Roda::RodaPlugins::TypecastParams::Error)
             response.status = 400
+            response["content-type"] = "text/plain; charset=utf-8"
             return "Bad request: #{error.param_name}"
           end
           Anfs::Telemetry.record(error)
           Anfs::ErrorReports.capture(error)
           raise error if ENV["RACK_ENV"] == "test" && !opts[:render_errors]
+          # A write's error is said where the person acted (write_errors.js), not as a page in place
+          # of theirs
+          return write_failed(error) unless request.get? || request.head?
 
           failure_page(error)
+        end
+
+        # A write that raised: 500 and what broke, in a line (the log and the trace have the rest)
+        def write_failed(error)
+          response.status = 500
+          response.headers.delete("anfs-reload")
+          line = error.message.to_s.lines.first.to_s.strip[0, 200]
+          message = "Something went wrong in #{Anfs::UIKit.name}#{": #{line}" unless line.empty?}. " \
+                    "Try again; its log says more."
+          json = request.env["HTTP_ACCEPT"].to_s.include?("application/json")
+          response["content-type"] = json ? "application/json" : "text/plain; charset=utf-8"
+          json ? JSON.generate("error" => message) : message
         end
 
         # A page that raised says what broke and what to do (Views::Failure: a plugin's names it, and
@@ -331,8 +361,18 @@ class Roda
           plugins&.at(request.path.split("/")[depth].to_s)&.first
         end
 
-        def refuse(status)
+        # A write refused (or an error a write met), with what to tell the person (REFUSALS's for its
+        # status by default): JSON ({"error": ...}) to a request that asks for it (a controller's
+        # fetch), else plain text, which the page shows where the person acted (write_errors.js);
+        # reload: the page must be loaded again first (its Reload: the anfs-reload header)
+        def refuse(status, message = Anfs::UIKit::REFUSALS[status], reload: false)
           response.status = status
+          response["anfs-reload"] = "1" if reload
+          if message
+            json = request.env["HTTP_ACCEPT"].to_s.include?("application/json")
+            response["content-type"] = json ? "application/json" : "text/plain; charset=utf-8"
+            response.write(json ? JSON.generate("error" => message) : message)
+          end
           request.halt
         end
 

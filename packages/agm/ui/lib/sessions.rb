@@ -92,6 +92,24 @@ module AgmUi
     end
   end
 
+  # The Start already under way in space (Launch agent's: the ui's job of agm session create), nil
+  # when there is none
+  def starting(jobs, key, space)
+    job = jobs.latest(key)[space.to_s]
+    job if job&.running? && job.verb == "launch"
+  end
+
+  # The session a Start that worked began: the space's session whose host name agm said it started
+  # as (its output's last lines: "... as <name>"), nil when the list does not have it (yet)
+  def launched(job, result, space)
+    return unless job.status == "ok"
+
+    said = Array(job.output).last(5).join("\n")
+    sessions(result, space).find do |session|
+      !session.name.to_s.empty? && said.match?(/(?<![\w-])#{Regexp.escape(session.name)}(?![\w-])/)
+    end
+  end
+
   # The harnesses agm can start now first (agm's order: the highest priority first), then the
   # rest; the not installed apart
   def readiness(result) = rows(result, Ready)

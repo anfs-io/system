@@ -3,8 +3,10 @@
 import { application } from "/app.js"
 import RefreshController from "./refresh_controller.js"
 import LaunchController from "./launch_controller.js"
+import LaunchingController from "./launching_controller.js"
 import MessageController from "./message_controller.js"
 
 application.register("harnesses--refresh", RefreshController)
 application.register("harnesses--launch", LaunchController)
+application.register("harnesses--launching", LaunchingController)
 application.register("harnesses--message", MessageController)

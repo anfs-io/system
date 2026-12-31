@@ -198,6 +198,8 @@ JSON
   grep -qx "HOST=127.0.0.1" "$STUB/serve.env"
   grep -qx "RACK_ENV=production" "$STUB/serve.env"
   grep -qx "_ANFS_UI_NATIVE=1" "$STUB/serve.env"
+  # the sessions' secret in its state, kept across restarts (anfs-iwhln)
+  grep -qx "_ANFS_UI_SESSION_SECRET_FILE=$HOME/.local/state/anfs/tools/anfs-ui/session.secret" "$STUB/serve.env"
   grep -qx "_ANFS_UI_PLUGINS=$(cd -P "$T/src/packages/dsm/ui" && pwd):$(cd -P "$T/src/packages/pcm/ui" && pwd)" "$STUB/serve.env"
   # the collections, the plugins' rows and the packages' collections, as JSON (Anfs::Collections)
   cols=$(sed -n 's/^_ANFS_UI_COLLECTIONS=//p' "$STUB/serve.env")

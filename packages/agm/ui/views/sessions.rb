@@ -15,6 +15,9 @@ module Views
     # The Turbo frames: a space's sessions, the dialog's choices, a session's screen
     LIST = "agm-sessions"
     LAUNCH = "agm-launch"
+    # The Start under way, inside the dialog's frame: read again every STARTING_EVERY seconds
+    STARTING = "agm-starting"
+    STARTING_EVERY = 1
     SCREEN = "agm-screen"
     # How often a list and a screen are read again (seconds)
     LIST_EVERY = 5
@@ -194,7 +197,158 @@ module Views
         form(id: FORM, method: "post", action: AgmUi::Paths.space_sessions(@space),
              class: "m-0 flex justify-end gap-2", data: { action: "turbo:submit-end->harnesses--launch#submitted" }) do
           render RubyUI::Button.new(type: :button, variant: :outline, data: { action: "harnesses--launch#close" }) { "Cancel" }
-          render RubyUI::Button.new(type: :submit, variant: :primary, disabled: ready.empty?, class: "agm-start") { "Start" }
+          render RubyUI::Button.new(type: :submit, variant: :primary, disabled: ready.empty?, class: "agm-start",
+                                    data: { turbo_submits_with: "Starting…" }) { "Start" }
+        end
+      end
+    end
+
+    # Start's answer, in place of the dialog's choices: the job under way (a frame Launching fills,
+    # read again until it ends); data-choices, the choices' path, which the dialog loads again when it
+    # opens after the Start has ended (launch_controller.js). No job: none could be started.
+    class Starting < Phlex::HTML
+      include Parts
+
+      def initialize(space:, job:, call:)
+        @space = space
+        @job = job
+        @call = call
+      end
+
+      def view_template
+        turbo_frame(id: LAUNCH, data: { choices: AgmUi::Paths.launch(@space) }) do
+          next not_started unless @job
+
+          turbo_frame(id: STARTING, src: AgmUi::Paths.launching(@space, @job.id)) do
+            render Launching::Running.new(harness: @call&.params&.dig("harness"))
+          end
+        end
+      end
+
+      private
+
+      def not_started
+        div(class: "agm-start-failed flex flex-col gap-3", data: { launch_state: "ended" }) do
+          render RubyUI::Alert.new(variant: :destructive) do
+            render RubyUI::AlertTitle.new(class: "mb-1 font-semibold") { "The agent did not start" }
+            render(RubyUI::AlertDescription.new { "The ui could not start it. Try again." })
+          end
+          render Launching::Again.new(space: @space)
+        end
+      end
+    end
+
+    # A Start under way (the frame Starting holds, read again every STARTING_EVERY seconds): starting,
+    # with its last line; then, once it has worked, the session's page (opened: launching_controller.js)
+    # or, while the list does not show it yet, that it started; or why it did not start, with its
+    # output's last lines, Try again and its command's page
+    class Launching < Phlex::HTML
+      include Parts
+
+      # How many of its output's last lines a failed Start shows
+      LINES = 6
+
+      def initialize(space:, job:, session: nil, titles: {})
+        @space = space
+        @job = job
+        @session = session
+        @titles = titles
+      end
+
+      def view_template
+        turbo_frame(id: STARTING) do
+          if @job.running? then render Running.new(harness:, line: Array(@job.output).last, every: STARTING_EVERY)
+          elsif @job.status == "ok" then started
+          else failed
+          end
+        end
+      end
+
+      private
+
+      # The harness it starts, as people write it
+      def harness
+        name = @job.request&.params&.dig("harness")
+        harness_title(name, @titles) if name
+      end
+
+      def started
+        if @session
+          path = AgmUi::Paths.session(@space, @session.name)
+          opens = { launch_state: "ended", controller: "harnesses--launching", harnesses__launching_url_value: path }
+          div(class: "agm-started flex flex-col gap-2", role: "status", data: opens) do
+            p(class: "m-0 font-medium") { "#{agent_label(@session)} started: opening its page…" }
+            a(href: path, data: { turbo_frame: "_top" }, class: "text-sm underline") { "Open it" }
+          end
+        else
+          div(class: "agm-started flex flex-col gap-3", role: "status", data: { launch_state: "ended" }) do
+            p(class: "m-0 font-medium") { "Started. It shows in this space's agents in a moment." }
+            div(class: "flex justify-end") do
+              render RubyUI::Button.new(type: :button, variant: :primary,
+                                        data: { action: "harnesses--launch#close" }) { "Close" }
+            end
+          end
+        end
+      end
+
+      def failed
+        div(class: "agm-start-failed flex flex-col gap-3", data: { launch_state: "ended" }) do
+          render RubyUI::Alert.new(variant: :destructive) do
+            render RubyUI::AlertTitle.new(class: "mb-1 font-semibold") { "#{harness || "The agent"} did not start" }
+            render RubyUI::AlertDescription.new do
+              lines = Array(@job.output).last(LINES)
+              if lines.empty?
+                plain "It ended with an error, and said nothing."
+              else
+                pre(class: "m-0 max-h-48 overflow-auto whitespace-pre-wrap break-words text-xs") { lines.join("\n") }
+              end
+            end
+          end
+          render Again.new(space: @space, job: @job)
+        end
+      end
+
+      # Starting… with a spinner, and what it said last
+      class Running < Phlex::HTML
+        def initialize(harness:, line: nil, every: nil)
+          @harness = harness
+          @line = line
+          @every = every
+        end
+
+        def view_template
+          data = { launch_state: "running" }
+          data.merge!(controller: "harnesses--launching", harnesses__launching_every_value: @every) if @every
+          div(class: "agm-starting flex items-start gap-3", role: "status", aria_live: "polite", data:) do
+            span(class: "agm-spinner mt-0.5 size-4 shrink-0 animate-spin rounded-full border-2 border-border " \
+                        "border-t-primary", aria_hidden: "true")
+            div(class: "flex min-w-0 flex-col gap-1") do
+              p(class: "m-0 font-medium") { @harness ? "Starting #{@harness}…" : "Starting the agent…" }
+              p(class: "m-0 truncate text-xs #{TERM}") { @line.to_s.empty? ? "This takes a few seconds." : @line }
+            end
+          end
+        end
+      end
+
+      # Try again (the dialog's choices, in its frame), the command's output, Close
+      class Again < Phlex::HTML
+        def initialize(space:, job: nil)
+          @space = space
+          @job = job
+        end
+
+        def view_template
+          div(class: "flex flex-wrap items-center justify-end gap-2") do
+            if @job
+              a(href: AgmUi::Paths.command(@job.id), data: { turbo_frame: "_top" },
+                class: "mr-auto text-sm underline") { "See its output" }
+            end
+            render RubyUI::Button.new(type: :button, variant: :outline, data: { action: "harnesses--launch#close" }) do
+              "Close"
+            end
+            render RubyUI::Link.new(href: AgmUi::Paths.launch(@space), variant: :primary,
+                                    data: { turbo_frame: LAUNCH }) { "Try again" }
+          end
         end
       end
     end

@@ -1,6 +1,7 @@
 import "./vendor/turbo.js"
 import { Application } from "./vendor/stimulus.js"
 import { registerWorker } from "./pwa.js"
+import { install as installWriteErrors } from "./write_errors.js"
 import AccordionController from "./controllers/accordion_controller.js"
 import BadgeController from "./controllers/badge_controller.js"
 import CopyController from "./controllers/copy_controller.js"
@@ -66,6 +67,9 @@ application.register("ruby-ui--combobox", RubyUiComboboxController)
 application.register("ruby-ui--dropdown-menu", RubyUiDropdownMenuController)
 application.register("ruby-ui--theme-toggle", RubyUiThemeToggleController)
 application.register("ruby-ui--toggle", RubyUiToggleController)
+
+// A write that failed says so where the person acted (write_errors.js: every form's, in its dialog)
+installWriteErrors(document, window)
 
 // The installed web app's service worker (public/sw.js: the assets by content, the offline page,
 // push notifications), where the browser has them in a secure context

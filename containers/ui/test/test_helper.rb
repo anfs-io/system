@@ -9,6 +9,9 @@ ENV["RACK_ENV"] = "test"
 ENV["ANFS_UI_RECORDING"] = "0"
 ENV.delete("ANFS_RPC_URL")
 ENV.delete("ANFS_RPC_TOKEN")
+# The sessions' secret in a directory of the run's own, never the machine's state (anfs-iwhln)
+require "tmpdir"
+ENV["_ANFS_UI_SESSION_SECRET_FILE"] = File.join(Dir.mktmpdir("anfs-ui-test-"), "session.secret")
 
 require_relative "../app"
 # FakeTools, ManualClock, FakeJobs, Latch and UiTest: the toolkit's (vendor/anfs-ui-kit)

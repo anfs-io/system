@@ -14,6 +14,7 @@ require "phlex"
 
 require_relative "ui_kit/version"
 require_relative "ui_kit/config"
+require_relative "ui_kit/session_secret"
 require_relative "clock"
 require_relative "concurrent"
 require_relative "read_cache"

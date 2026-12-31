@@ -228,6 +228,67 @@ class AgmSessionsTest < PluginTest
     ], started
   end
 
+  test "Start keeps the dialog: its answer puts the Start under way in the dialog's frame (anfs-iwhln)" do
+    token = csrf_token("/mine/marketing/sessions/mktid12345-aaaa")
+    write "/mine/marketing/sessions", { "harness" => "h1" }, method: :post, token: token
+
+    assert_predicate last_response, :ok?
+    assert_includes last_response.headers["content-type"], "turbo-stream"
+    assert_has body, '<turbo-stream action="replace" target="agm-launch">', '<turbo-frame id="agm-launch"',
+               'data-choices="/mine/marketing/sessions/new"', '<turbo-frame id="agm-starting"',
+               'src="/mine/marketing/sessions/new/feed"', "Starting h1…", 'data-launch-state="running"'
+  end
+
+  test "its progress: starting, read again; then the session's page; or why it did not start" do
+    token = csrf_token("/mine/marketing/sessions/mktid12345-aaaa")
+    write "/mine/marketing/sessions", { "harness" => "h1" }, method: :post, token: token
+    job = plugin_jobs["feed"]
+    job.output << "checking h1"
+    frame("/mine/marketing/sessions/new/feed", "agm-starting")
+
+    assert_predicate last_response, :ok?
+    assert_has body, '<turbo-frame id="agm-starting"', "Starting Harness One…", "checking h1",
+               'data-controller="harnesses--launching"', 'data-harnesses--launching-every-value="1"'
+
+    job.status = "ok"
+    job.output << "  mine/marketing/1  started  h1 on sh1, as mktid12345-aaaa"
+    frame("/mine/marketing/sessions/new/feed", "agm-starting")
+
+    assert_has body, "Agent 1 started: opening its page…",
+               'data-harnesses--launching-url-value="/mine/marketing/sessions/mktid12345-aaaa"'
+    refute_has body, "harnesses--launching-every-value"
+
+    job.status = "failed"
+    job.output.replace(["agm: no harness h1 is installed", "next: agm harness ls"])
+    frame("/mine/marketing/sessions/new/feed", "agm-starting")
+
+    assert_has body, "Harness One did not start", "agm: no harness h1 is installed", "next: agm harness ls",
+               ">Try again<", 'href="/mine/marketing/sessions/new"', 'data-turbo-frame="agm-launch"',
+               'href="/commands/feed"', 'data-launch-state="ended"'
+    refute_has body, "harnesses--launching"
+  end
+
+  test "a Start that worked whose session the list does not show yet says it started, with Close" do
+    token = csrf_token("/mine/marketing/sessions/mktid12345-aaaa")
+    write "/mine/marketing/sessions", { "harness" => "h1" }, method: :post, token: token
+    plugin_jobs["feed"].status = "ok"
+    plugin_jobs["feed"].output << "  mine/marketing/3  started  h1 on sh1, as mktid12345-zzzz"
+    frame("/mine/marketing/sessions/new/feed", "agm-starting")
+
+    assert_has body, "Started. It shows in this space&#39;s agents in a moment.", "harnesses--launch#close"
+  end
+
+  test "a Start's progress is its space's: another space's, or no such job, is not found" do
+    token = csrf_token("/mine/marketing/sessions/mktid12345-aaaa")
+    write "/mine/marketing/sessions", { "harness" => "h1" }, method: :post, token: token
+    get "/mine/sessions/new/feed"
+
+    assert_equal 404, last_response.status
+    get "/mine/marketing/sessions/new/nope"
+
+    assert_equal 404, last_response.status
+  end
+
   test "a write it refuses: an empty message, a harness no path could carry (422); from elsewhere (403)" do
     token = csrf_token("/mine/marketing/sessions/mktid12345-aaaa")
     write "/mine/marketing/sessions/mktid12345-aaaa/messages", { "text" => "   " }, method: :post, token: token
@@ -241,6 +302,19 @@ class AgmSessionsTest < PluginTest
 
     assert_equal 403, last_response.status
     assert_empty plugin_jobs.started
+  end
+
+  test "a refused Start says why, for the dialog to show above its buttons (anfs-iwhln)" do
+    token = csrf_token("/mine/marketing/sessions/mktid12345-aaaa")
+    write "/mine/marketing/sessions", { "harness" => "../x" }, method: :post, token: token
+
+    assert_equal 422, last_response.status
+    assert_equal Anfs::UIKit::REFUSALS[422], body
+    write "/mine/marketing/sessions", { "harness" => "h1" }, method: :post, token: "a-token-from-before"
+
+    assert_equal 403, last_response.status
+    assert_equal Anfs::UIKit::STALE_PAGE, body
+    assert_equal "1", last_response.headers["anfs-reload"]
   end
 
   private

@@ -833,3 +833,15 @@ class AppCollectionsTest < AppPagesTest
     assert_equal 404, last_response.status
   end
 end
+
+# The sessions' secret (anfs-iwhln): the file anfs-ui __serve names, made at the start, the app's own
+class SessionSecretFileTest < UiTest
+  test "is the file _ANFS_UI_SESSION_SECRET_FILE names, made 0600 at the start, kept for the next" do
+    file = ENV.fetch("_ANFS_UI_SESSION_SECRET_FILE")
+
+    assert_equal file, Anfs::UIKit.config.session_secret_file
+    assert_equal 0o600, File.stat(file).mode & 0o777
+    assert_equal Anfs::UIKit::SessionSecret::BYTES, File.size(file)
+    assert_equal File.binread(file), Anfs::UIKit::SessionSecret.load(file)
+  end
+end

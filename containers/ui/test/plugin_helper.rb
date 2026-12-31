@@ -11,7 +11,9 @@
 #                                             with "exit"/"error" for a failure
 #   fixture(path)                             a JSON file under the plugin's test/fixtures, parsed
 #   plugin_jobs                               what its writes started: [{request:, subject:, verb:}]
-#                                             (request: an Anfs::Request, its method and params)
+#                                             (request: an Anfs::Request, its method and params);
+#                                             plugin_jobs[id] each job (an Anfs::Jobs::Job, running:
+#                                             a test sets its status and output to end it)
 #   write(path, params, method: :patch)       PATCH (or :post, :delete) <path> as a same-origin form
 #                                             from this machine, with the session's CSRF token
 #   csrf_token                                that token (the plugin's first page's meta)
@@ -31,21 +33,31 @@ class PluginTest < UiTest
   KEPT_BY_VERSION = %w[wim.count wim.graph.show wim.item_type.show wim.unit.list wim.unit.show dsm.count
                        dsm.question.list dsm.record.list dsm.record.show dsm.record.resolve].freeze
 
-  # Records the jobs an action starts, in place of Anfs::Jobs (nothing runs)
+  # Records the jobs an action starts, in place of Anfs::Jobs (nothing runs): each one running, its
+  # id feed, feed2, ..., its key its owner's
   class RecordingJobs
-    attr_reader :started
+    attr_reader :started, :all
 
-    def initialize = @started = []
-    def latest(_key) = {}
-    def all = []
-    def [](_id) = nil
+    def initialize
+      @started = []
+      @all = []
+    end
+
+    def [](id) = @all.find { it.id == id }
+
+    # The newest job for each subject of a key (Anfs::Jobs#latest)
+    def latest(key) = @all.reverse.select { it.key == key }.to_h { [it.subject, it] }
 
     # A kind's row action (a plugin's kind: pcm's containers), recorded as start_call records
-    def start(kind, verb, subject) = start_call(request: kind.action_call(verb, subject), subject:, verb:)
+    def start(kind, verb, subject) = start_call(owner: kind, request: kind.action_call(verb, subject), subject:, verb:)
 
-    def start_call(request:, subject:, verb:, **)
+    def start_call(request:, subject:, verb:, owner: nil)
       @started << { request:, subject:, verb: }
-      Anfs::Jobs::Job.new("feed", "plugin", subject, verb, request.words, "running", nil, [], Time.now, nil, request)
+      id = @all.empty? ? "feed" : "feed#{@all.size + 1}"
+      job = Anfs::Jobs::Job.new(id, owner&.key || "plugin", subject, verb, request.words, "running", nil, [],
+                                Time.now, nil, request)
+      @all.unshift(job)
+      job
     end
   end
 

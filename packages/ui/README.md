@@ -36,6 +36,11 @@ ppm remove anfs/ui      # the service, the bundle and its state go; the Ruby whe
 - **Writes.** Requests from this computer (127.0.0.1) are the person's. A request that the tailnet's
   serve passes on carries the sender's `Tailscale-User-Login`, and may change things only when that
   login is a writer: one listed in `ANFS_UI_WRITERS`, else no one's.
+- **Sessions across a restart.** The sessions' secret is a file of the ui's state
+  (`session.secret`, 0600, made at the first start, `_ANFS_UI_SESSION_SECRET_FILE`; anfs-iwhln),
+  so `anfs ui restart` keeps every open page's writes working. A write that is refused or fails
+  says so beside its form; a page that is out of date offers Reload. `ppm remove anfs/ui` takes the
+  secret with the state.
 
 ## A job's ui, in the foreground
 

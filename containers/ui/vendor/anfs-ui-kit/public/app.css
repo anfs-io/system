@@ -438,6 +438,18 @@ kbd {
 .plugin-flash:not(:empty) { margin: 0 0 14px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px;
   background: var(--surface); }
 .plugin-failure { margin: 0 0 14px; }
+/* A write that failed, before its form (write_errors.js): its words, a Reload when the page is out of date */
+.write-error:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 0 0 12px;
+  padding: 8px 12px; color: var(--text); font-size: 13px; line-height: 1.4; text-align: left; white-space: normal;
+  background: color-mix(in oklch, var(--bad) 8%, var(--background)); border: 1px solid var(--bad); border-radius: 6px; }
+.write-error-text { flex: 1 1 14rem; margin: 0; }
+.write-error-text::before { content: "!"; display: inline-grid; place-items: center; width: 1.1em; height: 1.1em;
+  margin-right: 6px; color: var(--destructive-foreground); font-size: 11px; font-weight: 700; background: var(--bad);
+  border-radius: 50%; }
+button.write-error-reload { min-height: 32px; padding: 4px 12px; font-size: 13px; font-weight: 500;
+  background: var(--background); }
+@media (max-width: 640px) { button.write-error-reload { min-height: 44px; } }
+td.action .write-error { margin: 6px 0 0; }
 .markdown { line-height: 1.6; overflow-wrap: anywhere; }
 .markdown h1, .markdown h2, .markdown h3, .markdown h4 { margin: 1.2em 0 .4em; font-size: 15px; }
 .markdown pre { padding: 10px 12px; overflow-x: auto; background: var(--bg); border: 1px solid var(--line);

@@ -30,6 +30,10 @@ module AgmUi
 
     def space_sessions(space) = "/#{space}#{SESSIONS}"
     def launch(space) = "#{space_sessions(space)}/new"
+    # A Start under way, the ui's job of agm session create (its id): the dialog's progress
+    def launching(space, job) = "#{launch(space)}/#{job}"
+    # A command the ui ran, and its output (anfs/ui's, under Events)
+    def command(job) = "/commands/#{job}"
     def session(space, name) = "#{space_sessions(space)}/#{name}"
     # A harness's sign-in (agm harness login): Admin's, the harnesses' place
     def login(harness) = Anfs.place(nil, "#{HARNESSES}/#{harness}/login")

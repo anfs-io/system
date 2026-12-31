@@ -20,14 +20,19 @@ module Anfs
     # then `pcm up` of its service, its version container.yml's), or natively as a user service
     # (native: true, anfs/ui: the Restart is restart_with, the toolkit API's methods, its words
     # restart_says, its log logs_says, and its version version_at's, a package.yml). settings_at:
-    # where a person sets the app's settings, as the pages say it
+    # where a person sets the app's settings, as the pages say it. secret_file: its sessions'
+    # secret (SessionSecret: made once, kept across restarts), by default the app's own in the
+    # tools' state home (SessionSecret.default_file of its name)
     Config = Data.define(:name, :brand, :service, :top, :root, :plugins_env, :native, :restart_with,
-                         :restart_says, :logs_says, :version_at, :settings_at) do
+                         :restart_says, :logs_says, :version_at, :settings_at, :secret_file) do
       def initialize(name: "anfs-ui", brand: "anfs", service: "ui", top: "/admin", root: Dir.pwd, # rubocop:disable Metrics/ParameterLists
                      plugins_env: "_ANFS_UI_PLUGINS", native: false, restart_with: nil, restart_says: nil,
-                     logs_says: nil, version_at: nil, settings_at: nil)
+                     logs_says: nil, version_at: nil, settings_at: nil, secret_file: nil)
         super
       end
+
+      # The sessions' secret file: secret_file, else the app's own in the tools' state home
+      def session_secret_file = secret_file.to_s.empty? ? SessionSecret.default_file(name) : secret_file
 
       # The app's own static files (its icons, its manifest), served before the toolkit's
       def public_dir = File.join(root, "public")
