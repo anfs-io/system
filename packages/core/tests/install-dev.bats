@@ -284,6 +284,8 @@ SH
   [[ "$output" == "anfs "*" (dev, on main at "*")" ]] || { echo "$output"; false; }
   run "$HOME/.local/bin/anfs" installation validate --json
   [[ "$output" == *'"rule":"install"'*'"dev, on main at '* ]] || { echo "$output"; false; }
+  run env _ANFS_TABLE=aligned "$HOME/.local/bin/anfs" validate
+  [[ "$output" == *"anfs validate: "*" (dev, on main at "* ]] || { echo "$output"; false; }
   # implode --all: what install.sh added, and nothing else; the home as it was
   : > "$CALLS"
   run "$HOME/.local/bin/anfs" implode --all -y </dev/null

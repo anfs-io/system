@@ -178,9 +178,10 @@ anfs_validate_hook() {
 }
 
 # Print the rows found, the counts and next: on a terminal; the exit status (0, 1 with a fail, or a
-# warn under --strict; 0 through the toolkit API). Usage: anfs_validate_end <what, for the summary>
+# warn under --strict; 0 through the toolkit API). [after]: said after the counts, in brackets.
+# Usage: anfs_validate_end <what, for the summary> [after]
 anfs_validate_end() {
-  local what="$1" row term=false terse=false next="" nextw="" fix st bad=0
+  local what="$1" after="${2:-}" row term=false terse=false next="" nextw="" fix st bad=0
   local -a shown=()
   if ! anfs_json_on && [[ "${_ANFS_TABLE:-}" != json && "${_ANFS_TABLE:-}" != tsv ]] &&
     [[ -t 1 || "${_ANFS_TABLE:-}" == aligned ]]; then
@@ -203,7 +204,7 @@ anfs_validate_end() {
   fi
   if $term; then
     anfs_validate_counts
-    anfs_summary "$what: $REPLY"
+    anfs_summary "$what: $REPLY${after:+ ($after)}"
     anfs_next "${next:-$nextw}"
   fi
   (( ${_ANFS_V_N[fail]:-0} == 0 )) || bad=1

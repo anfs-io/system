@@ -690,9 +690,8 @@ cmd_validate() {
   )
   # its summary says what anfs runs from when a checkout (anfs setup --dev): which commit
   declare -F anfs_dev_describe >/dev/null || source "$_ANFS_LIB_DIR/version.sh"
-  if anfs_dev_describe; then anfs_validate_end "anfs validate ($REPLY)"
-  else anfs_validate_end "anfs validate"
-  fi
+  anfs_dev_describe || true
+  anfs_validate_end "anfs validate" "$REPLY"
 }
 
 # anfs source validate [dir...]: core's rules of a repository as a whole, on each checkout's work
