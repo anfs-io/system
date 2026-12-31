@@ -600,10 +600,33 @@ that says it is one and ships its adapter.
 ### coordinator
 
 The one standing position in each space, held by one agent session at a time: it handles what
-arrives for the space, its events and its messages, and is your first point of contact.
+arrives for the space, its events and its messages, and is your first point of contact. It is an
+agent's role among agents; its seat gives it a role and an agent name for you.
 
 - Avoid: owner agent, interactive coordinator, resident coordinator, long-running agent, resident agent, always-on agent, the coordinator of <organisation> (say the anfs space's coordinator)
 - See: [Overview](../architecture/overview.md#agents)
+
+### seat
+
+A position in a space, held by a person or an agent, with a role: the coordinator's seat is held by
+an agent. You set a space's seats when you add it, or later with `hrm seat`.
+
+- Avoid: position, slot
+- See: [Overview](../architecture/overview.md#agents)
+
+### role
+
+A seat's title in your organisation, such as Head of Engineering or Head of Marketing: who you
+pass work to, rather than which space.
+
+- Avoid: organisation role, space role, title, job title
+
+### agent name
+
+What you call the agent in a seat. You give it when you add the space or launch the agent; left
+blank, the agent picks its own.
+
+- Avoid: friendly name, nickname, display name
 
 ### wake
 
