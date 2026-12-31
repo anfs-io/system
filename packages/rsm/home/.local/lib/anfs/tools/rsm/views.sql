@@ -3,7 +3,7 @@
 -- which anfsd forwards dsm.record.list {view: rsm} to). Read with the store's temp.dsm_params
 -- (source, store, url); every table here is TEMP: the index is never written.
 --
--- A report is a record of type reports (Quire's report type, rsm's kind): the first record of each
+-- A report is a record of type reports (Quire's document of kind report, rsm's): the first record of each
 -- id, by path. Its name is derived, never stored: its title, then the date of generated.at (else
 -- created_at), "Release notes, 2026-12-29"; when it was written, generated_at, is generated.at (else
 -- created_at) whole. The order is rsm's, oldest first: by its window's end (else when it was

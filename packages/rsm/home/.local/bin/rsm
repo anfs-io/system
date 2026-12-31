@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # rsm — the report suite manager: a space's reports, accounted from its records and its repos
 #
-# A report is a record of a space's document store, reports/<id>-<slug>.md (Quire's report type:
-# its fields and their order from quire show report, scholar anfs-9w5zq; its id given by the
-# store, no meaning in it; its name derived, "Release notes, 2026-12-29"), written by rsm from a
+# A report is a record of a space's document store, reports/<id>-<slug>.md (Quire's document of
+# kind report, type: document, kind: report: its fields, their order and checks read by reflection
+# through core's lib/anfs/quire.sh, treasure anfs-ax51s; its id given by the store, no meaning in
+# it; its name derived, "Release notes, 2026-12-29"), written by rsm from a
 # report definition: a source resource, report-definitions/<name>/report.md (Markdown: its
 # settings in the front matter, what the narrative is told in the body), found in the sources by
 # priority. A space runs the ones its space.yml names (rsm.reports, its block), each an entry that
@@ -21,8 +22,9 @@
 # The stores, their spaces' repos and the spaces below, the items and units at a commit, the
 # documents and records, which items a commit's trailers name, and the report's file are dsm's,
 # asked through its commands (dsm store show, record list, record create, list --at, list --kind unit
-# --at, commits); rsm never reads wsm's layout or a store's files. What a report is, Quire's:
-# quire show report, never its files. The libraries: ~/.local/lib/anfs/tools/rsm (facts.sh,
+# --at, commits); rsm never reads wsm's layout or a store's files. What a report is, Quire's
+# document type's kind report (core's anfs_quire_*), never its files: rsm keeps only its
+# behaviour (the reconcile, the narrative, the run). The libraries: ~/.local/lib/anfs/tools/rsm (facts.sh,
 # report.sh, prompt.md, views.sql).
 #
 # Exit codes: 0 done; 1 not found (no such report, definition, entry or store), or a report
@@ -72,6 +74,10 @@ CLI_NOUN=report
 CLI_DESCRIPTION="the report suite manager: a space's reports, from its records and repos"
 CLI_COMMON="list show entry run definition"
 
+# show's keys, its output's contract: the report kind's fields it shows (show reads which by
+# reflection, those of Quire's kind report declared here), its name and when it was written,
+# derived, its findings and child reports as rsm shows them, its path and url
+_RS_SHOW_DETAIL="id:Report name title description created_at report_definition entry space_id store_id audience window_from_at window_to_at generated_at item_ids[] done_item_ids[] dropped_item_ids[] added_item_ids[] missed_findings[] docs_checked[] decisions_count# claims_count# backed_count# commits_count# trailered_count# blocking_count# minor_count# claim_accuracy# docs_accuracy# coverage# misses_count# findings[subject,check,severity,detail,fix] child_report_ids[] path url"
 cli_cmd "report list" "The reports written in the store: REPORT NAME ENTRY FINDINGS COVERAGE
 
 Oldest first, by their window's end: REPORT its id (the store's), NAME its
@@ -89,25 +95,13 @@ record list --view rsm), as dsmd answers them." \
 cli_cmd "report show" "One report: its window, counts, scores, findings and items
 
 REPORT is its id (rsm list), or its path. Its fields as written (Quire's
-report type) and its name, derived: its definition's title and the day it
-was written, when (generated_at). --json: its fields, path and url." --arg "report" \
+document of kind report) and its name, derived: its definition's title and
+the day it was written, when (generated_at). --json: its fields, path and
+url." --arg "report" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --opt "--space id: The document store of this space" \
   --example "rsm show anfs-x7k2q --json" \
-  --detail "id:Report name title report_definition entry space_id store_id audience window_from_at window_to_at generated_at done_item_ids[] dropped_item_ids[] added_item_ids[] item_ids[] decisions_count# claims_count# backed_count# commits_count# trailered_count# blocking_count# minor_count# claim_accuracy# docs_accuracy# coverage# misses_count# missed_findings[] findings[subject,check,severity,detail,fix] child_report_ids[] path url"
-cli_group report-type "The report type of a store: Quire's, as the store applies it" --default show
-cli_cmd "report-type show" "The report type of a store: its fields and schema
-
-The document type a store's reports are (Quire's report: QUIRE.md in
-anfs/quire), as the store applies it: a snapshot, no kinds and no workflow,
-and its fields in the order rsm writes them. --json is quire show
-report's object as it is, the schema whole (x-quire-association, \$defs).
-The SDK's models read it once per store." \
-  --opt "--store store: The store: its id, wsm repository id or label" \
-  --opt "--space id: The document store of this space" \
-  --cache store \
-  --example "rsm report-type show --json  # the store's report type, its schema" \
-  --detail "name:Name title version# description kinds[] default_kind states[name,category] default_state categories[] tags[tag,on,means] fields[] schema{}:-"
+  --detail "$_RS_SHOW_DETAIL"
 cli_group definition "The report definitions in the sources: report-definitions/<name>/report.md" --default list
 cli_cmd "definition list" "The report definitions in the sources
 
@@ -178,6 +172,23 @@ says so (what anfsd runs), of the store or, with -a, of every store." \
   --opt "--commit: Commit the report in the store (its file only)" \
   --opt "--notify: Also tell the person (anfs notification send)" \
   --example "rsm run weekly --since 2026-12-14  # the first one"
+# Quire 3 (treasure, anfs-ax51s): a report is a document of kind report; a store's reports written
+# type: report before it are moved once, by the person's run
+cli_cmd "report migrate" "Move the store's reports to Quire 3: type: document, kind: report
+
+Each report written type: report (before Quire 3) is written type: document,
+kind: report (Quire's document type: wim type show document), nothing else
+changed, through the store (dsm record update). --commit: one commit of
+their files (Dsm-Item: --item's, else each report's). -n: the plan, nothing
+written. A store moved already: nothing to do. rsm validate warns of a
+report not moved, naming this." --changes \
+  --opt "--store store: The store: its id, wsm repository id or label" \
+  --opt "--space id: The document store of this space" \
+  --opt "-n --dry-run: The reports it would move; write nothing" \
+  --opt "--commit: Commit the move in the store (the reports' files only)" \
+  --opt "--item id: The item the move is for (its Dsm-Item:; default each report)" \
+  --opt "-m --message text: The commit's subject (--commit)" \
+  --example "rsm migrate -n" --example "rsm migrate --commit --item anfs-ax51s"
 # report validate, definition validate: the validate group's (cli_standard). report is the record
 # kind reports' noun, the default; definition the resource kind's. The rules are report.sh's
 # (_rs_validate_report, _rs_validate_definition)
@@ -216,11 +227,13 @@ cli_topic narrative "The narrative command's contract (ANFS_RSM_NARRATIVE)"
 topic_reports() {
   cat <<'TOPIC'
 A report is a record of the space's document store, reports/<id>-<slug>.md
-(Quire's report type: quire show report), written by rsm run from a report
-definition: a source resource, report-definitions/<name>/report.md, its
-settings in the front matter and, in the body, what the narrative is told
-(the reader, the sections). The highest-priority source's wins (rsm
-definition list). rsm list: the reports written; rsm show <id>: one.
+(Quire's document of kind report: type: document, kind: report; its fields
+wim type show document's), written by rsm run from a report definition: a
+source resource, report-definitions/<name>/report.md, its settings in the
+front matter and, in the body, what the narrative is told (the reader, the
+sections). The highest-priority source's wins (rsm definition list). rsm
+list: the reports written; rsm show <id>: one. rsm migrate moves a store's
+reports written before Quire 3.
 
 A space runs the ones its space.yml names, in its rsm: block:
 
@@ -310,28 +323,30 @@ cmd_list() {
     tr '\037' "$ANFS_US" | anfs_table
 }
 
-# rsm show <report>: one report of the store (its id, or its path), its fields as written and its
-# name, derived
+# rsm show <report>: one report of the store (its id, or its path), its fields as written, read by
+# reflection (Quire's kind report: each field's shape, a value, a list of ids, a count or a score,
+# those show's --detail declares), and its name, derived
 cmd_show() {
   _rs_store_lib
   _rs_store
   _rs_record "$1" || anfs_fail_next "$EX_NOTFOUND" "rsm list" "$1: no report of ${_RS_SPACE:-the store} has that id or path"
-  local fm="$RR_FM" k v
+  _rs_quire
+  local fm="$RR_FM" pass f
   anfs_field id "$RR_ID"
   anfs_field name "$(jq -r "$_RS_JQ_NAME" <<< "$fm")"
-  for k in title report_definition entry space_id store_id audience window_from_at window_to_at; do
-    anfs_field "$k" "$(jq -r --arg k "$k" '.[$k] // "" | tostring' <<< "$fm")"
-  done
-  # when it was written: generated.at, else created_at (the list's generated_at)
-  anfs_field generated_at "$(jq -r '.generated.at // .created_at // "" | tostring' <<< "$fm")"
-  for k in done_item_ids dropped_item_ids added_item_ids item_ids missed_findings; do
-    # shellcheck disable=SC2046
-    anfs_items "$k" $(jq -r --arg k "$k" '.[$k] // [] | .[] | tostring' <<< "$fm")
-  done
-  for k in decisions_count claims_count backed_count commits_count trailered_count blocking_count minor_count \
-           claim_accuracy docs_accuracy coverage misses_count; do
-    v=$(jq -r --arg k "$k" '.[$k] | if type == "number" then tostring else "" end' <<< "$fm")
-    anfs_field "$k" "$v"
+  for pass in value list number; do
+    for f in $RS_FIELDS; do
+      [[ "$f" != id && " $_RS_SHOW_DETAIL " =~ [[:space:]]$f(\[\]|#)?[[:space:]] ]] || continue
+      _rs_shape "$f"; [[ "$REPLY" == "$pass" ]] || continue
+      case "$pass" in
+        value) anfs_field "$f" "$(jq -r --arg k "$f" '.[$k] // "" | tostring' <<< "$fm")" ;;
+        # shellcheck disable=SC2046
+        list) anfs_items "$f" $(jq -r --arg k "$f" '.[$k] // [] | .[] | tostring' <<< "$fm") ;;
+        number) anfs_field "$f" "$(jq -r --arg k "$f" '.[$k] | if type == "number" then tostring else "" end' <<< "$fm")" ;;
+      esac
+    done
+    # when it was written: generated.at, else created_at (the list's generated_at)
+    [[ "$pass" != value ]] || anfs_field generated_at "$(jq -r '.generated.at // .created_at // "" | tostring' <<< "$fm")"
   done
   local s c sv d fx
   while IFS=$'\t' read -r s c sv d fx; do
@@ -348,36 +363,6 @@ cmd_show() {
 complete_report() {
   _rs_store_lib
   dsm record list --type reports --json </dev/null 2>/dev/null | jq -r '.[].id' 2>/dev/null || true
-}
-
-# rsm report-type show: the store's report type (the models' read, as wim item-type show is
-# items'): quire's object passed through under --json (_rs_quire's), the text by detail.sh. The
-# store is resolved (an unknown one fails as dsm says), where a store's own values would apply
-cmd_report_type_show() {
-  _rs_store_lib
-  _rs_store
-  _rs_quire
-  if anfs_json_on; then
-    jq -c '.' <<< "$RS_QUIRE_JSON"
-    return 0
-  fi
-  local t k v n
-  while IFS=$'\t' read -r t k v n; do
-    case "$t" in
-      f) anfs_field "$k" "$v" ;;
-      # shellcheck disable=SC2086
-      l) anfs_items "$k" ${v} ;;
-      s) anfs_entry states "$k" "$v" category="$v" ;;
-      g) anfs_entry tags "$k" "$n" on="$v" means="$n" ;;
-    esac
-  done < <(jq -r '(["name", "title", "version", "description", "default_kind", "default_state"][] as $k
-      | "f\t\($k)\t\(.[$k] // "" | tostring | gsub("[\t\n]"; " "))"),
-    "l\tkinds\t\(.kinds | join(" "))",
-    (.states[] | "s\t\(.name)\t\(.category)"),
-    "l\tcategories\t\(.categories | join(" "))",
-    (.tags[] | "g\t\(.tag)\t\(.on | gsub("[\t\n]"; " "))\t\(.means | gsub("[\t\n]"; " "))"),
-    "l\tfields\t\(.fields | join(" "))"' <<< "$RS_QUIRE_JSON")
-  anfs_detail
 }
 
 # --- The definitions ----------------------------------------------------------------------------
@@ -651,9 +636,18 @@ _rs_run_one() {
     cat -- "$tmp/report.md"
     if [[ "$appendix" != none ]]; then printf '\n'; _rs_appendix "$appendix" "$facts"; fi
   } > "$tmp/doc.md"
+  # its front matter checked by Quire before it is written (_rs_rules: its kind's fields and
+  # values): a value Quire refuses is rsm's bug, never written
+  local out fmj f rule lvl msg bad=""
+  fmj=$(yq --front-matter=extract -o=json -I=0 '. // {}' "$tmp/doc.md" 2>/dev/null) || fmj='{}'
+  while IFS=$'\x1f' read -r f rule lvl msg; do
+    if [[ "$lvl" == error ]]; then bad+="${bad:+; }$msg"; fi
+  done < <(_rs_rules "$fmj")
+  if [[ -n "$bad" ]]; then
+    rm -rf -- "$tmp"; anfs_fail 1 "the report is not Quire's kind report, not written: $bad"
+  fi
   # written by dsm, whole (the store gives its id, its file where the kind's place says), and
   # committed alone when asked; the same end's replaced in place (its id kept)
-  local out
   local -a how
   if [[ -n "$same" ]]; then
     how=(record update "$same" --from "$tmp/doc.md" --source "$RS_DIR")
@@ -732,6 +726,49 @@ _rs_run_due() {
   done
   [[ $n -gt 0 ]] || anfs_info "nothing is due"
   return "$bad"
+}
+
+# --- migrate ------------------------------------------------------------------------------------
+
+# rsm migrate: the store's reports written type: report (Quire 2) written type: document, kind:
+# report, each through the store engine (dsm record update, --if the blob read), then one commit
+# when asked
+cmd_migrate() {
+  _rs_store_lib
+  _rs_store
+  _rs_records "$RS_DIR"
+  local id file blob n=0 commit=${CLI_OPT[commit]:-false} items="${CLI_OPT[item]:-}" json
+  local -a todo=() ids=() files=() blobs=() done_ids=()
+  $commit || [[ -z "${CLI_OPT[message]:-}${items}" ]] || cli_usage_err "-m and --item are --commit's"
+  while IFS=$'\t' read -r id file blob; do
+    [[ -n "$id" ]] || continue
+    ids+=("$id") files+=("$file") blobs+=("$blob")
+  done < <(jq -r '.[] | select((.fields.type // "" | tostring) == "report") | [.id, (.file // .path), (.blob // "")] | @tsv' <<< "${RS_RECORDS[$RS_DIR]}")
+  if [[ ${#ids[@]} -eq 0 ]]; then
+    anfs_info "every report is a document already (type: document, kind: report): nothing to move"
+    return 0
+  fi
+  local i
+  for i in "${!ids[@]}"; do anfs_change "${files[$i]}" update plan "type: report → document, kind: report"; done
+  anfs_changes_plan "${#ids[@]} report(s) to move to Quire 3"
+  for i in "${!ids[@]}"; do
+    if dsm record update "${ids[$i]}" type=document kind=report ${blobs[$i]:+--if "${blobs[$i]}"} --source "$RS_DIR" >/dev/null </dev/null; then
+      anfs_change "${files[$i]}" update done "type: document, kind: report"
+      done_ids+=("${ids[$i]}") n=$(( n + 1 ))
+    else
+      anfs_change "${files[$i]}" update failed "dsm record update failed"
+    fi
+  done
+  unset 'RS_RECORDS[$RS_DIR]'
+  if [[ $n -gt 0 ]] && $commit; then
+    if json=$(dsm record commit "${done_ids[@]}" --source "$RS_DIR" -m "${CLI_OPT[message]:-reports: Quire 3 (type: document, kind: report)}" \
+        ${items:+--items "$items"} --json </dev/null); then
+      anfs_change "$(jq -r '.result // . | .commit // "commit"' <<< "$json")" create done "the move, one commit"
+    else
+      anfs_change commit create failed "dsm record commit failed"
+    fi
+  fi
+  anfs_changes_end "$n of ${#ids[@]} report(s) moved to Quire 3"
 }
 
 # --- validate -----------------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 ---
 name: rsm-reports
-description: Read and set up a space's reports with rsm - report definitions (a source's report-definitions/<name>/report.md), a space's entries (its space.yml's rsm.reports), the facts a report would state (rsm fact list, gathered with no AI), and the reports written as records of the document store (reports/<id>-<slug>.md, Quire's report type). Use when asked what a space did over a time, whether its records match its repositories, which reports a space runs or what one would say, to read a report or its findings, to add an entry, or to write or check a report definition. Not for writing a report on your own initiative (only when the person asks), nor for a space's context (the cxm skill) or its items (the wim skill).
+description: Read and set up a space's reports with rsm - report definitions (a source's report-definitions/<name>/report.md), a space's entries (its space.yml's rsm.reports), the facts a report would state (rsm fact list, gathered with no AI), and the reports written as records of the document store (reports/<id>-<slug>.md, Quire's document of kind report). Use when asked what a space did over a time, whether its records match its repositories, which reports a space runs or what one would say, to read a report or its findings, to add an entry, or to write or check a report definition. Not for writing a report on your own initiative (only when the person asks), nor for a space's context (the cxm skill) or its items (the wim skill).
 ---
 
 # Reports (rsm)
@@ -10,7 +10,8 @@ its document store, written by rsm from a report definition. rsm gathers what th
 (items done, dropped, added, decisions, what waits on the owner) and what the repos show (the
 window's commits by their `Dsm-Item:` trailer, versions, branches not merged), reconciles the two
 into findings, counts the scores and writes the record. The store and its files are dsm's (the
-`dsm` skill); what a report is, field by field, is Quire's (`quire show report`). `rsm help
+`dsm` skill); what a report is, field by field, is Quire's document of kind report (`quire show
+--kind report`). `rsm help
 reports` and `rsm help narrative` are the manual; every command has `-h`.
 
 ## The rule: written when the person asks
@@ -88,7 +89,9 @@ item, correct the trailer), never by editing a report.
 - A report is a record: `reports/<id>-<slug>.md` in the store, its id the store's, its name
   derived (its title and the day: `Weekly summary, 2026-12-15`), never stored. `dsm show <id>`
   reads it as any record, `--text` its file, `--url` its link for the person.
-- Its fields are flat (Quire's report type, `rsm report-type show`): the window (`window_from_at`,
+- It is `type: document, kind: report`; a store's written before Quire 3 (`type: report`) are
+  moved once by `rsm migrate` (`rsm validate` warns of each).
+- Its fields are flat (Quire's kind report, `wim type show document`): the window (`window_from_at`,
   `window_to_at`, their commits), the items (`done_item_ids`, `dropped_item_ids`,
   `added_item_ids`), the counts (`*_count`), `findings` (`check`, `severity`, `subject`, `detail`,
   `fix`), the scores, and a rollup's `child_report_ids`. Below its front matter: the narrative,

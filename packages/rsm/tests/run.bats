@@ -1,6 +1,7 @@
 #!/usr/bin/env bats
-# rsm run: the window from the last report, the record in the store (Quire's report type: its id
-# the store's, its fields the window, counts, findings, scores, flat and in the type's order), the
+# rsm run: the window from the last report, the record in the store (Quire's document of kind
+# report: its id the store's, its fields the window, counts, findings, scores, flat and in the
+# kind's order), the
 # narrative (a stub: no model is ever called), the checks, waits:, misses, rsm validate and
 # history. Run: bats packages/rsm/tests/run.bats </dev/null
 
@@ -27,12 +28,13 @@ report() {
   id="${BASH_REMATCH[1]}"
   [[ "$output" == *"$id"*"written"*"2 findings"*"$F"* ]]
   sid=$(dsm store show --json | jq -r .id)
-  [ "$(fm "$F" | jq -r '"\(.type) \(.id) \(.report_definition) \(.entry) \(.space_id) \(.store_id) \(.audience) \(.generated.by) \(.created_at)"')" = "report $id anfs/weekly-summary weekly-summary acme $sid owner rsm 2026-12-15T06:00:00+08:00" ]
+  [ "$(fm "$F" | jq -r '"\(.type) \(.kind) \(.id) \(.report_definition) \(.entry) \(.space_id) \(.store_id) \(.audience) \(.generated.by) \(.created_at)"')" = "document report $id anfs/weekly-summary weekly-summary acme $sid owner rsm 2026-12-15T06:00:00+08:00" ]
+  [ "$(fm "$F" | jq -r 'keys_unsorted[0:3] | join(",")')" = "type,kind,id" ]
   [ "$(fm "$F" | jq -r '"\(.window_from_at) \(.window_to_at) \(.window_to_commits | keys | join(","))"')" = "2026-12-15T00:00:00+08:00 2026-12-15T06:00:00+08:00 app,docs" ]
   [ "$(fm "$F" | jq -r '"\(.item_ids | join(",")) \(.done_item_ids | join(",")) \(.blocking_count) \(.minor_count) \(.claim_accuracy) \(.coverage) \(.claims_count) \(.commits_count)"')" = "acme-d0n1,acme-n0ev acme-d0n1,acme-n0ev 1 1 0.5 0.67 2 3" ]
-  # flat (no map of rsm's own: OKF's generated only), in Quire's order; every key Quire's report's
+  # flat (no map of rsm's own: OKF's generated only), in Quire's order; every key Quire's kind report's
   [ "$(fm "$F" | jq -r 'to_entries | map(select(.value | type == "object") | .key) | join(",")')" = "generated,window_from_commits,window_to_commits" ]
-  order=$(quire show report --json | jq -c '.fields')
+  order=$(quire show document --kind report --json | jq -c '.fields')
   [ "$(fm "$F" | jq -c --argjson o "$order" 'keys_unsorted | map(. as $k | $o | index($k))')" = "$(fm "$F" | jq -c --argjson o "$order" 'keys_unsorted | map(. as $k | $o | index($k)) | sort')" ]
   [ "$(fm "$F" | jq -c --argjson o "$order" 'keys_unsorted - $o')" = "[]" ]
   grep -qx '# Weekly summary' "$F"
@@ -83,13 +85,35 @@ report() {
   [[ "$output" == *"next: rsm list"* ]]
 }
 
-@test "report-type show: Quire's report type as it is, the models' read" {
-  run rsm report-type show --json
-  [ "$status" -eq 0 ]
-  [ "$(jq -c . <<< "$output")" = "$(quire show report --json | jq -c .)" ]
-  [ "$(jf "$output" '"\(.name) \(.kinds | length) \(.schema.properties.item_ids["x-quire-association"].class_name)"')" = "report 0 item" ]
+@test "report-type show is gone: a report's type is Quire's document (wim type show document)" {
   run rsm report-type show
-  [[ "$output" == "Name: report"* ]]
+  [ "$status" -eq 64 ]
+}
+
+@test "migrate: a store's reports written type: report move to type: document, kind: report, once" {
+  rsm run weekly-summary --since "$SINCE" || true
+  F=$(report)
+  id=$(fm "$F" | jq -r .id)
+  # as written before Quire 3: type: report, no kind
+  dsm record update "$id" type=report kind=- >/dev/null
+  [ "$(fm "$F" | jq -r '"\(.type) \(.kind)"')" = "report null" ]
+  run rsm validate "$id" --json
+  [ "$(jq -r 'map(select(.rule == "quire.type")) | .[0] | "\(.status) \(.fix)"' <<< "$output")" = "warn rsm migrate" ]
+  run rsm migrate -n
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"$F"*"update"*"plan"* ]]
+  [ "$(fm "$F" | jq -r .type)" = report ]
+  run rsm migrate -y --commit --item acme-d0n1
+  [ "$status" -eq 0 ]
+  [ "$(fm "$F" | jq -r '"\(.type) \(.kind) \(.id) \(.entry)"')" = "document report $id weekly-summary" ]
+  [ "$(git log -1 --format=%s)" = "reports: Quire 3 (type: document, kind: report)" ]
+  git log -1 --format=%B | grep -qx 'Dsm-Item: acme-d0n1'
+  [ -z "$(git status --porcelain -- "$F")" ]
+  run rsm validate "$id" --json
+  [ "$(jq -r 'map(select(.rule | startswith("quire."))) | length' <<< "$output")" = 0 ]
+  run rsm migrate
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"nothing to move"* ]]
 }
 
 @test "the next report starts where the last ended, from the commits it read up to; misses counted" {

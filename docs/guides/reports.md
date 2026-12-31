@@ -80,7 +80,8 @@ The report is a record of the store, `reports/<id>-<slug>.md`: its id the store'
 title and the day (`Weekly summary, 2026-12-29`), and the items it names linked to it. Its
 fields hold the window, the counts, every finding with its fix, and the scores: claim accuracy
 (items done that commits back), coverage (commits that name their item), misses (what the last
-report should have caught). What a report is, field by field, is Quire's: `quire show report`.
+report should have caught). What a report is, field by field, is Quire's: a document of kind
+report, `quire show --kind report`.
 
 ## 4. Prose, if you want it
 

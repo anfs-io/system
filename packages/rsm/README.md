@@ -1,9 +1,11 @@
 # rsm — report suite manager
 
 A space's reports: what its document store claims was done, checked against what its repositories
-show, written for a reader as a record in the store. A report is Quire's second document type
-(`quire show report`, QUIRE.md in anfs/quire): its id the store's, its name derived, its fields
-flat; rsm keeps the kind (`reports`, `reports/<id>-<slug>.md`), dsm its files.
+show, written for a reader as a record in the store. A report is Quire's document of kind report
+(`type: document, kind: report`; `quire show --kind report`, QUIRE.md in anfs/quire): its id the
+store's, its name derived, its fields flat, read and checked through core's reflection library
+(`lib/anfs/quire.sh`); rsm keeps the kind (`reports`, `reports/<id>-<slug>.md`) and its
+behaviour (the reconcile, the narrative, the run), dsm its files.
 
 Every report runs one process over a window, from where the last report of its entry ended to
 now:
@@ -23,7 +25,8 @@ The stores, their repos and the spaces below are dsm's, and so are a store's doc
 records, which records a commit's trailers name, and a report's file; its items and units are
 wim's; what a report is, Quire's: rsm asks their commands (`dsm store show`, `record list`,
 `record create`, `record update`, `show --text`, `question`, `git history ls`; `wim list --at`,
-`wim list --kind unit --at`; `quire show report`; `depends: [dsm, wim, quire]`), never their files
+`wim list --kind unit --at`; Quire's document type through `lib/anfs/quire.sh`; `depends: [dsm, wim,
+quire]`), never their files
 or wsm's layout (anfs-860hm: one tool keeps each kind).
 
 ## Install
@@ -38,7 +41,7 @@ ppm install anfs/rsm
 | --- | --- |
 | `rsm list [entry]` | The reports written in the store: `REPORT NAME ENTRY FINDINGS COVERAGE`, oldest first by their window's end (`--json`: the rows of its view, `views.sql`, as `dsm record list --view rsm` and dsmd give them) |
 | `rsm show <report>` | One report, by its id or path: its fields as written and its name, derived |
-| `rsm report-type show` | The store's report type: Quire's as the store applies it (`--json`: `quire show report`'s object; the SDK's models read it) |
+| `rsm migrate [-n] [--commit] [--item id]` | Move the store's reports written before Quire 3 (`type: report`) to `type: document, kind: report`, nothing else changed (`dsm record update`); `rsm validate` warns of each not moved |
 | `rsm definition list` | The report definitions in the sources: `DEFINITION AUDIENCE DESCRIPTION`, the definition its `<org>/<name>` (`--json`: `definition`, `audience`, `description`, `path`, `shadowed`) |
 | `rsm definition show <definition>` | One definition's settings, its source and the sources it shadows |
 | `rsm entry list` | The space's entries (`space.yml`'s `rsm.reports`): `ENTRY DEFINITION AUDIENCE READS LAST` |
@@ -50,7 +53,7 @@ ppm install anfs/rsm
 | `rsm config list \| set NAME=value` | rsm's settings |
 
 Every command is in the toolkit API (`rpc: true`: `rsm.report.list`, `rsm.report.show`,
-`rsm.report_type.show`, ...; the reads by their verbs). anfsd answers `dsm.record.list {view:
+`rsm.report.migrate`, ...; the reads by their verbs). anfsd answers `dsm.record.list {view:
 rsm}` from dsmd's index, as wim's.
 
 The store is `--store`'s (any of its names: its id, its wsm repository id, its label: `dsm store
@@ -166,15 +169,16 @@ not list). A rollup adds up its child spaces' counts.
 
 ## The report
 
-A record of the store, Quire's report type (`quire show report`; QUIRE.md, "The report", has
-every field): written by `dsm record create --type reports --from` (the store gives its id, its
+A record of the store, Quire's document of kind report (`quire show --kind report`; QUIRE.md, "The
+report", has every field), each value checked by Quire before it is written: written by `dsm record create --type reports --from` (the store gives its id, its
 file the kind's place, `reports/<id>-<slug>.md`, the slug its name's), read back through `dsm
 record list --type reports` and `dsm show <id> --text`. Its fields are flat, named by the naming
-standard (`_id`, `_ids`, `_at`, `_count`; no map of rsm's own: cowboy, anfs-stvz8), in the type's
+standard (`_id`, `_ids`, `_at`, `_count`; no map of rsm's own: cowboy, anfs-stvz8), in the kind's
 order:
 
 ```yaml
-type: report
+type: document
+kind: report
 id: acme-x7k2                          # the store's: no meaning in it
 title: Weekly summary                  # its definition's title
 description: "acme: 2 done, 3 commits, 2 findings (1 blocking)"

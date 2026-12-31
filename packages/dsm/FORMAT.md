@@ -59,7 +59,7 @@ matter, 2.9):
                                   of transcripts (2.9). Anything in items/ starting with "<id>-" is the item's
   adr/                            decision records, type adr only (3, 2.9)
   standards/                      standards, type standard only (2.9)
-  reports/<id>-<slug>.md          a report: a record rsm writes (its kind reports, Quire's report type)
+  reports/<id>-<slug>.md          a report: a record rsm writes (its kind reports, Quire's document of kind report)
   releases/                       releases' records vrm writes (type release)
   notes/ guides/                  loose documents: notes, guides; anywhere else the project's own (2.9)
   ROADMAP.md DELIVERABLE.md       optional: the order, the milestones (5; epics replace them, 2.2)

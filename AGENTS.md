@@ -1737,11 +1737,12 @@ rsm (packages/rsm, plan anfs-esvxe) accounts for what a space did, after the wor
 before and during it (the guard, a session's start), dsm holds the record. Its README has the commands, the settings and the
 front matter.
 
-- **A report is a record**, Quire's second document type (`quire show report`; scholar,
-  anfs-9w5zq): rsm's record kind `reports`, kept by dsm (`reports/<id>-<slug>.md`, its id the
-  store's, its name derived from its title and the day), its fields flat (cowboy, anfs-stvz8),
-  read by rsm through `quire show report`, never the type's files. `rsm list` serves its
-  view (`views.sql`), which dsmd runs, as wim's.
+- **A report is a record**, Quire's document of kind report (`type: document, kind: report`;
+  scholar, anfs-9w5zq; treasure, anfs-ax51s): rsm's record kind `reports`, kept by dsm
+  (`reports/<id>-<slug>.md`, its id the store's, its name derived from its title and the day), its
+  fields flat (cowboy, anfs-stvz8), read and checked by rsm through core's reflection library
+  (`lib/anfs/quire.sh`), never the type's files; `rsm migrate` moves a store's written before. `rsm
+  list` serves its view (`views.sql`), which dsmd runs, as wim's.
 - **A report definition is a resource** of a source's `report-definitions/` (`<name>/report.md`:
   settings in the front matter, the narrative's instructions in the body), found by resolve.sh's
   `anfs_find report-definitions` (marker `report.md`), priority deciding. core's

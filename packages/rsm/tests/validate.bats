@@ -89,7 +89,7 @@ definition() { mkdir -p "$HOME/mine/report-definitions/$1"; cat > "$HOME/mine/re
   # none named: every report of the store
   run rsm validate --json
   [ "$(jq -r '[.[] | .thing] | join(",")' <<< "$output")" = "$id" ]
-  printf -- '---\ntype: report\ntitle: Not one\n---\n\n# Not one\n' > "$BATS_TEST_TMPDIR/other.md"
+  printf -- '---\ntype: document\nkind: report\ntitle: Not one\n---\n\n# Not one\n' > "$BATS_TEST_TMPDIR/other.md"
   dsm record create --type reports --from "$BATS_TEST_TMPDIR/other.md" >/dev/null
   other=$(dsm record list --type reports --json | jq -r --arg id "$id" 'map(select(.id != $id))[0].id')
   run rsm validate "$other" acme-n0ne --json

@@ -5,8 +5,9 @@ categories: [ai]
 # anfs: its libraries (the sources, where report definitions are found); dsm: the stores, their
 # spaces' repos, the spaces below and their records, a report's file kept by its store layer, read
 # and written through its commands; wim: the stores' items and units, read through its commands;
-# quire: what a report means, its fields and their order (rsm calls quire show report --json,
-# never its files: every tool that keeps a kind reads Quire for it)
+# quire: what a report means, Quire's document of kind report: its fields, their order and checks,
+# read through core's lib/anfs/quire.sh (quire show document --json, never its files: every tool
+# that keeps a kind reads Quire for it)
 depends:
   - core
   - dsm
@@ -18,7 +19,8 @@ links: [.local/lib/anfs/tools/rsm/]
 # anfsd's clock (anfs-qn379): every 15 minutes it asks rsm to run the entries whose schedule: is
 # due, in every store; nothing runs for an entry with no schedule:. kinds: the kinds rsm owns (the
 # kinds register, core's lib/anfs/kinds): the reports, a record type kept in a docs store by dsm
-# (reports/<id>-<slug>.md, Quire's report type: scholar, anfs-9w5zq), and the report
+# (reports/<id>-<slug>.md, Quire's document of kind report: scholar, anfs-9w5zq; treasure,
+# anfs-ax51s), and the report
 # definitions, a resource (report-definitions/<name>/report.md: front matter and the narrative's
 # prompt). section: its block of space.yml, rsm: (its schema section.schema.yml; the
 # space-sections contract, lib/anfs/sections.sh)
@@ -40,11 +42,11 @@ meta:
   dsm:
     view: {sql: home/.local/lib/anfs/tools/rsm/views.sql, rows: rsm_report_list_json}
   # kinds: the reports, rsm's record type kept in a docs store by dsm (store: dsm: dsm's store
-  # layer keeps their files, from this declaration; their fields are rsm's, Quire's report type):
+  # layer keeps their files, from this declaration; their fields Quire's document of kind report):
   # place: where a new one goes, id: prefix (the store's prefix and a hash: no meaning in it),
   # links: the fields that hold ids (the index's links: an item's reports). Then the report
   # definitions (a resource) and the state its commands name (anfs-gptfs Q8: every noun a kind):
-  # a store's report type, a space's entries (rsm.reports), an entry's facts, a space's activity
+  # a space's entries (rsm.reports), an entry's facts, a space's activity
   kinds:
     - name: reports
       class: record
@@ -57,8 +59,6 @@ meta:
       links: [item_ids]
       summary: "Reports: a space's, from its records and repos"
     - {name: report-definitions, noun: definition, manifest: report.md}
-    # a store's report type, Quire's as the store applies it (rsm report-type show: the models' read)
-    - {name: report-types, class: state, noun: report-type}
     - {name: report-entries, class: state, noun: entry}
     - {name: report-facts, class: state, noun: fact}
     - {name: report-activity, class: state, noun: activity}
