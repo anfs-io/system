@@ -446,18 +446,24 @@ _cache_fresh() {
 }
 
 # Cache <file> (first line <head>) read into fd STORE_FD, made again by <discover> first when it is
-# stale (written where it can be: else read from what was found)
+# stale (written where it can be: else read from what was found). The cache's time is when <discover>
+# began, not when it was written (a stamp's, touch -r): what changed while it ran is newer than the
+# cache, so the next run finds it again (8bc08eea)
 _cache_open() {
-  local file="$1" head="$2" discover="$3" lines
+  local file="$1" head="$2" discover="$3" lines stamp
   CACHE_LINES="" CACHE_SRC="$file"
   if ! _cache_fresh "$file" "$head"; then
+    stamp="${file%/*}/.${file##*/}.$$.stamp"
+    mkdir -p -- "${file%/*}" 2>/dev/null && : > "$stamp" 2>/dev/null || stamp=""
     lines=$("$discover")
-    if mkdir -p -- "${file%/*}" 2>/dev/null &&
-       anfs_write_atomic "$file" "$lines"$'\n' 600 2>/dev/null; then :
+    if [[ -n "$stamp" ]] && anfs_write_atomic "$file" "$lines"$'\n' 600 2>/dev/null &&
+       touch -r "$stamp" -- "$file" 2>/dev/null; then :
     else
       anfs_debug "cannot write $file"
+      rm -f -- "$file" 2>/dev/null
       CACHE_SRC="" CACHE_LINES="$lines"
     fi
+    [[ -z "$stamp" ]] || rm -f -- "$stamp"
   fi
 }
 

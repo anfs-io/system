@@ -449,7 +449,8 @@ _pj_discover() {
   for id in "${!regs[@]}"; do
     dir="${PJ_DIR[$id]:-}"
     [[ -z "${PJ_STORE_OF[$id]:-}" && -n "$dir" ]] || continue
-    PJ_WATCH+=("$dir/$PJ_FILE" "$dir/notices")
+    # what makes it a store, each watched: its id, its settings and notices/
+    PJ_WATCH+=("$dir/.anfs/id" "$dir/$PJ_FILE" "$dir/notices")
     [[ -f "$dir/.anfs/id" && -f "$dir/$PJ_FILE" && -d "$dir/notices" ]] && cands+=("register$US$id")
   done
   for w in "${cands[@]}"; do
