@@ -665,8 +665,8 @@ cmd_gate() {
   _vr_rsm_store_args
   since=$(jq -r '.cut.from.at' <<< "$VST") until=$(jq -r '.cut.to.at' <<< "$VST")
   [[ -n "$since" ]] || since=$(jq -r '.cut.to.at' <<< "$VST" | cut -c1-10)
-  facts=$(rsm fact list "$VR_NOTES_REPORT" --since "$since" --until "$until" "${VR_RSM_ARGS[@]}" --json </dev/null) ||
-    anfs_fail 1 "$VR_NAME: rsm fact list $VR_NOTES_REPORT failed (rsm fact list $VR_NOTES_REPORT --since '$since' --until '$until' ${VR_RSM_ARGS[*]} says why)"
+  _vr_call "gate: the facts of $VR_NAME's window" -- rsm fact list "$VR_NOTES_REPORT" --since "$since" --until "$until" "${VR_RSM_ARGS[@]}" --json </dev/null
+  facts="$REPLY"
   # a gate that could not look must not pass: no facts, facts that are no JSON, or no counts in
   # their reconcile fail its row and stop the release
   if ! _vr_facts_ok "$facts"; then
@@ -713,10 +713,11 @@ cmd_gate() {
   _vr_gate_reconcile "$facts" "$outcome" "$nb" "$nm"
   if [[ "$outcome" != stopped ]]; then
     # The notes: rsm's report of the window, in the store (1 is written with findings)
-    rsm run "$VR_NOTES_REPORT" --since "$since" --until "$until" -f "${VR_RSM_ARGS[@]}" </dev/null >/dev/null 2>&1 || rc=$?
-    [[ $rc -le 1 ]] || { _vr_gate_end || true; anfs_fail 1 "$VR_NAME: rsm run $VR_NOTES_REPORT failed (exit $rc)"; }
-    notes=$(rsm list "$VR_NOTES_REPORT" "${VR_RSM_STORE[@]}" --json </dev/null 2>/dev/null |
-      jq -r --arg e "$until" 'map(select(.window_to_at == $e)) | last | .path // ""' 2>/dev/null) || notes=""
+    _vr_call --soft "gate: the notes" -- rsm run "$VR_NOTES_REPORT" --since "$since" --until "$until" -f "${VR_RSM_ARGS[@]}" </dev/null || rc=$?
+    [[ $rc -le 1 ]] || { _vr_gate_end || true; anfs_fail 1 "$REPLY"; }
+    _vr_call "gate: the notes" -- rsm list "$VR_NOTES_REPORT" "${VR_RSM_STORE[@]}" --json </dev/null
+    notes=$(jq -r --arg e "$until" 'map(select(.window_to_at == $e)) | last | .path // ""' <<< "$REPLY") ||
+      anfs_fail 1 "gate: the notes: rsm list $VR_NOTES_REPORT --json gave no JSON list"
     [[ -z "$notes" ]] || notes="${notes#"$VS_DIR"/}"
     anfs_finding "$VR_NAME $VR_VERSION" notes ok "${notes:-none: nothing done in the window}" ${notes:+file="$VS_DIR/$notes"}
   fi
@@ -971,7 +972,8 @@ cmd_record() {
   items='[]'
   if [[ -n "$notes" && -f "$VS_DIR/$notes" ]]; then
     _vr_rsm_store_args
-    items=$(cd "$VS_DIR" && rsm show "$VS_DIR/$notes" "${VR_RSM_STORE[@]}" --json </dev/null 2>/dev/null | jq -c '.item_ids // []' 2>/dev/null) || items='[]'
+    _vr_call --in "$VS_DIR" "the record of $title: the notes' items" -- rsm show "$VS_DIR/$notes" "${VR_RSM_STORE[@]}" --json </dev/null
+    items=$(jq -c '.item_ids // []' <<< "$REPLY") || anfs_fail 1 "the record of $title: rsm show $notes --json gave no JSON"
     [[ -n "$items" ]] || items='[]'
   fi
   doc=$(
@@ -1026,8 +1028,8 @@ Gone on past by %s at %s, past these findings:
   fi
   local -a dargs=(--type release --name "$VR_NAME-$VR_VERSION.md" --replace --from - --json)
   ! $commit || dargs+=(--commit -m "release: $title")
-  out=$(cd "$VS_DIR" && ANFS_ACTOR=process:vrm dsm doc create "${dargs[@]}" -- "$title" <<< "$doc") ||
-    anfs_fail 1 "the record of $title: dsm doc create failed"
+  _vr_call --in "$VS_DIR" "the record of $title" -- env ANFS_ACTOR=process:vrm dsm doc create "${dargs[@]}" -- "$title" <<< "$doc"
+  out="$REPLY"
   file=$(jq -r '.result.path // .path // ""' <<< "$out")
   [[ -n "$file" ]] || anfs_fail 1 "the record of $title: dsm doc create named no file"
   rel="${file#"$VS_DIR"/}"

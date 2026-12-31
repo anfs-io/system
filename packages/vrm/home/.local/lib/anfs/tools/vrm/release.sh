@@ -281,6 +281,35 @@ _vr_missing() {
   REPLY="no checkout of $out here: a source, a repo of the document store, or one ANFS_VRM_CHECKOUTS names, whose ${VP_REMOTE[0]} is it"
 }
 
+# --- Calls ------------------------------------------------------------------------------------
+
+# Run another tool's command for <step> (what vrm was doing: "cut: the last release's record"),
+# in <dir> with --in, its stdin vrm's; its stdout into REPLY. When it fails, vrm stops naming the
+# step, the command, its exit status and the last lines of its stderr: a call that failed is
+# never silence (be1edb93). With --soft it returns the status instead, REPLY the message.
+# Usage: _vr_call [--in DIR] [--soft] <step> -- <cmd>...
+_vr_call() {
+  local dir="" soft=false step rc=0 err msg
+  while [[ "${1:-}" == --* && "$1" != -- ]]; do
+    case "$1" in
+      --in) dir="$2"; shift 2 ;;
+      --soft) soft=true; shift ;;
+      *) break ;;
+    esac
+  done
+  step="$1"; shift
+  [[ "${1:-}" != -- ]] || shift
+  err=$(mktemp "${TMPDIR:-/tmp}/vrm-call.XXXXXX") || anfs_fail 1 "$step: no temporary file for $1's stderr"
+  if [[ -n "$dir" ]]; then REPLY=$(cd -- "$dir" && "$@" 2> "$err") || rc=$?
+  else REPLY=$("$@" 2> "$err") || rc=$?; fi
+  if (( rc == 0 )); then rm -f -- "$err"; return 0; fi
+  msg="$step: $* failed (exit $rc)"
+  if [[ -s "$err" ]]; then msg+=": $(tail -n 3 -- "$err" | tr '\n' ' ' | sed 's/ *$//')"; fi
+  rm -f -- "$err"
+  if $soft; then REPLY="$msg"; return "$rc"; fi
+  anfs_fail 1 "$msg"
+}
+
 # --- The docs store (dsm's) ---------------------------------------------------------------------
 
 # The store into VS_JSON (dsm store list --json's entry) and VS_DIR: --store's (any of its names:
@@ -291,7 +320,8 @@ _vr_store() {
   local all want="${CLI_OPT[store]:-}" space="${CLI_OPT[space]:-}" here n
   VS_JSON="" VS_DIR=""
   command -v dsm >/dev/null 2>&1 || { REPLY="dsm is not installed (ppm install anfs/dsm): the release's record is a document of the document store"; return 1; }
-  all=$(dsm store list --json 2>/dev/null) || { REPLY="dsm store list failed"; return 1; }
+  _vr_call --soft "the document store" -- dsm store list --json || return 1
+  all="$REPLY"
   all=$(jq -c '[.[] | select((.kind // "docs") == "docs")]' <<< "$all")
   if [[ -n "$want" ]]; then
     # its ids first, then its label
@@ -336,13 +366,16 @@ _vr_rsm_store_args() {
 # highest version's: the store's release documents (dsm doc list --type release), each one's front
 # matter (dsm show --front-matter)
 _vr_last_record() {
-  local f
-  (cd "$VS_DIR" && dsm doc list --type release --json 2>/dev/null) | jq -r '.[] | .file // .path // empty' 2>/dev/null |
-    while IFS= read -r f; do
-      [[ -n "$f" ]] || continue
-      (cd "$VS_DIR" && dsm show "$f" --front-matter 2>/dev/null) |
-        jq -ce --arg n "$VR_NAME" --arg f "$f" 'select(.type == "release" and .release == $n and (.window.to.at // null) != null) | . + {file: $f}' 2>/dev/null || true
-    done | jq -sc 'sort_by(.version | split("-")[0] | split(".") | map(tonumber? // 0)) | last // empty'
+  local f docs recs=""
+  _vr_call --in "$VS_DIR" "the last release's record" -- dsm doc list --type release --json </dev/null
+  docs=$(jq -r '.[] | .file // .path // empty' <<< "$REPLY") ||
+    anfs_fail 1 "the last release's record: dsm doc list --type release --json gave no JSON list"
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    _vr_call --in "$VS_DIR" "the last release's record" -- dsm show "$f" --front-matter </dev/null
+    recs+=$(jq -c --arg n "$VR_NAME" --arg f "$f" 'select(.type == "release" and .release == $n and (.window.to.at // null) != null) | . + {file: $f}' <<< "$REPLY" 2>/dev/null)$'\n' || true
+  done <<< "$docs"
+  jq -sc 'sort_by(.version | split("-")[0] | split(".") | map(tonumber? // 0)) | last // empty' <<< "$recs"
 }
 
 # --- The state ----------------------------------------------------------------------------------

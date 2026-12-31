@@ -142,6 +142,27 @@ setup() { vrm_setup; acme_release; }
   [[ "$output" == *"passed: 0 blocking"* ]] || { echo "$output"; false; }
 }
 
+@test "cut with ANFS_SPACE set (every agm job's) reads the store's release records; a call that fails stops vrm naming the step, the command and its stderr (be1edb93)" {
+  export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
+  # the space acme in the spaces home (an organisation's root space), as ANFS_SPACE names one
+  mkdir -p "$XDG_DATA_HOME/anfs/organizations/acme/spaces"
+  ln -s "$HOME/spaces/acme/space.yml" "$XDG_DATA_HOME/anfs/organizations/acme/spaces/space.yml"
+  ANFS_SPACE=acme run vrm cut acme -n
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *"acme 0.2.0: 0.1.0..now"* ]] || { echo "$output"; false; }
+  # dsm's doc list failing: vrm says which step, which call, and what it said
+  local real; real=$(readlink "$HOME/.local/bin/dsm")
+  printf '#!/usr/bin/env bash\nif [[ "$1 $2" == "doc list" ]]; then echo "dsm: format.sh: line 47: L_COMMON: unbound variable" >&2; exit 1; fi\nexec %q "$@"\n' "$real" > "$BATS_TEST_TMPDIR/bin/dsm"
+  chmod +x "$BATS_TEST_TMPDIR/bin/dsm"; hash -r
+  [ "$(type -P dsm)" = "$BATS_TEST_TMPDIR/bin/dsm" ]
+  for a in -n ""; do
+    ANFS_SPACE=acme run vrm cut acme $a
+    [ "$status" -eq 1 ] || { echo "$output"; false; }
+    [[ "$output" == *"the last release's record: dsm doc list --type release --json failed (exit 1): dsm: format.sh: line 47: L_COMMON: unbound variable"* ]] || { echo "$output"; false; }
+  done
+  [ ! -e "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json" ]
+}
+
 @test "gate: one table, the family's rows of each part at the cut, then the reconcile's; a part whose repo runs no git hooks (no hooksPath, one not there) fails it, naming the fix" {
   export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
   vrm cut acme
