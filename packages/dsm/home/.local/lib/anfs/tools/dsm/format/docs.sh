@@ -205,7 +205,7 @@ _doc_load() {
   for rel in "${cand[@]}"; do
     i="${idx[$rel]:-}"
     local type="" typed=""
-    if [[ -n "$i" ]]; then _val "$i" type; type="$REPLY"; [[ -z "$type" ]] || typed=1; fi
+    if [[ -n "$i" ]]; then _val_doc_type "$i"; type="$REPLY"; [[ -z "$type" ]] || typed=1; fi
     [[ -n "$type" ]] || type="${_DC_PLACE[$rel]}"
     if [[ -z "$type" ]]; then DOC_UNTYPED+=("$rel"); continue; fi
     DOCS+=("$rel")
@@ -1113,7 +1113,8 @@ _doc_from() {
     rest="${rest#"$fm"$'\n'---}"
     json=$(yq -p yaml -o json -I=0 '.' <<< "$fm" 2>/dev/null) || anfs_fail 65 "--from: its front matter is not YAML"
     [[ "$(jq -r 'type' <<< "$json")" == object ]] || anfs_fail 65 "--from: its front matter is not a map of fields"
-    t=$(jq -r '.type // ""' <<< "$json")
+    # its type: (Quire 3's type: document, its kind:)
+    t=$(jq -r 'if .type == "document" then .kind // "document" else .type // "" end | tostring' <<< "$json")
     [[ -z "$t" || "$t" == "$type" ]] || cli_usage_err "--from: its type: is $t, not --type's $type"
     if _fmt_in "$type" "$FMT_DOC_NEW"; then
       for k in $(jq -r 'keys[]' <<< "$json"); do _fmt_in "$k" "$FMT_DOC_FIELDS" || bad+="${bad:+, }$k"; done

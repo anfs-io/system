@@ -84,6 +84,14 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   run dsm doc create --json --type context --name r.md --from - <<< $'# The weekly\n\nText.\n'
   [ "$status" -eq 0 ]
   [ "$(yq --front-matter=extract -o json -I0 '[.type, .title, .created_at]' context/r.md)" = '["context","The weekly","2026-12-15T00:00:00+00:00"]' ]
+  # Quire 3's shape (type: document, its kind --type's: cxm's context): read as its kind
+  run dsm doc create --type context --name q.md --from - <<< $'---\ntype: document\nkind: context\ntitle: Q\n---\n\n# Q\n'
+  [ "$status" -eq 0 ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind]' context/q.md)" = '["document","context"]' ]
+  [ "$(dsm doc list --type context --json | jq -r '[.[].path] | sort | join(" ")')" = "context/q.md context/r.md" ]
+  run dsm doc create --type context --name k.md --from - <<< $'---\ntype: document\nkind: release\ntitle: K\n---\n'
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"its type: is release, not --type's context"* ]]
   # a report is no document: rsm's record kind (dsm record create)
   run dsm doc create --type report --name r.md --from - <<< $'# R\n'
   [ "$status" -eq 64 ]

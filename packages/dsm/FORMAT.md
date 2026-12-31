@@ -467,7 +467,7 @@ attachment's directory, or in the directory beside a document of the same name (
 | snapshot | `review` | an assessment of something of ours: a review, an audit, a critique | `<id>-<slug>.review.md` (`.critique.md`, `.audit-<x>.md`); `<unit>.review-<topic>-<date>.md` | **attached** |
 | snapshot | `findings` | what a piece of work turned up: residue, a bug hunt's results | `<id>-<slug>.findings.md` (`.inventory.md`, `.residue.md`) | attached |
 | record | `release` | a release's record: its window, its gate, every step's outcome (vrm's: anfs/vrm, written through `dsm doc create --from`) | `releases/` | standalone, generated |
-| record | `context` | a space's context: the facts of its window and their digest, its summary (cxm's: anfs/cxm, written through `dsm doc create --from`) | `context/` | standalone, generated |
+| record | `context` | a space's context: the facts of its window and their digest, its summary (cxm's: anfs/cxm, written through `dsm doc create --from`; Quire 3's `type: document, kind: context`, read as its kind) | `context/` | standalone, generated |
 | record | `log` | what happened, newest first (2.5) | `.log.md`, `-log.md` | attached; no front matter (OKF) |
 | record | `transcript` | raw evidence (sessions, interviews) | an attachment directory | attached; untyped files inside |
 | loose | `note` | a working note, a legacy proposal or plan, anything not yet one of the above | `notes/` | standalone |
@@ -501,7 +501,7 @@ attachment's directory, or in the directory beside a document of the same name (
 | `generated`, `verified`, `tags` | any | 2.1 |
 | `x-<name>` | any | the project's own, never checked (OKF's extension prefix; OKF v0.3 SHOULDs `x-<producer>-<name>`, which is one of these: a key shared with other tools SHOULD name its producer, `x-anfs-<name>`) |
 | a release's own | release | vrm's (its version, tag, window, parts, gate, artifacts, steps), never checked here: [lint: field] leaves a release's keys alone |
-| a context's own | context | cxm's (its space, store, window, digest, summary, facts), never checked here: [lint: field] leaves a context's keys alone |
+| a context's own | context | Quire's kind context's, written by cxm (its space, store, window, digest, summary, facts), never checked here: [lint: field] leaves a context's keys alone (`cxm record validate` checks them by Quire's rules) |
 
 **Relations are written on one side and derived on the other**, as `blocked_by_ids` and `blocks`. A
 document writes `unit_id`, `item_ids`, `decision_ids` and `superseded_ids`; dsm derives for every unit and item its

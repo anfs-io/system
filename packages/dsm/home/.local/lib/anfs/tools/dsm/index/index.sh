@@ -793,7 +793,7 @@ _idx_docs_script() {
   local -A ftype=() ftitle=() fdesc=() funit=() fitems=()
   for i in "${!DOC_FILES[@]}"; do
     rel="${DOC_FILES[$i]#"$FMT_SRC"/}"
-    _val "$i" type; ftype[$rel]="$REPLY"
+    _val_doc_type "$i"; ftype[$rel]="$REPLY"
     _val "$i" title; ftitle[$rel]="${REPLY//$'\n'/ }"
     _val "$i" description; fdesc[$rel]="${REPLY//$'\n'/ }"
     _val "$i" unit_id; funit[$rel]="${REPLY//$'\n'/ }"

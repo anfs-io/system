@@ -239,6 +239,13 @@ _val() {
   REPLY="${v//$GS/$'\n'}"
 }
 
+# A document's type as dsm reads it (document <i>), into REPLY: its type:, or a record of Quire 3's
+# document type (type: document) its kind: (cxm's context: type: document, kind: context)
+_val_doc_type() {
+  _val "$1" type
+  [[ "$REPLY" != document ]] || _val "$1" kind
+}
+
 # --- The libraries (~/.local/lib/anfs/tools/dsm/format/, index/), each once ------------------------------
 
 # The format library, once
