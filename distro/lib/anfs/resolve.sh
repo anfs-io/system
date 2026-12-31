@@ -700,6 +700,7 @@ _anfs_catalog_specs_read() {
 # manifest, the other sources that define it too, its directory
 _anfs_catalog_row() {
   local kind="$1" id="$2" i="$3" marker="$4" also="$5" dir="$6" spec="" error="" status=ok desc="" cats="" prov="" key
+  local impls
   key="$dir"
   ! anfs_kind_has "$kind" entries || key="$dir#${id#*/}"
   spec="${_AC_SPEC[$key]:-}"
@@ -710,13 +711,15 @@ _anfs_catalog_row() {
   else
     IFS="$ANFS_US" read -r desc cats prov <<< "${_AC_ABOUT[$key]}"
   fi
+  impls='{}'
+  anfs_kind_has "$kind" entries || { _anfs_catalog_impls "$dir"; impls="$REPLY"; }
   if [[ -n "$also" ]]; then
     status=refused
     error="defined by two of ${id%%/*}'s sources (${ANFS_SRC_SOURCES[$i]},${also// /, }): refused until one of them drops it"
     error="${error//(${ANFS_SRC_SOURCES[$i]},, /(${ANFS_SRC_SOURCES[$i]}, }"
   fi
   anfs_row "$kind" "$id" "$status" "${ANFS_SRC_SOURCES[$i]}" "$desc" "${id%%/*}" "${id#*/}" "$cats" "$prov" \
-    "$dir" "$error" "$spec" "$(anfs_kind_has "$kind" entries && printf '{}' || _anfs_catalog_impls "$dir")"
+    "$dir" "$error" "$spec" "$impls"
 }
 
 # `anfs kind list`: the kinds register (paths.sh), one row each: its name, class, noun, the
@@ -733,7 +736,8 @@ anfs_catalog_kind_rows() {
   done
 }
 
-# Its folders that hold files, as compact JSON: {"cloudflare":["main.tf"]}
+# Its folders that hold files, as compact JSON into REPLY: {"cloudflare":["main.tf"]}. No fork:
+# a fork a row and one a file were most of a catalog list's 3 s here (jersey anfs-6deiy)
 _anfs_catalog_impls() {
   local sub f out="" files
   for sub in "$1"/*/; do
@@ -741,9 +745,10 @@ _anfs_catalog_impls() {
     files=""
     for f in "$sub"*; do
       [[ -f "$f" ]] || continue
-      files+="${files:+,}$(_anfs_json_str "${f##*/}")"
+      _anfs_json_q "${f##*/}"
+      files+="${files:+,}$REPLY"
     done
-    [[ -z "$files" ]] || { sub="${sub%/}"; out+="${out:+,}$(_anfs_json_str "${sub##*/}"):[$files]"; }
+    [[ -z "$files" ]] || { sub="${sub%/}"; _anfs_json_q "${sub##*/}"; out+="${out:+,}$REPLY:[$files]"; }
   done
-  printf '{%s}' "$out"
+  REPLY="{$out}"
 }

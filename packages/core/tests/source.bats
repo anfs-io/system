@@ -771,6 +771,21 @@ declared() {
   [ "$output" = "[]" ]
 }
 
+@test "catalog list: a blueprint's implementations, each folder's files, its names as JSON strings (jersey anfs-6deiy)" {
+  declared
+  cloned a
+  mkdir -p "$SOURCES/a/anfs/blueprints/site/cloudflare" "$SOURCES/a/anfs/blueprints/site/do \"x\"" \
+    "$SOURCES/a/anfs/blueprints/site/empty"
+  printf 'description: "A site"\n' > "$SOURCES/a/anfs/blueprints/site/blueprint.yml"
+  : > "$SOURCES/a/anfs/blueprints/site/cloudflare/main.tf"
+  : > "$SOURCES/a/anfs/blueprints/site/cloudflare/vars.tf"
+  : > "$SOURCES/a/anfs/blueprints/site/do \"x\"/a\\b.tf"
+  run --separate-stderr json catalog list blueprints </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(yq -p json -o json -I0 '.[0].implementations' <<< "$output")" = \
+    '{"cloudflare":["main.tf","vars.tf"],"do \"x\"":["a\\b.tf"]}' ] || { echo "$output"; false; }
+}
+
 @test "catalog list: a name two of an organisation's sources define is refused, naming both" {
   declared
   cloned a
