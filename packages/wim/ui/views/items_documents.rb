@@ -28,9 +28,9 @@ module Views
       private
 
       def entry(doc)
-        li(class: "docs-entry text-sm", data: { type: doc.type, relation: doc.relation }) do
+        li(class: "docs-entry text-sm", data: { kind: doc.kind, relation: doc.relation }) do
           div(class: "flex flex-wrap items-baseline gap-x-2") do
-            span(class: "text-xs font-medium text-muted-foreground") { doc.type.to_s }
+            span(class: "text-xs font-medium text-muted-foreground") { doc.kind.to_s }
             a(href: WimUi.doc_href(paths, doc.path), class: "font-medium") { doc.title || doc.path }
             badge(doc.status, STATUS_TONES.fetch(doc.status, "mute")) if doc.status
             span(class: "text-xs text-muted-foreground tabular-nums") { WimUi.day(doc.created_at) } if doc.created_at

@@ -314,18 +314,20 @@ module Anfs
           _call("dsm.index", params, &)
         end
 
-        # Move a format 3 store to 3.1's names, once
+        # Move a store to a later format's names, once
         #
         # --to 3.1 (FORMAT.md 11), on a format 3 store: the items' after_ids made
         # blocked_by_ids and the items' and units' **Blocked by:** markers **Waiting
         # on:** (the one name map's 3.1 rows, format/names3.tsv; nothing else
-        # changes), and format: "3.1". Again: nothing to do. -n says what it would
-        # do.
+        # changes), and format: "3.1". --to 3.2, on a 3.1 store: each document
+        # written before Quire 3 (type: <kind>) made Quire's document (type: document,
+        # kind: <kind>; its units are wim migrate's), and format: "3.2". Again:
+        # nothing to do. -n says what it would do.
         #
         # Method dsm.migrate (dsm migrate). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
-        # @param to [String, Numeric] 3.1 (blocked by) (version)
+        # @param to [String, Numeric] 3.1 (blocked by) or 3.2 (a document is Quire's) (version)
         # @param dry_run [Boolean] Say what it would do; change nothing
         # @param commit [Boolean] Commit it, one commit of only the paths it changed
         # @param trailer [String, Numeric, Array<String, Numeric>] A trailer for the commit's message (give it
@@ -456,10 +458,10 @@ module Anfs
           # The result of dsm.doc.list: a row with the fields attached_kind (String, nil), attached_to (String,
           # nil), created_at (String, nil), date (String, nil), decision_ids (Array<String>), description
           # (String, nil), fields (Hash, nil), file (String, nil), frozen (Boolean, nil), generated (String,
-          # nil), item_ids (Array<String>), justifies (Array<String>), linked_from (Array<String>), path
-          # (String, nil), status (String, nil), superseded_by (Array<String>), superseded_ids (Array<String>),
-          # tags (Array<String>), title (String, nil), type (String, nil), typed (Boolean, nil), unit_id
-          # (String, nil), updated (String, nil), url (String, nil), verified (String, nil).
+          # nil), item_ids (Array<String>), justifies (Array<String>), kind (String, nil), linked_from
+          # (Array<String>), path (String, nil), status (String, nil), superseded_by (Array<String>),
+          # superseded_ids (Array<String>), tags (Array<String>), title (String, nil), typed (Boolean, nil),
+          # unit_id (String, nil), updated (String, nil), url (String, nil), verified (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             attached_kind: nil,
             attached_to: nil,
@@ -473,6 +475,7 @@ module Anfs
             generated: nil,
             item_ids: :array,
             justifies: :array,
+            kind: nil,
             linked_from: :array,
             path: nil,
             status: nil,
@@ -480,7 +483,6 @@ module Anfs
             superseded_ids: :array,
             tags: :array,
             title: nil,
-            type: nil,
             typed: nil,
             unit_id: nil,
             updated: nil,
@@ -503,12 +505,13 @@ module Anfs
             tool: nil
           )
 
-          # The source's documents: DOCUMENT TYPE DATE STATUS UNIT TITLE
+          # The source's documents: DOCUMENT KIND DATE STATUS UNIT TITLE
           #
-          # Every document of the source (FORMAT.md 2.9): a .md file with a type, in its
-          # front matter or by its place (an item's .research.md, adr/, standards/,
-          # notes/, reports/). Logs and transcripts only when --type names them, or with
-          # --all. Filter by any key, a comma list each: --type review --unit records
+          # Every document of the source (FORMAT.md 2.9): a .md file of Quire's document
+          # type (type: document; quire show document), its kind in its front matter or
+          # by its place (an item's .research.md, adr/, standards/, notes/). Logs and
+          # transcripts (kept as written: raw) only when --kind names them, or with
+          # --all. Filter by any key, a comma list each: --kind review --unit records
           # --status accepted --tags proposal; --sort=-date. --json adds created_at,
           # description, item_ids, attached_to and attached_kind (the record it is an
           # attachment of), decision_ids, superseded_ids, superseded_by, justifies,
@@ -526,7 +529,7 @@ module Anfs
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
-          # @param type [String, Array<String>] Only the rows whose type matches: globs (--type=GLOBS)
+          # @param kind [String, Array<String>] Only the rows whose kind matches: globs (--kind=GLOBS)
           # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
           # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
           # @param unit_id [String, Array<String>] Only the rows whose unit_id matches: globs (--unit_id=GLOBS)
@@ -581,7 +584,7 @@ module Anfs
             space: nil,
             yes: nil,
             path: nil,
-            type: nil,
+            kind: nil,
             date: nil,
             status: nil,
             unit_id: nil,
@@ -620,7 +623,7 @@ module Anfs
               "space" => space,
               "yes" => yes,
               "path" => path,
-              "type" => type,
+              "kind" => kind,
               "date" => date,
               "status" => status,
               "unit_id" => unit_id,
@@ -654,27 +657,29 @@ module Anfs
             _call("dsm.doc.list", params, &)
           end
 
-          # A new document at its type's home, its front matter written
+          # A new document at its kind's home, its front matter written
           #
-          # --type adr (adr/, or .anfs/store.yml's docs.adr: the next number, <prefix>-NNN-
-          # <slug>.md or the project's pattern's, status proposed, today's date, MADR's
-          # sections), standard (standards/, status draft), guide (guides/), glossary
-          # (GLOSSARY.md at the root: FORMAT.md 2.13), note (notes/), or the project's
-          # (docs.types, at docs.<type>.dir). --from: the document whole, as a tool writes
-          # it (also report, release, context: reports/, releases/, context/), checked;
-          # --name its file (default: the title's slug). Prints its path, then its ui link
-          # with ANFS_DSM_UI_URL set (--json: path, type, url, commit). -n: where it would
-          # write, nothing written (--json: exists too; 73 as the write). --attach <type>
-          # <id> [description]: the record's attachment beside it, a document as above (-n,
-          # --from: its front matter merged, --replace, --commit: Dsm-Item: <id>).
+          # A document of Quire's (type: document, kind: --kind's; quire show document):
+          # --kind adr (adr/, or .anfs/store.yml's docs.adr: the next number, <prefix>-
+          # NNN-<slug>.md or the project's pattern's, status proposed, today's date,
+          # MADR's sections), standard (standards/, status draft), guide (guides/),
+          # glossary (GLOSSARY.md at the root: FORMAT.md 2.13), note (notes/), or the
+          # project's (docs.types, at docs.<kind>.dir). --from: the document whole, as a
+          # tool writes it (also a generated kind: release, context: releases/,
+          # context/), checked by Quire's rules for its kind; --name its file (default:
+          # the title's slug). Prints its path, then its ui link with ANFS_DSM_UI_URL set
+          # (--json: path, kind, url, commit). -n: where it would write, nothing written
+          # (--json: exists too; 73 as the write). --attach <kind> <id> [description]:
+          # the record's attachment beside it, a document as above (-n, --from: its front
+          # matter merged, --replace, --commit: Dsm-Item: <id>).
           #
           # Method dsm.doc.create (dsm doc create; aliases: new). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
-          # @param type [String, Numeric] adr standard guide glossary note, the project's (type)
-          # @param attach [String, Numeric] research, review or findings: of the id given (type)
+          # @param kind [String, Numeric] adr standard guide glossary note, the project's (kind)
+          # @param attach [String, Numeric] research, review or findings: of the id given (kind)
           # @param from [String, Numeric] The whole document, front matter too (- is stdin) (file)
-          # @param name [String, Numeric] Its file's name at its type's home (<name>.md) (name)
+          # @param name [String, Numeric] Its file's name at its kind's home (<name>.md) (name)
           # @param replace [Boolean] Write over the document of that name
           # @param dry_run [Boolean] Say where it would write; write nothing
           # @param commit [Boolean] Commit it, Dsm-Item: per --items id or --attach's
@@ -693,7 +698,7 @@ module Anfs
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def create(
-            type: nil,
+            kind: nil,
             attach: nil,
             from: nil,
             name: nil,
@@ -713,7 +718,7 @@ module Anfs
             &
           )
             params = {
-              "type" => type,
+              "kind" => kind,
               "attach" => attach,
               "from" => from,
               "name" => name,
@@ -1039,7 +1044,7 @@ module Anfs
           # (String, nil).
           #
           # ShowResult::DocumentsItem: attached_to (String, nil), created_at (String, nil), description (String,
-          # nil), path (String, nil), relation (String, nil), status (String, nil), title (String, nil), type
+          # nil), kind (String, nil), path (String, nil), relation (String, nil), status (String, nil), title
           # (String, nil).
           #
           # ShowResult::RefsItem: ambiguous (Boolean, nil), id (String, nil), path (String, nil), repo (String,
@@ -1077,11 +1082,11 @@ module Anfs
               attached_to: nil,
               created_at: nil,
               description: nil,
+              kind: nil,
               path: nil,
               relation: nil,
               status: nil,
-              title: nil,
-              type: nil
+              title: nil
             ),
             fields: nil,
             files: :array,

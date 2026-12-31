@@ -2,7 +2,7 @@
 
 module Views
   # The project's documents (dsm format 2.1, FORMAT.md 2.9; anfs-v19zc): Documents (/docs: dsm
-  # docs, every typed document but the logs, filtered by type, status, unit, tag and month, each
+  # docs, every document but those kept as written (logs), filtered by kind, status, unit, tag and month, each
   # row its title and, under it, what it concluded), Decisions (/docs/decisions: dsm decision list
   # and wim list --kind decision, every ADR and every unit's decision as one log, newest first), a
   # document's page (/docs/<path>: dsm show <path>, its relations both ways beside its text) and
@@ -193,7 +193,7 @@ module Views
     end
 
     # Documents: one row each, its title and under it its description (what it concluded); its
-    # type, date, status and unit. Newest first, paged.
+    # kind, date, status and unit. Newest first, paged.
     class List < Phlex::HTML
       include Parts
 
@@ -217,7 +217,7 @@ module Views
           render RubyUI::Table.new(class: "docs-table table-fixed max-sm:block") do
             render RubyUI::TableHeader.new(class: "bg-muted/40 max-sm:hidden") do
               render RubyUI::TableRow.new(class: "hover:bg-transparent") do
-                %w[Document Type Date Status Unit].zip(["", "w-24", "w-28", "w-28", "w-36 max-md:hidden"])
+                %w[Document Kind Date Status Unit].zip(["", "w-24", "w-28", "w-28", "w-36 max-md:hidden"])
                                                   .each do |text, width|
                   render RubyUI::TableHead.new(class: "px-3 text-xs #{width}") { text }
                 end
@@ -244,7 +244,7 @@ module Views
               plain doc.description || attachment(doc)
             end
           end
-          td(class: "#{CELL} text-xs") { doc.type.to_s }
+          td(class: "#{CELL} text-xs") { doc.kind.to_s }
           td(class: "#{CELL} text-xs text-muted-foreground tabular-nums") { doc.date.to_s }
           td(class: CELL) { status(doc.status) }
           td(class: "#{CELL} truncate text-xs text-muted-foreground max-md:hidden") { doc.unit_id.to_s }
@@ -253,7 +253,7 @@ module Views
 
       # No description yet: what it belongs to, else its path
       def attachment(doc)
-        doc.attached_to ? "#{doc.type} of #{doc.attached_to}" : doc.path
+        doc.attached_to ? "#{doc.kind} of #{doc.attached_to}" : doc.path
       end
     end
 
@@ -318,7 +318,7 @@ module Views
       end
     end
 
-    # A document (dsm show <path>: dsm.record.show): its type, status and date, the title, what it concluded, then
+    # A document (dsm show <path>: dsm.record.show): its kind, status and date, the title, what it concluded, then
     # its text on the left and its relations on the right, both ways (what it names and what names
     # it: the items, the decisions it records, the standards they justify, what supersedes it, what
     # links to it); on a phone the relations are folded under the title
@@ -351,7 +351,7 @@ module Views
       def heading
         header do
           p(class: "m-0 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground") do
-            span(class: "font-medium text-foreground") { @doc.type.to_s }
+            span(class: "font-medium text-foreground") { @doc.kind.to_s }
             status(@doc.status)
             span(class: "tabular-nums") { @doc.created_at.to_s[0, 10] } if @doc.created_at
             code(class: "font-mono text-xs") { @doc.id }

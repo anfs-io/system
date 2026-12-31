@@ -130,7 +130,7 @@ module DsmUi
   class DocFilters
     Filter = Data.define(:key, :label, :field)
 
-    DOCS = [Filter.new("type", "Type", "type"), Filter.new("status", "Status", "status"),
+    DOCS = [Filter.new("kind", "Kind", "kind"), Filter.new("status", "Status", "status"),
             Filter.new("unit", "Unit", "unit_id"), Filter.new("tags", "Tag", "tags"),
             Filter.new("month", "Date", "date")].freeze
     DECISIONS = [Filter.new("kind", "Kind", "kind"), Filter.new("status", "Status", "status"),

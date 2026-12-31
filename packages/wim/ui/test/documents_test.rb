@@ -49,7 +49,7 @@ class WimAttachmentsTest < WimDocumentsBase
     get "/admin/items/anfs-v19zc"
 
     section = body[%r{<section class="items-section docs-section">.*?</section>}m]
-    assert_has(section, 'data-type="research" data-relation="attached"',
+    assert_has(section, 'data-kind="research" data-relation="attached"',
                'href="/admin/docs/items/anfs-v19zc-dsm-documents-one-typed-class-beside.research.md"',
                "Documents in dsm sources: inventory and survey",
                "Every source here already writes documents")

@@ -1,8 +1,8 @@
 {
   "id": "standards/roda-apps.md",
-  "kind": "document",
+  "kind": "standard",
   "path": "/home/me/spaces/anfs-dev/docs/standards/roda-apps.md",
-  "type": "standard",
+  "type": "document",
   "state": null,
   "status": "stable",
   "progress": null,

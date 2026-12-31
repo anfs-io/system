@@ -1,10 +1,10 @@
 {
   "id": "items/acme-k3q7-build-the-one.research.md",
   "name": null,
-  "kind": "document",
+  "kind": "research",
   "path": "/home/me/docs/items/acme-k3q7-build-the-one.research.md",
   "url": null,
-  "type": "research",
+  "type": "document",
   "status": null,
   "title": "Research",
   "description": null,

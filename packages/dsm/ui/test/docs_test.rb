@@ -65,12 +65,12 @@ class DsmDocsListTest < DsmDocsBase
     assert_has(body, "Every source here already writes documents beside its work")
   end
 
-  test "filters by type, status, unit, tag and month, and searches; a value not offered is dropped" do
-    get "/admin/docs", type: "standard"
+  test "filters by kind, status, unit, tag and month, and searches; a value not offered is dropped" do
+    get "/admin/docs", kind: "standard"
     assert_equal(["standards/roda-apps.md"], doc_rows)
     assert_has(body, "1 of 68 documents", '<option value="standard" selected>standard</option>')
 
-    get "/admin/docs", unit: "toolkit-api", type: "research"
+    get "/admin/docs", unit: "toolkit-api", kind: "research"
     assert(doc_rows.all? { it.start_with?("items/") }, doc_rows.inspect)
     assert_equal(2, doc_rows.size)
 
@@ -90,7 +90,7 @@ class DsmDocsListTest < DsmDocsBase
     get "/admin/docs"
     assert_has(clear.call, "hidden")
 
-    get "/admin/docs", type: "<script>"
+    get "/admin/docs", kind: "<script>"
     assert_has(body, "68 documents")
   end
 
@@ -162,7 +162,7 @@ end
 # link names one
 class DsmDocsProjectTest < DsmDocsBase
   test "names no store in the list's tabs, rows, filter form and Clear" do
-    get "/admin/docs", repo: repo, type: "standard"
+    get "/admin/docs", repo: repo, kind: "standard"
 
     assert_has(body, %(href="/admin/docs" aria-current="page"), %(href="/admin/docs/decisions"),
                %(data-href="/admin/docs/standards/roda-apps.md"), %(<a href="/admin/docs" class="self-center text-sm"))

@@ -68,7 +68,7 @@
   "documents": [
     {
       "path": "items/anfs-37q5x-anfs-ui-and-the-tenant-console.research.md",
-      "type": "research",
+      "kind": "research",
       "created_at": "2026-12-18T14:00:00+08:00",
       "status": null,
       "title": "anfs-37q5x research: anfs-ui (and the tenant console) to pcm's telemetry stack, off the shelf",
@@ -78,7 +78,7 @@
     },
     {
       "path": "items/anfs-amrf-evaluate-a-terminal-on-the-host-from-the.research.md",
-      "type": "research",
+      "kind": "research",
       "created_at": "2026-12-17T14:00:00+08:00",
       "status": null,
       "title": "anfs-amrf research: a terminal on the host from the web UI",
@@ -88,7 +88,7 @@
     },
     {
       "path": "items/anfs-xhlj-anfs-ui-ux-review-critique-and-questions.review.md",
-      "type": "review",
+      "kind": "review",
       "created_at": "2026-12-16T14:00:00+08:00",
       "status": null,
       "title": "anfs-ui UX review: the critique (anfs-xhlj)",
@@ -98,7 +98,7 @@
     },
     {
       "path": "standards/roda-apps.md",
-      "type": "standard",
+      "kind": "standard",
       "created_at": null,
       "status": "stable",
       "title": "Roda apps: conventions",

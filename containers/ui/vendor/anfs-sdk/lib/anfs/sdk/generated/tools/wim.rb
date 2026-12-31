@@ -388,7 +388,7 @@ module Anfs
           # (String, nil).
           #
           # ShowResult::DocumentsItem: attached_to (String, nil), created_at (String, nil), description (String,
-          # nil), path (String, nil), relation (String, nil), status (String, nil), title (String, nil), type
+          # nil), kind (String, nil), path (String, nil), relation (String, nil), status (String, nil), title
           # (String, nil).
           #
           # ShowResult::FeaturesItem: feature (String, nil), item (String, nil), priority (String, nil),
@@ -447,11 +447,11 @@ module Anfs
               attached_to: nil,
               created_at: nil,
               description: nil,
+              kind: nil,
               path: nil,
               relation: nil,
               status: nil,
-              title: nil,
-              type: nil
+              title: nil
             ),
             done_tasks_count: nil,
             effective_epic_id: nil,
@@ -831,7 +831,7 @@ module Anfs
           # of a unit's feature catalog (crm#deal-outcome: its item, else the row); a
           # document is dsm show's. --json: list's keys, then commit_log (each commit:
           # sha, repo, subject, merged), files, documents (its typed attachments and the
-          # documents naming it: path, type, created_at, status, title, description,
+          # documents naming it: path, kind, created_at, status, title, description,
           # relation), body and sections (the body's ## sections as text, by heading:
           # spec, plan, tasks, log, ...), fields (the front matter: its schema Quire's
           # item, quire show item); a unit's catalog, features (its rows: wim

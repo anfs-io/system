@@ -62,7 +62,7 @@
   "documents": [
     {
       "path": "items/anfs-v19zc-dsm-documents-one-typed-class-beside.research.md",
-      "type": "research",
+      "kind": "research",
       "created_at": "2026-12-18T14:00:00+08:00",
       "status": null,
       "title": "Documents in dsm sources: inventory and survey",
