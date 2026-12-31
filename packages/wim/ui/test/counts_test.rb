@@ -168,6 +168,20 @@ class WimListVersionTest < WimCountsBase
     assert_equal(2, lists.count { |_, params| params["store"] == repo })
   end
 
+  # Each agent's commit moves a store's version: forgetting every read the ui kept made the next
+  # page of any kind ask every tool again (harvest, anfs-qypns: a space's page 10-30 s under load)
+  test "a new version reads the list again and forgets nothing else the ui read" do
+    get "/admin/items/board"
+    others = reads.count { it.first != "wim.item.list" && it.first != "dsm.count" }
+
+    version[repo] = "v2"
+    get "/admin/items/board"
+
+    assert_equal(2, lists.count { |_, params| params["store"] == repo }, "a new version: read again")
+    assert_equal(others, reads.count { it.first != "wim.item.list" && it.first != "dsm.count" },
+                 "no other read asked again")
+  end
+
   test "reads a store with stores above it as the ui's read keeps it, not by version" do
     fixtures["dsm.store.list"] = stores.map { it.merge("above" => ["x"]) }
 

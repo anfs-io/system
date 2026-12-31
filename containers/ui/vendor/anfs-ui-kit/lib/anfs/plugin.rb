@@ -156,6 +156,14 @@ module Anfs
       @rpc.cached(request)
     end
 
+    # A read as read's, asked of the tool now and never kept: for what a plugin keeps itself, by
+    # a version of its own (wim's lists, by their store's), which a cached read could answer from
+    # before the version moved. Nothing else the cache holds is forgotten (changed! forgets it all)
+    def read_now(method = nil, params = {}, &)
+      request = @rpc.request(method, params, &) or raise Error, "#{name}: a read that makes no request"
+      @rpc.read(request.method, request.params)
+    end
+
     # Reads at once, each block a typed call as read's: their results in order (Anfs::Concurrent),
     # the page waiting for the slowest, not their sum
     #   show, graph = plugin.read_all(->(anfs) { anfs.wim.item.show(ref: id) }, ->(anfs) { anfs.wim.graph.show(id:) })
