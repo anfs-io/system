@@ -18,10 +18,14 @@ require_relative "views/organization_home"
 require_relative "views/notifications"
 require_relative "views/settings_group"
 require_relative "views/update_banner"
+require_relative "views/recordings"
+require_relative "views/recording_consent"
 require_relative "organization_routes"
+require_relative "recording_routes"
 
 class App < Roda
   include OrganizationRoutes
+  include RecordingRoutes
 
   # The toolkit (anfs-ui-kit): the Roda conventions, the guards, the static files, the page updates,
   # the plugins' routes, the restart, Telemetry (lib/anfs/ui_kit/roda.rb in vendor/anfs-ui-kit)
@@ -65,6 +69,10 @@ class App < Roda
   # Help (anfs-nqwgb 6): core's docs as installed (compose.yml mounts them read-only),
   # their pages' links to the source's origin from the Sources row
   opts[:help] = Anfs::Help.new(store: opts[:store])
+  # Recordings (stencil, anfs-60csf): a consenting browser's sessions, in the ui's state
+  # (ANFS_UI_RECORDING=0: none, and no page)
+  opts[:recordings] = Anfs::Recordings.new
+  symbol_matcher(:recording_id, /(#{Anfs::Recordings::ID})/)
   # About anfs (the top bar's logo): the release, the docs', the ui's and anfsd's versions
   opts[:about] = Anfs::About.new(help: opts[:help], ui_version: -> { opts[:stale]&.started_version })
   # An event's id (a UUIDv7, any UUID read), a kind's row (its subject, and with its verb after it):
@@ -190,6 +198,9 @@ class App < Roda
           r.delete(true) { unsubscribe!(Views::Notifications.id_of(json_body["endpoint"])) }
           r.delete(/(\h{12})/) { |id| unsubscribe!(id, refresh: true) }
         end
+      end
+      r.on "recordings" do
+        recording_routes(r) if recordings.enabled?
       end
       r.on "events" do
         r.get(true) { layout("Events", "events", events_page) }
@@ -489,13 +500,16 @@ class App < Roda
   end
 
   # updates: false for a page nothing changes (Help's): no page updates; org: the organisation it
-  # is in (its rail and places)
-  def layout(title, show, content, updates: true, org: organization)
+  # is in (its rail and places). The recording's consent, its ask and a full load for Recordings'
+  # pages: RecordingRoutes
+  def layout(title, show, content, updates: true, org: organization) # rubocop:disable Metrics/AbcSize
     update, stale = layout_reads
-    Views::Layout.new(title:, show:, nonce: page_nonce, content: with_update_banner(show, content, update), bus:,
+    content = with_recording_ask(show, with_update_banner(show, content, update))
+    Views::Layout.new(title:, show:, nonce: page_nonce, content:, bus:,
                       nav: plugin_nav, query: request.query_string, stale:, updates:,
                       hub: help.contents, org:, switcher: switcher(org), space: sub_space(org),
-                      catalog: (org_catalog_keys if org), collections:, update:)
+                      catalog: (org_catalog_keys if org), collections:, update:, recording: page_recording,
+                      reload: @full_load)
   end
 
   # What every page's frame reads, at once (one after another, 6-9 s of a cold page: jersey

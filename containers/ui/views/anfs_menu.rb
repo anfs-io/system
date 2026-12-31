@@ -5,8 +5,9 @@ module Views
   #
   # Admin's: Home on its own; Work (Spaces, where the person's work is, then each plugin's entries:
   # Items, Documents); Toolkit (every other kind, a plugin's too: pcm's Containers); a plugin's own
-  # section; Observe (Events, Notifications, Telemetry). The foot: Help (anfs-nqwgb 6, core's docs). System, the
-  # machine's page (node, Tailscale, packages), is the fleet ui's now (anfs-k61py).
+  # section; Observe (Events, Notifications, Telemetry, Recordings). The foot: Help (anfs-nqwgb 6,
+  # core's docs). System, the machine's page (node, Tailscale, packages), is the fleet ui's now
+  # (anfs-k61py).
   class AnfsMenu < Rail::Menu
     # The kinds that are Work's, not Toolkit's (anfs-qen3r), before the plugins' entries
     WORK = %w[spaces].freeze
@@ -14,6 +15,9 @@ module Views
     BELL = ["M10.268 21a2 2 0 0 0 3.464 0",
             "M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 " \
             "4.499-1.411 5.956-2.738 7.326"].freeze
+
+    # A circle in a circle (Lucide's circle-dot): Recordings' icon
+    RECORD = ["M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18", "M12 13a1 1 0 1 0 0-2 1 1 0 0 0 0 2"].freeze
 
     # nav: PluginNav (the plugins' entries, the request's path); show: the page's `show` (Layout);
     # hub: Help's sections, its children (Anfs::Help#contents, anfs-a4jut: one level); org: the
@@ -87,7 +91,9 @@ module Views
     def observed
       [Rail::Entry.new(label: "Events", href: Events::PATH, key: "events", icon: :events),
        Rail::Entry.new(label: Notifications::TITLE, href: Notifications::PATH, key: "notifications", icon: BELL),
-       Rail::Entry.new(label: "Telemetry", href: Telemetry.path, key: "telemetry", icon: :system)]
+       Rail::Entry.new(label: "Telemetry", href: Telemetry.path, key: "telemetry", icon: :system),
+       (Rail::Entry.new(label: Recordings::TITLE, href: Recordings::PATH, key: "recordings", icon: RECORD) if
+         Anfs::Recordings.enabled?)].compact
     end
   end
 end

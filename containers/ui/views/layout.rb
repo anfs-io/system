@@ -20,10 +20,15 @@ module Views
     # work's places are, or nil; catalog: the kinds the organisation's catalog lists
     # (OrganizationRoutes#org_catalog_keys), its rail's Catalog. The rest are the Shell's.
     # collections: Admin's menu's (Anfs::Collections; empty: its sections as before); update: the
-    # host's updates (Anfs::Updates::State, nil when there is no Settings): a set ready is the logo's dot
+    # host's updates (Anfs::Updates::State, nil when there is no Settings): a set ready is the logo's dot;
+    # recording: this browser's consent to record (Recordings::State, nil for none): its indicator and
+    # its recorder; reload: true, a Turbo visit to the page is a full load (a replay's, whose styles
+    # need the page's own CSP)
     def initialize(bus: nil, hub: [], org: nil, switcher: nil, space: nil, catalog: nil, collections: nil, # rubocop:disable Metrics/ParameterLists
-                   update: nil, **)
+                   update: nil, recording: nil, reload: false, **)
       super(**)
+      @recording = recording
+      @reload = reload
       @collections = collections
       @update_ready = Anfs::Updates.ready?(update)
       @bus = bus
@@ -58,7 +63,35 @@ module Views
     def logo = render(About::Logo.new(ready: @update_ready))
     def after_brand = (render @switcher if @switcher)
     def brand_href = @org ? @org.path : "/"
-    def indicators = bus_dot
+
+    def indicators
+      render Recordings::Indicator.new(state: @recording) if @recording&.on?
+      bus_dot
+    end
+
+    # The recording's (stencil, anfs-60csf): its state in the head, tracked (a change of consent is a
+    # full load on the next Turbo visit, which starts or stops the recorder); rrweb and the recorder
+    # only while this browser records (off, nothing is loaded); rrweb and the player on Recordings'
+    # pages
+    def head_tags
+      super
+      meta(name: "turbo-visit-control", content: "reload") if @reload
+      return unless @recording&.enabled
+
+      meta(name: "anfs-recording", content: @recording.on? ? "on" : "off", data: { turbo_track: "reload",
+                                                                                   url: Recordings::PATH })
+    end
+
+    def modules
+      super
+      player = @show.to_s == "recordings"
+      return unless player || @recording&.on?
+
+      link(rel: "stylesheet", href: asset("/vendor/rrweb/rrweb.css")) if player
+      script(src: asset("/vendor/rrweb/rrweb.min.js"), defer: true)
+      script(type: "module", src: asset(player ? "/recording/player.js" : "/recording/recorder.js"))
+    end
+
     def search = @org ? @nav.organization_search(org_place) : @nav.search
 
     # Where the page's work is: its space's (anfs/technical), else its organisation's

@@ -20,8 +20,9 @@ require_relative "anfs/event_description"
 require_relative "anfs/help"
 require_relative "anfs/about"
 require_relative "anfs/warmup"
+require_relative "anfs/recordings"
 
 # What a plugin may not be called beyond the toolkit's: Admin's and an organisation's own pages
 # (/admin/events, /<org>/spaces, /<org>/blueprints), and the kernel's reserved-names
-Anfs::Plugins.reserved = %w[system events spaces blueprints targets telemetry].freeze
+Anfs::Plugins.reserved = %w[system events spaces blueprints targets telemetry recordings].freeze
 Anfs::Plugins.names = Anfs::ReservedNames

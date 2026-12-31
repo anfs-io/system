@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Vendor rrweb (MIT, github.com/rrweb-io/rrweb) into public/vendor/rrweb/: its UMD build
+# (rrweb.min.js: the recorder and the Replayer, one file, global `rrweb`), its stylesheet (the
+# replay's pointer) and its licence, at a pinned version from npm's registry, checked against the
+# registry's sha512 before anything is replaced; VENDORED says which. The ui serves them itself:
+# never a CDN at run time (stencil, anfs-60csf). A new version: change VERSION and INTEGRITY
+# (npm view rrweb@<version> dist.integrity), run it, try a recording and its replay.
+#
+#   bin/vendor-rrweb
+set -euo pipefail
+VERSION=2.3.1
+INTEGRITY=sha512-Z17eHhVeotKyqKNe6TC5QU7yGanF0G1zd1mfCgbmb1j2o2iNru0/Hy87XIsFFce9PQ1TxpWsDwEgohQ3aeFmJw==
+TARBALL="https://registry.npmjs.org/rrweb/-/rrweb-$VERSION.tgz"
+LICENCE="https://raw.githubusercontent.com/rrweb-io/rrweb/rrweb%40$VERSION/LICENSE"
+app=$(cd "$(dirname "$0")/.." && pwd)
+out="$app/public/vendor/rrweb"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+curl -fsSL -o "$tmp/rrweb.tgz" "$TARBALL"
+got="sha512-$(openssl dgst -sha512 -binary "$tmp/rrweb.tgz" | openssl base64 -A)"
+[[ "$got" == "$INTEGRITY" ]] || { echo "vendor-rrweb: $TARBALL is not the pinned one ($got)" >&2; exit 1; }
+curl -fsSL -o "$tmp/LICENSE" "$LICENCE"
+grep -q '^MIT License' "$tmp/LICENSE" || { echo "vendor-rrweb: its licence is not MIT's" >&2; exit 1; }
+tar -xzf "$tmp/rrweb.tgz" -C "$tmp" package/umd/rrweb.min.js package/dist/style.css
+rm -rf "$out"
+mkdir -p "$out"
+# without its source map's comment: the map is not vendored
+sed '$ s|^//# sourceMappingURL=.*$||' "$tmp/package/umd/rrweb.min.js" > "$out/rrweb.min.js"
+cp "$tmp/package/dist/style.css" "$out/rrweb.css"
+cp "$tmp/LICENSE" "$out/LICENSE"
+cat > "$out/VENDORED" <<VENDORED
+# rrweb as this app vendors it (bin/vendor-rrweb): do not edit these files; vendor again.
+package: rrweb
+version: $VERSION
+tarball: $TARBALL
+integrity: $INTEGRITY
+licence: MIT (LICENSE, from the repository at rrweb@$VERSION)
+files: umd/rrweb.min.js as rrweb.min.js (its sourceMappingURL comment dropped), dist/style.css as rrweb.css
+VENDORED
+echo "rrweb $VERSION vendored in $out"

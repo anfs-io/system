@@ -439,7 +439,8 @@ cmd___serve() {
     ANFS_UI_HOSTS="${ANFS_UI_HOSTS:-}" ANFS_UI_WRITERS="${ANFS_UI_WRITERS:-}" \
     ANFS_UI_REMOTE_ACTIONS="${ANFS_UI_REMOTE_ACTIONS:-0}" \
     ANFS_UI_GRAFANA_URL="${ANFS_UI_GRAFANA_URL:-}" ANFS_UI_GLITCHTIP_URL="${ANFS_UI_GLITCHTIP_URL:-}" \
-    ANFS_UI_TAILWIND_CSS="$ANFS_UI_STATE_HOME/tailwind.css"
+    ANFS_UI_TAILWIND_CSS="$ANFS_UI_STATE_HOME/tailwind.css" \
+    ANFS_UI_RECORDING="${ANFS_UI_RECORDING:-1}" _ANFS_UI_RECORDINGS_DIR="$ANFS_UI_STATE_HOME/recordings"
   # Telemetry only when set (the app loads nothing of OpenTelemetry or Sentry otherwise)
   if [[ -n "${ANFS_UI_OTLP_ENDPOINT:-}" ]]; then
     export OTEL_EXPORTER_OTLP_ENDPOINT="$ANFS_UI_OTLP_ENDPOINT" OTEL_SERVICE_NAME=anfs-ui \

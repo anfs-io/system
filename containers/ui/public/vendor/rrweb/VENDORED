@@ -1,0 +1,7 @@
+# rrweb as this app vendors it (bin/vendor-rrweb): do not edit these files; vendor again.
+package: rrweb
+version: 2.3.1
+tarball: https://registry.npmjs.org/rrweb/-/rrweb-2.3.1.tgz
+integrity: sha512-Z17eHhVeotKyqKNe6TC5QU7yGanF0G1zd1mfCgbmb1j2o2iNru0/Hy87XIsFFce9PQ1TxpWsDwEgohQ3aeFmJw==
+licence: MIT (LICENSE, from the repository at rrweb@2.3.1)
+files: umd/rrweb.min.js as rrweb.min.js (its sourceMappingURL comment dropped), dist/style.css as rrweb.css
