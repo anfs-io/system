@@ -197,6 +197,9 @@
 #   __argv <words...>        a method's params (JSON on stdin) as the command's argv (methods.sh)
 #   __grant <argv...>        the grant a run of that argv needs, read, write or terminal
 #                            (methods.sh)
+#   __mask <argv...>         the argv as the log records it, a NUL after each word: the value of
+#                            an option declared --sensitive is <sensitive> (anfs rpc's command
+#                            in an error, a detached call's log and result)
 #
 # ERRORS
 #   cli_usage_err [message]  the command used wrongly: the message, its usage line, exit 64
@@ -644,7 +647,8 @@ cli_cmd() {
 }
 
 # The command line as the log records it, into REPLY_ARGV: the value of every option some command
-# declares --sensitive (--auth X, --auth=X) is <sensitive>, whichever command it is
+# declares --sensitive (--auth X, --auth=X) is <sensitive>, whichever command it is. The one mask:
+# the log's start line, and (__mask) anfs rpc's command of a call that failed
 _cli_log_argv() {
   local -A secret=()
   local a mask=false
@@ -1870,6 +1874,12 @@ cli_dispatch() {
       __argv) shift; cli_method_argv "$@" ;;
       __grant) shift; cli_grant "$@" ;;
     esac
+    return 0
+  fi
+  if [[ "${1:-}" == __mask ]]; then
+    shift
+    _cli_log_argv "$@"
+    (( ${#REPLY_ARGV[@]} == 0 )) || printf '%s\0' "${REPLY_ARGV[@]}"
     return 0
   fi
   if [[ "${1:-}" == --version ]]; then

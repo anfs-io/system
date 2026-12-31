@@ -2520,7 +2520,12 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   in `rpc.discover` (`anfs.subscription.create`'s `auth`), so a UI masks it and an SDK keeps it out
   of what it logs; and every tool's log masks its value on the start line (`--auth <sensitive>`,
   `--auth=<sensitive>`: cli.sh's `_cli_log_argv`), which otherwise records the command line as
-  typed. A command that takes a secret declares it.
+  typed. The same mask is on everything of a call that leaves `anfs rpc` (report 5fb2155f): a
+  failure's `data.command` (and a 77's, a timeout's), a detached call's log and its result's
+  `command` (the tool's `__mask <argv...>`, that function), and the value itself, wherever its
+  stderr quotes it (`data.stderr`, the message, `next`, a streaming call's stderr lines, the
+  detached log: mask.sh's forms, 8 characters or more). A command that takes a secret declares
+  it.
 - **A record's version, and a stale edit** (anfs-sbfx0): a record's `show` and its `list` rows
   carry `version`, an opaque string that changes when the record does (a file in git: its blob);
   the command that changes it takes `--if <version>` and, when the record is no longer at that

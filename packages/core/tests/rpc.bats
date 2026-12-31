@@ -259,6 +259,52 @@ EOF
   [[ "${lines[${#lines[@]}-1]}" == '{"jsonrpc":"2.0","id":1,"error":{"code":75,"message":"no tenant '"'"'x'"'"'","data":{"exit":75,"command":["ppm","refuse","x"],"stderr":"checking x\n'*'","field":"what","code":"unknown"}}}' ]]
 }
 
+# A tool whose option --token is declared --sensitive (cli_cmd --sensitive token), its login
+# failing with the value in its stderr; the value is made up
+sensitive_tool() {
+  cat > "$BIN/pcm" <<SH
+#!/usr/bin/env bash
+set -euo pipefail
+source "$LIB/log.sh"
+source "$LIB/cli.sh"
+CLI_TOOL=pcm
+cli_cmd login "Fails" --opt "--token KEY: A secret" --opt "--label TEXT: Its name" --sensitive token
+cli_cmd hang "Hangs" --opt "--token KEY: A secret" --sensitive token
+cmd_login() { echo "checking \${CLI_OPT[label]:-}" >&2; echo "bad token \${CLI_OPT[token]}" >&2; echo "next: pcm login --token \${CLI_OPT[token]}" >&2; exit 3; }
+cmd_hang() { exec sleep 30; }
+cli_dispatch "\$@"
+SH
+  chmod +x "$BIN/pcm"
+  TOKEN=test-token-made-up
+}
+
+@test "a failed call's command, stderr, message and next mask the value of an option its method declares sensitive (report 5fb2155f)" {
+  sensitive_tool
+  run rpc --grant write <<<"$(req pcm.login "{\"token\":\"$TOKEN\",\"label\":\"mine\"}")"
+  [[ "$output" != *"$TOKEN"* ]] || { echo "${output//$TOKEN/<the test value>}"; false; }
+  [ "$output" = "$(fail 3 '"bad token <sensitive>"' '{"exit":3,"command":["pcm","login","--token=<sensitive>","--label=mine"],"stderr":"checking mine\nbad token <sensitive>\nnext: pcm login --token <sensitive>","next":"pcm login --token <sensitive>"}')" ]
+  # streaming: the stderr lines as they come, and the error after them
+  run rpc --grant write <<<"$(req pcm.login "{\"token\":\"$TOKEN\",\"label\":\"mine\",\"streaming\":true}")"
+  [[ "$output" != *"$TOKEN"* ]] || { echo "${output//$TOKEN/<the test value>}"; false; }
+  [ "${lines[1]}" = '{"jsonrpc":"2.0","method":"call.output","params":{"id":1,"stream":"stderr","out":"bad token <sensitive>"}}' ]
+  [[ "${lines[${#lines[@]}-1]}" == *'"command":["pcm","login","--token=<sensitive>","--label=mine"]'* ]]
+  # timed out: the command it names
+  ANFS_RPC_TIMEOUT=1 run rpc --grant write <<<"$(req pcm.hang "{\"token\":\"$TOKEN\"}")"
+  [ "$output" = "$(fail 124 '"timed out after 1s"' '{"exit":124,"command":["pcm","hang","--token=<sensitive>"]}')" ]
+}
+
+@test "a detached call's failure, its log and its result mask a sensitive option's value; its commands' files go when it ends (report 5fb2155f)" {
+  unset INVOCATION_ID
+  sensitive_tool
+  run rpc --grant write <<<"$(req anfs.call.create "{\"calls\":[{\"method\":\"pcm.login\",\"params\":{\"token\":\"$TOKEN\"}}],\"name\":\"t9\"}")"
+  [ "$output" = "$(ok '{"name":"t9"}')" ]
+  detached_wait t9
+  [[ "$output" == '{"jsonrpc":"2.0","id":1,"result":{"name":"t9","status":"failed","exit":3,"ended":'*',"command":["pcm","login","--token=<sensitive>"],"error":"next: pcm login --token <sensitive>"}}' ]]
+  dir="$HOME/.local/state/anfs/rpc/detached/t9"
+  grep -qx '$ pcm login --token=<sensitive>' "$dir/log"
+  not grep -rqF "$TOKEN" "$dir"
+}
+
 @test "streaming: a call.output JSON-RPC notification per line of stdout and stderr, with the request's id, then the response" {
   run rpc --grant write <<<"$(req ppm.noisy '{"streaming":true}' 9)"
   [ "${#lines[@]}" -eq 4 ]

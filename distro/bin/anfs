@@ -2346,7 +2346,9 @@ _tilde() { anfs_display "$1"; }
 # "out":"<line>"}} per line of stdout and stderr, each stream's in order (an action's JSON line on
 # stdout as "data":<the object>), then the response, result {"exit":0}. A call whose tool exits N > 0,
 # streaming or not, is the error code N, data {"exit":N,"command":[...],"stderr":"<its stderr, the
-# last 64 KiB>"} (77 adds "needs":"terminal"); its message the reason (_rpc_failure): a field error's
+# last 64 KiB>"} (77 adds "needs":"terminal"; the command masked as its tool's log masks it, a
+# --sensitive option's value <sensitive>, and that value in its stderr too: _rpc_command,
+# _rpc_scrub); its message the reason (_rpc_failure): a field error's
 # error (its field and code in data too), else stderr's last line that is no next:, whose command is
 # data's next. A passthrough command's argv has a -- before the first argument holding a value that
 # starts with - (unless it is the first): pcm.container.exec {cmd: [wget, -qO-, url]} runs
@@ -2574,7 +2576,7 @@ _rpc_check() {
   [[ "$tool $cmd" != "anfs rpc" ]] || { _rpc_error $RPC_E_REFUSED "refused: anfs rpc"; return 1; }
   # cli_cmd --grant terminal: never through the API, whatever the grant; the command is the request's
   if [[ "$grant" == terminal ]]; then
-    _rpc_arr "${RPC_ARGV[@]}"
+    _rpc_command "${RPC_ARGV[@]}"
     _rpc_exit 77 "$REPLY" "$tool $cmd needs a person at a terminal: run it there"
     return 1
   fi
@@ -2591,6 +2593,50 @@ _rpc_check() {
   RPC_ARGS=("${args[@]}")
 }
 
+# A call's command line as it leaves this process (an error's command, a detached call's log and
+# result), as a JSON array into REPLY and its words into RPC_SHOWN: its tool's log mask (cli.sh's
+# _cli_log_argv, by <tool> __mask; anfs's own in this process), the value of each option it
+# declares --sensitive <sensitive>; those values into RPC_SECRETS (_rpc_scrub). An answer that is
+# not the argv's length shows one <sensitive> after the command's tool. Usage: _rpc_command
+# <argv...> (the tool first, as RPC_ARGV; _rpc_map says which tool masks it)
+_rpc_command() {
+  local -a head=("${@:1:RPC_MASK_SKIP}") rest=("${@:RPC_MASK_SKIP+1}") shown=()
+  if [[ -n "${RPC_MASK_BIN:-}" ]]; then
+    mapfile -d '' -t shown < <(ANFS_LOG=off "$RPC_MASK_BIN" __mask "${rest[@]}" </dev/null 2>/dev/null)
+  else
+    _cli_log_argv "${rest[@]}"; shown=("${REPLY_ARGV[@]}")
+  fi
+  (( ${#shown[@]} == ${#rest[@]} )) || shown=("<sensitive>")
+  _rpc_secrets_of rest shown
+  RPC_SHOWN=("${head[@]}" "${shown[@]}")
+  _rpc_arr "${RPC_SHOWN[@]}"
+}
+
+# The values <argv> holds where <shown> (the same argv masked) has <sensitive>, into RPC_SECRETS.
+# Usage: _rpc_secrets_of <argv array name> <shown array name>
+_rpc_secrets_of() {
+  local -n _rso_a="$1" _rso_s="$2"
+  local i
+  RPC_SECRETS=()
+  for i in "${!_rso_s[@]}"; do
+    [[ "${_rso_s[i]}" != "${_rso_a[i]:-}" ]] || continue
+    if [[ "${_rso_s[i]}" == "<sensitive>" ]]; then RPC_SECRETS+=("${_rso_a[i]:-}")
+    elif [[ "${_rso_s[i]}" == *=\<sensitive\> ]]; then RPC_SECRETS+=("${_rso_a[i]#*=}")
+    fi
+  done
+}
+
+# <text> with each of RPC_SECRETS (its forms in output: mask.sh) <sensitive>, into REPLY: a tool's
+# stderr that quotes its command line. Usage: _rpc_scrub <text>
+_rpc_scrub() {
+  local text="$1" sensitive
+  for sensitive in "${RPC_SECRETS[@]}"; do
+    _anfs_mask_prepare sensitive || continue
+    _anfs_mask_apply "$text"; text=$REPLY
+  done
+  REPLY=$text
+}
+
 # A run's failure: the error code is its exit status. Usage: _rpc_exit <rc> <command json> <message>
 # [<stderr file>]: the failure from it (_rpc_failure): the message its reason, data its text
 # (its last 64 KiB, one newline off its end) and the tool's field error's field and code and its
@@ -2600,6 +2646,7 @@ _rpc_exit() {
   if [[ -n "${4:-}" ]]; then
     local stderr
     stderr=$(tail -c 65536 "$4" 2>/dev/null; printf x) && stderr=${stderr%x} && stderr=${stderr%$'\n'}
+    _rpc_scrub "$stderr"; stderr=$REPLY
     _rpc_failure "$stderr"
     msg=$RPC_FAIL_REASON
     _rpc_str "$stderr"; extra=",\"stderr\":$REPLY"
@@ -2658,8 +2705,10 @@ _rpc_run() {
   _rpc_check "$yes" || return 0
   bin=$RPC_BIN read=$RPC_IS_READ
   local -a args=("${RPC_ARGS[@]}")
-  _rpc_arr "$tool" "${args[@]}"
-  local cmd="$REPLY" dir="$RPC_TMP/run" obj
+  # the command line as it leaves: masked when it does (a failure), and before a streaming run,
+  # whose stderr leaves as it comes
+  local cmd="" dir="$RPC_TMP/run" obj
+  if $streaming; then _rpc_command "$tool" "${RPC_ARGS[@]}"; cmd=$REPLY; fi
   # --json: a read's list or view; an action's JSON Lines (units/cli/09), streamed or not
   if ! $read || ! $streaming; then args=(--json "${args[@]}"); fi
   rm -rf "$dir"; mkdir -p "$dir"
@@ -2680,7 +2729,7 @@ _rpc_run() {
         t=${line:0:1} text=${line:2}
         if [[ "${line:1:1}" == + ]]; then part[$t]+=$text; continue; fi
         text=${part[$t]}$text part[$t]=""
-        stream=stdout; [[ $t == o ]] || { stream=stderr; printf '%s\n' "$text" >> "$dir/err"; }
+        stream=stdout; [[ $t == o ]] || { stream=stderr; printf '%s\n' "$text" >> "$dir/err"; _rpc_scrub "$text"; text=$REPLY; }
         # an action's object on stdout, as one line
         if ! $read && [[ $t == o && "$text" == '{'*'}' ]] &&
           obj=$(printf '%s' "$text" | yq -p json -o json -I0 '.' 2>/dev/null) && [[ "$obj" == '{'* ]]; then
@@ -2710,6 +2759,7 @@ _rpc_run() {
     wait "$wpid" 2>/dev/null || true
   fi
 
+  [[ -n "$cmd" ]] || { [[ ! -f "$dir/timeout" && $rc == 0 ]] || { _rpc_command "$tool" "${RPC_ARGS[@]}"; cmd=$REPLY; }; }
   if [[ -f "$dir/timeout" ]]; then
     _rpc_error 124 "timed out after ${RPC_RUN_TIMEOUT}s" "{\"exit\":124,\"command\":$cmd}"
     return 0
@@ -2751,8 +2801,9 @@ _rpc_run() {
 # tool's declarations (methods.sh: anfs's own in this process, the others' by <tool> __argv);
 # responds with the error and fails when there is none. Usage: _rpc_map <method> <params json>
 _rpc_map() {
-  local method="$1" params="$2" tool rest w1 bin
+  local method="$1" params="$2" tool rest w1 bin=""
   local -a words prefix out
+  RPC_MASK_BIN="" RPC_MASK_SKIP=1 RPC_SECRETS=()
   tool=${method%%.*} rest=${method#*.}
   if [[ "$method" != *.?* || ! "$tool" =~ ^[a-z][a-z0-9-]*$ || "$rest" == *..* || "$rest" == .* || "$rest" == *. ]]; then
     _rpc_error $RPC_E_METHOD "no method $method (rpc.discover lists them)"; return 1
@@ -2786,6 +2837,8 @@ _rpc_map() {
   case "${out[0]:-}" in
     ok)
       RPC_ARGV=("${prefix[@]}" "${out[@]:3}")
+      # what masks its command line (_rpc_command): the tool's own __mask, anfs's in this process
+      RPC_MASK_BIN=$bin RPC_MASK_SKIP=${#prefix[@]}
       # the grant as the declaration says it, for these params; its command, the method's; the
       # most seconds a call of it may ask for (cli_cmd --timeout; empty: the default)
       RPC_MAPPED_GRANT=${out[1]} RPC_MAPPED_CMD=${rest//./ } RPC_MAPPED_LIMIT=${out[2]}
@@ -2881,7 +2934,8 @@ _rpc_detach() {
   [[ -n "$name" ]] || name="call-$(date +%s)-$$"
   [[ "$name" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { _rpc_error $RPC_E_PARAMS "name is lowercase letters, digits and -"; return 0; }
   [[ "$RPC_GRANT" == write ]] || { _rpc_error $RPC_E_REFUSED "refused: a write method (anfs.call.create) under the read grant"; return 0; }
-  # Every command checked before any starts; each kept as its argv, NUL-separated
+  # Every command checked before any starts; each kept as its argv, NUL-separated (cmd.N), and as
+  # it is shown (shown.N: _rpc_command's mask), the runner's log and result; cmd.N goes when it ends
   printf '%s' "$params" | yq -p json -o json -I0 '.calls[]' > "$RPC_TMP/detach" 2>/dev/null
   n=0
   while IFS= read -r k; do
@@ -2895,11 +2949,13 @@ _rpc_detach() {
     _rpc_check "$RPC_YES" || return 0
     n=$(( n + 1 ))
     printf '%s\0' "${RPC_ARGV[0]}" "${RPC_ARGS[@]}" > "$RPC_TMP/detach.$n"
+    _rpc_command "${RPC_ARGV[0]}" "${RPC_ARGS[@]}"
+    printf '%s\0' "${RPC_SHOWN[@]}" > "$RPC_TMP/shown.$n"
   done < "$RPC_TMP/detach"
   dir="$RPC_DETACHED_HOME/$name"
   if _rpc_detached_running "$dir"; then _rpc_error $RPC_E_BUSY "$name is running already"; return 0; fi
   rm -rf "$dir"; mkdir -p "$dir"
-  for (( i = 1; i <= n; i++ )); do mv "$RPC_TMP/detach.$i" "$dir/cmd.$i"; done
+  for (( i = 1; i <= n; i++ )); do mv "$RPC_TMP/detach.$i" "$dir/cmd.$i"; mv "$RPC_TMP/shown.$i" "$dir/shown.$i"; done
   date +%s > "$dir/started"
   if [[ -n "${INVOCATION_ID:-}" ]] && command -v systemd-run >/dev/null 2>&1; then
     systemd-run --user --collect --quiet --unit "anfs-detached-$name-$(date +%s)" \
@@ -2937,28 +2993,35 @@ _rpc_detached_status() {
 }
 
 # The runner (plumbing, never through anfs rpc): the commands in $1/cmd.N in order, until one
-# fails; each one's stdout and stderr in $1/log, its stderr's last line the failure's error
+# fails; each one's stdout and stderr in $1/log, its stderr's last line the failure's error. The
+# log and the result show each as shown.N, its stderr with those values masked (_rpc_scrub); the
+# cmd.N files go when it ends
 cmd___detached() {
-  local dir="$1" i=1 rc=0 last="" cmd=""
-  local -a argv
+  local dir="$1" i=1 rc=0 last="" cmd="" err
+  local -a argv shown
   [[ -d "$dir" ]] || cli_usage_err "no such directory: $dir"
   trap '' HUP
   echo "$$" > "$dir/pid"
   export ANFS_RPC=1 NO_COLOR=1
   while [[ -f "$dir/cmd.$i" ]]; do
     mapfile -d '' -t argv < "$dir/cmd.$i"
-    printf '$ %s\n' "${argv[*]}" >> "$dir/log"
+    mapfile -d '' -t shown < "$dir/shown.$i"
+    _rpc_secrets_of argv shown
+    printf '$ %s\n' "${shown[*]}" >> "$dir/log"
     rc=0
     anfs_tool_bin "${argv[0]}"
     "$REPLY" "${argv[@]:1}" </dev/null >>"$dir/log" 2>"$dir/err" || rc=$?
+    err=$(cat "$dir/err"; printf x) && err=${err%x}
+    _rpc_scrub "$err"; printf '%s' "$REPLY" > "$dir/err"
     cat "$dir/err" >> "$dir/log"
     if [[ $rc != 0 ]]; then
       last=$(grep -v '^[[:space:]]*$' "$dir/err" | tail -n 1 | sed $'s/\e\\[[0-9;]*m//g') || true
-      _rpc_arr "${argv[@]}"; cmd=$REPLY
+      _rpc_arr "${shown[@]}"; cmd=$REPLY
       break
     fi
     i=$(( i + 1 ))
   done
+  rm -f "$dir"/cmd.*
   if [[ $rc == 0 ]]; then
     printf '"status":"ok","exit":0,"ended":%s}\n' "$(date +%s)" > "$dir/result.json.$$"
   else
