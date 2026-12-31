@@ -5,6 +5,9 @@
 #
 #   anfs secret get <org>/<name>|<name>            the value on stdout (one final newline), nothing else
 #   anfs secret exec <name>... -- <cmd> [arg...]   <cmd> with each secret in its environment
+#   anfs secret export <name>... [--organization ORG]
+#                                                  the organisation's secrets of these names,
+#                                                  NAME=value and a NUL each, for a program
 #   anfs secret set <org>/<name>|<name> [--commit] the value from stdin or a hidden prompt, never argv
 #   anfs secret reader add <org> [host|key] [--name NAME] [--commit]
 #   anfs secret reader remove <org> <name|key> [--commit]
@@ -18,11 +21,19 @@
 # THE COMMAND that answers: ANFS_SECRETS_CMD when set (this machine's override: a command and its
 # options, words split, no shell), else the one adapter a package ships at
 # ~/.local/lib/anfs.d/<package>/secret (an executable); two and no setting is an error naming
-# both. It is run as `<cmd> get|set|reader <args>`, the same words as anfs secret's; exec is core's
-# own, through get, so the timeout bounds the reads and never the command.
+# both. It is run as `<cmd> get|set|reader <args>`, the same words as anfs secret's, and `<cmd>
+# export <org> <name>...`; exec is core's own, through get, so the timeout bounds the reads and
+# never the command.
+#
+# EXPORT, one call for several names (a command's wrapper, before the command starts): for each
+# name the organisation's store holds and this host can read, `NAME=value` and a NUL byte on stdout,
+# in the order asked; a name it does not hold is left out. The organisation is --organization, else
+# the active space's (scope.sh: ANFS_SPACE's first segment, a space id resolved). 0 when one was
+# printed; 1 when none of them is here (the organisation keeps no secrets on this host, holds none
+# of them, or this host is not one of its readers), so a caller falls through quietly.
 #
 # THE EXIT CODES, the adapter's and anfs secret's (a caller says what to do from them alone):
-#   0   the value (get), the change (set, reader)
+#   0   the value (get), the change (set, reader), one value or more (export)
 #   1   not found: no such name in any store this host reads, or this host is not one of its readers
 #   64  usage: a bad name, a missing argument
 #   69  unavailable: no secrets command, its manager not installed, or the store not on this host
@@ -179,6 +190,20 @@ then the exit is CMD's. Only the reads are timed, never CMD" \
     --grant terminal \
     --example "anfs secret exec rws/github-app-private-key -- ./mint-token" \
     --example "anfs secret exec GH_TOKEN=rws/push-token -- gh auth status"
+  cli_cmd "secret export" "Print an organisation's secrets of these names, for a program
+
+For each NAME the organisation's store holds and this host can read:
+NAME=value and a NUL byte on stdout, in the order asked; a name it does
+not hold is left out. One call for several names: what a command's
+wrapper asks before the command starts. The organisation is
+--organization, else the active space's (ANFS_SPACE's first segment).
+Exits 0 (one or more), 1 none of them here (the organisation keeps no
+secrets on this host, holds none of them, or this host is not one of its
+readers), 64 usage, 69 unavailable, 77 locked. Never asks: stdin is
+closed, and it stops after ANFS_SECRETS_TIMEOUT seconds" \
+    --arg "name...: Each secret's name in the organisation (GH_TOKEN)" \
+    --organization --grant terminal --result text \
+    --example "anfs secret export GH_TOKEN PI__ANTHROPIC_API_KEY --organization rws"
   cli_cmd "secret update" "Set a secret: the value from stdin, or a hidden prompt
 
 The value is read from stdin when it is piped, else from a hidden prompt
@@ -281,6 +306,24 @@ cmd_secret_exec() {
   val=""
   ! $xt || set -x
   exec "${cmd[@]}"
+}
+
+# export: the adapter's records (NAME=value NUL) pass through as they are, never held here
+cmd_secret_export() {
+  local n org rc=0
+  for n in "$@"; do
+    [[ "$n" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]] ||
+      cli_usage_err "'$n' is not a secret's name in an organisation: letters, digits, - and _ (a letter or _ first)"
+  done
+  declare -F anfs_active_org >/dev/null || source "${_ANFS_LIB_DIR:-${BASH_SOURCE[0]%/*}}/scope.sh"
+  anfs_active_org --quiet || rc=$?
+  case "$rc" in
+    0) org="$REPLY" ;;
+    1) cli_usage_err "which organisation? --organization ORG, ANFS_SPACE, or run it in a space" ;;
+    *) cli_usage_err "${_ANFS_ACTIVE_WHY:-no organisation}" ;;
+  esac
+  _anfs_secret_org_ok "$org"
+  _anfs_secret_call /dev/null export "$org" "$@"
 }
 
 # set: the value is the adapter's to read (stdin piped, or its hidden prompt at a terminal)

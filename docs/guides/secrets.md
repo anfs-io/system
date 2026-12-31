@@ -51,6 +51,18 @@ anfs secret exec TOKEN=anfs/push-token -- ./deploy    # named TOKEN instead
 A bare name (`anfs secret get GH_TOKEN`) is one of your own secrets, from your password manager,
 not the organisation's.
 
+Your coding agents and tools get the organisation's secrets without asking: in a session in one of
+the organisation's spaces, a command your shell wraps for its keys (`gh`, `pi`, `opencode`,
+`claude`) takes the organisation's value first (`<COMMAND>__<NAME>`, else `<NAME>`), and yours
+from your password manager for what the organisation does not hold. It asks once for them all:
+
+```sh
+anfs secret export GH_TOKEN CLAUDE__ANTHROPIC_API_KEY   # NAME=value and a NUL each, for a program
+```
+
+An organisation with none of them here is quiet, and is not asked again for a minute
+(`ANFS_FNOX_ORG_TTL`).
+
 `anfs secret` never asks and never waits: when it cannot answer it says why and exits with a
 code a program can act on.
 

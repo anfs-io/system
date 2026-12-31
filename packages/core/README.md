@@ -45,9 +45,11 @@ anfs's. A subscription its push service says is gone is removed, and logged.
 `anfs secret` is the secrets contract, every tool's one way to a secret (`lib/anfs/secrets.sh`;
 the guide: `docs/guides/secrets.md`): `get <org>/<name>` (the value alone on stdout), `exec
 <name>... -- <cmd>` (each in a variable, its name upper-cased with `-` as `_`, or `VAR=<name>`),
-`set` (the value from stdin or a hidden prompt, never an argument) and `reader list|add|remove
-<org>`. `<org>/<name>` is an organisation's secret, a bare name the person's own. Core names no
-secrets manager: the answer comes from `ANFS_SECRETS_CMD` (anfs.env), else the one package that
+`set` (the value from stdin or a hidden prompt, never an argument), `export <name>...` (the
+active organisation's values of several names in one call, `NAME=value` and a NUL each, the names
+it does not hold left out; 1 when none is here: what a command's wrapper asks before it starts)
+and `reader list|add|remove <org>`. `<org>/<name>` is an organisation's secret, a bare name the
+person's own. Core names no secrets manager: the answer comes from `ANFS_SECRETS_CMD` (anfs.env), else the one package that
 ships `~/.local/lib/anfs.d/<package>/secret` (anfs/vsm's: age-in-git, each organisation's
 `secrets/secrets.toml` in its `.anfs`). Exits 0, 1 not found, 64 usage, 69 unavailable, 77 locked;
 it never asks (stdin closed) and never hangs (`ANFS_SECRETS_TIMEOUT`, 20 s: the adapter and what it

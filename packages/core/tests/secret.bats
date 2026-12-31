@@ -55,6 +55,19 @@ case "\$1" in
     esac
     echo "fake: no \$2" >&2; exit 1 ;;
   set) v=\$(cat); printf 'set %s: %s bytes\n' "\$2" "\${#v}" >> "$CALLS"; exit 0 ;;
+  export)
+    if read -r -t 1 line; then echo "stdin: open" >> "$CALLS"; else echo "stdin: closed" >> "$CALLS"; fi
+    shift 2
+    n=0
+    for x in "\$@"; do
+      case "\$x" in
+        ONE) printf '%s=%s\0' "\$x" "$VALUE"; n=\$((n + 1)) ;;
+        TWO) printf '%s=%s\n%s\0' "\$x" "$VALUE" "line two"; n=\$((n + 1)) ;;
+        EXIT_*) echo "fake: exit \${x#EXIT_}" >&2; exit "\${x#EXIT_}" ;;
+      esac
+    done
+    (( n )) && exit 0
+    exit 1 ;;
   reader) printf 'reader: %s\n' "\$*"; exit 0 ;;
 esac
 exit 64
@@ -185,13 +198,83 @@ EOF
   [ "$status" -eq 64 ]
 }
 
+# t's environment, stdout raw into $T/out with each NUL as |, the exit in $status
+traw() {
+  local -a vars=()
+  while [[ "${1:-}" == *=* ]]; do vars+=("$1"); shift; done
+  cd "$HOME"
+  run --separate-stderr bash -c 'o=$1; shift; "$@" > "$o.bin"; rc=$?; tr "\\0" "|" < "$o.bin" > "$o"; rm -f "$o.bin"; exit "$rc"' _ "$OUT" \
+    env -i _ANFS_MACHINE_DEFAULT= ANFS_LIB="${ANFS_LIB:-}" HOME="$HOME" PATH="$T/bin:$HOME/.local/bin:$SYS" TMPDIR="$T" \
+    XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state" \
+    XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$T/run" ANFS_EVENT_LOG=off USER=tester \
+    "${vars[@]}" anfs "$@"
+}
+
+@test "export: the adapter's NAME=value records as they are, NUL after each; the organisation from --organization or ANFS_SPACE" {
+  adapter
+  mkdir -p "$HOME/.local/share/anfs/sources/rws"
+  OUT="$T/out"
+  traw secret export ONE NOPE TWO --organization rws <<< "something on stdin"
+  [ "$status" -eq 0 ]
+  [ "$(cat "$OUT")" = "ONE=$VALUE|TWO=$VALUE
+line two|" ]
+  grep -qx 'argv: export rws ONE NOPE TWO' "$CALLS"
+  grep -qx 'stdin: closed' "$CALLS"
+  : > "$CALLS"
+  # the session's organisation: ANFS_SPACE (an organisation's path here)
+  traw ANFS_SPACE=rws secret export ONE </dev/null
+  [ "$status" -eq 0 ]
+  [ "$(cat "$OUT")" = "ONE=$VALUE|" ]
+  grep -qx 'argv: export rws ONE' "$CALLS"
+  # none of them here: 1, nothing on stdout
+  traw ANFS_SPACE=rws secret export NOPE </dev/null
+  [ "$status" -eq 1 ]
+  [ ! -s "$OUT" ]
+  not grep -qF -- "$VALUE" "$CALLS"
+}
+
+@test "export: the contract's exits pass through; a bad name or no organisation is 64 before any call" {
+  adapter
+  mkdir -p "$HOME/.local/share/anfs/sources/rws"
+  for c in 64 69 77; do
+    t ANFS_SPACE=rws secret export "EXIT_$c" </dev/null
+    [ "$status" -eq "$c" ]
+  done
+  t ANFS_SPACE=rws secret export EXIT_3 </dev/null
+  [ "$status" -eq 69 ]
+  : > "$CALLS"
+  t ANFS_SPACE=rws secret export 'two words' </dev/null
+  [ "$status" -eq 64 ]
+  t ANFS_SPACE=rws secret export rws/ONE </dev/null
+  [ "$status" -eq 64 ]
+  t secret export ONE </dev/null
+  [ "$status" -eq 64 ]
+  [[ "$stderr" == *"which organisation"* ]]
+  t ANFS_SPACE=nosuch/space secret export ONE </dev/null
+  [ "$status" -eq 64 ]
+  t secret export ONE --organization nosuch </dev/null
+  [ "$status" -eq 64 ]
+  [ ! -s "$CALLS" ]
+}
+
+@test "export: never a hang: a store that does not answer is stopped after ANFS_SECRETS_TIMEOUT, 77" {
+  adapter
+  mkdir -p "$HOME/.local/share/anfs/sources/rws"
+  # the fake's export hangs on SLOW
+  sed -i.bak 's/^    for x in "\$@"; do$/    for x in "$@"; do [ "$x" != SLOW ] || sleep 60;/' "$HOME/.local/lib/anfs.d/fake/secret"
+  SECONDS=0
+  t ANFS_SECRETS_TIMEOUT=1 ANFS_SPACE=rws secret export SLOW </dev/null
+  [ "$status" -eq 77 ]
+  (( SECONDS < 10 ))
+}
+
 @test "the toolkit API never runs them: each is --grant terminal" {
   run env -i HOME="$HOME" PATH="$HOME/.local/bin:$SYS" ANFS_LIB="$ANFS_LIB" XDG_CONFIG_HOME="$HOME/.config" \
     XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache" \
     ANFS_EVENT_LOG=off anfs __schema
   [ "$status" -eq 0 ]
   local c g
-  for c in "secret get" "secret exec" "secret update" "secret reader list" "secret reader add" "secret reader remove"; do
+  for c in "secret get" "secret exec" "secret export" "secret update" "secret reader list" "secret reader add" "secret reader remove"; do
     g=$(C="$c" yq -p json -r '.methods[] | select(.["x-anfs-command"] == strenv(C)) | .["x-anfs-grant"]' <<< "$output")
     [ "$g" = terminal ] || { echo "$c: grant '$g'"; return 1; }
   done
