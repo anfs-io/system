@@ -67,10 +67,11 @@ properties:
     x-quire-association: {class_name: document, kind: unit, inverse_of: documents}
     x-quire-kinds: [feature, decision, glossary, adr, standard, guide, note, research, review, findings, roadmap, deliverable]
   item_ids:
-    description: The items it concerns or came from (a report's, those done and dropped in its window).
+    description: The items it concerns or came from (a report's, those done and dropped in its window); a unit's items are those naming it (unit_id), never a list of its own.
     type: array
     items: {$ref: "#/$defs/id"}
     x-quire-association: {class_name: item, inverse_of: documents}
+    x-quire-kinds: [feature, decision, report, release, context, glossary, adr, standard, guide, note, research, review, findings, roadmap, deliverable]
   decision_ids:
     description: What justifies it, ADRs' paths and units' decisions (units/<unit>.md#d<n>).
     type: array

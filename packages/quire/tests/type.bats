@@ -156,7 +156,7 @@ setup() { quire_setup; }
   local j="$output"
   [ "$(jq -r '.name, .kind' <<< "$j")" = $'document\nunit' ]
   [ "$(jq -c '.kinds' <<< "$j")" = '["unit"]' ]
-  [ "$(jq -c '.fields' <<< "$j")" = '["type","kind","id","title","description","created_at","state","objective","item_ids","generated","verified","tags","refs"]' ]
+  [ "$(jq -c '.fields' <<< "$j")" = '["type","kind","id","title","description","created_at","state","objective","generated","verified","tags","refs"]' ]
   [ "$(jq -c '.lifecycle' <<< "$j")" = '{"field":"state","values":["idea","active","paused","dropped"]}' ]
   [ "$(jq -c '.capabilities' <<< "$j")" = '{"index":{"kinds":["unit"],"type":"item","by":"unit_id"}}' ]
   [ "$(jq -c '.schema.properties | keys_unsorted' <<< "$j")" = "$(jq -c '.fields' <<< "$j")" ]
