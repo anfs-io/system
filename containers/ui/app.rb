@@ -12,6 +12,7 @@ require_relative "views/overview"
 require_relative "views/events"
 require_relative "views/help_pages"
 require_relative "views/skills"
+require_relative "views/tracked_file"
 require_relative "views/spaces"
 require_relative "views/organization"
 require_relative "views/organization_home"
@@ -98,6 +99,10 @@ class App < Roda
   # (in the organisation's pages when the request is in it: OrganizationRoutes#space_href)
   path(:space) { |space, back: nil| Anfs::Back.link(space_href(space), back) }
   path(:space_skill) { |space, skill, back: nil| Anfs::Back.link("#{space_href(space)}/skills/#{skill}", back) }
+  # A source's or a space's repository's tracked path (anfs-sgokm): /<org>/sources/<label>/<path>,
+  # /<org>/<space path>/repos/<repo>/<path>: the clone's name (one segment), then the path in it, as
+  # sent (percent-encoded: OrganizationRoutes#tracked unescapes it; what is served is anfs file show's)
+  symbol_matcher(:tracked, %r{([A-Za-z0-9][\w.-]*)(?:/(.*))?})
   # A resource's name in an organisation's catalog (/<org>/packages/ruby)
   symbol_matcher(:org_name, /([a-z0-9][\w.@+-]*)/)
 

@@ -118,7 +118,8 @@ class OrganizationsTest < UiTest
   test "reads a space's resources from the same file: what is no kind, the ui's own or a plugin's" do
     skip "core's checkout is not here" unless CORE
 
-    assert_equal({ "events" => "core", "sessions" => "agm" }, Anfs::ReservedNames.resource_words)
+    assert_equal({ "events" => "core", "sources" => "core", "repos" => "core", "sessions" => "agm" },
+                 Anfs::ReservedNames.resource_words)
     Dir.mktmpdir do |dir|
       File.write(file = File.join(dir, "words"), "admin\nhelp top\nitems resource wim\nspaces  resource\n")
       assert_equal %w[admin help], Anfs::ReservedNames.words(file)
@@ -672,5 +673,121 @@ class OrganizationHomeObserveTest < AppTest
 
     assert last_response.ok?
     refute_has last_response.body, 'aria-label="Observe"', "localhost:8080", "localhost:8000"
+  end
+end
+
+# A source's and a space's repository's tracked files (anfs-sgokm): /<org>/sources/<label>/<path> and
+# /<org>/<space path>/repos/<repo>/<path>, from anfs file show --json (anfs.file.show): a directory's
+# entries, Markdown rendered, code with numbered lines, a refusal's note, the raw bytes, 404 for
+# what it does not track
+class TrackedFileTest < AppTest
+  include OrgPages
+
+  def b64(text) = [text].pack("m0")
+
+  # anfs file show --json's shape
+  def file(path, text, **extra)
+    { "path" => path, "kind" => "file", "type" => "text/plain", "size" => text.bytesize,
+      "lines" => text.count("\n"), "binary" => false, "refused" => false, "note" => nil,
+      "content" => b64(text), "entries" => [] }.merge(extra)
+  end
+
+  DIR = { "path" => ".", "kind" => "dir", "refused" => false, "entries" => [
+    { "name" => "docs", "kind" => "dir", "secret" => false },
+    { "name" => "README.md", "kind" => "file", "secret" => false },
+    { "name" => "local.env", "kind" => "file", "secret" => true }
+  ] }.freeze
+
+  def answering(&block)
+    @answer = lambda do |method, params|
+      next page_answer(method, params) unless method == "anfs.file.show"
+
+      block.call(params)
+    end
+  end
+
+  test "a source's top lists its tracked entries, each at its page; a secret's name is not a link" do
+    answering { |params| DIR.merge("repository" => params["source"]) }
+    get "/anfs/sources/kernel"
+
+    assert last_response.ok?
+    body = last_response.body
+    assert_has body, 'href="/anfs/sources/kernel/docs"', 'href="/anfs/sources/kernel/README.md"', "local.env",
+               "not shown"
+    refute_has body, 'href="/anfs/sources/kernel/local.env"'
+    assert_equal([["anfs.file.show", { "source" => "anfs/kernel", "path" => "" }]],
+                 @tools.calls.select { it.first == "anfs.file.show" })
+  end
+
+  test "a space's repository's file: its lines numbered, each an anchor; the raw link beside it" do
+    answering { file("deployments/workspace.yml", "a: 1\nb: <script>\n", "repository" => "anfs/technical/infra") }
+    get "/anfs/technical/repos/infra/deployments/workspace.yml"
+
+    assert last_response.ok?
+    body = last_response.body
+    assert_has body, 'id="L1"', 'href="#L2"', "b: &lt;script&gt;",
+               'href="/anfs/technical/repos/infra/deployments/workspace.yml?raw=1"',
+               'href="/anfs/technical/repos/infra/deployments"', 'href="/anfs/technical"'
+    refute_has body, "<script>\n"
+    assert_includes @tools.calls, ["anfs.file.show", { "repo" => "anfs/technical/infra",
+                                                       "path" => "deployments/workspace.yml" }]
+  end
+
+  test "Markdown is rendered, its source a view away" do
+    answering { file("README.md", "# Title\n\nSome **bold**.\n") }
+    get "/anfs/sources/kernel/README.md"
+
+    assert_has last_response.body, "<strong>bold</strong>", 'href="/anfs/sources/kernel/README.md?view=source"'
+    get "/anfs/sources/kernel/README.md?view=source"
+
+    assert_has last_response.body, 'id="L3"', "Some **bold**."
+  end
+
+  test "a refused file says why, and has no raw bytes" do
+    answering do
+      { "path" => "x.pem", "kind" => "file", "refused" => true, "note" => "its name is a secret's: not shown",
+        "entries" => [] }
+    end
+    get "/anfs/sources/kernel/x.pem"
+
+    assert_has last_response.body, "Not shown", "its name is a secret&#39;s: not shown"
+    refute_has last_response.body, "?raw=1"
+    get "/anfs/sources/kernel/x.pem?raw=1"
+
+    assert_equal 404, last_response.status
+  end
+
+  test "the raw bytes: text as plain text, nothing in them run" do
+    answering { file("index.html", "<script>alert(1)</script>\n", "type" => "text/plain") }
+    get "/anfs/sources/kernel/index.html?raw=1"
+
+    assert last_response.ok?
+    assert_equal "text/plain; charset=utf-8", last_response["content-type"]
+    assert_equal "nosniff", last_response["x-content-type-options"]
+    assert_has last_response["content-security-policy"], "sandbox", "default-src 'none'"
+    assert_equal "<script>alert(1)</script>\n", last_response.body
+  end
+
+  test "what it does not track is a 404, and the path is sent as it was asked, unescaped" do
+    answering { FakeTools.failure("anfs: no tracked file or directory '.env' here", exit: 66) }
+    get "/anfs/sources/kernel/a%20b/.env"
+
+    assert_equal 404, last_response.status
+    assert_includes @tools.calls, ["anfs.file.show", { "source" => "anfs/kernel", "path" => "a b/.env" }]
+    answering { FakeTools.failure("anfs: ../x: a path inside the clone", exit: 64) }
+    get "/anfs/sources/kernel/%2e%2e/x"
+
+    assert_equal 404, last_response.status
+  end
+
+  test "sources are the root space's only, and a path with a control character is asked for never" do
+    answering { DIR }
+    get "/anfs/technical/sources/kernel"
+
+    assert_equal 404, last_response.status
+    get "/anfs/sources/kernel/a%00b"
+
+    assert_equal 404, last_response.status
+    assert_empty(@tools.calls.select { it.first == "anfs.file.show" })
   end
 end

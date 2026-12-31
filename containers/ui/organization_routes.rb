@@ -13,6 +13,8 @@
 # the polled ones, then every resource kind of the register the ui has no page of its own for,
 # catalog_keys) and a plugin's organisation pages (Anfs::Plugin#organization_pages), whose routes
 # run with organization and space set and keep to them (dsm: the space's docs store).
+# sources/<label>/<path> (the root's) and repos/<repo>/<path> are a source's and a space's
+# repository's tracked files, read-only (anfs-sgokm: anfs file show).
 # Every read is the organisation's: its rows of the kinds the poller keeps (its namespace:
 # Anfs::Organizations.owns?), its events (about its spaces and its resources), its catalog (anfs
 # catalog list <kind> for the register's kinds).
@@ -21,7 +23,10 @@ module OrganizationRoutes
   # The resources of a space that are the ui's own pages (the register's other resource kinds, the
   # catalog's generic pages, and a plugin's organisation pages are the others): each a core kind of
   # the kinds register or a `resource core` line of the kernel's reserved-names (a test holds them so)
-  RESOURCES = %w[spaces events packages containers images skills].freeze
+  RESOURCES = %w[spaces events packages containers images skills sources repos].freeze
+
+  # anfs file show's exits for a path it serves nothing at: 64 no path in the clone, 66 not tracked
+  NOT_TRACKED = [64, 66].freeze
 
   # Where a space.yml names a kind: its package's block and key (pcm.containers)
   DECLARED = { "containers" => %i[pcm containers] }.freeze
@@ -170,6 +175,8 @@ module OrganizationRoutes
     when "spaces" then org_spaces(route, org, id)
     when "events" then org_events_routes(route, org, id)
     when "skills" then org_skills(route, org, id)
+    when "sources" then org_sources(route, org, id)
+    when "repos" then org_repos(route, org, id)
     else org_kind(route, org, id, key)
     end
   end
@@ -194,6 +201,53 @@ module OrganizationRoutes
       route.get(:space_skill) { |name| space_skill_page(id, name) }
     end
   end
+
+  # A source's tracked files (anfs-sgokm): the organisation's sources, at its root space only
+  def org_sources(route, org, id)
+    return unless root?(org, id)
+
+    route.get(:tracked) do |label, rest|
+      tracked(Views::Tracked::Clone.new(repository: "#{org.name}/#{label}", base: "/#{org.name}/sources/#{label}",
+                                        label:, trail: [[org.name, org.path], ["Sources", nil]], source: true),
+              rest)
+    end
+  end
+
+  # A space's repository's tracked files (anfs-sgokm): its repository <space>/<repo>
+  def org_repos(route, org, id)
+    route.get(:tracked) do |name, rest|
+      tracked(Views::Tracked::Clone.new(repository: "#{id}/#{name}", base: Anfs.place(id, "/repos/#{name}"),
+                                        label: name, trail: [*space_crumbs(org, id), ["Repositories", nil]]),
+              rest)
+    end
+  end
+
+  # The crumbs of space id's page: the organisation, then each space down to it, each a link
+  def space_crumbs(org, id)
+    segments = id == org.name ? [] : id.delete_prefix("#{org.name}/").split("/")
+    [[org.name, org.path], *segments.each_index.map { |i| [segments[i], "/#{org.name}/#{segments[0..i].join("/")}"] }]
+  end
+
+  # One tracked path of a clone (anfs file show, a read): its page, or ?raw=1 its bytes; a path
+  # it has no tracked file or directory at (66), or refuses as no path in the clone (64: .., .git),
+  # is a 404, as is one with a control character
+  def tracked(clone, rest)
+    path = Rack::Utils.unescape_path(rest.to_s).delete_suffix("/")
+    return if path.match?(/[[:cntrl:]]/)
+
+    result = rpc.read("anfs.file.show", clone.source ? :source : :repo => clone.repository, path:)
+    return if NOT_TRACKED.include?(result.exit_code)
+
+    request.params["raw"] ? tracked_raw(result) : tracked_page(clone, path, result)
+  end
+
+  def tracked_page(clone, path, result)
+    view = Views::TrackedFile.new(result:, clone:, path:, view: request.params["view"])
+    layout(path.empty? ? clone.label : path.split("/").last, "org-file", view, updates: false, org: organization)
+  end
+
+  # A tracked file's bytes (nil, a 404: none read, or refused)
+  def tracked_raw(result) = (Views::Tracked.raw(response, Views::Tracked.fields(result.rows)) if result.ok?)
 
   def organization_page?(plugin, key) = plugin.respond_to?(:organization_page?) && plugin.organization_page?(key)
 

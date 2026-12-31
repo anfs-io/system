@@ -29,6 +29,11 @@ updates     top
 vendor      top
 
 events      resource  core
+# a source's and a space's repository's tracked files, read-only (anfs-sgokm; core's sources and
+# wsm's repos are state kinds, no space's page of their own): /<org>/sources/<label>/<path> (the
+# root space's), /<org>/<space path>/repos/<repo>/<path>
+sources     resource  core
+repos       resource  core
 # a space's agent sessions (agm's state kind, which the ui gives no page of its own): its Agents,
 # /<org>/<space path>/sessions/<name> (agm's ui plugin; rugby, anfs-0pksx)
 sessions    resource  agm
