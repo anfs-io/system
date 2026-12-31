@@ -724,19 +724,23 @@ _project_of_dir() {
 # The project the command acts in, into REPLY (its index); 1 when none. The active space's
 # (anfs-0zvi6): ANFS_SPACE's store, else the directory's (its repository's store: a governed repo
 # or a worktree of one, a store's own tree; else the store the space it is in reads). A command's
-# --space is _wsm_source's, asked before this
+# --space is _wsm_source's, asked before this. L_* are the current directory's (_locate) either way:
+# a caller reads them (a worktree of the store reads its own files)
 _project_here() {
   local here rc=0
+  anfs_canon_reply "$PWD"; here="$REPLY"
   if [[ -n "${ANFS_SPACE:-}" ]]; then
     _dsm_scope
     _ANFS_SPACE_OPT="" anfs_active_space || rc=$?
     (( rc != 2 )) || anfs_fail_next "$EX_NOSTORE" "wsm ls" "$_ANFS_ACTIVE_WHY"
     if (( rc == 0 )); then
-      _store_of_space "$_ANFS_ACTIVE_SPACE" && { WHERE=space WHERE_SPACE="$_ANFS_ACTIVE_SPACE"; return 0; }
-      anfs_fail_next "$EX_NOSTORE" "dsm store list" "$_ANFS_ACTIVE_SPACE (from ANFS_SPACE) reads no document store"
+      _store_of_space "$_ANFS_ACTIVE_SPACE" || anfs_fail_next "$EX_NOSTORE" "dsm store list" "$_ANFS_ACTIVE_SPACE (from ANFS_SPACE) reads no document store"
+      local i="$REPLY"
+      _locate "$here" || true
+      REPLY="$i" WHERE=space WHERE_SPACE="$_ANFS_ACTIVE_SPACE"
+      return 0
     fi
   fi
-  anfs_canon_reply "$PWD"; here="$REPLY"
   if _locate "$here" && _project_of_repo; then return 0; fi
   _project_of_dir "$here" "$PWD"
 }

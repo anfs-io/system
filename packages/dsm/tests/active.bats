@@ -59,3 +59,19 @@ setup() {
   run dsm store path
   [ "$status" -eq 0 ] && [ "$output" = "$D" ]
 }
+
+@test "ANFS_SPACE set: the commands that read the store's records (doc list, list, show) read the active space's, in a job's worktree too (be1edb93)" {
+  file .local/share/anfs/organizations/org/spaces/tech/docs/releases/tech-r1a5-one.md \
+    '---\ntype: release\nid: tech-r1a5\ntitle: The first release\ncreated_at: 2026-12-01\n---\n\n# The first release\n'
+  git -C "$D" add -A && git -C "$D" commit -qm release
+  local d
+  for d in "$BATS_TEST_TMPDIR/out" "$SH/org/jobs/j/kernel"; do
+    cd "$d"
+    ANFS_SPACE=org/tech run dsm doc list --type release --json
+    [ "$status" -eq 0 ] || { echo "$d: $output"; false; }
+    [[ "$output" != *"unbound variable"* ]] || { echo "$output"; false; }
+    [ "$(jf "$output" 'map(.title) | join(",")')" = "The first release" ] || { echo "$output"; false; }
+    ANFS_SPACE=org/tech run dsm show tech-k3q7 --json
+    [ "$status" -eq 0 ] && [ "$(jf "$output" .title)" = "The one" ] || { echo "$output"; false; }
+  done
+}
