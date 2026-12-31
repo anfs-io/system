@@ -57,7 +57,7 @@ module Views
 
     def rail_menu
       @rail_menu ||= AnfsMenu.new(nav: @nav, show: @show, hub: @hub, org: @org, space: @space, catalog: @catalog,
-                                  collections: @collections)
+                                  collections: @collections, recordings: !@recording.nil?)
     end
 
     def logo = render(About::Logo.new(ready: @update_ready))

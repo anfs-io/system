@@ -24,8 +24,10 @@ module Views
     # organisation the page is in (its own menu: anfs-ky0g6), nil for Admin's; space: the space
     # under its root the page is in (anfs/technical: anfs-r569a), whose pages its work's are;
     # catalog: the kinds its catalog lists (its polled ones when not given)
-    # collections: Admin's sections are those (Anfs::Collections, anfs-0ha10) when it has any
-    def initialize(nav:, show:, hub: [], org: nil, space: nil, catalog: nil, collections: nil) # rubocop:disable Metrics/ParameterLists
+    # collections: Admin's sections are those (Anfs::Collections, anfs-0ha10) when it has any;
+    # recordings: true, Observe has Recordings (ANFS_UI_RECORDING is not 0)
+    def initialize(nav:, show:, hub: [], org: nil, space: nil, catalog: nil, collections: nil, recordings: false) # rubocop:disable Metrics/ParameterLists
+      @recordings = recordings
       foot = [Rail::Entry.new(label: HelpPages::TITLE, href: Anfs::Help.path, key: "help", icon: :help,
                               children: hub.map { Rail::Entry.new(label: it.title, href: Anfs::Help.path(it.key)) })]
       home, sections = if org
@@ -93,7 +95,7 @@ module Views
        Rail::Entry.new(label: Notifications::TITLE, href: Notifications::PATH, key: "notifications", icon: BELL),
        Rail::Entry.new(label: "Telemetry", href: Telemetry.path, key: "telemetry", icon: :system),
        (Rail::Entry.new(label: Recordings::TITLE, href: Recordings::PATH, key: "recordings", icon: RECORD) if
-         Anfs::Recordings.enabled?)].compact
+         @recordings)].compact
     end
   end
 end

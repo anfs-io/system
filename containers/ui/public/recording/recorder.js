@@ -41,12 +41,14 @@ function token() {
 }
 
 function flush({ closing = false } = {}) {
-  if (buffer.length === 0 || refused) return
+  // a page with no token (a 404's text): kept until the next page that has one
+  const csrf = token()
+  if (buffer.length === 0 || refused || !csrf) return
   const body = JSON.stringify(buffer)
   buffer = []
   fetch(`${BASE}/${recordingId()}/events`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", "X-CSRF-Token": token() },
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
     body,
     credentials: "same-origin",
     keepalive: closing && body.length < KEEPALIVE_MAX
@@ -67,6 +69,10 @@ function start() {
     emit,
     maskAllInputs: true,
     blockSelector: BLOCK,
+    // the page's stylesheets by their address (versioned, this ui's own), not their text in every
+    // snapshot: a tenth of the file, and of the snapshot's time
+    inlineStylesheet: false,
+    slimDOMOptions: "all",
     recordCanvas: false,
     collectFonts: false,
     inlineImages: false,

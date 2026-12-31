@@ -222,6 +222,36 @@ anfs ui restart
 | Stop | `at_exit` gives the last batch 2 s: `podman stop` took 3 s (Puma's 1 s, then 2 s), against 0.2 s off |
 | Boot | The exporter connects at its first export, not at start |
 
+## Recordings
+
+Where a person's attention goes in the ui (stencil, anfs-60csf: for demos and the first people's
+feedback), kept on this machine, with their consent. Off until a browser says yes: every page asks
+once ("Record this session to improve anfs: your mouse, clicks and scrolls stay on this
+computer", **Record** or **Not now**; `views/recording_consent.rb`), only a viewer who may act is
+asked, and the answer is the browser's (the `anfs_ui_recording` cookie: Record lasts the browser's
+session, Not now a year). While it records, the top bar shows a red **Recording**, which stops it.
+`ANFS_UI_RECORDING=0` (anfs-ui's setting) turns it off entirely: no ask, no recorder, no page.
+
+- **The recorder** (`public/recording/recorder.js`) and rrweb (MIT, `public/vendor/rrweb`, pinned
+  and checked by `bin/vendor-rrweb`, never a CDN) are on a page only while it records (off: not a
+  byte of either is loaded; the import map lists them, as it lists every module). A tab is one
+  recording; each page it opens is a full snapshot, its stylesheets by address. Every input's text
+  is masked; a `[data-sensitive]` element, the CSRF token and hidden inputs are left out. Batches
+  go to `POST /admin/recordings/<id>/events`, guarded as a row's action and only while the consent
+  is on, each a line of `<state>/recordings/<id>.ndjson` (anfs-ui's state: `anfs path show tool`;
+  0600, the directory 0700). Nothing leaves the machine. Measured (2026-12-31, 1440 px, the median
+  of 7 loads): the load event +5 to 10 ms on, and the main thread's whole time, the first snapshot
+  included, +20 to 44 ms.
+- **Recordings** (`/admin/recordings`, under Observe; `views/recordings.rb`, `recording_routes.rb`,
+  `lib/anfs/recordings.rb`): this browser's switch, every recording (when, how long, its pages,
+  Delete) and the pages recorded. A recording's page is its replay (rrweb's Replayer: play, a
+  scrubber, the speed, its pages each a jump). A page's heat map
+  (`/admin/recordings/pages/<page path>?width=phone|tablet|desktop&show=clicks|dwell`) is every
+  recording's clicks, or where the pointer rested, at a viewport width (under 640 px, 640 to
+  1023, 1024 and wider), drawn over the latest visit's snapshot as it was opened. The replay's
+  iframe keeps the page's CSP, so these pages allow inline styles and `data:` images (scripts stay
+  the nonce's) and load whole (`turbo-visit-control`).
+
 ## The image
 
 `Containerfile` has two targets:

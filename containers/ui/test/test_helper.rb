@@ -5,6 +5,8 @@
 # a fake of the toolkit API: never the real API, never the host's tools (live_test.rb's checks
 # alone, when one is given).
 ENV["RACK_ENV"] = "test"
+# Recordings off (their ask is on every page until answered): recordings_test.rb gives its app its own
+ENV["ANFS_UI_RECORDING"] = "0"
 ENV.delete("ANFS_RPC_URL")
 ENV.delete("ANFS_RPC_TOKEN")
 

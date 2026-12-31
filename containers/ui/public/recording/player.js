@@ -19,7 +19,26 @@ function whenRrweb() {
 async function fetchEvents(url) {
   const response = await fetch(url, { headers: { Accept: "application/json" }, credentials: "same-origin" })
   if (!response.ok) throw new Error(`the events could not be read (${response.status})`)
-  return response.json()
+  return inert(await response.json())
+}
+
+// The recorded page made inert before it is drawn: Turbo's elements are this page's custom
+// elements too, so a replayed <turbo-stream-source> would open the page's own updates (an
+// EventSource to its address) and a <turbo-frame src> would load one; the first becomes a
+// <template>, the second loses its src
+function inertNode(node) {
+  if (!node || typeof node !== "object") return
+  if (node.tagName === "turbo-stream-source") { node.tagName = "template"; node.attributes = {}; delete node.isCustom }
+  if (node.tagName === "turbo-frame" && node.attributes) { delete node.attributes.src; delete node.attributes.loading }
+  for (const child of node.childNodes || []) inertNode(child)
+}
+
+function inert(events) {
+  for (const event of events) {
+    if (event.type === 2) inertNode(event.data?.node)
+    if (event.type === 3 && event.data?.source === 0) for (const add of event.data.adds || []) inertNode(add.node)
+  }
+  return events
 }
 
 // The Replayer's wrapper scaled to the stage's width; the stage as tall as the scaled viewport
@@ -127,6 +146,16 @@ function colour(t) {
   return RAMP[i].map((c, k) => Math.round(c + (RAMP[i + 1][k] - c) * f))
 }
 
+// The page as it was opened: just after its full snapshot, before its first click (which may
+// have left it: Turbo's visit changes the page before the next one's snapshot)
+function openedAt(events) {
+  const start = events[0].timestamp
+  const snapshot = events.find((e) => e.type === 2)?.timestamp ?? start
+  const click = events.find((e) => e.type === 3 && e.data?.source === 2 && e.data.type === 2 && e.timestamp > snapshot)
+  const end = events[events.length - 1].timestamp
+  return Math.max(snapshot + 1, Math.min(snapshot + 800, click ? click.timestamp - 1 : end, end)) - start
+}
+
 class HeatmapController extends Controller {
   static values = { url: String, cells: Array, show: String, cell: Number }
   static targets = ["stage", "status"]
@@ -138,8 +167,7 @@ class HeatmapController extends Controller {
       this.statusTarget.remove()
       this.size = viewport(events)
       this.replayer = new rrweb.Replayer(events, { root: this.stageTarget, showWarning: false, mouseTail: false })
-      const total = this.replayer.getMetaData().totalTime
-      this.replayer.pause(Math.min(1500, total))
+      this.replayer.pause(openedAt(events))
       this.replayer.wrapper.querySelector(".replayer-mouse")?.remove()
       this.draw()
       this.resized = () => fit(this.stageTarget, this.replayer.wrapper, this.size.width, this.size.height)
@@ -169,7 +197,7 @@ class HeatmapController extends Controller {
     const cells = this.cellsValue.filter((c) => c[index] > 0)
     const max = Math.max(1, ...cells.map((c) => c[index]))
     const ctx = canvas.getContext("2d")
-    const radius = this.showValue === "dwell" ? 28 : 18
+    const radius = this.showValue === "dwell" ? 36 : 26
     const half = this.cellValue / 2
     for (const c of cells) {
       const t = c[index] / max

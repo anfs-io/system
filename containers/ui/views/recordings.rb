@@ -226,7 +226,7 @@ module Views
             select(aria_label: "Speed", class: "recording-speed h-8 rounded-md border border-border bg-background " \
                                                "px-2 text-sm",
                    data: { action: "recording-replay#speed" }) do
-              [1, 2, 4, 8].each { option(value: it, selected: it == 1) { "#{it}×" } }
+              [1, 2, 4, 8].each { |speed| option(value: speed, selected: speed == 1) { "#{speed}×" } }
             end
           end
           div(class: "recording-stage relative overflow-hidden rounded-lg border border-border bg-muted " \
