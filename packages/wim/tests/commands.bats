@@ -149,7 +149,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   # a document kind of dsm's: said so
   run --separate-stderr wim list --kind adr
   [ "$status" -eq 64 ]
-  [[ "$stderr" == *"dsm doc list --type adr"* ]]
+  [[ "$stderr" == *"dsm doc list --kind adr"* ]]
   # --unit: an item's unit_id
   [ "$(wim list --unit alpha --json | jq -r '[.[].id] | sort | join(",")')" = "acme-d0n3,acme-k3q7" ]
   run wim show alpha --json

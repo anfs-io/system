@@ -35,7 +35,7 @@ It depends on dsm (and sqlite3, through it).
 | `wim type show [item\|document] [--store s]` | A document type of the store: Quire's (`quire show item\|document`, anfs/quire) as the store applies it, read through core's reflection library (`lib/anfs/quire.sh`); `--json` its object whole, the schema with `x-quire-association` (the SDK's models read it). wim's kinds, states, lifecycles, capabilities and fields come from it |
 | `wim list --kind unit` | The units (`type: document, kind: unit`): `UNIT STATE ITEMS OPEN DONE OBJECTIVE`; `wim show <unit>` the whole of one |
 | `wim list --kind feature [--unit u]` | The units' feature catalogs, one row per feature in build order |
-| `wim list --kind decision` | The units' decisions, newest first (the ADRs: `dsm doc list --type adr`) |
+| `wim list --kind decision` | The units' decisions, newest first (the ADRs: `dsm doc list --kind adr`) |
 | `wim render [-n]` | Rewrite each unit's generated list of its items (its kind's `index` capability) |
 | `wim migrate [-n] [--item id]` | Move the store's units to Quire 3 (`type: unit` written `type: document, kind: unit`), once, one commit |
 | `wim count --store <store>...` | The items waiting on the person in many stores, in one call, each a count and its first rows, with the store's version (the ui's rail and Home; the questions and notices: `dsm count`) |

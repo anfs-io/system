@@ -383,7 +383,7 @@ def norm: gsub("\\s+"; " ") | sub("^ "; "") | sub(" $"; "");
 # a path is an item, a unit (wim list, list --kind unit: then or now), else the document dsm says it is
 ((($now + $then) | map({key:.path, value:"item"})) + ((($units[0].units // []) + ($was[0].units // [])) | map({key:.path, value:"unit"})) |
   from_entries) as $rec |
-(($docs[0] // []) | map({key:.path, value:(if (.type | IN("note", "review", "adr", "log")) then .type
+(($docs[0] // []) | map({key:.path, value:(if (.kind | IN("note", "review", "adr", "log")) then .kind
    elif .attached_to != null then "attachment" else "doc" end)}) | from_entries) as $D |
 def kindof: $rec[.] // $D[.] // "doc";
 rows($diff) as $R |

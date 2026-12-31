@@ -1044,7 +1044,7 @@ Gone on past by %s at %s, past these findings:
     git -C "$VS_DIR" add -- "$notes" && git -C "$VS_DIR" commit -q -m "release: $title: notes" --only -- "$notes" ||
       anfs_warn "$notes: written, not committed (git commit failed)"
   fi
-  local -a dargs=(--type "$VQ_KIND" --name "$VR_NAME-$VR_VERSION.md" --replace --from - --json)
+  local -a dargs=(--kind "$VQ_KIND" --name "$VR_NAME-$VR_VERSION.md" --replace --from - --json)
   ! $commit || dargs+=(--commit -m "release: $title")
   _vr_call --in "$VS_DIR" "the record of $title" -- env ANFS_ACTOR=process:vrm dsm doc create "${dargs[@]}" -- "$title" <<< "$doc"
   out="$REPLY"
@@ -1084,7 +1084,7 @@ cmd_migrate() {
       fm && !done && $0 ~ "^type:[ \t]*[\"'\'']?" k "[\"'\'']?[ \t]*$" { print "type: document"; print "kind: " k; done = 1; next }
       { print }' "$f") || { anfs_change "${f#"$VS_DIR"/}" update failed "not read"; continue; }
     if _vr_call --in "$VS_DIR" --soft "the record ${f##*/}" -- env ANFS_ACTOR=process:vrm \
-        dsm doc create --type "$VQ_KIND" --name "${f##*/}" --replace --from - --json <<< "$text"; then
+        dsm doc create --kind "$VQ_KIND" --name "${f##*/}" --replace --from - --json <<< "$text"; then
       out="$REPLY"
       f=$(jq -r '.result.path // .path // ""' <<< "$out")
       anfs_change "${f#"$VS_DIR"/}" update done "type: document, kind: $VQ_KIND"

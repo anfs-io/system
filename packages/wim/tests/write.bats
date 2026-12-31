@@ -122,7 +122,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(git rev-parse HEAD)" = "$head" ]
   rmdir "$(git rev-parse --git-path rebase-merge)"
   git checkout -q --detach
-  run dsm doc create --type standard --commit "A rule"
+  run dsm doc create --kind standard --commit "A rule"
   [ "$status" -eq 1 ]
   [[ "$output" == *"no branch is checked out"* ]]
   [ "$(git rev-parse HEAD)" = "$head" ]

@@ -117,7 +117,7 @@ closed, never reused), a path, a unit, or a row
 of a unit's feature catalog (crm#deal-outcome: its item, else the row); a
 document is dsm show's. --json: list's keys, then commit_log (each commit:
 sha, repo, subject, merged), files, documents (its typed attachments and the
-documents naming it: path, type, created_at, status, title, description,
+documents naming it: path, kind, created_at, status, title, description,
 relation), body and sections (the body's ## sections as text, by heading:
 spec, plan, tasks, log, ...), fields (the front matter: its schema Quire's
 item, quire show item); a unit's catalog, features (its rows: wim
@@ -138,7 +138,7 @@ it in epic_id, an item's children those naming it in parent_id. An epic
   --opt "--source dir: The source (default: the current directory's project's)" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
-  --detail "id name kind path version:- url:URL type state status progress title description created_at:Created updated frozen?:- unit_id:Unit epic_id:Epic effective_epic_id:- parent_id:Parent rollup_count#:- rollup_done_count#:- attached_to generated verified decision_makers priority# needs needs_line:Needs_the_person needs_at#:- closed_at:Closed done_tasks_count#:Tasks tasks_count#:- merged#:- unmerged#:- blocked_by_ids[]:Blocked_by blocks[] blocked? depth# unblocks_count#:Unblocks tags[] repo_names[]:Repos branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] children[] decision_ids[] justifies[] superseded_ids[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,type,created_at,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}" \
+  --detail "id name kind path version:- url:URL type state status progress title description created_at:Created updated frozen?:- unit_id:Unit epic_id:Epic effective_epic_id:- parent_id:Parent rollup_count#:- rollup_done_count#:- attached_to generated verified decision_makers priority# needs needs_line:Needs_the_person needs_at#:- closed_at:Closed done_tasks_count#:Tasks tasks_count#:- merged#:- unmerged#:- blocked_by_ids[]:Blocked_by blocks[] blocked? depth# unblocks_count#:Unblocks tags[] repo_names[]:Repos branches[] commits[]:- commit_log[sha,repo,subject,merged?]:Commits items[] children[] decision_ids[] justifies[] superseded_ids[] superseded_by[] linked_from[] links_to[] catalog features[slug,priority,feature,item,state,progress] files[] documents[path,kind,created_at,status,title,description,relation,attached_to] refs[id,type,store,store_id,repo,path,title,state,via,resolved?,ambiguous?,url]:References backlinks[id,type,store,store_id,repo,path,title,state,via,url] body:- sections{}:- fields{}" \
   --detail-schema fields=_wim_item_schema
 cli_group graph "The blocked-by graph of the store's items" --default show
 cli_cmd "graph show" "The blocked-by graph as layers: ITEM DEPTH STATE UNBLOCKS TITLE

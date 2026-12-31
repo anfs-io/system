@@ -158,7 +158,7 @@ setup() { vrm_setup; acme_release; }
   for a in -n ""; do
     ANFS_SPACE=acme run vrm cut acme $a
     [ "$status" -eq 1 ] || { echo "$output"; false; }
-    [[ "$output" == *"the last release's record: dsm doc list --type release --front-matter --json failed (exit 1): dsm: format.sh: line 47: L_COMMON: unbound variable"* ]] || { echo "$output"; false; }
+    [[ "$output" == *"the last release's record: dsm doc list --kind release --front-matter --json failed (exit 1): dsm: format.sh: line 47: L_COMMON: unbound variable"* ]] || { echo "$output"; false; }
   done
   [ ! -e "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json" ]
 }

@@ -18,13 +18,13 @@ setup() {
   file docs/units/beta.md "---\ntype: document\nkind: unit\nid: beta\nobjective: The second\nstate: idea\n---\n\n# Beta\n\n## Decisions (with the person, 2026-11-20)\n\n1. **Beta waits.** Not before alpha.\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\n" "# One\n\nThe rules: [the standard](../standards/files.md).\n"
   item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit_id: beta\n"
-  file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: research\ncreated_at: 2026-12-02\ndescription: \"Files win: three tools agree.\"\n---\n\n# Research: one\n"
+  file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: document\nkind: research\ncreated_at: \"2026-12-02T00:00:00+00:00\"\ndescription: \"Files win: three tools agree.\"\n---\n\n# Research: one\n"
   file docs/items/acme-k3q7-build-the-one.review.md "# Review of one\n"
   file docs/items/acme-k3q7-build-the-one.log.md "## 2026-12-15\n\nStarted.\n"
-  file docs/adr/acme-001-files.md "---\ntype: adr\ntitle: Files\ncreated_at: 2026-12-03\nstatus: superseded\n---\n\n# ADR acme-001: Files\n"
-  file docs/adr/acme-002-plain-files.md "---\ntype: adr\ntitle: Plain files\ncreated_at: 2026-12-11\nstatus: accepted\nsuperseded_ids: [adr/acme-001-files.md]\nunit_id: alpha\n---\n\n# ADR acme-002: Plain files\n"
-  file docs/standards/files.md "---\ntype: standard\ntitle: Files\nunit_id: alpha\ndecision_ids: [adr/acme-002-plain-files.md, units/alpha.md#d2]\nitem_ids: [acme-k3q7]\ndescription: How files are named.\n---\n\n# Files\n\nFor developers: how files are named.\n"
-  file docs/notes/idea.md "---\ntype: note\ntitle: An idea\ntags: [proposal]\n---\n\n# An idea\n"
+  file docs/adr/acme-001-files.md "---\ntype: document\nkind: adr\ntitle: Files\ncreated_at: \"2026-12-03T00:00:00+00:00\"\nstatus: superseded\n---\n\n# ADR acme-001: Files\n"
+  file docs/adr/acme-002-plain-files.md "---\ntype: document\nkind: adr\ntitle: Plain files\ncreated_at: \"2026-12-11T00:00:00+00:00\"\nstatus: accepted\nsuperseded_ids: [adr/acme-001-files.md]\nunit_id: alpha\n---\n\n# ADR acme-002: Plain files\n"
+  file docs/standards/files.md "---\ntype: document\nkind: standard\ntitle: Files\nunit_id: alpha\ndecision_ids: [adr/acme-002-plain-files.md, units/alpha.md#d2]\nitem_ids: [acme-k3q7]\ndescription: How files are named.\n---\n\n# Files\n\nFor developers: how files are named.\n"
+  file docs/notes/idea.md "---\ntype: document\nkind: note\ntitle: An idea\ntags: [proposal]\n---\n\n# An idea\n"
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
   cd "$HOME/docs"
@@ -56,5 +56,5 @@ setup() {
   run wim show alpha --json
   [ "$(jf "$output" '.documents | map("\(.path) \(.relation)") | sort | join(", ")')" = "adr/acme-002-plain-files.md unit, items/acme-k3q7-build-the-one.research.md item, items/acme-k3q7-build-the-one.review.md item, standards/files.md unit" ]
   run wim show acme-k3q7 --json
-  [ "$(jf "$output" '.documents | map("\(.path) \(.type) \(.relation)") | sort | join(", ")')" = "items/acme-k3q7-build-the-one.research.md research attached, items/acme-k3q7-build-the-one.review.md review attached, standards/files.md standard names" ]
+  [ "$(jf "$output" '.documents | map("\(.path) \(.kind) \(.relation)") | sort | join(", ")')" = "items/acme-k3q7-build-the-one.research.md research attached, items/acme-k3q7-build-the-one.review.md review attached, standards/files.md standard names" ]
 }

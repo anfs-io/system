@@ -45,7 +45,7 @@ report() {
   # the store's records read it: a report, its items its links; no document; validate clean of it
   run dsm record list --type reports --json
   [ "$(jf "$output" '.[0] | "\(.id) \(.type) \(.fields.item_ids | join(","))"')" = "$id reports acme-d0n1,acme-n0ev" ]
-  run dsm doc list --type report --json
+  run dsm doc list --kind report --json
   [ "$(jf "$output" 'length')" = 0 ]
   run dsm validate
   [[ "$output" != *"$F"* ]]

@@ -77,7 +77,7 @@ the kind is the one Quire's `generated` capability says cxm writes, and its fiel
 read at run time through core's reflection library (`lib/anfs/quire.sh`), never a list of cxm's.
 cxm puts its values under Quire's fields, in the schema's order, checks the front matter by
 Quire's rules (`anfs_quire_record_rules`) and refuses one that breaks them (70) before dsm writes
-it (`dsm doc create --type context --from -`; dsm leaves its fields alone). A field Quire adds to
+it (`dsm doc create --kind context --from -`; dsm leaves its fields alone). A field Quire adds to
 the kind costs cxm nothing unless it is required. Its front matter: `type`, `kind`, `title`,
 `description`, `created_at`, `generated`, `space_id`, `window` (from, to and each repo's commit at
 the end), `space`, `store`, `definition`, `digest` (`sha256:` of the facts), `summary` (`by`,

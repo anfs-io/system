@@ -109,7 +109,7 @@ setup() {
     ANFS_ACTOR="$bad" run wim create --kind task --unit alpha Not written
     [ "$status" -eq 64 ]
     [[ "$output" == *"ANFS_ACTOR"*"not an actor"* ]]
-    ANFS_ACTOR="$bad" run dsm doc create --type note "Not written"
+    ANFS_ACTOR="$bad" run dsm doc create --kind note "Not written"
     [ "$status" -eq 64 ]
     ANFS_ACTOR="$bad" run wim create --attach research acme-k3q7 "not written"
     [ "$status" -eq 64 ]

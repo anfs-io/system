@@ -411,7 +411,7 @@ _wim_list_kind() {
     _wim_quire_document
     if anfs_quire_kind_type "$v" $WM_TYPES && [[ "$REPLY" == document ]]; then
       anfs_quire_capable document index "$v" || anfs_quire_capable document part "$v" ||
-        cli_usage_err "--kind $v: a document of dsm's (dsm doc list --type $v); wim's: ${WM_DOC_KINDS// /, }"
+        cli_usage_err "--kind $v: a document of dsm's (dsm doc list --kind $v); wim's: ${WM_DOC_KINDS// /, }"
       [[ -z "$t" || "$t" == "$v" ]] || cli_usage_err "--kind: one kind of the document at a time (${WM_DOC_KINDS// /, }), or the items'"
       t="$v"
     else
@@ -839,7 +839,7 @@ _wim_show_dsm() {
       [[ -z "${v[7]}" ]] || note+=": ${v[7]}"
     fi
     case "${v[0]}" in
-      D) anfs_entry --text "${v[2]}: ${v[3]}" documents "${v[1]}" "${v[4]}" "type=${v[2]}" "created_at=${v[5]}" "status=${v[6]}" \
+      D) anfs_entry --text "${v[2]}: ${v[3]}" documents "${v[1]}" "${v[4]}" "kind=${v[2]}" "created_at=${v[5]}" "status=${v[6]}" \
            "title=${v[3]}" "description=${v[7]}" "relation=${v[8]}" "attached_to=${v[9]}" ;;
       R) anfs_entry refs "${v[1]}" "$note" "type=${v[2]}" "store=${v[3]}" "store_id=${v[4]}" "repo=${v[5]}" "path=${v[6]}" \
            "title=${v[7]}" "state=${v[8]}" "via=${v[9]}" "resolved=${v[10]}" "ambiguous=${v[11]}" "url=${v[12]}" ;;
@@ -847,7 +847,7 @@ _wim_show_dsm() {
            "title=${v[7]}" "state=${v[8]}" "via=${v[9]}" "url=${v[12]}" ;;
     esac
   done < <(jq -r --arg us "$US" 'def s: if . == null then "" else tostring | gsub("[\n\u001f]"; " ") end;
-    ((.documents // [])[] | ["D", .path, .type, .title, ((.created_at // .updated // "") | tostring | .[0:10]), .created_at, .status, .description, .relation, .attached_to]),
+    ((.documents // [])[] | ["D", .path, .kind, .title, ((.created_at // .updated // "") | tostring | .[0:10]), .created_at, .status, .description, .relation, .attached_to]),
     ((.refs // [])[] | ["R", .id, .type, .store, .store_id, .repo, .path, .title, .state, .via, .resolved, .ambiguous, .url]),
     ((.backlinks // [])[] | ["B", .id, .type, .store, .store_id, .repo, .path, .title, .state, .via, "", "", .url])
     | map(s) | join($us)' <<< "$json")
@@ -1024,8 +1024,8 @@ _wim_show_commits() {
 
 # A unit's documents, as dsm had them for a unit (into <json>'s documents, REPLY): those of the
 # unit (its unit_id:, attached to it, naming it) then its items' (each one's attachments and the
-# documents naming it, or its name), each once, in dsm doc list's order; no log or
-# transcript
+# documents naming it, or its name), each once, in dsm doc list's order; none kept as written (a
+# log, a transcript: dsm doc list leaves them out)
 _wim_unit_docs() {
   local id="$1" json="$2" docs it
   local -a its=()
@@ -1039,10 +1039,9 @@ _wim_unit_docs() {
     | ($all | split(" ") | map({key: ., value: .}) | from_entries) as $ids
     | ($alias | split("\n") | map(select(. != "") | split("\u001f") | select($ids[.[0]] | not) | {key: .[0], value: .[1]}) | from_entries) as $al
     | [$docs[] | . + {of: ([.unit_id, .attached_to] + ((.item_ids // []) | map($al[.] // .)) | map(select(. != null)))}] as $d
-    | [($u, ($its | split(" ") | map(select(. != ""))[])) as $x | $d[] | select(.of | index($x))
-        | select(.type != "log" and .type != "transcript")] as $l
+    | [($u, ($its | split(" ") | map(select(. != ""))[])) as $x | $d[] | select(.of | index($x))] as $l
     | reduce $l[] as $e ({seen: {}, l: []}; if .seen[$e.path] then . else .seen[$e.path] = true | .l += [$e] end) | .l as $l
-    | $r | .documents = [$l[] | {path, type, created_at, status, title, description,
+    | $r | .documents = [$l[] | {path, kind, created_at, status, title, description,
         relation: (if .attached_to == $u then "attached" elif ((.item_ids // []) | index($u)) then "names"
                    elif .attached_kind == "item" then "item" elif .unit_id == $u then "unit" else "item" end),
         attached_to, updated}]' <<< "$json")

@@ -409,16 +409,16 @@ _vr_record_fm() {
 
 # The store's records vrm wrote, as JSON lines of their front matter with file: (its path in the
 # store), into REPLY: those of Quire's document type and vrm's kind, and those written before
-# Quire 3 (type: <kind>), which vrm migrate moves. dsm lists them (dsm doc list --type <kind>
+# Quire 3 (type: <kind>), which vrm migrate moves. dsm lists them (dsm doc list --kind <kind>
 # --front-matter: a document's kind is its type there)
 _vr_records() {
   local out what="${1:-}"
   [[ -n "$what" ]] || what="the store's release records"
   _vr_quire
-  _vr_call --in "$VS_DIR" "$what" -- dsm doc list --type "$VQ_KIND" --front-matter --json </dev/null
+  _vr_call --in "$VS_DIR" "$what" -- dsm doc list --kind "$VQ_KIND" --front-matter --json </dev/null
   out=$(jq -c --arg k "$VQ_KIND" '.[] | (.fields // {}) + {file: (.file // .path)}
     | select((.type == "document" and .kind == $k) or .type == $k)' <<< "$REPLY") ||
-    anfs_fail 1 "$what: dsm doc list --type $VQ_KIND --json gave no JSON list"
+    anfs_fail 1 "$what: dsm doc list --kind $VQ_KIND --json gave no JSON list"
   REPLY="$out"
 }
 

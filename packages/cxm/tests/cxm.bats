@@ -62,7 +62,7 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
   [ "$(yq --front-matter=extract -r 'keys | join(" ")' "$rec")" = "type kind title description created_at generated space_id window space store definition digest summary facts" ]
   [[ "$(yq --front-matter=extract -r .digest "$rec")" == sha256:* ]]
   # dsm reads it as a document of its kind, and its store stays valid
-  [ "$(cd "$HOME/spaces/acme/docs" && dsm doc list --type context --json | jq -r '.[].path')" = context/2026-12-15T0600-acme.md ]
+  [ "$(cd "$HOME/spaces/acme/docs" && dsm doc list --kind context --json | jq -r '.[].path')" = context/2026-12-15T0600-acme.md ]
   (cd "$HOME/spaces/acme/docs" && dsm validate >/dev/null)
   [ "$(git -C "$HOME/spaces/acme/docs" log -1 --format=%s)" = "context: acme, 2026-12-15T06:00:00+08:00" ]
   [ -z "$(git -C "$HOME/spaces/acme/docs" status --porcelain)" ]
