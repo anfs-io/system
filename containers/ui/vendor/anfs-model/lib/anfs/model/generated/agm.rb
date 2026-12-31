@@ -62,7 +62,8 @@ module Anfs
                 method: "agm.session.create",
                 key: nil,
                 params: %w[
-                  dry_run dir model keep shell continue event route again note space yes harness
+                  dry_run dir model keep shell continue remote_control no_remote_control event route
+                  again note space yes harness
                 ],
                 fields: nil
               },
@@ -78,8 +79,8 @@ module Anfs
           :age, :coordinator, :harness, :host, :job, :model, :name, :org, :reason, :route,
           :session, :since, :space, :spent, :spent_usd, :state, :status, :approvals, :attempt,
           :command, :cwd, :ended, :event, :event_record, :events, :files, :held, :land, :landed,
-          :pid, :redispatch, :repos, :space_id, :started, :submitted, :summary, :dir, :keep,
-          :shell, :continue, :again, :note
+          :pid, :redispatch, :remote_control, :remote_control_name, :repos, :space_id, :started,
+          :submitted, :summary, :dir, :keep, :shell, :continue, :no_remote_control, :again, :note
         )
 
         # Join a session at your terminal (a space: its coordinator's) (agm.session.attach)

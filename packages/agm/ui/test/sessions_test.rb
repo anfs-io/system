@@ -122,23 +122,22 @@ class AgmSessionsTest < PluginTest
     assert_has body, 'value="h1"', ">Start<"
   end
 
-  # (the view itself: the SDK's typed agm.session.show carries remote_control from its next build,
-  # anfs-ts6zw; until then the route's session has none, and the page says nothing of it)
-  test "a session's page says Remote Control is on, and its name; off: nothing said" do
+  # (the SDK's typed agm.session.show carries remote_control and its name: anfs-ts6zw, rugby-remote)
+  test "a session's page says Remote Control is on, and its name" do
+    key = ["agm.session.show", { "session" => "mktid12345-aaaa" }]
+    fixtures[key] = fixtures[key].merge("remote_control" => true, "remote_control_name" => "mine-marketing")
     get "/mine/marketing/sessions/mktid12345-aaaa"
 
+    assert_predicate last_response, :ok?
+    assert_has body, "Remote Control is on: open it from your phone or the web as", "<strong>mine-marketing</strong>"
+  end
+
+  test "a session's page with Remote Control off says nothing of it" do
+    get "/mine/marketing/sessions/mktid12345-aaaa"
+
+    assert_predicate last_response, :ok?
+    assert_has body, "Agent 1"
     refute_includes body, "Remote Control is on"
-    show = fixture("session-show-marketing-1.json").merge("remote_control" => true,
-                                                          "remote_control_name" => "mine-marketing", "age" => "4m")
-    session = AgmUi.row(show, AgmUi::Session)
-    html = Views::Sessions::Show.new(space: "mine/marketing", name: "mktid12345-aaaa", session:,
-                                     titles: { "h1" => "Harness One" }, result: nil).call
-
-    assert_has html, "Remote Control is on: open it from your phone or the web as", "<strong>mine-marketing</strong>"
-    off = AgmUi.row(show.merge("remote_control" => false, "remote_control_name" => nil), AgmUi::Session)
-
-    refute_includes Views::Sessions::Show.new(space: "mine/marketing", name: "mktid12345-aaaa", session: off,
-                                              titles: {}, result: nil).call, "Remote Control is on"
   end
 
   test "a space's sessions: its own and those under it, by number, harness, status in plain words; no headless" do

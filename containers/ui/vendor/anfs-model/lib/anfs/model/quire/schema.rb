@@ -52,9 +52,12 @@ module Anfs
           def macro = many ? :has_many_by_ids : :belongs_to
         end
 
-        # kinds: x-quire-kinds, the kinds of the type that have the field (nil: every kind)
+        # kinds: x-quire-kinds, the kinds of the type that have the field (nil: every kind); inherit:
+        # x-quire-inherit, the field through which a record with no value of its own takes the
+        # value of the record it names, up the chain (crag Q2: a subtask's epic; nil: none)
         Field = Struct.new(:name, :type, :item_type, :enum, :const, :pattern, :format, :minimum, :maximum,
-                           :min_length, :max_length, :items, :one_of, :association, :kinds, keyword_init: true) do
+                           :min_length, :max_length, :items, :one_of, :association, :kinds, :inherit,
+                           keyword_init: true) do
           def many? = type == "array"
           def on?(kind) = kinds.nil? || kinds.include?(kind.to_s)
           def date? = format == "date"
@@ -64,11 +67,20 @@ module Anfs
         # A kind of record the schema describes: its name (item), plural (items), key (id),
         # fields, required ones, the type's lists (kinds, states), each state's category, and the
         # store's model over it (validates: its quire.yml's item.validates, as the tool applies
-        # it: {field => {presence, inclusion, format, length, if, unless}}; crag Q15)
+        # it: {field => {presence, inclusion, format, length, if, unless}}; crag Q15), and its kinds'
+        # capabilities (the type's capabilities, crag Q10: {"rollup" => {"kinds", "under"}})
         Kind = Struct.new(:name, :plural, :key, :fields, :required, :kinds, :states, :categories, :validates,
-                          keyword_init: true) do
+                          :capabilities, keyword_init: true) do
           def field(name) = fields[name.to_s]
           def category(state) = categories[state.to_s]
+
+          # The kinds of the type with a capability (rollup: epic), and that capability's fields
+          def capable_kinds(capability) = Array(capabilities.dig(capability.to_s, "kinds")).map(&:to_s)
+          def capability_fields(capability, key) = Array(capabilities.dig(capability.to_s, key.to_s)).map(&:to_s)
+          def capable?(capability, record_kind) = capable_kinds(capability).include?(record_kind.to_s)
+
+          # The first state of a category (done: what a derived done shows)
+          def first_state(category) = states.find { categories[it] == category.to_s }
           def associations = fields.values.filter_map(&:association)
           def key_order = fields.keys
           def discriminator = fields["type"]&.const
@@ -121,7 +133,7 @@ module Anfs
                    required: doc.fetch("required", []), kinds: Array(type["kinds"]),
                    states: states.filter_map { it["name"] },
                    categories: states.to_h { [it["name"].to_s, it["category"]] }.compact,
-                   validates: validates_of(name, fields, type["validates"]))
+                   validates: validates_of(name, fields, type["validates"]), capabilities: capabilities_of(type))
         end
 
         def build_field(owner, name, prop)
@@ -135,7 +147,7 @@ module Anfs
                     min_length: prop["minLength"], max_length: prop["maxLength"], items: items,
                     one_of: prop["oneOf"]&.map { deep_resolve(it) },
                     association: decl && association(owner, name, prop, decl),
-                    kinds: prop["x-quire-kinds"]&.map(&:to_s))
+                    kinds: prop["x-quire-kinds"]&.map(&:to_s), inherit: decl_inherit(prop))
         end
 
         # The store's validates (its quire.yml's, the tool's type gives it checked): each a field of
@@ -150,6 +162,17 @@ module Anfs
 
             [name.to_s, rule]
           end
+        end
+
+        # The type's capabilities (crag Q10), string keys: {"rollup" => {"kinds" => [...], "under" => [...]}}
+        def capabilities_of(type)
+          (type["capabilities"] || {}).to_h.to_h { |k, v| [k.to_s, v.to_h.transform_keys(&:to_s)] }
+        end
+
+        # x-quire-inherit: the field it inherits through (a field name), nil none
+        def decl_inherit(prop)
+          v = prop["x-quire-inherit"]
+          v.is_a?(String) && !v.empty? ? v : nil
         end
 
         # A const, or the type's one value (type: enum [item])

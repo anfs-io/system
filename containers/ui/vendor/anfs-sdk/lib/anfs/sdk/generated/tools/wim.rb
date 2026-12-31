@@ -203,12 +203,13 @@ module Anfs
           # The result of wim.item.list: a row with the fields blocked (Boolean, nil), blocked_by_ids
           # (Array<String>), blocks (Array<String>), branches (Array<String>), closed_at (String, nil), commits
           # (Array<String>), created_at (String, nil), depth (Numeric, nil), done_tasks_count (Numeric, nil),
-          # epic_id (String, nil), id (String, nil), kind (String, nil), merged (Numeric, nil), name (String,
-          # nil), needs (String, nil), needs_at (Numeric, nil), needs_line (String, nil), parent_id (String,
-          # nil), path (String, nil), priority (Numeric, nil), progress (String, nil), repo_names
-          # (Array<String>), state (String, nil), store (String, nil), tags (Array<String>), tasks_count
-          # (Numeric, nil), title (String, nil), unblocks_count (Numeric, nil), unit_id (String, nil), unmerged
-          # (Numeric, nil), url (String, nil), version (String, nil).
+          # effective_epic_id (String, nil), epic_id (String, nil), id (String, nil), kind (String, nil), merged
+          # (Numeric, nil), name (String, nil), needs (String, nil), needs_at (Numeric, nil), needs_line
+          # (String, nil), parent_id (String, nil), path (String, nil), priority (Numeric, nil), progress
+          # (String, nil), repo_names (Array<String>), rollup_count (Numeric, nil), rollup_done_count (Numeric,
+          # nil), state (String, nil), store (String, nil), tags (Array<String>), tasks_count (Numeric, nil),
+          # title (String, nil), unblocks_count (Numeric, nil), unit_id (String, nil), unmerged (Numeric, nil),
+          # url (String, nil), version (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             blocked: nil,
             blocked_by_ids: :array,
@@ -219,6 +220,7 @@ module Anfs
             created_at: nil,
             depth: nil,
             done_tasks_count: nil,
+            effective_epic_id: nil,
             epic_id: nil,
             id: nil,
             kind: nil,
@@ -232,6 +234,8 @@ module Anfs
             priority: nil,
             progress: nil,
             repo_names: :array,
+            rollup_count: nil,
+            rollup_done_count: nil,
             state: nil,
             store: nil,
             tags: :array,
@@ -249,13 +253,14 @@ module Anfs
           # (String, nil), branches (Array<String>), catalog (String, nil), children (Array<String>), closed_at
           # (String, nil), commit_log (Array<Hash>), commits (Array<String>), created_at (String, nil),
           # decision_ids (Array<String>), decision_makers (String, nil), depth (Numeric, nil), description
-          # (String, nil), documents (Array<Hash>), done_tasks_count (Numeric, nil), epic_id (String, nil),
-          # features (Array<Hash>), fields (Hash), files (Array<String>), frozen (Boolean, nil), generated
-          # (String, nil), id (String, nil), items (Array<String>), justifies (Array<String>), kind (String,
-          # nil), linked_from (Array<String>), links_to (Array<String>), merged (Numeric, nil), name (String,
-          # nil), needs (String, nil), needs_at (Numeric, nil), needs_line (String, nil), parent_id (String,
-          # nil), path (String, nil), priority (Numeric, nil), progress (String, nil), refs (Array<Hash>),
-          # repo_names (Array<String>), sections (Hash), state (String, nil), status (String, nil),
+          # (String, nil), documents (Array<Hash>), done_tasks_count (Numeric, nil), effective_epic_id (String,
+          # nil), epic_id (String, nil), features (Array<Hash>), fields (Hash), files (Array<String>), frozen
+          # (Boolean, nil), generated (String, nil), id (String, nil), items (Array<String>), justifies
+          # (Array<String>), kind (String, nil), linked_from (Array<String>), links_to (Array<String>), merged
+          # (Numeric, nil), name (String, nil), needs (String, nil), needs_at (Numeric, nil), needs_line
+          # (String, nil), parent_id (String, nil), path (String, nil), priority (Numeric, nil), progress
+          # (String, nil), refs (Array<Hash>), repo_names (Array<String>), rollup_count (Numeric, nil),
+          # rollup_done_count (Numeric, nil), sections (Hash), state (String, nil), status (String, nil),
           # superseded_by (Array<String>), superseded_ids (Array<String>), tags (Array<String>), tasks_count
           # (Numeric, nil), title (String, nil), type (String, nil), unblocks_count (Numeric, nil), unit_id
           # (String, nil), unmerged (Numeric, nil), updated (String, nil), url (String, nil), verified (String,
@@ -335,6 +340,7 @@ module Anfs
               type: nil
             ),
             done_tasks_count: nil,
+            effective_epic_id: nil,
             epic_id: nil,
             features: ::Anfs::SDK::Result.many(
               feature: nil,
@@ -410,6 +416,8 @@ module Anfs
               via: nil
             ),
             repo_names: :array,
+            rollup_count: nil,
+            rollup_done_count: nil,
             sections: nil,
             state: nil,
             status: nil,
@@ -446,17 +454,15 @@ module Anfs
           # The items of a document store: ITEM NAME KIND STATE PROGRESS UNIT TITLE
           #
           # The store is DIR, --store's or --space's, else the current directory's (FORMAT.md).
-          # NAME is the word it is said by (FORMAT.md 2.4). STATE is written (draft, ready,
-          # done, dropped; the store's quire.yml's); PROGRESS is what git says, from the store's repos (the
-          # item's
-          # repo_names:, else its space's tree): active (a branch named for it, or its Dsm-Item
-          # commits not merged), merged (all on a default branch), - (nothing). Filter by any
-          # key, a comma list each: --state ready,draft --needs person --unit dsm (unit_id),
-          # --epic_id falcon (an epic's items); --sort=priority, --columns. --json has every key (blocked,
-          # depth, unblocks_count
-          # derived from blocked_by_ids and blocks its inverse, FORMAT.md 7.1; url its page in the anfs ui;
-          # version what update --if takes). --up:
-          # the stores above too, nearest first, STORE after ID; --at: as a commit held them.
+          # NAME is the word it is said by (FORMAT.md 2.4). STATE is written; PROGRESS is
+          # what git says (repo_names:, else the space's tree): active, merged, or -;
+          # an epic's are derived from the items under it: PROGRESS n/m done or dropped,
+          # STATE done when all are. Filter by any key, a comma list each: --state
+          # ready,draft --needs person --unit dsm, --epic_id falcon (an epic's items, its
+          # subtasks' too: effective_epic_id); --sort=priority, --columns. --json has every
+          # key (blocked, depth, unblocks_count, blocks: FORMAT.md 7.1; url; rollup_count,
+          # rollup_done_count; version, update --if's). --up: the stores above too, STORE
+          # after ID; --at: as a commit held them.
           #
           # Method wim.item.list (wim list; aliases: ls). Grant: read. Package: anfs/wim.
           # Experimental: it may change or go in any release.
@@ -513,6 +519,12 @@ module Anfs
           # @param epic_id [String, Array<String>] Only the rows whose epic_id matches: globs (--epic_id=GLOBS)
           # @param parent_id [String, Array<String>] Only the rows whose parent_id matches: globs
           #   (--parent_id=GLOBS)
+          # @param effective_epic_id [String, Array<String>] Only the rows whose effective_epic_id matches:
+          #   globs (--effective_epic_id=GLOBS)
+          # @param rollup_count [String, Array<String>] Only the rows whose rollup_count matches: globs
+          #   (--rollup_count=GLOBS)
+          # @param rollup_done_count [String, Array<String>] Only the rows whose rollup_done_count matches:
+          #   globs (--rollup_done_count=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -564,6 +576,9 @@ module Anfs
             version: nil,
             epic_id: nil,
             parent_id: nil,
+            effective_epic_id: nil,
+            rollup_count: nil,
+            rollup_done_count: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -611,6 +626,9 @@ module Anfs
               "version" => version,
               "epic_id" => epic_id,
               "parent_id" => parent_id,
+              "effective_epic_id" => effective_epic_id,
+              "rollup_count" => rollup_count,
+              "rollup_done_count" => rollup_done_count,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -639,8 +657,12 @@ module Anfs
           # names, backlinks: what names it (dsm record show's, FORMAT.md 2.11).
           # version: an item's file's blob, what update --if takes. An item's epic_id
           # and parent_id are its epic and parent (Epic:, Parent: with their names and
-          # titles); an epic's items are those naming it in epic_id, an item's children
-          # those naming it in parent_id.
+          # titles); one with no epic_id inherits its parent's (Epic: ... from its
+          # parent; effective_epic_id, never written); an epic's items are those naming
+          # it in epic_id, an item's children those naming it in parent_id. An epic
+          # (the rollup capability, Quire's) shows its progress n/m, the items under it
+          # (through epic_id, inherited, and its child epics) done or dropped of all
+          # (rollup_count, rollup_done_count), and is done when they all are.
           #
           # Method wim.item.show (wim show). Grant: read. Package: anfs/wim.
           # Experimental: it may change or go in any release.
@@ -749,26 +771,23 @@ module Anfs
             _call("wim.item.create", params, &)
           end
 
-          # Change an item's state, priority, unit_id, blocked_by_ids or more
+          # Change an item's state, kind, title, priority, unit_id or more
           #
-          # Each FIELD=VALUE in one write and one commit (git commit --only) with
-          # Dsm-Item: <id>. state is the store's (draft, ready, done, dropped; quire.yml's
-          # and its moves): it writes closed_at: (done, dropped: the time; taken out
-          # otherwise) and a line in its ## Log (the time, who, --note); done is refused
-          # while the item's commits are on a branch not merged (it names the branch),
-          # and warned of when no commit in the space's repos names it yet. priority 0
-          # (highest) to 4; unit_id a unit's id; blocked_by_ids item ids, comma-separated
-          # (each an item); needs person (its **Needs the person:** marker is the body's),
-          # empty when the step is taken; tags comma-separated words; name the word it is
-          # said by (FORMAT.md 2.4; never another item's); epic_id an epic, by id or name
-          # (not on an epic); parent_id an item of its own kind (never a cycle). An empty
-          # value, or -, takes the field out; what the store's quire.yml validates is
-          # refused (1). A closed item made active again keeps its name (one with none
-          # is given a word). Its unit's list is rewritten (both when unit_id changes).
-          # --if VERSION: refused (75), nothing written, when the item is no longer at
-          # the version it was read at (show's and list's version).
-          # --json: {id, path, field, from, to, commit, units, fields} (field, from,
-          # to: the first change's). A refused value's error names its field.
+          # Each FIELD=VALUE in one write and one commit with Dsm-Item: <id>. state is
+          # the store's (quire.yml's, its moves): closed_at: and a line in its ## Log
+          # (who, --note); done refused while its commits are on a branch not merged,
+          # warned of when none names it; an epic's done is derived (refused). kind by
+          # the new kind's rules from Quire's schema (a field it cannot have, its
+          # parent_id, the items naming it: refused, naming them; give field=- with it),
+          # logged. title one line of at most 100: the heading that was it follows, its
+          # file renamed by the store's place in the same commit. priority 0 to 4;
+          # unit_id a unit; blocked_by_ids items, comma-separated; needs person, or
+          # empty; tags words; name (FORMAT.md 2.4); epic_id an epic (id or name);
+          # parent_id its own kind (never a cycle; a subtask inherits its epic). Empty,
+          # or -, takes a field out; what quire.yml validates is refused (1). Made active
+          # again it keeps its name. Its unit's list is rewritten. --if VERSION: 75,
+          # nothing written, when the item moved since. --json: {id, path, field, from,
+          # to, commit, units, fields}. A refused value's error names its field.
           #
           # Method wim.item.update (wim update; aliases: set). Grant: write. Package: anfs/wim.
           # Experimental: it may change or go in any release.
@@ -820,6 +839,8 @@ module Anfs
           #
           # Spec (an acceptance line to write), Plan and Tasks go below its body (before
           # its ## Log), nothing removed; a line in its log; its state is not changed.
+          # Its kind becomes plan by update's rule (wim update <id> kind=plan: refused as
+          # it is); another kind is update's (kind=).
           # One commit, as update's. A feature catalog's row (crm#deal-outcome) becomes a
           # plan item: the feature its title, What its Spec, the row's priority, area
           # and Deferred, its name a word; the row's Item cell then names it.

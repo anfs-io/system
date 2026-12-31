@@ -1413,8 +1413,11 @@ module Anfs
           # --body-from: its body (below the front matter). --if BLOB: refused (75)
           # when its file is no longer that blob (what was read is stale). Its name
           # made right by its type's rule (one another record has refused, 73; an
-          # empty one given a word). Written, not committed: dsm record commit, or
-          # --commit. --json: id, type, name, path, blob, commit, changed.
+          # empty one given a word). A title changed renames its file by its type's
+          # place: (the new title's slug, in its directory; one there already refused,
+          # 73), the old path's deletion in its commit. Written, not committed: dsm
+          # record commit, or --commit. --json: id, type, name, path, blob, commit,
+          # changed, moved_from (the old path, when renamed).
           #
           # Method dsm.record.update (dsm update; aliases: set). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.

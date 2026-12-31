@@ -18,7 +18,8 @@ module Anfs
                   id name kind state progress unit_id title path needs needs_line needs_at
                   blocked_by_ids blocks created_at closed_at priority tags repo_names merged
                   unmerged branches commits done_tasks_count tasks_count url blocked depth
-                  unblocks_count version epic_id parent_id
+                  unblocks_count version epic_id parent_id effective_epic_id rollup_count
+                  rollup_done_count
                 ],
                 options: %w[
                   unblocked blocked_by up at store space sort columns limit after offset dir
@@ -52,14 +53,14 @@ module Anfs
 
         attributes(
           :blocked, :blocked_by_ids, :blocks, :branches, :closed_at, :commits, :created_at,
-          :depth, :done_tasks_count, :epic_id, :id, :kind, :merged, :name, :needs, :needs_at,
-          :needs_line, :parent_id, :path, :priority, :progress, :repo_names, :state, :store,
-          :tags, :tasks_count, :title, :unblocks_count, :unit_id, :unmerged, :url, :version,
-          :attached_to, :backlinks, :body, :catalog, :children, :commit_log, :decision_ids,
-          :decision_makers, :description, :documents, :features, :fields, :files, :frozen,
-          :generated, :items, :justifies, :linked_from, :links_to, :refs, :sections, :status,
-          :superseded_by, :superseded_ids, :type, :updated, :verified, :unit, :blocked_by,
-          :message, :trailer, :source
+          :depth, :done_tasks_count, :effective_epic_id, :epic_id, :id, :kind, :merged, :name,
+          :needs, :needs_at, :needs_line, :parent_id, :path, :priority, :progress, :repo_names,
+          :rollup_count, :rollup_done_count, :state, :store, :tags, :tasks_count, :title,
+          :unblocks_count, :unit_id, :unmerged, :url, :version, :attached_to, :backlinks, :body,
+          :catalog, :children, :commit_log, :decision_ids, :decision_makers, :description,
+          :documents, :features, :fields, :files, :frozen, :generated, :items, :justifies,
+          :linked_from, :links_to, :refs, :sections, :status, :superseded_by, :superseded_ids,
+          :type, :updated, :verified, :unit, :blocked_by, :message, :trailer, :source
         )
 
         # Make an item a plan: kind plan, and the plan's sections it lacks (wim.item.promote)

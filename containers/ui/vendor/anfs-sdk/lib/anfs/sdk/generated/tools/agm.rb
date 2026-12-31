@@ -108,8 +108,9 @@ module Anfs
         # (ANFS_AGM_INSTRUCTIONS, linked where each harness reads its user instructions; a
         # file of yours there is left, said), the skills (psm apply: the user scope;
         # wsm skill install: each installed space's), the spaces' MCP servers (wsm mcp
-        # sync, to each harness's adapter) and each adapter's hooks. -n says what it
-        # would do (agm installation validate's rows)
+        # sync, to each harness's adapter) and each adapter's hooks, with what it sets
+        # up for your phone (ANFS_AGM_REMOTE). -n says what it would do (agm
+        # installation validate's rows)
         #
         # Method agm.apply (agm apply). Grant: write. Package: anfs/agm.
         # Experimental: it may change or go in any release.
@@ -175,7 +176,9 @@ module Anfs
 
           # The result of agm.harness.check: a row with the fields detail (String, nil), fix (String, nil),
           # harness (String, nil), login (Boolean, nil), package (String, nil), priority (Numeric, nil), ready
-          # (Boolean, nil), status (String, nil), title (String, nil).
+          # (Boolean, nil), remote_control (Boolean, nil), remote_control_default (Boolean, nil),
+          # remote_control_help (String, nil), remote_control_name (String, nil), remote_control_title (String,
+          # nil), status (String, nil), title (String, nil).
           CheckResult = ::Anfs::SDK::Result.define(
             detail: nil,
             fix: nil,
@@ -184,6 +187,11 @@ module Anfs
             package: nil,
             priority: nil,
             ready: nil,
+            remote_control: nil,
+            remote_control_default: nil,
+            remote_control_help: nil,
+            remote_control_name: nil,
+            remote_control_title: nil,
             status: nil,
             title: nil
           )
@@ -311,11 +319,17 @@ module Anfs
           # agm harness login, where it has a sign-in) or no-host (no session host to
           # run it in). DETAIL says it in plain words, for a person with no terminal;
           # --json's fix is the command that puts it right, login whether agm harness
-          # login can. The ui's Launch agent reads it
+          # login can; remote_control whether it declares Remote Control (its title and
+          # help the words a person reads), remote_control_default whether agm session
+          # create turns it on for a session of it at the space's root now (it would take
+          # the coordinator), remote_control_name its name there. The ui's Launch agent
+          # reads it
           #
           # Method agm.harness.check (agm harness check). Grant: read. Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
+          # @param space [String, Numeric] The space a session would start in (default: ANFS_SPACE, else the
+          #   directory's) (space)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param harness [String, Array<String>] Only the rows whose harness matches: globs (--harness=GLOBS)
           # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
@@ -327,6 +341,16 @@ module Anfs
           # @param package [String, Array<String>] Only the rows whose package matches: globs (--package=GLOBS)
           # @param priority [String, Array<String>] Only the rows whose priority matches: globs
           #   (--priority=GLOBS)
+          # @param remote_control [String, Array<String>] Only the rows whose remote_control matches: globs
+          #   (--remote_control=GLOBS)
+          # @param remote_control_default [String, Array<String>] Only the rows whose remote_control_default
+          #   matches: globs (--remote_control_default=GLOBS)
+          # @param remote_control_name [String, Array<String>] Only the rows whose remote_control_name matches:
+          #   globs (--remote_control_name=GLOBS)
+          # @param remote_control_title [String, Array<String>] Only the rows whose remote_control_title
+          #   matches: globs (--remote_control_title=GLOBS)
+          # @param remote_control_help [String, Array<String>] Only the rows whose remote_control_help matches:
+          #   globs (--remote_control_help=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -340,6 +364,7 @@ module Anfs
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def check(
+            space: nil,
             yes: nil,
             harness: nil,
             status: nil,
@@ -350,6 +375,11 @@ module Anfs
             fix: nil,
             package: nil,
             priority: nil,
+            remote_control: nil,
+            remote_control_default: nil,
+            remote_control_name: nil,
+            remote_control_title: nil,
+            remote_control_help: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -359,6 +389,7 @@ module Anfs
             &
           )
             params = {
+              "space" => space,
               "yes" => yes,
               "harness" => harness,
               "status" => status,
@@ -369,6 +400,11 @@ module Anfs
               "fix" => fix,
               "package" => package,
               "priority" => priority,
+              "remote_control" => remote_control,
+              "remote_control_default" => remote_control_default,
+              "remote_control_name" => remote_control_name,
+              "remote_control_title" => remote_control_title,
+              "remote_control_help" => remote_control_help,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -443,9 +479,10 @@ module Anfs
           # nil), event (String, nil), event_record (String, nil), events (String, nil), files (String, nil),
           # harness (String, nil), held (String, nil), host (String, nil), job (String, nil), land (String,
           # nil), landed (Array<String>), model (String, nil), name (String, nil), pid (String, nil), redispatch
-          # (String, nil), repos (Array<String>), route (String, nil), session (String, nil), since (String,
-          # nil), space (String, nil), space_id (String, nil), spent (String, nil), started (String, nil),
-          # status (String, nil), submitted (String, nil), summary (String, nil).
+          # (String, nil), remote_control (Boolean, nil), remote_control_name (String, nil), repos
+          # (Array<String>), route (String, nil), session (String, nil), since (String, nil), space (String,
+          # nil), space_id (String, nil), spent (String, nil), started (String, nil), status (String, nil),
+          # submitted (String, nil), summary (String, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             approvals: :array,
             attempt: nil,
@@ -467,6 +504,8 @@ module Anfs
             name: nil,
             pid: nil,
             redispatch: nil,
+            remote_control: nil,
+            remote_control_name: nil,
             repos: :array,
             route: nil,
             session: nil,
@@ -597,7 +636,8 @@ module Anfs
           # One session: its space, harness, host, status and whether it holds its coordinator
           #
           # A session (its friendly name or the host's): its space, harness, host,
-          # status, and whether it holds its space's coordinator. A headless one (its id
+          # status, whether it holds its space's coordinator, and its Remote Control (on,
+          # and its name: agm help harnesses). A headless one (its id
           # or the id's last 8): its record, the event and route that started it, its
           # command line, its job, what it cost, its landing. A space's coordinator is agm
           # coordinator show <space>. Exit 0 when found, 1 not
@@ -684,7 +724,8 @@ module Anfs
           # (when given; --model also goes to the harness), numbered in its space.
           # Refused outside an organisation's spaces. It is not the coordinator unless it
           # claims it (agm coordinator claim). Its environment is the host's (your login
-          # shell's). anfs/herdr's hc template runs this for `hc run claude`.
+          # shell's). anfs/herdr's hc template runs this for `hc run claude`. Remote
+          # Control: agm help harnesses
           #
           # --event ID: a headless session for an event of the log after all (a route
           # did not start one, or a second try): what the routes would do with it, then a
@@ -692,23 +733,24 @@ module Anfs
           # job. It skips stale, rate and loop. Refused by anfsd: a disabled route, a
           # space whose dispatcher is none, an event the route handled (unless --again)
           # or has a headless session of not ended; refused in a headless session
-          # (ANFS_RUN). -n prints the plan and starts nothing
+          # (ANFS_RUN)
           #
           # Method agm.session.create (agm session create; aliases: new). Grant: write. Package: anfs/agm.
           # Experimental: it may change or go in any release.
           #
-          # @param dry_run [Boolean] Print the plan (with --event: the routes'); start nothing
+          # @param dry_run [Boolean] Print the plan (--event: the routes'); start nothing
           # @param dir [String, Numeric] The session's directory (default: the current one) (dir)
           # @param model [String, Numeric] Its model: the harness's --model, and its label (model)
-          # @param keep [Boolean] The host keeps it after its stop (herdr: a shell in its folder)
-          # @param shell [Boolean] Through your interactive login shell ($SHELL -lic), so its wrappers apply (a
-          #   harness's keys)
+          # @param keep [Boolean] The host keeps it after its stop (herdr: a shell)
+          # @param shell [Boolean] Through your login shell ($SHELL -lic), wrappers too
           # @param continue [Boolean] Resume the last conversation in its directory
+          # @param remote_control [Boolean] Remote Control on (default: the coordinator's)
+          # @param no_remote_control [Boolean] Remote Control off, the coordinator's too
           # @param event [String, Numeric] A headless session for this event of the log (its id) (id)
           # @param route [String, Numeric] With --event: only this route of the event's space (name)
           # @param again [Boolean] With --event: also when its route handled it already
           # @param note [String, Numeric] With --event: appended to the session's brief (text)
-          # @param space [String, Numeric] The session's space (default: ANFS_SPACE, else --dir's) (space)
+          # @param space [String, Numeric] Its space (default: ANFS_SPACE, else --dir's) (space)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param harness [String, Numeric] (the argument [harness]; harness)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -721,6 +763,8 @@ module Anfs
             keep: nil,
             shell: nil,
             continue: nil,
+            remote_control: nil,
+            no_remote_control: nil,
             event: nil,
             route: nil,
             again: nil,
@@ -737,6 +781,8 @@ module Anfs
               "keep" => keep,
               "shell" => shell,
               "continue" => continue,
+              "remote_control" => remote_control,
+              "no_remote_control" => no_remote_control,
               "event" => event,
               "route" => route,
               "again" => again,
@@ -912,9 +958,9 @@ module Anfs
         class Coordinator < ::Anfs::SDK::Tool
           # The result of agm.coordinator.show: the object with the fields claim (String, nil), coordinator
           # (String, nil), harness (String, nil), harness_from (String, nil), holder_session (String, nil), kind
-          # (String, nil), listener (String, nil), pid (String, nil), renewed (String, nil), session (String,
-          # nil), since (String, nil), space (String, nil), space_id (String, nil), status (String, nil), ttl
-          # (Numeric, nil), work_ttl (Numeric, nil).
+          # (String, nil), listener (String, nil), pid (String, nil), remote_control_name (String, nil), renewed
+          # (String, nil), session (String, nil), since (String, nil), space (String, nil), space_id (String,
+          # nil), status (String, nil), ttl (Numeric, nil), work_ttl (Numeric, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             claim: nil,
             coordinator: nil,
@@ -924,6 +970,7 @@ module Anfs
             kind: nil,
             listener: nil,
             pid: nil,
+            remote_control_name: nil,
             renewed: nil,
             session: nil,
             since: nil,
@@ -940,7 +987,8 @@ module Anfs
           # coordinator (the cascade: agm help coordinators) and its lease
           # (lib/anfs/lease.sh): the holder (an actor), its status (listening, working:
           # live; free, expired, dead: takeable), the session holding it when agm started
-          # that one, since and renewed. Exit 0 when its coordinator is live, 1 not
+          # that one, since and renewed; remote_control_name the name its Remote Control
+          # takes (agm help harnesses). Exit 0 when its coordinator is live, 1 not
           #
           # Method agm.coordinator.show (agm coordinator show). Grant: read. Package: anfs/agm.
           # Experimental: it may change or go in any release.

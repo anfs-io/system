@@ -21,6 +21,7 @@ module Anfs
         include ActiveModel::Dirty
         include GlobalID::Identification
         include StrictLoading
+        include Declared
 
         class << self
           attr_accessor :kind, :registry, :reflections, :field_names, :field_aliases, :scopes, :reader,
@@ -145,6 +146,10 @@ module Anfs
           # a field not read is not changed: nothing to validate, and no call; but one the store's
           # model validates (its quire.yml's validates: presence of a field never read) is read
           return nil if unread?(name) && !self.class.kind.validates.key?(name)
+
+          # a field that inherits (x-quire-inherit), none of its own: the value it inherits (a
+          # subtask's epic is present)
+          return inherited_value(name) if self[name].blank? && self.class.kind.field(name)&.inherit
 
           self[name]
         end

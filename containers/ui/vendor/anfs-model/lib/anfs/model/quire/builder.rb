@@ -73,7 +73,14 @@ module Anfs
           klass.define_method(:schema_types) { SchemaCheck.types(self) }
           klass.define_method(:schema_references) { SchemaCheck.references(self) }
           klass.validate :schema_types, :schema_references
+          define_declared_validations(klass, kind)
+        end
+
+        # The store's model (its quire.yml's validates) and the type's capabilities' (rollup: a
+        # done never set)
+        def define_declared_validations(klass, kind)
           kind.validates.each { |name, rule| StoreValidations.define(klass, kind, kind.field(name), rule) }
+          klass.validate :rollup_state if kind.capable_kinds("rollup").any?
         end
 
         def field_validations(klass, field)
