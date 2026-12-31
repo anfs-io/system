@@ -11,4 +11,3 @@ packages/wsm/home/.local/bin/wsm:wsm:handout anfs-860hm # wsm ls --json's file (
 packages/hrm/home/.local/bin/hrm:hrm:handout anfs-860hm # seat list's file is the space's space.yml (wsm's): goes with wsm's file (Q10)
 packages/cxm/home/.local/bin/cxm:cxm:handout anfs-860hm # record list's file is a context document's (a record's path, to be named path): Q10
 packages/dsm/home/.local/bin/dsm:dsm:handout anfs-860hm # store list's and show's file is the store's space's space.yml (wsm's; rsm reads it): goes with wsm's file (Q10)
-packages/wim/home/.local/bin/wim:wim:handout anfs-860hm # feature list's file is a unit's catalog (a record's path, to be named path): Q10
