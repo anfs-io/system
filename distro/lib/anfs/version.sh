@@ -80,3 +80,17 @@ anfs_installed_version() {
   REPLY=""
   [[ ! -f "$prefix/lib/anfs/VERSION" ]] || IFS= read -r REPLY < "$prefix/lib/anfs/VERSION" || true
 }
+
+# Whether anfs runs from a checkout (anfs setup --dev; install.sh --dev, the kernel's clone at
+# main) rather than a formula's prefix, into REPLY: "dev, on <branch> at <sha>" (a detached HEAD:
+# "dev, at <sha>"); 1 and REPLY empty for an installed release. <top> is the checkout, by default
+# the library's (_ANFS_LIB_DIR's, distro/lib/anfs in it). anfs --version and anfs validate say it.
+anfs_dev_describe() {
+  local top="${1:-${_ANFS_LIB_DIR%/distro/lib/anfs}}" sha branch
+  REPLY=""
+  [[ -n "$top" && -e "$top/.git" ]] || return 1
+  sha=$(git -C "$top" rev-parse --short HEAD 2>/dev/null) || return 1
+  if branch=$(git -C "$top" symbolic-ref --short -q HEAD 2>/dev/null); then REPLY="dev, on $branch at $sha"
+  else REPLY="dev, at $sha"
+  fi
+}

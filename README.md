@@ -79,6 +79,15 @@ install anfs/agents`, `ppm install anfs/fleet`). Open a new shell when it
 finishes, then `anfs source list` to see the sources, `ppm list` to see what packages are available,
 and `anfs` on its own for the commands.
 
+**Developers and testers: main, not a release.** `--dev` installs none of anfs's formulas: Homebrew
+only for what the door's formulas depend on, the kernel cloned at main into its source path, its
+tools run from the clone (`anfs source pull` brings what is pushed; `anfs --version` says `dev, on
+main at <sha>`); `--fleet` and `--core` as above:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh | bash -s -- --dev
+```
+
 anfs is released as one version (core, anfsd and the event spec together): the formula is the
 release, and `anfs setup` makes the source `anfs/kernel` follow its tag (`ref: v<version>`), so
 the packages match the installed anfs. `brew upgrade` (anfs-core and the door's formula you have)
@@ -216,9 +225,14 @@ repo too.
   mounted: `bash /src/anfs/kernel/install.sh --tap /tap --sources /src`, with `--repo /src/<your
   repo>` too if you have one. Checkouts no list names are not sources: `anfs source create
   <org>/<label> DIR/<org>/<label>`.
-- A machine that develops anfs runs anfs/kernel's checkout instead of the formula: `anfs setup --dev`
-  (anfs/kernel on its default branch, `~/.local/bin/{anfs,ppm}` linked to its `distro/bin`, `ANFS_LIB`
-  set to its `distro/lib/anfs`).
+- A machine that develops anfs runs anfs/kernel's checkout instead of the formula: `install.sh
+  --dev` on a new machine (none of anfs's formulas, no tap: Homebrew only for what the door's
+  formulas depend on, read from the tap; the kernel cloned at main into
+  `~/.local/share/anfs/sources/anfs/kernel`, then its `anfs setup --dev --door <door>`), or `anfs
+  setup --dev` on one with anfs (anfs/kernel on its default branch, `~/.local/bin/{anfs,ppm,stm}`
+  linked to its `distro/bin`, `ANFS_LIB` set to its `distro/lib/anfs`). `anfs --version` and `anfs
+  validate` then say `dev, on main at <sha>`; `anfs implode --all` takes back what the installer
+  added, the prerequisites it brewed too.
 - To read the script before running it, download it, `chmod +x` it and run it — the one-liners
   above are a convenience, not a requirement.
 

@@ -501,7 +501,9 @@ anfs/updater, anfs/updates: every door's), your repo (--repo URL), the
 other sources, then the toolkit (stm install system) and what --install
 names. --dev makes this a developer's machine: ~/.local/bin/
 {anfs,ppm,stm} and ANFS_LIB are the core checkout's distro/, so a pull
-of core is live. Writes nothing into your shell's config.
+of core is live (install.sh --dev runs it from the kernel's clone at
+main). --door takes one door's layer (a checkout has every one's).
+Writes nothing into your shell's config.
 
 Your steps, at a terminal or with -y (without either, the install only):
 those of the profile onboard-full's packages (your name, an ssh key,
@@ -516,6 +518,7 @@ first, so a rerun does only what is missing. --steps, a step named,
   --opt "--as NAME: --repo's organisation name (default: its GitHub owner, or its directory's name); the name its organization.yml declares" \
   --opt "--base: Only core and its base packages: no other source, no toolkit, no steps" \
   --opt "--dev: Run core's checkout: its distro/ commands and library (ANFS_LIB)" \
+  --opt "--door NAME: Only that door's layer: agents, fleet, or core (none); default: every layer installed (a checkout: all)" \
   --opt "--steps: Only the steps: the install is done" \
   --opt "--check: Only report each step's state (exit 1: one is to do)" \
   --opt "-n --dry-run: Say what applying the steps would do; do nothing" \
@@ -685,7 +688,11 @@ cmd_validate() {
       printf '%s\t%s\n' "$t" "$f"
     done < <(ppm_installed_bins)
   )
-  anfs_validate_end "anfs validate"
+  # its summary says what anfs runs from when a checkout (anfs setup --dev): which commit
+  declare -F anfs_dev_describe >/dev/null || source "$_ANFS_LIB_DIR/version.sh"
+  if anfs_dev_describe; then anfs_validate_end "anfs validate ($REPLY)"
+  else anfs_validate_end "anfs validate"
+  fi
 }
 
 # anfs source validate [dir...]: core's rules of a repository as a whole, on each checkout's work
@@ -815,6 +822,20 @@ cli_validate_installed() {
   if (( $# == 0 )); then
     declare -F anfs_migrate_layout_rows >/dev/null || source "$_ANFS_LIB_DIR/migrate.sh"
     anfs_migrate_layout_rows
+    _anfs_install_row
+  fi
+}
+
+# The row of what this anfs runs from: a checkout (setup --dev, install.sh --dev: "dev, on main at
+# <sha>") or a release's prefix (Homebrew's keg)
+_anfs_install_row() {
+  local top="${_ANFS_LIB_DIR%/distro/lib/anfs}"
+  declare -F anfs_dev_describe >/dev/null || source "$_ANFS_LIB_DIR/version.sh"
+  if anfs_dev_describe "$top"; then
+    anfs_finding anfs install ok "$REPLY: $(anfs_display "$top") (anfs source pull updates it)" file="$top"
+  else
+    anfs_installed_version "${_ANFS_LIB_DIR%/lib/anfs}"
+    anfs_finding anfs install ok "release ${REPLY:-unknown}: $(anfs_display "${_ANFS_LIB_DIR%/lib/anfs}")"
   fi
 }
 
@@ -1359,7 +1380,7 @@ cmd_setup() {
     steps=true
   fi
   if $steps; then
-    for o in sources as base dev; do
+    for o in sources as base dev door; do
       [[ -z "${CLI_OPT[$o]:-}" || "${CLI_OPT[$o]}" == false ]] || cli_usage_err "--$o is the install's: not with the steps only"
     done
   else
@@ -1373,7 +1394,7 @@ cmd_setup() {
     case "${CLI_OPT[install]:-}" in ""|all|ask) ;; *) read -ra pkgs <<< "${CLI_OPT[install]//,/ }" ;; esac
     _ANFS_SETUP_SOURCES="${CLI_OPT[sources]:-${_ANFS_SETUP_SOURCES:-}}" _ANFS_SETUP_REPO="$repo" \
       _ANFS_SETUP_AS="${CLI_OPT[as]:-}" _ANFS_SETUP_BASE="${CLI_OPT[base]:-false}" _ANFS_SETUP_DEV="${CLI_OPT[dev]:-false}" \
-      anfs_setup "${pkgs[@]}"
+      _ANFS_SETUP_DOOR="${CLI_OPT[door]:-}" anfs_setup "${pkgs[@]}"
     ! ${CLI_OPT[base]:-false} || return 0
     if ! ${CLI_OPT[yes]:-false} && ! _cli_terminal; then
       anfs_next "anfs setup --steps at a terminal: your steps (your name, an ssh key, GitHub, your repo); --check: their state"

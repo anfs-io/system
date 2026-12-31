@@ -22,4 +22,5 @@ packages/updater/anfs-updater
 packages/core/tests/bash.bats
 packages/core/tests/bash-floor.bats
 packages/core/tests/install-brew.bats
+packages/core/tests/install-dev.bats
 packages/core/tests/path.bats

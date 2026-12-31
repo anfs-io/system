@@ -133,6 +133,21 @@ anfs organization create you --resolve auto --priority 1   # clones github.com/y
 ppm install -f you/core
 ```
 
+## A developer's or tester's machine, on main
+
+To try what is on main before any release, `--dev` installs none of anfs's formulas: Homebrew only
+for what the door's formulas depend on (read from the tap: yq, jq, git, and bash on macOS), the
+kernel cloned at main into its source path, and its tools run from the clone. The door's flags,
+`--repo` and packages work as above:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh | bash -s -- --dev
+```
+
+After a push, `anfs source pull` brings it (a package that changed: `ppm install` it again).
+`anfs --version` and `anfs validate` say `dev, on main at <sha>`. `anfs implode --all`, then the
+same line, starts clean.
+
 ## Several people on one machine
 
 Homebrew has one owner, the first person to run the installer, and only they install or upgrade

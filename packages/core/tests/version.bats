@@ -62,9 +62,24 @@ cmp() {
   IFS= read -r v < "$repo/distro/lib/anfs/VERSION"
   [ "$v" = "$(yq -r .version "$repo/releases/anfs/release.yml")" ]
   [ "$(yq -r '.parts[] | select(.name == "core") | .version_file' "$repo/releases/anfs/release.yml")" = distro/lib/anfs/VERSION ]
-  run "$repo/distro/bin/anfs" --version
+  run env -u ANFS_LIB "$repo/distro/bin/anfs" --version
   [ "$status" -eq 0 ]
-  [ "$output" = "anfs $v" ]
+  # a checkout's: its commit too (anfs setup --dev, install.sh --dev; anfs-qu6ti)
+  [[ "$output" == "anfs $v (dev, "*" at $(git -C "$repo" rev-parse --short HEAD))" ]] || { echo "$output"; false; }
+}
+
+@test "anfs_dev_describe: a checkout says its branch and commit, a detached one its commit; a keg's prefix is no checkout" {
+  local d="$BATS_TEST_TMPDIR/co"
+  git init -q -b main "$d"
+  git -C "$d" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m one
+  anfs_dev_describe "$d"
+  [ "$REPLY" = "dev, on main at $(git -C "$d" rev-parse --short HEAD)" ]
+  git -C "$d" checkout -q --detach
+  anfs_dev_describe "$d"
+  [ "$REPLY" = "dev, at $(git -C "$d" rev-parse --short HEAD)" ]
+  mkdir -p "$BATS_TEST_TMPDIR/keg/lib/anfs"
+  not anfs_dev_describe "$BATS_TEST_TMPDIR/keg"
+  [ -z "$REPLY" ]
 }
 
 @test "anfs_installed_version: <prefix>/lib/anfs/VERSION, the same in a checkout's distro/ as in a keg; a release resource alone is no version" {

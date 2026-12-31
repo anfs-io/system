@@ -97,6 +97,12 @@ bash.bootstrap ok " ]
   for f in $(sed -n 's/^ANFS_BOOTSTRAP_LIBS="\(.*\)"$/\1/p' "$REPO/install.sh"); do
     grep -qx "distro/lib/anfs/$f" "$REAL_LIB/bootstrap.list" || { echo "lib/anfs/$f"; return 1; }
   done
+  # --dev's: the paths register's reader in the set, the register a data file beside it
+  for f in $(sed -n 's/^ANFS_DEV_LIBS="\(.*\)"$/\1/p' "$REPO/install.sh"); do
+    if [[ "$f" == *.sh ]]; then grep -qx "distro/lib/anfs/$f" "$REAL_LIB/bootstrap.list" || { echo "lib/anfs/$f"; return 1; }
+    else [[ -f "$REPO/distro/lib/anfs/$f" ]] || { echo "lib/anfs/$f"; return 1; }
+    fi
+  done
   for f in $(sed -n 's/^PPM_BOOTSTRAP_LIBS="\(.*\)"$/\1/p' "$REPO/install.sh"); do
     grep -qx "distro/lib/ppm/$f" "$REAL_LIB/bootstrap.list" || { echo "lib/ppm/$f"; return 1; }
   done

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # anfs install script: Homebrew, a front door's formula (anfs-agents; anfs-fleet with --fleet;
-# anfs-core alone with --core: each door brings what anfs runs on, anfs-core), then `anfs setup`
+# anfs-core alone with --core: each door brings what anfs runs on, anfs-core), then `anfs setup`;
+# with --dev the kernel at main instead of a formula, for developers and testers
 #
 # BOOTSTRAP SET: this runs under whatever bash started it, which on a vanilla Mac is 3.2, before
 # Homebrew's bash exists. It and the libraries it sources (PPM_BOOTSTRAP_LIBS, ANFS_BOOTSTRAP_LIBS)
@@ -31,14 +32,35 @@
 #   6. Writes nothing into your shell's config (~/.zshrc, ~/.bashrc, ~/.profile: they are yours).
 #      It ends with the line your rc needs, eval "$(anfs shell init <shell>)", unless it has it
 #
-# FILES CREATED: Homebrew's (the door's formula and its dependencies), ~/.local/state/anfs/bootstrap (what this found and
-# added, for anfs implode --all); the rest is anfs setup's (anfs help setup)
+# --dev (anfs-qu6ti): a developer's or tester's machine, on main. Steps 1-3 as above (the
+#   libraries from main, with the paths register and its reader, roots.sh); then, instead of 4 and 5:
+#   4. What anfs runs on, from the tap's formulas, never a list of its own: the door's formula and
+#      the anfs-io/tap formulas it depends on (anfs-core) are read (--tap's checkout, else the tap
+#      on GitHub) for their depends_on, the OS's block (on_macos, on_linux) included; those
+#      Homebrew has not are installed and recorded. None of anfs's formulas is installed, no tap
+#      tapped
+#   5. The kernel (the source anfs/kernel) cloned at main into its source path (the paths
+#      register's: anfs path show source); one there is used as it is (anfs source pull updates
+#      it); --sources DIR's anfs/kernel instead, linked by setup
+#   6. The clone's `anfs setup --dev --door <door>`: ~/.local/bin/{anfs,ppm,stm} and ANFS_LIB are
+#      the clone's distro/, the packages link from the sources' clones, so a pull is live; the
+#      door's layer only (agents by default, --fleet, --core: none); --repo, --as, --sources and
+#      the packages passed on. anfs --version and anfs validate say "dev, on main at <sha>"; anfs
+#      implode --all removes what the record says this added, as for a formula's install
+#
+# FILES CREATED: Homebrew's (the door's formula and its dependencies; --dev: the prerequisites it
+# installed), ~/.local/state/anfs/bootstrap (what this found and added, for anfs implode --all);
+# --dev: the kernel's clone; the rest is anfs setup's (anfs help setup)
 #
 # EXTERNAL FETCHES:
 #   https://raw.githubusercontent.com/anfs-io/system/...                  the bootstrap libraries,
 #                                                                      only when piped
 #   https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh  only when Homebrew is missing
 #   https://github.com/anfs-io/homebrew-tap                             the tap (not with --tap)
+#   https://raw.githubusercontent.com/anfs-io/homebrew-tap/...          --dev: the formulas it reads
+#                                                                      (not with --tap)
+#   https://github.com/anfs-io/system.git                               --dev: the kernel, cloned
+#                                                                      (ANFS_SETUP_CORE_URL)
 #
 # SUDO USAGE:
 #   One password prompt to install missing prerequisites or to create the Homebrew prefix, and
@@ -57,8 +79,12 @@
 #   --sources DIR   local checkouts for the sources, laid out as ~/.local/share/anfs/sources is:
 #                   DIR/<org>/anfs, DIR/<org>/<name> (anfs setup --sources; or set
 #                   _ANFS_INSTALL_SOURCES)
-#   --skip-deps     skip prerequisites and Homebrew's setup (you manage them)
-#   <package...>    packages to install too (or set _ANFS_INSTALL_PACKAGES; none by default)
+#   --dev           the kernel at main, its tools run from the clone, none of anfs's formulas, no tap
+#                   (above; or set _ANFS_INSTALL_DEV=1)
+#   --skip-deps     skip prerequisites and Homebrew's setup (you manage them; --dev: what anfs
+#                   runs on too)
+#   <package...>    packages to install too (or set _ANFS_INSTALL_PACKAGES; none by default;
+#                   --dev: anfs setup --install)
 #
 # Everything runs from main() on the last line, so a partially downloaded script does nothing.
 #
@@ -73,6 +99,10 @@ NC='\033[0m'
 XDG_STATE_HOME=${XDG_STATE_HOME:-$HOME/.local/state}
 ANFS_RAW_URL=https://raw.githubusercontent.com/anfs-io/system/refs/heads/main
 ANFS_TAP=anfs-io/tap
+# --dev: the tap's formulas, read for what anfs runs on (not with --tap), and the kernel's repo,
+# cloned at main (anfs setup's ANFS_SETUP_CORE_URL, the same setting)
+ANFS_TAP_RAW_URL=https://raw.githubusercontent.com/anfs-io/homebrew-tap/refs/heads/main
+ANFS_CORE_URL=${ANFS_SETUP_CORE_URL:-https://github.com/anfs-io/system.git}
 # the front doors' formulas (anfs-k61py; their names, anfs-mku3m): the agents door's, the default,
 # the fleet door's (--fleet), both on anfs-io/tap/anfs-core, and anfs-core itself, core alone (--core)
 ANFS_FORMULA=anfs-io/tap/anfs-agents
@@ -82,15 +112,19 @@ ANFS_CORE_FORMULA=anfs-io/tap/anfs-core
 # What this installer found and what it added, so `anfs implode --all` removes exactly that much
 ANFS_BOOTSTRAP_RECORD=$XDG_STATE_HOME/anfs/bootstrap
 # Homes the toolkit's software creates outside its own dirs (mise and the tools it installs, the
-# podman storage). One that already existed before the first install is never removed.
+# podman storage, the updater's logs, the libraries' links). One that already existed before the
+# first install is never removed.
 # The bare XDG dirs are listed too: when the toolkit made them, --all removes them once empty.
 ANFS_TOOL_HOMES=".ssh .local/share/mise .local/state/mise .cache/mise .config/mise .rustup .cargo .npm
 .cache/aube .cache/sigstore-rust .config/ruby .local/share/containers .config/containers .cache/containers
-.cache/Homebrew .homebrew .local/share .local/state .local/bin .local/lib .local .config .cache"
+.cache/Homebrew .homebrew .local/state/anfs-updater .local/lib/anfs
+.local/share .local/state .local/bin .local/lib .local .config .cache"
 
 # The bootstrap libraries: anfs's platform, and ppm's brew and system-package helpers
 ANFS_LIB_SUBDIR=distro/lib/anfs
 ANFS_BOOTSTRAP_LIBS="platform.sh"
+# --dev: the paths register and its reader (where the kernel is cloned), read before the clone
+ANFS_DEV_LIBS="roots.sh paths"
 PPM_LIB_SUBDIR=distro/lib/ppm
 PPM_BOOTSTRAP_LIBS="core.sh platform.sh"
 
@@ -114,25 +148,30 @@ fetch() {
 
 
 # The libraries this bootstrap reuses (os()/platform(), the brew_* helpers, system packages,
-# sudo): from the checkout it runs from, else downloaded (curl ... | bash)
+# sudo; --dev: the paths register, read here, before the files go): from the checkout it runs
+# from, else downloaded (curl ... | bash). Usage: source_libs [true: --dev]
 source_libs() {
-  local root="" tmp f
+  local dev="${1:-false}" root="" tmp f anfs_libs="$ANFS_BOOTSTRAP_LIBS"
+  [[ "$dev" != true ]] || anfs_libs="$anfs_libs $ANFS_DEV_LIBS"
   [[ -f "$INSTALLER_PATH" ]] && root="$(cd "$(dirname "$INSTALLER_PATH")" && pwd)"
   if [[ -n "$root" && -f "$root/$PPM_LIB_SUBDIR/core.sh" ]]; then
-    for f in $ANFS_BOOTSTRAP_LIBS; do source "$root/$ANFS_LIB_SUBDIR/$f"; done
+    for f in $anfs_libs; do [[ "$f" != *.sh ]] || source "$root/$ANFS_LIB_SUBDIR/$f"; done
     for f in $PPM_BOOTSTRAP_LIBS; do source "$root/$PPM_LIB_SUBDIR/$f"; done
+    [[ "$dev" != true ]] || anfs_paths_load
     return
   fi
   tmp=$(mktemp -d)
   mkdir -p "$tmp/anfs" "$tmp/ppm"
-  for f in $ANFS_BOOTSTRAP_LIBS; do
+  for f in $anfs_libs; do
     fetch "$ANFS_RAW_URL/$ANFS_LIB_SUBDIR/$f" "$tmp/anfs/$f" || die "Could not download anfs's $f"
   done
   for f in $PPM_BOOTSTRAP_LIBS; do
     fetch "$ANFS_RAW_URL/$PPM_LIB_SUBDIR/$f" "$tmp/ppm/$f" || die "Could not download ppm's $f"
   done
-  for f in $ANFS_BOOTSTRAP_LIBS; do source "$tmp/anfs/$f"; done
+  for f in $anfs_libs; do [[ "$f" != *.sh ]] || source "$tmp/anfs/$f"; done
   for f in $PPM_BOOTSTRAP_LIBS; do source "$tmp/ppm/$f"; done
+  # (roots.sh reads the register beside it: now, while it is there)
+  [[ "$dev" != true ]] || anfs_paths_load
   rm -rf "$tmp"   # sourcing has read them
 }
 
@@ -332,9 +371,110 @@ install_anfs() {
 }
 
 
+# --- --dev ----------------------------------------------------------------------------------------
+
+# A formula's runtime dependencies on this OS, one a line: its depends_on "<name>" lines, those in
+# the other OS's block (on_macos, on_linux) and build or test ones left out. The formula file is
+# --tap's checkout's (<tap>/Formula/<name>.rb), else the tap's on GitHub, fetched into <tmp>.
+# Usage: formula_deps <tap dir or ""> <name> <tmp>
+formula_deps() {
+  local tap="$1" name="$2" file
+  if [[ -n "$tap" ]]; then
+    file="$tap/Formula/$name.rb"
+    [[ -f "$file" ]] || die "--tap: $tap has no Formula/$name.rb"
+  else
+    file="$3/$name.rb"
+    fetch "$ANFS_TAP_RAW_URL/Formula/$name.rb" "$file" || die "Could not download the tap's $name.rb ($ANFS_TAP_RAW_URL)"
+  fi
+  awk -v os="$(os)" '
+    /^[[:space:]]*on_macos[[:space:]]+do/ { blk = "macos"; next }
+    /^[[:space:]]*on_linux[[:space:]]+do/ { blk = "linux"; next }
+    blk != "" && /^[[:space:]]*end[[:space:]]*$/ { blk = ""; next }
+    /^[[:space:]]*depends_on[[:space:]]+"[^"]+"/ {
+      if (blk != "" && blk != os) next
+      if ($0 ~ /=>[[:space:]]*\[?[[:space:]]*:(build|test)/) next
+      match($0, /"[^"]+"/)
+      print substr($0, RSTART + 1, RLENGTH - 2)
+    }' "$file"
+}
+
+# What anfs runs on, from the formulas (never a list of this script's), into REPLY: the door's
+# formula's dependencies and, through each anfs-io/tap formula it depends on (anfs-core), theirs,
+# in the order found, once each; anfs's own formulas are not in it.
+# Usage: prereq_formulas <tap dir or ""> <formula>
+prereq_formulas() {
+  local tap="$1" queue="${2##*/}" seen=" " out="" name dep deps tmp
+  tmp=$(mktemp -d)
+  while [[ -n "$queue" ]]; do
+    name="${queue%% *}"
+    if [[ "$queue" == *" "* ]]; then queue="${queue#* }"; else queue=""; fi
+    case "$seen" in *" $name "*) continue ;; esac
+    seen="$seen$name "
+    deps=$(formula_deps "$tap" "$name" "$tmp") || { rm -rf "$tmp"; exit 1; }
+    for dep in $deps; do
+      case "$dep" in
+        "$ANFS_TAP"/*) queue="${queue:+$queue }${dep##*/}" ;;
+        *) [[ " $out " == *" $dep "* ]] || out="${out:+$out }$dep" ;;
+      esac
+    done
+  done
+  rm -rf "$tmp"
+  REPLY="$out"
+}
+
+# --dev's Homebrew step: what anfs runs on that Homebrew has not, installed and recorded (so anfs
+# implode --all takes those, and nothing that was here before); none of anfs's formulas, no tap.
+# Usage: install_prereqs <tap dir or ""> <formula>
+install_prereqs() {
+  local tap="$1" formula="$2" name have="" missing=""
+  command -v brew >/dev/null 2>&1 || die "Homebrew is needed for what anfs runs on (drop --skip-deps)"
+  if [[ -n "$tap" ]]; then
+    [[ -d "$tap" ]] || die "--tap: $tap is not a directory"
+    tap="$(cd "$tap" && pwd)"
+  fi
+  prereq_formulas "$tap" "$formula"
+  for name in $REPLY; do
+    if brew list --formula "$name" >/dev/null 2>&1; then have="$have $name"; else missing="$missing $name"; fi
+  done
+  [[ -z "$have" ]] || info "What anfs runs on, here already:$have"
+  [[ -n "$missing" ]] || return 0
+  brew_is_owner || die "Homebrew is owned by $(brew_owner); ask them to run: brew install$missing"
+  info "Installing what anfs runs on (${formula##*/}'s dependencies):$missing"
+  # shellcheck disable=SC2086
+  brew install $missing </dev/null || die "Homebrew could not install:$missing"
+  # shellcheck disable=SC2086
+  bootstrap_add formulas $missing
+}
+
+# --dev: the kernel (the source anfs/kernel) at main, its directory into REPLY: --sources DIR's
+# anfs/kernel when it has one (setup links it); else its source path, the paths register's (anfs
+# path show source), cloned at main, or used as it is when there (a rerun: anfs source pull
+# updates it). Usage: clone_core [sources DIR]
+clone_core() {
+  local sources="${1:-}" dir
+  if [[ -n "$sources" && -x "$sources/anfs/kernel/distro/bin/anfs" ]]; then
+    REPLY="$(cd "$sources/anfs/kernel" && pwd)"
+    info "The kernel from --sources: $REPLY"
+    return 0
+  fi
+  anfs_path_reply source data org=anfs label=kernel || die "the paths register has no source path: ${ANFS_PATH_ERROR:-}"
+  dir="$REPLY"
+  if [[ -e "$dir" || -L "$dir" ]]; then
+    [[ -x "$dir/distro/bin/anfs" ]] || die "$dir is there and is not anfs's kernel: move it away, then run this again"
+    info "The kernel is cloned already: $dir (anfs source pull brings what is pushed)"
+    return 0
+  fi
+  command -v git >/dev/null 2>&1 || die "git is needed to clone the kernel (drop --skip-deps)"
+  info "Cloning the kernel at main into $dir"
+  mkdir -p "${dir%/*}"
+  git clone -q --branch main "$ANFS_CORE_URL" "$dir" </dev/null || die "Could not clone the kernel from $ANFS_CORE_URL"
+  REPLY="$dir"
+}
+
+
 usage() {
   cat << "USAGE"
-Usage: install.sh [--fleet | --core] [--tap <path>] [--repo <url> [--as <name>]] [--sources DIR] [--skip-deps] [package...]
+Usage: install.sh [--fleet | --core] [--dev] [--tap <path>] [--repo <url> [--as <name>]] [--sources DIR] [--skip-deps] [package...]
 
 Installs Homebrew (when missing), a front door's formula, then runs `anfs setup`.
 
@@ -344,7 +484,12 @@ Installs Homebrew (when missing), a front door's formula, then runs `anfs setup`
                   machines (or _ANFS_INSTALL_CORE=1)
                   Another door later is a package: ppm install anfs/fleet,
                   ppm install anfs/agents
-  --tap <path>    tap anfs-io/tap from a local checkout (or _ANFS_INSTALL_TAP)
+  --dev           developers and testers: the kernel at main instead of a formula,
+                  cloned into its source path, its tools run from the clone (anfs
+                  source pull brings what is pushed); Homebrew only for what the
+                  door's formulas depend on (or _ANFS_INSTALL_DEV=1)
+  --tap <path>    tap anfs-io/tap from a local checkout (or _ANFS_INSTALL_TAP;
+                  --dev: the formulas read from it)
   --repo <url>    your customization repo (anfs setup --repo; or _ANFS_INSTALL_REPO)
   --as <name>     --repo's organisation name, when not its GitHub owner (or ANFS_INSTALL_AS)
   --sources DIR   local checkouts for the sources (anfs setup --sources; or _ANFS_INSTALL_SOURCES)
@@ -356,17 +501,18 @@ USAGE
 
 
 main() {
-  local skip_deps=false tap="${_ANFS_INSTALL_TAP:-}" anfs formula="$ANFS_FORMULA"
+  local skip_deps=false dev=false tap="${_ANFS_INSTALL_TAP:-}" anfs formula="$ANFS_FORMULA" sources="${_ANFS_INSTALL_SOURCES:-}"
   [[ -z "${_ANFS_INSTALL_FLEET:-}" || "${_ANFS_INSTALL_FLEET}" == 0 ]] || formula="$ANFS_FLEET_FORMULA"
   [[ -z "${_ANFS_INSTALL_CORE:-}" || "${_ANFS_INSTALL_CORE}" == 0 ]] || formula="$ANFS_CORE_FORMULA"
+  [[ -z "${_ANFS_INSTALL_DEV:-}" || "${_ANFS_INSTALL_DEV}" == 0 ]] || dev=true
   local -a setup=() packages=()
   [[ -z "${_ANFS_INSTALL_REPO:-}" ]] || setup+=(--repo "$_ANFS_INSTALL_REPO")
   [[ -z "${ANFS_INSTALL_AS:-}" ]] || setup+=(--as "$ANFS_INSTALL_AS")
-  [[ -z "${_ANFS_INSTALL_SOURCES:-}" ]] || setup+=(--sources "$_ANFS_INSTALL_SOURCES")
 
   while [[ $# -gt 0 ]]; do
     case "$1" in
       --skip-deps) skip_deps=true ;;
+      --dev) dev=true ;;
       --fleet) formula="$ANFS_FLEET_FORMULA" ;;
       --core) formula="$ANFS_CORE_FORMULA" ;;
       --tap)
@@ -374,7 +520,12 @@ main() {
         tap="$2"
         shift
         ;;
-      --repo|--as|--sources)
+      --sources)
+        [[ $# -ge 2 ]] || die "$1 requires a value"
+        sources="$2"
+        shift
+        ;;
+      --repo|--as)
         [[ $# -ge 2 ]] || die "$1 requires a value"
         setup+=("$1" "$2")
         shift
@@ -385,6 +536,7 @@ main() {
     esac
     shift
   done
+  [[ -z "$sources" ]] || setup+=(--sources "$sources")
   if [[ ${#packages[@]} -eq 0 && -n "${_ANFS_INSTALL_PACKAGES:-}" ]]; then
     read -ra packages <<< "$_ANFS_INSTALL_PACKAGES"
   fi
@@ -401,7 +553,7 @@ BANNER
   echo -e "Agent Native Full Stack${NC}"
 
   [[ "$(id -u)" -ne 0 ]] || die "Run as your normal user, not root (Homebrew refuses to run as root)"
-  source_libs
+  source_libs "$dev"
   [[ "$(platform)" != "unsupported" ]] || die "Unsupported platform. Supported: macOS, Debian 13, Fedora"
 
   linux_arch_check
@@ -411,6 +563,24 @@ BANNER
   else
     setup_prereqs
     setup_brew
+  fi
+  if $dev; then
+    $skip_deps || install_prereqs "$tap" "$formula"
+    hash -r
+    clone_core "$sources"
+    # the packages named are setup's --install, comma-separated (its arguments are its steps; the
+    # option is the onboard questions', which the clone, there now, declares)
+    if [[ ${#packages[@]} -gt 0 ]]; then
+      local joined="" p
+      for p in "${packages[@]}"; do joined="${joined:+$joined,}$p"; done
+      setup+=(--install "$joined")
+    fi
+    # the clone's own setup, its --dev: the door's layer only (anfs-agents: agents)
+    _ANFS_SETUP_RC_LINE=off "$REPLY/distro/bin/anfs" setup --dev --door "${formula##*/anfs-}" ${setup[@]+"${setup[@]}"} </dev/null || exit $?
+    echo -e "\n${GREEN}Installation complete (dev: the kernel at main)!${NC}"
+    # (setup --dev linked it there; a new shell has no ~/.local/bin on PATH before the line)
+    rc_line_say "$HOME/.local/bin/anfs"
+    return 0
   fi
   install_anfs "$tap" "$formula"
   hash -r

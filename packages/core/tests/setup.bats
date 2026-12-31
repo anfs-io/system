@@ -127,10 +127,13 @@ setup() {
   [ ! -L "$SOURCES/anfs/kernel" ]
 }
 
-@test "without --sources: core is cloned from anfs's repo; a pre-release follows the default branch" {
+@test "without --sources: core is cloned from anfs's repo; a release at its tag, a pre-release the default branch" {
+  local v ref=""
+  IFS= read -r v < "$REPO/distro/lib/anfs/VERSION"
+  [[ "$v" == *-* ]] || ref="--branch v$v "
   run "$ANFS" setup --base
   [ "$status" -ne 0 ]   # the git stub fails the clone
-  grep -q "^git clone -q https://github.com/anfs-io/system.git $SOURCES/anfs/kernel" "$BATS_TEST_TMPDIR/calls"
+  grep -q "^git clone -q ${ref}https://github.com/anfs-io/system.git $SOURCES/anfs/kernel" "$BATS_TEST_TMPDIR/calls"
   [ ! -e "$SOURCES/anfs/kernel" ]
 }
 
@@ -354,4 +357,35 @@ layers_only() {
   _ANFS_SETUP_LAYERS="$d" run _setup_layers
   [ "$status" -ne 0 ]
   [[ "$output" == *"zz.yml: not a layer's setup file"* ]]
+}
+
+@test "_setup_layers --door: a checkout's one layer (agents, fleet), core none; a door no layer names stops before anything, naming those there (anfs-qu6ti)" {
+  setup_fns
+  _ANFS_SETUP_DOOR=agents _setup_layers
+  [ "${SETUP_STACKS[*]}" = "anfs/system" ]
+  [ "${SETUP_PACKAGES[*]}" = "anfs/herdr anfs/agents" ]
+  _ANFS_SETUP_DOOR=fleet _setup_layers
+  [ "${#SETUP_STACKS[@]}" -eq 0 ]
+  [ "${SETUP_PACKAGES[*]}" = "anfs/fleet" ]
+  _ANFS_SETUP_DOOR=core _setup_layers
+  [ "${#SETUP_STACKS[@]}" -eq 0 ] && [ "${#SETUP_PACKAGES[@]}" -eq 0 ]
+  _ANFS_SETUP_DOOR=nope run _setup_layers
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"--door nope: no such layer here"*"has: agents fleet core)"* ]] || { echo "$output"; false; }
+  # the toolkit with the agents door alone: no fleet
+  stub stm "echo \"stm \$*\" >> '$BATS_TEST_TMPDIR/calls'"
+  stub ppm "echo \"ppm \$*\" >> '$BATS_TEST_TMPDIR/calls'"
+  _ANFS_SETUP_DOOR=agents run _setup_toolkit
+  [ "$status" -eq 0 ]
+  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "$(printf '%s\n' 'stm install anfs/system -y' 'ppm __tidy' 'ppm install -y anfs/herdr' 'ppm install -y anfs/agents')" ]
+}
+
+@test "--door: a door no layer names stops the install before anything; not with the steps only" {
+  run "$ANFS" setup --base --door nope --sources "$DIR"
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"--door nope: no such layer"* ]]
+  [ ! -e "$SOURCES/anfs/kernel" ]
+  run "$ANFS" setup --check --door fleet
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"--door is the install's"* ]]
 }

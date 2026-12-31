@@ -1884,7 +1884,13 @@ cli_dispatch() {
   fi
   if [[ "${1:-}" == --version ]]; then
     [[ -n "$CLI_VERSION" ]] || cli_package_version
-    printf '%s %s\n' "$CLI_TOOL" "${CLI_VERSION:-unknown}"
+    # core's own commands from a checkout (anfs setup --dev): which commit, after the release
+    local dev=""
+    if [[ -n "${_CLI_CORE_TOP:-}" ]] && { declare -F anfs_dev_describe >/dev/null || source "$_ANFS_LIB_DIR/version.sh"; } &&
+      anfs_dev_describe "$_CLI_CORE_TOP"; then
+      dev=" ($REPLY)"
+    fi
+    printf '%s %s%s\n' "$CLI_TOOL" "${CLI_VERSION:-unknown}" "$dev"
     return 0
   fi
   if declare -F anfs_log_start >/dev/null; then
@@ -2313,7 +2319,8 @@ _cli_prompt_read() {
 # what the push hook bumps, so there is no second number to keep in step. The installed anfs's own
 # commands (<prefix>/bin beside <prefix>/lib/anfs: core's distro/) are the release's: core's own
 # <prefix>/lib/anfs/VERSION, the same path in a checkout (distro/lib/anfs/VERSION, core's
-# version_file: vrm sets it with the release resource) as in an install (the formula's).
+# version_file: vrm sets it with the release resource) as in an install (the formula's). A
+# checkout's sets _CLI_CORE_TOP, its top, for --version's "(dev, on <branch> at <sha>)".
 cli_package_version() {
   local path="${BASH_SOURCE[-1]}" dir line pkg_dir
   while [[ -L "$path" ]]; do
@@ -2324,6 +2331,8 @@ cli_package_version() {
   dir=$(cd -P -- "$(dirname -- "$path")/.." 2>/dev/null && pwd) || return 0
   if [[ -d "$dir/lib/anfs" && ! -f "$dir/../../package.yml" ]]; then
     [[ ! -f "$dir/lib/anfs/VERSION" ]] || IFS= read -r CLI_VERSION < "$dir/lib/anfs/VERSION" || true
+    # a checkout's distro/ (not a keg's prefix): --version says its commit too
+    [[ "$dir" != */distro ]] || _CLI_CORE_TOP="${dir%/distro}"
     return 0
   fi
   # the tool's own package (its own manifest: no other tool's records)

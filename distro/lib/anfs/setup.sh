@@ -21,7 +21,9 @@
 #      DIR/<org>/<label> for any other (sources.sh's gitsrc_subdir)
 #   6. the toolkit: each installed layer's stacks and packages (its setup file, below: the
 #      anfs-agents formula's names the stack anfs/system and anfs/herdr, anfs-fleet's anfs/fleet), then
-#      any packages named; anfs-core alone has no layer: the base only (step 3)
+#      any packages named; anfs-core alone has no layer: the base only (step 3). --door <name>
+#      takes that layer's file alone (core: none), as install.sh --dev does on a checkout, which
+#      has every layer's
 #   7. --dev: a developer's machine runs core's checkout: ~/.local/bin/{anfs,ppm} link to
 #      <core>/distro/bin, and ANFS_LIB (anfs.local.env) is <core>/distro/lib/anfs, so the
 #      services use it too. An installed formula is then ignored
@@ -190,12 +192,21 @@ _setup_repo() {
 # beside the bin/ and lib/ of anfs-core's (Homebrew links them into its prefix); a checkout's distro/share/anfs/setup.d has
 # every layer's. A file says what setup installs for the layer: stacks: (stm install, in order)
 # and packages: (ppm install). _ANFS_SETUP_LAYERS names another directory. Into SETUP_STACKS and
-# SETUP_PACKAGES, the files in name order; none (anfs-core alone): both empty
+# SETUP_PACKAGES, the files in name order; none (anfs-core alone): both empty. --door
+# (_ANFS_SETUP_DOOR): that layer's file alone (<door>.yml, which must be there), core none
 _setup_layers() {
-  local dir="${_ANFS_SETUP_LAYERS:-${_ANFS_DISTRO_BIN%/bin}/share/anfs/setup.d}" f out kind name
+  local dir="${_ANFS_SETUP_LAYERS:-${_ANFS_DISTRO_BIN%/bin}/share/anfs/setup.d}" f out kind name door="${_ANFS_SETUP_DOOR:-}"
+  local -a files=()
   SETUP_STACKS=() SETUP_PACKAGES=()
-  [[ -d "$dir" ]] || return 0
-  for f in "$dir"/*.yml; do
+  [[ "$door" != core ]] || return 0
+  if [[ -n "$door" ]]; then
+    [[ -f "$dir/$door.yml" ]] || anfs_die "--door $door: no such layer here ($(anfs_display "$dir") has: $(cd "$dir" 2>/dev/null && ls -- *.yml 2>/dev/null | sed 's/\.yml$//' | paste -sd ' ' -) core)"
+    files=("$dir/$door.yml")
+  else
+    [[ -d "$dir" ]] || return 0
+    files=("$dir"/*.yml)
+  fi
+  for f in "${files[@]}"; do
     [[ -f "$f" ]] || continue
     out=$(yq -r '((.stacks // [])[] | "stack " + .), ((.packages // [])[] | "package " + .)' "$f" 2>/dev/null) ||
       anfs_die "$(anfs_display "$f"): not a layer's setup file (stacks: [...], packages: [...])"
@@ -251,7 +262,7 @@ _setup_login_shell() {
   REPLY="${shell##*/}"
 }
 
-# anfs setup [--base] [--dev] [--sources DIR] [--repo URL [--as NAME]] [package...]
+# anfs setup [--base] [--dev] [--door NAME] [--sources DIR] [--repo URL [--as NAME]] [package...]
 anfs_setup() {
   local base="${_ANFS_SETUP_BASE:-false}" repo="${_ANFS_SETUP_REPO:-}" as="${_ANFS_SETUP_AS:-}"
   [[ -z "$as" || -n "$repo" ]] || cli_usage_err "--as names --repo's organisation: give --repo too"
@@ -260,6 +271,8 @@ anfs_setup() {
     _ANFS_SETUP_SOURCES="$(cd "$_ANFS_SETUP_SOURCES" && pwd)"
   fi
   command -v yq >/dev/null 2>&1 || anfs_die "anfs needs yq on PATH (install.sh, or brew install yq)"
+  # the layers read now, so a --door that names none stops before anything is done
+  _setup_layers
   # the tools the packages put in ~/.local/bin run from the hooks (psm's sync, ...): on PATH for
   # this run, as a new shell has it (anfs shell init)
   case ":$PATH:" in *":$_ANFS_BIN_DIR:"*) ;; *) export PATH="$_ANFS_BIN_DIR:$PATH" ;; esac
