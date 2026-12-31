@@ -502,7 +502,7 @@ class App < Roda
   # updates: false for a page nothing changes (Help's): no page updates; org: the organisation it
   # is in (its rail and places). The recording's consent, its ask and a full load for Recordings'
   # pages: RecordingRoutes
-  def layout(title, show, content, updates: true, org: organization) # rubocop:disable Metrics/AbcSize
+  def layout(title, show, content, updates: true, org: organization)
     update, stale = layout_reads
     content = with_recording_ask(show, with_update_banner(show, content, update))
     Views::Layout.new(title:, show:, nonce: page_nonce, content:, bus:,
