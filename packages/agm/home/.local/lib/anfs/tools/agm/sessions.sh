@@ -255,6 +255,17 @@ cmd_session_show() {
     while IFS=$'\t' read -r f n st cr o p h c m rcn; do
       [[ -n "$f" && ( "$f" == "$spec" || "$n" == "$spec" ) ]] || continue
       _agm_since "$cr"; since="$REPLY"
+      # starting (anfs-ecylx): the session is there but its harness does not run yet (its shell
+      # still starting it: a secret it waits on, an rc); why: the last line on its screen
+      local up=true why=""
+      if [[ "$st" != exited && "$h" != - ]]; then
+        _agm_harnesses false
+        if [[ -n "${AGM_HCMD[$h]:-}" ]] && ! _agm_harness_runs "$n" "${AGM_HCMD[$h]}"; then
+          up=false st=starting
+          why=$("$host" logs "$n" --lines 40 </dev/null 2>/dev/null | sed 's/[[:space:]]*$//' | grep -v '^$' | tail -n 1) || why=""
+          [[ -n "$why" ]] || why="${AGM_HCMD[$h]} is not running in it yet"
+        fi
+      fi
       anfs_field session "$f"
       anfs_field name "$n"
       anfs_field space "$p"
@@ -262,6 +273,8 @@ cmd_session_show() {
       anfs_field host "$AGM_HOST"
       anfs_field coordinator "${c/#-/no}"
       anfs_field status "$st"
+      anfs_field harness_running "$up"
+      anfs_field why "$why"
       anfs_field since "$since"
       anfs_field model "${m/#-/}"
       anfs_field attach true
@@ -306,17 +319,41 @@ cmd_session_open() {
   _agm_window_plan "$spec" "session-$name" "$self" session attach "$name"
 }
 
-# The start hook for session <name> of harness <h> in <dir>, when the harness's adapter does not
-# run it itself (meta.harness.hooks.events without start): its text delivered once the session
-# stops working (the host's wait; a host without one: not delivered, said)
+# A session's start log (anfs-ecylx): what its start wrote that is not the harness's own, kept
+# out of its screen: its login shell's start-up output (--shell: the rc's warnings) and the start
+# hook's text. ANFS_AGM_STATE_HOME/starts/<name>.log; agm session remove takes it, and create
+# those of a week ago
+_agm_start_log() { REPLY="$ANFS_AGM_STATE_HOME/starts/$1.log"; }
+
+# The start hook for session <name> (friendly <friendly>) of harness <h> in <dir>, when the
+# harness's adapter does not run it itself (meta.harness.hooks.events without start): its text in
+# the start log <log>, and in the session's outbox as its first input, which agm session watch
+# delivers at its first idle: once the harness runs and waits, never typed into a shell still
+# starting it (its screen is the harness's)
 _agm_start_hook() {
-  local host="$1" name="$2" h="$3" dir="$4" evs text
+  local name="$1" friendly="$2" h="$3" dir="$4" log="$5" evs text id j
   evs=$(_agm_harness_rows false | awk -F"$ANFS_US" -v h="$h" '$1 == h { print $11 }' | yq -p json -oy -r '(.events // []) | join(" ")' 2>/dev/null) || evs=""
   [[ " $evs " != *" start "* ]] || return 0
   text=$(cd -- "$dir" && "$0" hook run start --dir "$dir" </dev/null 2>/dev/null) || text=""
   [[ -n "${text//[[:space:]]/}" ]] || return 0
-  "$host" wait "$name" --timeout 60 >/dev/null 2>&1 || { anfs_warn "$name: the start hook's text not delivered ($AGM_HOST cannot wait)"; return 0; }
-  printf '%s\n' "$text" | "$host" deliver "$name" >/dev/null 2>&1 || anfs_warn "$name: the start hook's text not taken"
+  { printf -- '--- agm hook run start, for %s (%s) ---\n' "$friendly" "$h"; printf '%s\n' "$text"; } >> "$log" 2>/dev/null || true
+  id=$(uuidgen 2>/dev/null | tr '[:upper:]' '[:lower:]') || id="$EPOCHREALTIME"
+  j=$(I="$id" T="$friendly" X="$text" yq -n -o json -I0 '{"id": strenv(I), "from": "agm hook run start", "to": strenv(T), "text": strenv(X), "time": now, "start": true}')
+  _agm_outbox "$friendly"
+  mkdir -p -- "${REPLY%/*}" && printf '%s\n' "$j" >> "$REPLY"
+}
+
+# Whether session <name>'s harness, command <cmd>, runs: one of the session's processes is the
+# command (its program's name), or runs it (an interpreter's first argument: node, a script)
+_agm_harness_runs() {
+  local name="$1" base="${2##*/}" p a0 a1 rest
+  [[ -n "$base" ]] || return 1
+  while IFS= read -r p; do
+    [[ -n "$p" ]] || continue
+    read -r a0 a1 rest < <(ps -o args= -p "$p" 2>/dev/null) || continue
+    [[ "${a0##*/}" != "$base" && "${a1##*/}" != "$base" ]] || return 0
+  done < <(_agm_session_pids "$name")
+  return 1
 }
 
 # agm session create [harness] [--dir D] [--model M] [--keep]: a session of the harness's command in
@@ -391,22 +428,28 @@ cmd_session_create() {
   _agm_sessions "$host"; _agm_session_names; _agm_name_new "$sid" "$REPLY"; name="$REPLY"
   _agm_labels "$sp" "$h" "$model" "$rcname"
   local -a run=("$cmd" "${rcargs[@]}" "${margs[@]}")
+  local slog
+  _agm_start_log "$name"; slog="$REPLY"
   # --shell: through your interactive login shell, so what only it defines applies (a
-  # secrets wrapper handing a harness its keys)
+  # secrets wrapper handing a harness its keys). What the shell's start-up says on stderr (an
+  # rc's warnings) goes to the start log, not the screen; the harness's command has its stderr on
+  # its stdout, the screen (a pty: the same terminal), so what a wrapper says of it (a secret it
+  # starts without) is seen. Not an fd kept aside: a bash login shell's profile closes it
   if [[ "${CLI_OPT[shell]:-false}" == true ]]; then
     local line="" w q="'" b='\'
     for w in "${AGM_HCMD[$h]}" "${rcargs[@]}" "${margs[@]}"; do line+="${line:+ }'${w//$q/$q$b$q$q}'"; done
-    run=("${SHELL:-/bin/zsh}" -lic "$line")
+    run=(/bin/sh -c 'exec 2>>"$1"; shift; exec "$@"' agm-start "$slog" "${SHELL:-/bin/zsh}" -lic "exec 2>&1; $line")
   fi
   if _agm_dry; then _agm_session_new_plan "$h" "$name" "$dir" "${run[@]}"; return 0; fi
+  mkdir -p -- "${slog%/*}" && find "${slog%/*}" -name '*.log' -mtime +7 -exec rm -f {} + 2>/dev/null || true
   "$host" start "$name" --cwd "$dir" "${keep[@]}" "${AGM_LABELS[@]}" -- "${run[@]}" </dev/null >/dev/null ||
     anfs_fail 1 "$AGM_HOST could not start $h in $sp"
-  # start, from agm, for a harness whose adapter does not run it: the hook's text goes in as the
-  # session's first input once it stops working
-  _agm_start_hook "$host" "$name" "$h" "$dir"
   _agm_sessions "$host" "${AGM_FIND[@]}"
   friendly="$name"
   while IFS=$'\t' read -r f n rest; do [[ "$n" != "$name" ]] || friendly="$f"; done <<< "$AGM_SESS"
+  # start, from agm, for a harness whose adapter does not run it: the hook's text in the start log,
+  # and the session's first input at its first idle (agm session watch)
+  _agm_start_hook "$name" "$friendly" "$h" "$dir" "$slog"
   anfs_item "$friendly" started "$h on $AGM_HOST, as $name${rcname:+, Remote Control as $rcname}"
   anfs_next "agm session attach $friendly"
 }
@@ -426,7 +469,7 @@ _agm_session_new_plan() {
   else _agm_say "  remote   off"
   fi
   evs=$(_agm_harness_rows false | awk -F"$ANFS_US" -v h="$h" '$1 == h { print $11 }' | yq -p json -oy -r '(.events // []) | join(" ")' 2>/dev/null) || evs=""
-  [[ " $evs " == *" start "* ]] || _agm_say "  deliver  the start hook's text (agm hook run start), if any, once it stops working"
+  [[ " $evs " == *" start "* ]] || _agm_say "  deliver  the start hook's text (agm hook run start), if any: its first input, at its first idle"
   _agm_plan_end
 }
 
@@ -480,11 +523,11 @@ _agm_message_text() {
 }
 
 # Deliver message <json> to session <name> on <host>: 0 it went in, 75 not now
-# (a typed one, the person's own words: as typed, no sender's line)
+# (a typed one, the person's own words, and the start hook's text: as they are, no sender's line)
 _agm_message_deliver() {
   local host="$1" name="$2" j="$3" from text typed rc=0
   from=$(yq -p json -oy -r '.from' <<< "$j") text=$(yq -p json -oy -r '.text' <<< "$j")
-  typed=$(yq -p json -oy -r '.typed // false' <<< "$j")
+  typed=$(yq -p json -oy -r '(.typed // false) or (.start // false)' <<< "$j")
   if [[ "$typed" == true ]]; then printf '%s' "$text" | "$host" deliver "$name" >/dev/null 2>&1 || rc=$?
   else _agm_message_text "$from" "$text" | "$host" deliver "$name" >/dev/null 2>&1 || rc=$?
   fi
@@ -785,6 +828,7 @@ cmd_session_remove() {
   "$host" stop "$name" </dev/null || anfs_fail 1 "$AGM_HOST could not stop $name"
   _agm_session_sweep "$name"
   local ended="$REPLY"
+  _agm_start_log "$name"; rm -f -- "$REPLY"
   # its notes in the jobs it worked in (presence.sh: agm:<name>): the person's sandbox is free
   _agm_presence_lib && _agm_presence_end "agm:$name"
   anfs_change "$spec" remove done "$name${ended:+; also ended: $ended}"

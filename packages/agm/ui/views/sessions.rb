@@ -563,7 +563,7 @@ module Views
                      "px-3 py-1.5 text-xs backdrop-blur") do
             if @session
               state(@session.status)
-              span(class: TERM) { hint(@session.status) }
+              span(class: TERM) { hint(@session) }
             else
               span(class: TERM) { "This agent is not running any more." }
             end
@@ -579,13 +579,22 @@ module Views
 
       private
 
-      def hint(status)
-        case status.to_s
+      def hint(session)
+        case session.status.to_s
+        when "starting" then starting(session)
         when "running" then "It is working. Your message goes in when it stops."
         when "idle" then "It has stopped and is waiting for you: send it a message below."
         when "blocked" then "It is asking you something. Answer it in the box below, or open it in Terminal."
         else ""
         end
+      end
+
+      # Its harness has not started yet (agm session show's status starting): what its screen says
+      # last, the reason when it does not (a secret it waits on, its shell's error)
+      def starting(session)
+        why = session.why.to_s.strip
+        text = "Its #{session.harness.to_s.empty? ? "harness" : session.harness} has not started yet."
+        why.empty? ? text : "#{text} Its screen says: #{why}"
       end
     end
   end

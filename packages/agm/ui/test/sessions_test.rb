@@ -24,6 +24,8 @@ class AgmSessionsTest < PluginTest
       ["agm.guard.show", { "space" => "mine/marketing" }] => fixture("guard-show-mine-marketing.json"),
       ["agm.session.show", { "session" => "mktid12345-aaaa" }] => fixture("session-show-marketing-1.json"),
       ["agm.session.logs", { "session" => "mktid12345-aaaa", "lines" => 300 }] => "Harness One\n> what next?\n",
+      ["agm.session.show", { "session" => "mktid12345-bbbb" }] => fixture("session-show-marketing-2-starting.json"),
+      ["agm.session.logs", { "session" => "mktid12345-bbbb", "lines" => 300 }] => "the store did not answer\n",
       ["wsm.space.show", { "space" => "mine/marketing" }] => fixture("wsm-show-mine-marketing.json")
     }
   end
@@ -193,6 +195,25 @@ class AgmSessionsTest < PluginTest
     assert_predicate last_response, :ok?
     assert_has body, '<turbo-frame id="agm-screen"', "Waiting for you", "waiting for you: send it a message",
                "&gt; what next?"
+  end
+
+  test "its screen while its harness has not started: Starting, what its screen says below" do
+    frame "/mine/marketing/sessions/mktid12345-bbbb/screen", "agm-screen"
+
+    assert_predicate last_response, :ok?
+    assert_has body, ">Starting<", "Its h1 has not started yet.", "the store did not answer"
+    refute_includes body, "Waiting for you"
+  end
+
+  test "starting's hint: why, when agm session show gives it" do
+    session = AgmUi::Session.new(session: "mine/marketing/2", name: "mktid12345-bbbb", space: "mine/marketing",
+                                 harness: "h1", host: "sh1", coordinator: "no", status: "starting", age: nil,
+                                 since: nil, model: nil, remote_control: false, remote_control_name: nil,
+                                 harness_running: false, why: "the secrets store did not answer within 10s")
+    html = Views::Sessions::Screen.new(result: Anfs::Result.new(rows: "", error: nil, exit_code: 0),
+                                       session:).call
+
+    assert_includes html, "Its h1 has not started yet. Its screen says: the secrets store did not answer"
   end
 
   test "a session that ended, or another space's: not running any more (404)" do

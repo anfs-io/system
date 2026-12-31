@@ -228,13 +228,14 @@ cli_cmd "session show" "One session: its space, harness, host, status and whethe
 
 A session (its friendly name or the host's): its space, harness, host,
 status, whether it holds its space's coordinator, and its Remote Control (on,
-and its name: agm help harnesses). One agm did not start (its actor, as agm
+and its name: agm help harnesses). Status starting: the harness does not run
+in it yet (why: the last line on its screen). One agm did not start (its actor, as agm
 session list gives it): HOST terminal, its process. A headless one (its id
 or the id's last 8): its record, the event and route that started it, its
 command line, its job, what it cost, its landing. A space's coordinator is agm
 coordinator show <space>. Exit 0 when found, 1 not" --arg "session" \
   --example "agm session show anfs/marketing/2 --json" --example "agm session show 0a1b2c3d" \
-  --detail "session:Session name space harness host coordinator status since model attach? remote_control? remote_control_name pid space_id \
+  --detail "session:Session name space harness host coordinator status harness_running? why since model attach? remote_control? remote_control_name pid space_id \
 route event job repos[] cwd submitted started ended spent attempt held redispatch land landed[] events files approvals[] summary command event_record:Event_record"
 cli_cmd "session attach" "Join a session at your terminal (a space: its coordinator's)
 
@@ -259,7 +260,11 @@ space's id and a random suffix, labelled org, space, harness and model
 Refused outside an organisation's spaces. It is not the coordinator unless it
 claims it (agm coordinator claim). Its environment is the host's (your login
 shell's). anfs/herdr's hc template runs this for \`hc run claude\`. Remote
-Control: agm help harnesses
+Control: agm help harnesses. Its start log
+(~/.local/state/anfs/tools/agm/starts/<name>.log) keeps what is not the
+harness's: --shell's start-up stderr, and the start hook's text, which goes
+in as its first input at its first idle (agm session watch) for a harness
+whose adapter does not run it
 
 --event ID: a headless session for an event of the log after all (a route
 did not start one, or a second try): what the routes would do with it, then a

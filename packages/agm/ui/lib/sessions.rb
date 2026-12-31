@@ -9,10 +9,14 @@ module AgmUi
   # name (<space>/<n>, renumbered as others end); one agm did not start (a harness run in a
   # terminal: agm's host word terminal, firefly anfs-5np6d) is named by its actor and joined where
   # it runs, never through agm (no page, no Open in Terminal, no message box); remote_control (agm
-  # session show's) whether it was started with Remote Control on, remote_control_name its name there
+  # session show's) whether it was started with Remote Control on, remote_control_name its name there;
+  # harness_running (show's) whether its harness runs yet, why (status starting) the last line on its
+  # screen, what it waits on (both nil until the SDK's typed show has them: its next build; the
+  # status is there now)
   Session = Data.define(:session, :name, :space, :harness, :host, :coordinator, :status, :age, :since, :model,
-                        :remote_control, :remote_control_name) do
+                        :remote_control, :remote_control_name, :harness_running, :why) do
     def coordinator? = coordinator.to_s == "yes"
+    def starting? = status.to_s == "starting"
     def headless? = host.to_s == "headless"
     def terminal? = host.to_s == "terminal"
     def remote_control? = AgmUi.true?(remote_control) && !remote_control_name.to_s.empty?
@@ -37,7 +41,7 @@ module AgmUi
   # A session's status (the session host's word: agm help hosts) in a person's words, and its tone
   STATES = {
     "running" => ["Working", :good], "idle" => ["Waiting for you", :warn], "blocked" => ["Needs you", :bad],
-    "exited" => ["Stopped", :mute], "unknown" => ["Running", :mute]
+    "exited" => ["Stopped", :mute], "unknown" => ["Running", :mute], "starting" => ["Starting", :warn]
   }.freeze
 
   # A harness's name, a host's session name (the space's id and a suffix): what a path may carry

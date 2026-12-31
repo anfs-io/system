@@ -105,7 +105,7 @@ s="$FX/sessions/\${2:-none}"
 case "\$1" in
   start) printf '%s\n' "\$*" >> "$FX/starts"; shift 2; : > "\$s.labels"
          while [[ "\$1" != -- ]]; do [[ "\$1" != --label ]] || printf '%s\n' "\$2" >> "\$s.labels"; shift; done; shift
-         printf '%s\n' "\$*" > "\$s"; q=\$(( \$(cat "$FX/seq" 2>/dev/null || echo 0) + 1 )); echo "\$q" > "$FX/seq"; echo "\$q" > "\$s.created" ;;
+         printf '%s\n' "\$*" > "\$s"; printf '%s\n' "\$@" > "\$s.argv"; q=\$(( \$(cat "$FX/seq" 2>/dev/null || echo 0) + 1 )); echo "\$q" > "$FX/seq"; echo "\$q" > "\$s.created" ;;
   status) [[ -f "\$s" ]] || { echo exited; exit 1; }; if [[ -f "\$s.blocked" ]]; then echo blocked; cat "\$s.blocked"; else echo idle; fi ;;
   deliver) if [[ -f "\$s.busy" ]]; then rm -f "\$s.busy"; exit 75; fi; cat >> "\$s.input" ;;
   stop) rm -f "\$s" ;;
@@ -583,6 +583,50 @@ spike_spaces() {
   [ "$(yq -p json -oy -r '.text' "$XDG_STATE_HOME/anfs/tools/agm/outbox/acme%mkt%1.jsonl")" = two ]
 }
 
+@test "session create: the start hook's text in its start log and its outbox, its first input at its first idle; never typed into its shell (anfs-ecylx)" {
+  harnesses; host; spike_spaces
+  printf 'id: mktid12345\nagm: {hooks: {start: {read: [NOTES.md]}}}\n' > "$SP/acme/spaces/mkt/space.yml"
+  printf 'the space notes\n' > "$SP/acme/spaces/mkt/NOTES.md"
+  cd "$SP/acme/spaces/mkt"
+  agm session create h1 --no-remote-control
+  [ "$status" -eq 0 ] || { echo "$output$stderr"; false; }
+  local n ob log
+  n=$(the_session)
+  ob="$XDG_STATE_HOME/anfs/tools/agm/outbox/acme%mkt%1.jsonl" log="$XDG_STATE_HOME/anfs/tools/agm/starts/$n.log"
+  # nothing typed in at the start: its shell may still be starting the harness
+  [ ! -e "$FX/sessions/$n.input" ]
+  grep -q 'the space notes' "$log" || { cat "$log"; false; }
+  [ "$(yq -p json -oy -r '[.start, .from] | join(" ")' "$ob")" = "true agm hook run start" ] || { cat "$ob"; false; }
+  # its first idle (the harness runs and waits): in as it is, no sender's line
+  printf '%s\tidle\t%s\n' "$n" "$SP/acme/spaces/mkt" > "$FX/watch"
+  agm session watch --space acme/mkt
+  [[ "$(cat "$FX/sessions/$n.input")" == *"the space notes"* ]] || { cat "$FX/sessions/$n.input"; false; }
+  [[ "$(cat "$FX/sessions/$n.input")" != *"agm message from"* ]]
+  [ ! -e "$ob" ]
+  # removed: its start log goes with it
+  agm session remove acme/mkt/1 -y
+  [ "$status" -eq 0 ] || { echo "$output$stderr"; false; }
+  [ ! -e "$log" ]
+}
+
+@test "session show: starting until its harness runs, why the last line on its screen; then the host's status (anfs-ecylx)" {
+  harnesses; host; spike_spaces
+  sess mktid12345-aaaa x org=acme space=mkt harness=h1
+  _ANFS_TABLE= agm --json session show acme/mkt/1
+  [ "$(jq_ "$output" '[.status, .harness_running, .why]')" = '["starting",false,"logs of mktid12345-aaaa --lines 40"]' ] || { echo "$output$stderr"; false; }
+  agm session show acme/mkt/1
+  [[ "$output" == *"Status: starting"*"Why: logs of mktid12345-aaaa"* ]] || { echo "$output"; false; }
+  # its harness runs in it: a process of the session (ANFS_AGM_SESSION_NAME in its environment)
+  # whose program is the harness's command (here a script: the interpreter's first argument; bash,
+  # not /bin/sh: macOS's ps -E shows no platform binary's environment)
+  printf '#!%s\nwhile :; do sleep 1; done\n' "$(command -v bash)" > "$T/bin/h1cmd"
+  ANFS_AGM_SESSION_NAME=mktid12345-aaaa "$T/bin/h1cmd" </dev/null >/dev/null 2>&1 3>&- &
+  LIVE+=($!)
+  sleep 0.5
+  _ANFS_TABLE= agm --json session show acme/mkt/1
+  [ "$(jq_ "$output" '[.status, .harness_running, .why]')" = '["idle",true,null]' ] || { echo "$output$stderr"; false; }
+}
+
 # --- the coordinator, a field of a session (the lease: lib/anfs/tools/agm/coordinator.sh) ---------------------
 
 # Session <name> of space acme/mkt takes its coordinator, as a harness's hook in it does: in the
@@ -844,9 +888,19 @@ remote_h1() {
   [[ "$(tail -n 1 "$FX/starts")" == *"--cwd $SP/acme/spaces/mkt/sub "*"-- $T/bin/h1cmd" ]] || { tail -n 1 "$FX/starts"; false; }
   agm session create h1 --dir "$SP/acme/spaces"
   grep -q -- "--cwd $SP/acme/spaces --label org=acme --label harness=h1 --label remote_control=acme -- $T/bin/h1cmd --remote-control acme -n acme$" "$FX/starts"
-  # --shell: the words in the login shell's line
+  # --shell: the words in the login shell's line; what its start-up says on stderr goes to the
+  # session's start log, the harness's command gets the screen back (anfs-ecylx)
   SHELL=/bin/sh agm session create h1 --shell --remote-control --dir "$SP/acme/spaces/mkt/sub"
-  grep -q -- "-- /bin/sh -lic 'h1cmd' '--remote-control' 'acme-mkt' '-n' 'acme-mkt'$" "$FX/starts" || { cat "$FX/starts"; false; }
+  grep -q -- " /bin/sh -lic exec 2>&1; 'h1cmd' '--remote-control' 'acme-mkt' '-n' 'acme-mkt'$" "$FX/starts" || { cat "$FX/starts"; false; }
+  n=$(ls -t "$FX"/sessions/*.argv | head -n 1); n="${n##*/}"; n="${n%.argv}"
+  printf 'echo "an rc warning" >&2\n' > "$HOME/.profile"
+  printf '#!/bin/sh\necho "harness: $*"; echo "harness stderr" >&2\n' > "$T/bin/h1cmd"
+  local -a argv=(); mapfile -t argv < "$FX/sessions/$n.argv"
+  run --separate-stderr env ENV= HOME="$HOME" PATH="$PATH" "${argv[@]}" </dev/null
+  [ "$output" = "harness: --remote-control acme-mkt -n acme-mkt"$'\n'"harness stderr" ] || { echo "$output"; false; }
+  [ -z "$stderr" ] || { echo "$stderr"; false; }
+  grep -qx "an rc warning" "$XDG_STATE_HOME/anfs/tools/agm/starts/$n.log"
+  printf '#!/bin/sh\n' > "$T/bin/h1cmd"; rm -f "$HOME/.profile"
   # another harness coordinates: off; -n says so
   printf 'id: mktid12345\nagm: {coordinator: {harness: h2}}\n' > "$SP/acme/spaces/mkt/space.yml"
   agm session create -n h1
