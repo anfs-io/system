@@ -334,7 +334,9 @@ wait_exit() {
 }
 
 # Stop a VM: the guest's own poweroff over ssh (when <ssh-fn> is given), then ACPI powerdown
-# through QMP, then QMP quit, then SIGKILL — each only if the one before didn't end it
+# through QMP, then QMP quit, then SIGKILL — each only if the one before didn't end it. The waits
+# are PMM_DOWN_TIMEOUT's (the poweroff: 60 s unless set) and PMM_DOWN_ACPI_TIMEOUT's (ACPI: 30 s),
+# a machine's down: (mach_down_limits)
 # Usage: qemu_stop <pid> <qmp socket> [ssh-poweroff function and args...]
 qemu_stop() {
   local pid="$1" sock="$2"
@@ -342,10 +344,10 @@ qemu_stop() {
   pid_alive "$pid" || return 0
   if [[ $# -gt 0 ]]; then
     "$@" >/dev/null 2>&1 || true
-    wait_exit "$pid" 60 && return 0
+    wait_exit "$pid" "${PMM_DOWN_TIMEOUT:-60}" && return 0
   fi
   qmp "$sock" system_powerdown >/dev/null || true
-  wait_exit "$pid" 30 && return 0
+  wait_exit "$pid" "${PMM_DOWN_ACPI_TIMEOUT:-30}" && return 0
   qmp "$sock" quit >/dev/null || true
   wait_exit "$pid" 5 && return 0
   kill -9 "$pid" 2>/dev/null || true

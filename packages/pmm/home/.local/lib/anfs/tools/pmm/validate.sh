@@ -194,6 +194,7 @@ validate_machine() {
   case "$v" in ""|window|vnc|none) ;; *) _v_err "gui '$v' (window, vnc or none)" ;; esac
   v=$(mach_get "$id" .nested)
   case "$v" in ""|true|false) ;; *) _v_err "nested '$v' (true or false)" ;; esac
+  validate_down "$id"
   validate_disks "$id"
   # a provisioner this host has not, or whose check fails here: this host's (_v_host)
   while IFS= read -r line; do
@@ -215,6 +216,26 @@ validate_machine() {
   if [[ -n "$image" && "$V_ERRORS" -eq 0 ]]; then
     while IFS= read -r line; do [[ -z "$line" ]] || _v_err "$line"; done < <(min_problems "$id")
   fi
+  return 0
+}
+
+# down: {timeout, acpi_timeout}: how long pmm down waits, whole seconds above 0 (mach_down_limits)
+validate_down() {
+  local id="$1" k v
+  case "$(mach_q "$id" '.down | tag' 2>/dev/null)" in
+    '!!null'|'') return 0 ;;
+    '!!map') ;;
+    *) _v_err "down: is a map ({timeout: 300, acpi_timeout: 120}, in seconds)"; return 0 ;;
+  esac
+  while IFS= read -r k; do
+    [[ -n "$k" ]] || continue
+    case "$k" in
+      timeout|acpi_timeout)
+        v=$(mach_q "$id" ".down.$k" 2>/dev/null)
+        [[ "$v" =~ ^[1-9][0-9]*$ ]] || _v_err "down.$k '$v' is not a whole number of seconds (300)" ;;
+      *) _v_err "down.$k: is not a setting (timeout, acpi_timeout)" ;;
+    esac
+  done < <(mach_q "$id" '.down | keys | .[]' 2>/dev/null)
   return 0
 }
 

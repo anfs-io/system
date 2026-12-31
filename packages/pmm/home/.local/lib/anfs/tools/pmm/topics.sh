@@ -158,6 +158,11 @@ machines/<name>/machine.yml in a source, or in $_PMM_MACHINES_DIR:
                        VNC on 127.0.0.1; tart: the guest's Screen Sharing,
                        vnc://<address>), or none, the default. `up --gui` /
                        `--vnc` for one run
+  down:                how long `pmm down` waits, in seconds. timeout: the
+    timeout: 300       guest's own shutdown (qemu: its poweroff over ssh,
+    acpi_timeout: 120  60 unless set; tart: from inside, 120); acpi_timeout:
+                       qemu's ACPI powerdown after it (30). Then it is
+                       ended. A nested node or a NAS may need longer
   nested: true         virtualization of its own (qemu): it runs a hypervisor
                        (Proxmox, KVM). The host's CPU is passed through and up
                        refuses a host that cannot, saying why. Linux amd64:

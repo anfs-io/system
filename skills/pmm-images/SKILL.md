@@ -341,7 +341,8 @@ provision:                       # after its first up; again by `pmm apply` or `
 The other keys (`pmm help resource` is the reference): `media` (ISO ids or files, booted when the
 disk does not), `disks` (more qemu disks), `networks` (Linux), `environment` (what its steps see),
 `depends_on` (a project's machines), `user`, `arch`, `name`, `gui` (`window`, `vnc`, `none`),
-`nested`, `user_data` (below), `x-*` (ignored). `shares:`, `interfaces:` and `profile:` are gone:
+`nested`, `down` (how long `pmm down` waits, in seconds: `{timeout: 300, acpi_timeout: 120}`; unset,
+60 and 30 on qemu, 120 on tart), `user_data` (below), `x-*` (ignored). `shares:`, `interfaces:` and `profile:` are gone:
 `validate` names the new key.
 
 - **Its name**: a source's resource makes `<source>-<name>` (`lgat/solana` is `lgat-solana`; a

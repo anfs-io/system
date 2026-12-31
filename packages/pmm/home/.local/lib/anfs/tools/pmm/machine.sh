@@ -69,11 +69,15 @@ mach_address() {
   fi
 }
 
-# Stop <name>: guest poweroff over ssh, then QMP, then kill (qemu); from inside, then tart (tart)
+# Stop <name>: guest poweroff over ssh, then QMP, then kill (qemu); from inside, then tart (tart),
+# each waited for as long as its down: says (mach_down_limits). <id>, where its settings are, is
+# found from the name when not given. Usage: mach_stop <name> [id]
 mach_stop() {
-  local name="$1" r ip
+  local name="$1" id="${2:-}" r ip PMM_DOWN_TIMEOUT PMM_DOWN_ACPI_TIMEOUT
   r=$(run_dir "$name")
   [[ -d "$r" ]] || return 0
+  [[ -n "$id" ]] || id=$(mach_find "$name" >/dev/null 2>&1; echo "$M_ID")
+  mach_down_limits "$id" "$(cat "$r/backend" 2>/dev/null)"
   # a record whose pid is not the machine's (mach_pid_own) is gone: nothing is signalled
   if ! mach_running "$name"; then
     :
@@ -684,7 +688,7 @@ cmd_down() {
     mach_find "$spec"
     if mach_running "$M_NAME"; then
       echo "Stopping $M_NAME"
-      mach_stop "$M_NAME"
+      mach_stop "$M_NAME" "$M_ID"
     else
       echo "$M_NAME is not running"
       disk_settle "$M_NAME"

@@ -253,11 +253,12 @@ _tart_run() {  # <vm> <log> [tart run args...]
   echo $!
 }
 
-# Shut a VM down from inside and wait for its tart process; tart stop only as a last resort
+# Shut a VM down from inside and wait for its tart process (PMM_DOWN_TIMEOUT, a machine's
+# down.timeout: 120 s unless set); tart stop only as a last resort
 _tart_shutdown() {  # <vm> <pid> <key> <ip>
   local vm="$1" pid="$2" key="$3" ip="$4"
   _tart_ssh "$key" "$ip" "$BOOT_USER" "sync; printf '%s\n' $(shq "$BOOT_PW") | sudo -S -p '' shutdown -h now" >/dev/null 2>&1 || true
-  wait_exit "$pid" 120 && return 0
+  wait_exit "$pid" "${PMM_DOWN_TIMEOUT:-120}" && return 0
   warn "$vm did not shut down; forcing it (its last writes may be lost)"
   tart stop "$vm" >/dev/null 2>&1 || true
   wait_exit "$pid" 30 || kill -9 "$pid" 2>/dev/null || true

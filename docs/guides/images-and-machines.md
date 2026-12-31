@@ -130,6 +130,10 @@ pmm rm web1                          # gone; the image and its build stay
 
 `ssh web1` works too, once your `~/.ssh/config` includes `~/.ssh/config.d/*.conf`.
 
+`pmm down` asks the guest to power off and waits 60 seconds, then 30 more after an ACPI
+powerdown, before it ends the machine. One that needs longer to stop cleanly (a nested hypervisor,
+a NAS) says so in its `machine.yml`, in seconds: `down: {timeout: 300, acpi_timeout: 120}`.
+
 A machine stays on the build it was made from. After you change the image and build it again,
 `pmm reset web1` moves the machine onto the new build: a fresh disk. While any machine is on a
 build, pmm keeps that build (`pmm image prune` deletes only the ones nothing is on).

@@ -28,8 +28,13 @@ on and its snapshots (`pmm help machines`).
 A machine stays on the build it was made from until `pmm reset <machine>` moves it onto the
 image's current build (a fresh disk). Its settings (`pmm help resource`): `image`, `size` or `cpus`,
 `memory`, `disk`, `volumes` (a host directory in the guest), `ports`, `networks`, `depends_on`,
-`user`, `gui`, `provision:` (steps run after its first up, again with `pmm apply`) and
-`user_data` (its first boot, below).
+`user`, `gui`, `down` (how long `pmm down` waits), `provision:` (steps run after its first up,
+again with `pmm apply`) and `user_data` (its first boot, below).
+
+`pmm down` asks the guest to shut down (qemu: a poweroff over ssh; tart: from inside), then qemu's
+ACPI powerdown, then ends it. A machine that needs longer to stop cleanly (a nested Proxmox node,
+a NAS) says so in its machine.yml, in seconds: `down: {timeout: 300, acpi_timeout: 120}`
+(unset: 60 and 30 on qemu, 120 on tart).
 
 The pid pmm records for a running machine is trusted only while it is the machine's own process:
 qemu (`qemu-system-*`, its QMP socket in its arguments) or tart (`tart run` of its VM), recorded

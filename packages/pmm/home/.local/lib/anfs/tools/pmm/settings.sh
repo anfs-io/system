@@ -11,12 +11,12 @@
 #
 # The keys are Compose's where the meaning is the same (image, volumes, ports, networks,
 # environment, depends_on; an x- key is an extension pmm ignores) and pmm's own otherwise (media,
-# size, cpus, memory, disk, disks, user, arch, gui, nested, provision, and name: a catalog
+# size, cpus, memory, disk, disks, user, arch, gui, nested, down, provision, and name: a catalog
 # resource's machine name, sources.sh), and cloud-init's user_data (cloudinit.sh). The old shares:, interfaces: and profile:
 # are not read: validate names what replaced them (PMM_OLD_KEYS). Compose's profiles: (a service
 # started only when its profile is asked for) is not a machine key: the name stays free for it.
 
-PMM_KEYS="version image media size cpus memory disk disks volumes ports networks environment depends_on user arch gui nested provision user_data description name"
+PMM_KEYS="version image media size cpus memory disk disks volumes ports networks environment depends_on user arch gui nested down provision user_data description name"
 declare -gA PMM_OLD_KEYS=(
   [shares]="volumes: (HOST:GUEST[:ro], the guest path where it is mounted: \"./:/work\")"
   [interfaces]="networks: (a list of names, or name: {ipv4_address, mac_address}, as Compose's)"
@@ -225,6 +225,23 @@ mach_env() {
 # The machines a machine waits for (Compose's depends_on: a list, or a map of name to {condition})
 mach_deps() {
   mach_q "$1" '(.depends_on | select(tag == "!!seq") | .[]), (.depends_on | select(tag == "!!map") | keys | .[])' 2>/dev/null | grep -v '^$' || true
+}
+
+# How long `pmm down` waits for <id>'s machine to stop, in seconds (down:; anfs-epnzw): PMM_DOWN_TIMEOUT
+# for the guest's own shutdown (qemu: its poweroff over ssh, 60 unless set; tart: from inside, 120),
+# PMM_DOWN_ACPI_TIMEOUT for qemu's ACPI powerdown through QMP after it (30). An <id> of none (its
+# resource is gone) has the defaults. Usage: mach_down_limits <id> <backend>
+mach_down_limits() {
+  local id="$1" backend="${2:-qemu}" def=60
+  [[ "$backend" != tart ]] || def=120
+  PMM_DOWN_TIMEOUT=$def PMM_DOWN_ACPI_TIMEOUT=30
+  [[ -n "$id" ]] || return 0
+  PMM_DOWN_TIMEOUT=$(mach_get "$id" .down.timeout "$def")
+  PMM_DOWN_ACPI_TIMEOUT=$(mach_get "$id" .down.acpi_timeout 30)
+  # validate refuses anything else; a file that was not validated stops in the default time
+  [[ "$PMM_DOWN_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || PMM_DOWN_TIMEOUT=$def
+  [[ "$PMM_DOWN_ACPI_TIMEOUT" =~ ^[1-9][0-9]*$ ]] || PMM_DOWN_ACPI_TIMEOUT=30
+  return 0
 }
 
 # True when a machine asks for nested virtualization (nested: true; nested_check, qemu.sh)
