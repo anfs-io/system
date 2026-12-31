@@ -37,8 +37,11 @@ A release goes through four stages. vrm writes each one to the release's state a
    When no part holds the release.yml (it lives in a source of its own), freeze then sets its
    `version:` where it is, committed there alone and not pushed (the step `resource`).
 4. **Record.** vrm writes the release's record, a document in the document store
-   (`releases/<release>-<version>.md`, type `release`), with the outcome of every step. The next
-   release's window starts from it.
+   (`releases/<release>-<version>.md`, `type: document, kind: release`: Quire's document type, the
+   kind whose `generated` capability names vrm), with the outcome of every step. Its fields, their
+   values and the ones it requires are Quire's (`quire show document --kind release`), read and
+   checked through core's reflection library (`lib/anfs/quire.sh`) before it is written: a record
+   that breaks one is refused, naming the field. The next release's window starts from it.
 
 vrm publishes `release.frozen` and `release.recorded` on the bus. Both have the subject
 `<release>/<version>`.
@@ -49,7 +52,7 @@ vrm publishes `release.frozen` and `release.recorded` on the bus. Both have the 
 ppm install anfs/vrm
 ```
 
-It depends on anfs/core and anfs/rsm, and reads the document store through dsm.
+It depends on anfs/core, anfs/quire and anfs/rsm, and reads the document store through dsm.
 
 ## Commands
 
@@ -65,6 +68,8 @@ It depends on anfs/core and anfs/rsm, and reads the document store through dsm.
 | `vrm perf list <release> --now [package...]` | The benchmark set timed here, by hand: its rows on stdout and only they, `BENCHMARK SIZE MS` (piped, TSV to redirect; `--header` a first line of the keys; `--json`); on stderr each row against the history's last release of this host (the resource's `perf.warn`, `perf.fail`, `perf.floor`): over +20% warns, over +100% fails (exit 1). No package: the packages of the checkout that holds the release (minutes; `--sizes 1000` for a quick one); a package or a source's directory: its. Writes nothing but its fixtures (`~/.cache/anfs/bench`) |
 | `vrm part update <release> <part> head=<commit>` | Record a part's new head (default: its branch's now) in the release under way, once its freeze has begun |
 | `vrm record <release> [--no-commit]` | Write the release's record in the document store, and commit it with the notes report |
+| `vrm migrate [-n] [--item id] [--no-commit]` | Move the store's release records written before Quire 3 (`type: release`) to `type: document, kind: release`, nothing else changed; one commit. `vrm cut` stops on one not moved, naming this |
+| `vrm validate [release...] [--json]` | Each release's rules: its resource (`release.yml`), then its records in the document store by Quire's (each field, its value, the required ones; one not moved a fail, fixed by `vrm migrate`). Under `--at` and `--staged` (the gate's, a hook's) the resource only |
 | `vrm config list \| set NAME=value` | vrm's settings |
 
 `vrm help releases`, `vrm help releases-to`, `vrm help formula` and `vrm help freeze` are the manual.

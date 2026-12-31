@@ -1801,8 +1801,10 @@ remote's address. Its README has the commands and the fields.
   rsm's run of the notes' report over the window, a row a finding; `gate.waits` says what
   stops it; the person may go on past its findings, at a terminal or `-y`, and the record names
   the override and the findings), freeze (per part: ci, versions, pins, notes, tag, push,
-  artifacts), record (a `release` document of the store, `releases/<release>-<version>.md`, every
-  step's outcome). The gate's output is one table of the validate family's rows (`anfs_finding`:
+  artifacts), record (a document of the store of Quire's kind `release`, `type: document, kind:
+  release`, `releases/<release>-<version>.md`, every step's outcome: its fields Quire's, read and
+  checked through core's `lib/anfs/quire.sh`; `vrm validate` checks the store's records by Quire's
+  rules, `vrm migrate` moves one written before Quire 3). The gate's output is one table of the validate family's rows (`anfs_finding`:
   the parts', the reconcile's, perf's; `vrm gate -n --json`). Each step is written to `$ANFS_VRM_STATE_HOME/<release>/current.json` as it happens:
   a failure stops there and says the part and the step, and freeze again resumes at it. Pushed is
   never undone; a part's branch that moved after its tag is recorded with `vrm part update <release> <part> head=<commit>`.

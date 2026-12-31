@@ -56,6 +56,11 @@ vrm status <release>        # every step so far and its outcome
 vrm record <release>        # the record in the document store (releases/<release>-<version>.md)
 ```
 
+The record is Quire's: `type: document, kind: release` (`quire show document --kind release`),
+checked before it is written. A store with records written before Quire 3 (`type: release`)
+stops the cut: `vrm migrate -n`, then `vrm migrate --item <id>` (one commit) in that store;
+`vrm validate <release>` checks the store's records.
+
 - **A stopped freeze** says the part and the step. Fix the cause, then run `vrm freeze` again,
   and it resumes there. Never retag or force-push by hand: what was pushed stays.
 - **A part with `releases_to`** waits for its `releases_to.sums` URL to appear (`vrm help

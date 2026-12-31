@@ -218,7 +218,7 @@ those of `document.schema.yml` its kind has (`x-quire-kinds`), its lifecycle (wh
 | `feature` | `slug`, `item_id`, `priority`, `area`, `what`, `ref`, `deferred`, `done`, `unit_id` | | `part` of a unit |
 | `decision` | `date`, `by`, `supersedes`, `ref`, `unit_id` | `status`: accepted, superseded | `part` of a unit |
 | `report` | the report's (below) | | `generated` by rsm |
-| `release` | `release`, `version`, `tag`, `resource`, `window`, `parts`, `gate`, `artifacts`, `steps`, `frozen` | | `generated` by vrm |
+| `release` | `release`, `version`, `tag`, `resource`, `window`, `parts`, `gate`, `artifacts`, `steps`, `frozen` (all but `resource` and `artifacts` required) | | `generated` by vrm |
 | `context` | `space`, `space_id`, `store`, `definition`, `window`, `digest`, `summary`, `facts` | | `generated` by cxm |
 | `adr` | `decision_makers`, `superseded_ids`, `superseded_by` | `status`: proposed, accepted, rejected, deprecated, superseded | `frozen` when accepted |
 | `standard` | `decision_ids`, `superseded_ids`, `superseded_by` | `status`: draft, stable, deprecated | |

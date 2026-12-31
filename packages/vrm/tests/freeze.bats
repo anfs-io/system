@@ -52,7 +52,9 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   [ "$(git log -1 --format=%s)" = "release: acme 0.2.0" ]
   [ -z "$(git status --porcelain -- "$f" reports)" ]
   fm=$(yq --front-matter=extract -o=json -I=0 . "$f")
-  [ "$(jq -r '"\(.type) \(.release) \(.version) \(.tag) \(.gate.outcome) \(.item_ids | join(","))"' <<< "$fm")" = "release acme 0.2.0 v0.2.0 passed acme-d0n1" ]
+  [ "$(jq -r '"\(.type) \(.kind) \(.release) \(.version) \(.tag) \(.gate.outcome) \(.item_ids | join(","))"' <<< "$fm")" = "document release acme 0.2.0 v0.2.0 passed acme-d0n1" ]
+  # Quire's kind: its fields in the schema's order, type and kind first
+  [ "$(jq -r 'keys_unsorted[0:4] | join(",")' <<< "$fm")" = "type,kind,title,description" ]
   [ "$(jq -r '[.steps[] | select(.outcome == "failed")] | length' <<< "$fm")" = 0 ]
   [ "$(jq -r '.window.to.commits.core' <<< "$fm")" = "$(git -C $HOME/mine rev-parse v0.2.0^{commit})" ]
   grep -q '| runtime | artifacts | ok | 4 artifacts of v0.2.0 |' "$f"
@@ -214,6 +216,17 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   run vrm record acme -n
   [ "$status" -eq 0 ] && [[ "$output" == *"would record"* ]]
   [ ! -e releases/acme-0.2.0.md ]
+  # Quire's rules hold the record: a schema it breaks (a tag of another form) refuses it, naming
+  # the field; nothing written
+  local q="$HOME/.local/share/anfs/tools/quire" orig copy="$BATS_TEST_TMPDIR/quire-data"
+  orig=$(readlink "$q")
+  cp -RL "$q" "$copy" && yq -i '.properties.tag.pattern = "^release-"' "$copy/document.schema.yml"
+  rm "$q" && ln -s "$copy" "$q"
+  run vrm record acme
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the record of acme 0.2.0: not as Quire's release"*"tag: "* ]] || { echo "$output"; false; }
+  [ ! -e releases/acme-0.2.0.md ]
+  rm "$q" && ln -s "$orig" "$q"
   vrm record acme
   grep -q "| cut | runtime | head | ok | ${old:0:12}..${new:0:12}: 1 commits, recorded by vrm part update |" releases/acme-0.2.0.md
   [ "$(yq --front-matter=extract -r '.window.to.commits.runtime' releases/acme-0.2.0.md)" = "$new" ]

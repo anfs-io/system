@@ -146,6 +146,21 @@ outcome; the next release starts where it ends." \
   --opt "--no-commit: Write it, commit nothing" \
   --opt "-n --dry-run: Say the record it would write; write and commit nothing" --changes \
   "${_VR_STORE_OPTS[@]}"
+# Quire 3 (garden, anfs-ithec): a release's record is a document of the kind vrm writes; a store's
+# written before it (type: release) are moved once, by the person's run
+cli_cmd "release migrate" "Move the store's release records to Quire 3: type: document
+
+Each release record written type: release (before Quire 3) is written
+type: document, kind: release (Quire's document type: quire show document
+--kind release), nothing else changed; one commit (Dsm-Item: --item's), or
+none with --no-commit. -n: the plan, nothing written. A store moved
+already: nothing to do. vrm cut stops on a record not moved, and vrm
+validate fails one, naming this." --changes \
+  --opt "-n --dry-run: The records it would move; write nothing" \
+  --opt "--no-commit: Write them, commit nothing" \
+  --opt "--item id: The item the move is for (its Dsm-Item:)" \
+  "${_VR_STORE_OPTS[@]}" \
+  --example "vrm migrate -n" --example "vrm migrate --item anfs-ithec"
 cli_group perf "The performance history: releases/<release>/perf.tsv, a row a release, benchmark and size"
 cli_cmd "perf list" "The performance history: RELEASE DATE HOST BENCHMARK SIZE MS
 
@@ -951,7 +966,7 @@ _vr_stop() {
 # --- Record -------------------------------------------------------------------------------------
 
 cmd_record() {
-  local commit=true rel file at title tag nb nm notes items out doc
+  local commit=true rel file at title tag nb nm notes items out doc fm
   [[ "${CLI_OPT[no-commit]:-false}" != true ]] || commit=false
   _vr_load "$1"
   [[ "$(jq -r '.frozen.at // ""' <<< "$VST")" != "" ]] ||
@@ -976,11 +991,9 @@ cmd_record() {
     items=$(jq -c '.item_ids // []' <<< "$REPLY") || anfs_fail 1 "the record of $title: rsm show $notes --json gave no JSON"
     [[ -n "$items" ]] || items='[]'
   fi
-  doc=$(
-  {
-    printf -- '---\n'
-    jq --arg at "$at" --arg tag "$tag" --arg title "$title" --argjson items "$items" '
-      {type:"release", title:$title,
+  # its fields, from the release's state (vrm's behaviour), as Quire's kind has them (checked)
+  fm=$(jq -c --arg at "$at" --arg tag "$tag" --arg title "$title" --argjson items "$items" '
+      {title:$title,
        description:"\(.release) \(.version): \(.parts | length) parts tagged \($tag); the gate \(.gate.outcome), \(.gate.blocking) blocking, \(.gate.minor) minor",
        created_at:$at, generated:{by:"vrm", at:$at},
        item_ids:$items,
@@ -991,7 +1004,12 @@ cmd_record() {
          + (if .gate.override then {override:.gate.override} else {} end)),
        artifacts:(.artifacts // {}),
        steps:(.steps | map({stage, part, step, outcome, detail, at})),
-       frozen:.frozen.at}' <<< "$VST" | yq -p=json -o=yaml -P '.'
+       frozen:.frozen.at}' <<< "$VST") || anfs_fail 1 "the record of $title: not made"
+  _vr_record_fm "$fm" "the record of $title"; fm="$REPLY"
+  doc=$(
+  {
+    printf -- '---\n'
+    yq -p=json -o=yaml -P '.' <<< "$fm"
     printf -- '---\n\n# %s\n\n' "$title"
     printf 'Frozen %s: %s, each tagged `%s`. The gate (rsm'\''s reconcile of the window, `gate.waits: %s`) %s with %s blocking and %s minor findings.\n\n' \
       "$(jq -r '.frozen.at' <<< "$VST")" "$(jq -r '[.parts[].name] | join(", ")' <<< "$VST")" "$tag" "$(jq -r .gate.waits <<< "$VST")" \
@@ -1026,7 +1044,7 @@ Gone on past by %s at %s, past these findings:
     git -C "$VS_DIR" add -- "$notes" && git -C "$VS_DIR" commit -q -m "release: $title: notes" --only -- "$notes" ||
       anfs_warn "$notes: written, not committed (git commit failed)"
   fi
-  local -a dargs=(--type release --name "$VR_NAME-$VR_VERSION.md" --replace --from - --json)
+  local -a dargs=(--type "$VQ_KIND" --name "$VR_NAME-$VR_VERSION.md" --replace --from - --json)
   ! $commit || dargs+=(--commit -m "release: $title")
   _vr_call --in "$VS_DIR" "the record of $title" -- env ANFS_ACTOR=process:vrm dsm doc create "${dargs[@]}" -- "$title" <<< "$doc"
   out="$REPLY"
@@ -1038,6 +1056,107 @@ Gone on past by %s at %s, past these findings:
   _vr_state_file
   mv -f -- "$REPLY" "${REPLY%/*}/$VR_VERSION.json"
   anfs_result file "$file" release "$VR_NAME" version "$VR_VERSION"
+}
+
+# --- Migrate ------------------------------------------------------------------------------------
+
+# vrm migrate: the store's release records written before Quire 3 (type: <kind>) written type:
+# document, kind: <kind> (the kind vrm writes), nothing else changed: dsm writes each (dsm doc create
+# --from --replace), then one commit of them all
+cmd_migrate() {
+  local f text out n=0 commit=true item="${CLI_OPT[item]:-}"
+  local -a todo=() rels=() tr=()
+  [[ "${CLI_OPT[no-commit]:-false}" != true ]] || commit=false
+  _vr_store || anfs_fail_next 69 "dsm store list" "$REPLY"
+  _vr_records
+  mapfile -t todo < <(jq -r --arg k "$VQ_KIND" 'select(.type == $k) | .file' <<< "$REPLY")
+  if (( ${#todo[@]} == 0 )); then
+    anfs_info "every release record is a document already (type: document, kind: $VQ_KIND): nothing to move"
+    return 0
+  fi
+  for f in "${todo[@]}"; do anfs_change "$f" update plan "type: $VQ_KIND → document, kind: $VQ_KIND"; done
+  anfs_changes_plan "${#todo[@]} release record(s) to move to Quire 3"
+  for f in "${todo[@]}"; do
+    [[ "$f" == /* ]] || f="$VS_DIR/$f"
+    # its first type: line in the front matter, and only that
+    text=$(awk -v k="$VQ_KIND" 'NR == 1 && /^---[ \t]*$/ { fm = 1; print; next }
+      fm && /^---[ \t]*$/ { fm = 0 }
+      fm && !done && $0 ~ "^type:[ \t]*[\"'\'']?" k "[\"'\'']?[ \t]*$" { print "type: document"; print "kind: " k; done = 1; next }
+      { print }' "$f") || { anfs_change "${f#"$VS_DIR"/}" update failed "not read"; continue; }
+    if _vr_call --in "$VS_DIR" --soft "the record ${f##*/}" -- env ANFS_ACTOR=process:vrm \
+        dsm doc create --type "$VQ_KIND" --name "${f##*/}" --replace --from - --json <<< "$text"; then
+      out="$REPLY"
+      f=$(jq -r '.result.path // .path // ""' <<< "$out")
+      anfs_change "${f#"$VS_DIR"/}" update done "type: document, kind: $VQ_KIND"
+      rels+=("${f#"$VS_DIR"/}") n=$(( n + 1 ))
+    else
+      anfs_change "${f#"$VS_DIR"/}" update failed "$REPLY"
+    fi
+  done
+  if (( n > 0 )) && $commit; then
+    [[ -z "$item" ]] || tr=(--trailer "Dsm-Item: $item")
+    if git -C "$VS_DIR" add -- "${rels[@]}" &&
+        git -C "$VS_DIR" commit -q -m "releases: Quire 3 (type: document, kind: $VQ_KIND)" "${tr[@]}" --only -- "${rels[@]}"; then
+      anfs_change "$(git -C "$VS_DIR" rev-parse --short HEAD)" create done "the move, one commit"
+    else
+      anfs_change commit create failed "git commit failed: the records are written, not committed"
+    fi
+  fi
+  anfs_changes_end "$n of ${#todo[@]} release record(s) moved to Quire 3"
+}
+
+# --- Validate -----------------------------------------------------------------------------------
+
+# vrm validate [release...]: each release's rules, the validate family's rows: its resource's
+# (releases/<name>/release.yml, what every command refuses), then, outside --staged and --at (the
+# store's records are in no part's tree), its records in the document store by Quire's rules
+# (core's anfs_quire_record_rules over the kind vrm writes: its fields, their values, the required
+# ones); one written before Quire 3 a fail (vrm migrate). None named: every release of the sources
+cli_validate_release() {
+  local a line alias name dir js recs rec rel f rule lvl msg bad st
+  local -a specs=()
+  if (( $# == 0 )); then
+    while IFS='|' read -r alias name dir; do [[ -z "$name" ]] || specs+=("$alias/$name|$dir"); done < <(anfs_res_list "$VR_KIND")
+    (( ${#specs[@]} )) || anfs_finding vrm release skip "no source has a release (releases/<name>/release.yml)"
+  fi
+  for a in "$@"; do
+    if [[ -f "$a" ]]; then specs+=("$(basename "$(dirname "$a")")|$(dirname "$a")")
+    elif [[ -f "$a/$VR_MARKER" ]]; then specs+=("$(basename "$a")|$a")
+    elif anfs_res_parse "$VR_KIND" "$a" && [[ "$ANFS_RES_HOW" == link ]]; then specs+=("$ANFS_RES_NAME|$ANFS_RES_DIR")
+    else anfs_finding "$a" release fail "no source has the release" fix="vrm list"
+    fi
+  done
+  local store=""
+  if [[ -z "${_ANFS_VALIDATE_TREE:-}" && ${#specs[@]} -gt 0 ]]; then
+    if _vr_store; then _vr_records; recs="$REPLY" store=1
+    else anfs_finding vrm record skip "its records not checked: $REPLY"
+    fi
+  fi
+  for line in "${specs[@]}"; do
+    name="${line%%|*}" dir="${line#*|}"
+    if ! js=$(yq -o=json -I=0 '. // {}' "$dir/$VR_MARKER" 2>/dev/null); then
+      anfs_finding "$name" release fail "not YAML" file="$dir/$VR_MARKER"
+    elif _vr_check "$js"; then anfs_finding "$name" release ok "a release resource, in its shape" file="$dir/$VR_MARKER"
+    else anfs_finding "$name" release fail "$REPLY (vrm help releases)" file="$dir/$VR_MARKER"
+    fi
+    [[ -n "$store" ]] || continue
+    while IFS= read -r rec; do
+      [[ -n "$rec" ]] || continue
+      rel=$(jq -r '.file' <<< "$rec") rel="${rel#"$VS_DIR"/}"
+      if [[ "$(jq -r .type <<< "$rec")" == "$VQ_KIND" ]]; then
+        anfs_finding "$rel" quire fail "type: $VQ_KIND is Quire 2's: a release record is type: document, kind: $VQ_KIND" file="$VS_DIR/$rel" field=type fix="vrm migrate"
+        continue
+      fi
+      bad=0
+      while IFS=$'\x1f' read -r f rule lvl msg; do
+        [[ -n "$f" ]] || continue
+        st=fail; [[ "$lvl" != warning ]] || st=warn
+        anfs_finding "$rel" "$rule" "$st" "$msg" file="$VS_DIR/$rel" field="$f"
+        bad=1
+      done < <(anfs_quire_record_rules document "$(jq -c 'del(.file)' <<< "$rec")")
+      (( bad )) || anfs_finding "$rel" quire ok "as Quire's $VQ_KIND (quire show document --kind $VQ_KIND)" file="$VS_DIR/$rel"
+    done < <(jq -c --arg n "${name##*/}" 'select(.release == $n)' <<< "$recs")
+  done
 }
 
 # --- Head ---------------------------------------------------------------------------------------

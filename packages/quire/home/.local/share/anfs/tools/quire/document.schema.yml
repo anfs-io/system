@@ -294,21 +294,26 @@ properties:
     items: {$ref: "#/$defs/external_ref"}
     x-quire-association: {class_name: document, kind: report, external: true}
     x-quire-kinds: [report]
-  # --- a release's (vrm's), as vrm writes it ---
+  # --- a release's (vrm's), as vrm writes it (vrm record: generated, document.yml's capabilities);
+  # what vrm always writes is required on a release (garden, anfs-ithec) ---
   release:
     description: The release's name (anfs), its release.yml's.
     type: string
     minLength: 1
     x-quire-kinds: [release]
+    x-quire-required: [release]
   version:
     description: The version it released.
     type: string
     minLength: 1
     x-quire-kinds: [release]
+    x-quire-required: [release]
   tag:
     description: The tag its parts were given (v0.52.0).
     type: string
+    minLength: 1
     x-quire-kinds: [release]
+    x-quire-required: [release]
   resource:
     description: The release.yml it was cut from, by path.
     type: string
@@ -317,15 +322,18 @@ properties:
     description: "Its window: from and to, each a time, a version and each repository's commit (a context's: its facts' window)."
     type: object
     x-quire-kinds: [release, context]
+    x-quire-required: [release]
   parts:
     description: Each part released, its repository, branch, commits and tag.
     type: array
     items: {type: object}
     x-quire-kinds: [release]
+    x-quire-required: [release]
   gate:
     description: The gate's outcome, its counts and findings.
     type: object
     x-quire-kinds: [release]
+    x-quire-required: [release]
   artifacts:
     description: What it built, by part.
     x-quire-kinds: [release]
@@ -334,10 +342,13 @@ properties:
     type: array
     items: {type: object}
     x-quire-kinds: [release]
+    x-quire-required: [release]
   frozen:
-    description: When its record was frozen, ISO 8601 with its offset.
+    description: When its release was frozen, ISO 8601 with its offset.
     type: string
+    format: date-time
     x-quire-kinds: [release]
+    x-quire-required: [release]
   # --- a context's (cxm's), as cxm writes it ---
   space:
     description: The space it is the context of, by its id.
