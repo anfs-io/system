@@ -8,6 +8,7 @@ class WarmupTest < Minitest::Test
   def app(asked)
     lambda do |env|
       asked << [env["PATH_INFO"], env["HTTP_HOST"]]
+      raise "no page asked for: #{env["HTTP_ACCEPT"]}" unless env["HTTP_ACCEPT"] == "text/html"
       return [302, { "location" => "http://127.0.0.1/anfs" }, []] if env["PATH_INFO"] == "/"
       return [302, { "location" => "/anfs/technical" }, []] if env["PATH_INFO"] == "/anfs"
 

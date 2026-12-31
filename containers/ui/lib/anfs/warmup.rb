@@ -39,7 +39,8 @@ module Anfs
 
     # One page drawn: where it redirects to (its path and query), or nil
     def draw(app, path, host)
-      status, headers, body = app.call(Rack::MockRequest.env_for(path, "HTTP_HOST" => host))
+      env = Rack::MockRequest.env_for(path, "HTTP_HOST" => host, "HTTP_ACCEPT" => "text/html")
+      status, headers, body = app.call(env)
       body.close if body.respond_to?(:close)
       location = headers["location"] || headers["Location"]
       return unless (300..399).cover?(status.to_i) && location

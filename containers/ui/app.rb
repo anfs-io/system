@@ -125,6 +125,8 @@ class App < Roda
     # The styles, the static files, a plugin's assets, the page updates, the restart, Telemetry
     # (/admin/telemetry): the toolkit's
     kit_routes(r)
+    # A page's frame read beside its content, not after it (App#layout_reads)
+    @layout_reads = layout_reads_started if page_request?
 
     # The organisation last visited (a cookie), else the first; with none, Admin
     r.root { r.redirect(root_path) }
@@ -499,8 +501,23 @@ class App < Roda
   # What every page's frame reads, at once (one after another, 6-9 s of a cold page: jersey
   # anfs-6deiy): the updates' state, the stale banner (the versions, a restart's record) and each
   # plugin's count in the rail (Anfs::Plugin#count keeps it, so the rail drawn after reads none).
-  # [update, stale]
-  def layout_reads
+  # A page asked for by a browser has them read from its start, beside its content
+  # (layout_reads_started). [update, stale]
+  def layout_reads = @layout_reads ? @layout_reads.value : layout_reads_now
+
+  # A GET of a whole page (a browser's: text/html, not a Turbo frame's part)
+  def page_request?
+    request.get? && request.get_header("HTTP_ACCEPT").to_s.include?("text/html") &&
+      !request.get_header("HTTP_TURBO_FRAME")
+  end
+
+  # layout_reads_now in a thread of the request's trace; its value raises what it raised
+  def layout_reads_started
+    context = Anfs::Concurrent.trace_context
+    Thread.new { Anfs::Concurrent.in_context(context) { layout_reads_now } }.tap { it.report_on_exception = false }
+  end
+
+  def layout_reads_now
     counted = plugins.flat_map { |plugin| plugin.navs.select(&:count).map { [plugin, it] } }
     update, stale, = Anfs::Concurrent.all(-> { Anfs::Updates.state(plugins) }, -> { stale_banner },
                                           -> { Anfs::Concurrent.map(counted) { |plugin, nav| plugin.count(nav) } })

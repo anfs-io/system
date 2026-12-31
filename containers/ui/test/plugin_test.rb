@@ -102,6 +102,19 @@ class HelloPluginTest < PluginTest
     assert_equal [[:count, true], [:stale, true]], [met.pop(timeout: 5), met.pop(timeout: 5)].sort
   end
 
+  test "reads a browser's page's frame beside its content, not after it (jersey anfs-6deiy)" do
+    latch = Latch.new(2)
+    met = Queue.new
+    @on_read = lambda do |method, params|
+      met << [params.empty? ? :count : :content, latch.meet] if method == "ppm.package.list"
+    end
+    header "Accept", "text/html"
+    get "/admin/hello/waiting"
+
+    assert_predicate last_response, :ok?
+    assert_equal [[:content, true], [:count, true]], [met.pop(timeout: 5), met.pop(timeout: 5)].sort
+  end
+
   test "is an entry in the rail's Work, its other navs its tree, the page's branch open, its count (anfs-nqwgb)" do
     get "/admin/hello/waiting"
 
