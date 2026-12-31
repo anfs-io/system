@@ -275,7 +275,10 @@ anfs_setup() {
   # the layers read now, so a --door that names none stops before anything is done
   _setup_layers
   # the tools the packages put in ~/.local/bin run from the hooks (psm's sync, ...): on PATH for
-  # this run, as a new shell has it (anfs shell init)
+  # this run, as a new shell has it (anfs shell init); and this anfs's own bin after it, for the
+  # tools to find anfs and its library by (their `command -v anfs`) on a host with none on PATH
+  # yet: a clone's setup --dev links ~/.local/bin/anfs only at its end (report 9b14d9a3)
+  case ":$PATH:" in *":$_ANFS_DISTRO_BIN:"*) ;; *) export PATH="$_ANFS_DISTRO_BIN:$PATH" ;; esac
   case ":$PATH:" in *":$_ANFS_BIN_DIR:"*) ;; *) export PATH="$_ANFS_BIN_DIR:$PATH" ;; esac
   # (and the package root's, once it is chosen: ppm puts it on its own runs' PATH)
   _setup_root

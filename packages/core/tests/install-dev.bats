@@ -299,3 +299,44 @@ SH
   grep -qx "brew uninstall --quiet jq yq bash" "$CALLS"
   [ "$(cd "$HOME" && find . | sort)" = "$before" ] || { (cd "$HOME" && find . | sort); false; }
 }
+
+@test "install.sh --dev with a package (the toolkit's step) on a host with nothing on PATH: setup's tools find anfs and its library in the one run (report 9b14d9a3)" {
+  [ "$(id -u)" -ne 0 ] || skip "main refuses root"
+  [[ "$(uname -s)" == Darwin ]] || skip "macOS's service manager is the one stubbed here"
+  local real_git="$REAL_GIT"
+  cat > "$TOOLS/git" <<SH
+#!/bin/sh
+if [ "\$1" = clone ]; then
+  echo "git \$*" >> "$CALLS"
+  for a; do dest="\$a"; done
+  case "\$*" in *system.git*) ;; *) exit 128 ;; esac
+  mkdir -p "\$dest" && rsync -a --exclude .git "$REPO/" "\$dest/" &&
+    "$real_git" -C "\$dest" init -q -b main && "$real_git" -C "\$dest" add -A &&
+    "$real_git" -C "\$dest" -c user.name=t -c user.email=t@example.com commit -q --no-verify -m copy &&
+    "$real_git" -C "\$dest" remote add origin "\$5"
+  exit \$?
+fi
+exec "$real_git" "\$@"
+SH
+  chmod +x "$TOOLS/git"
+  local t
+  for t in launchctl systemctl; do printf '#!/bin/sh\nexit 0\n' > "$TOOLS/$t"; chmod +x "$TOOLS/$t"; done
+  ln -s "$REAL_YQ" "$TOOLS/yq" && ln -s "$REAL_JQ" "$TOOLS/jq" && ln -s "$REAL_BASH" "$TOOLS/bash"
+  local P="$BATS_TEST_TMPDIR/brew"
+  mkdir -p "$P/bin" && cp "$TOOLS/brew" "$P/bin/brew" && rm "$TOOLS/brew"
+  # a new host: no ~/.local/bin, no anfs anywhere on PATH
+  export PATH="$TOOLS:$P/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+  not command -v anfs
+  export _ANFS_MACHINE_DEFAULT="$BATS_TEST_TMPDIR/machine.yml" ANFS_GITHUB="file:///nowhere"
+  printf 'organizations:\n  anfs:\n    origin: anfs-io\n    resolve: auto\n    sources:\n      kernel: {origin: system}\n' > "$_ANFS_MACHINE_DEFAULT"
+  export ANFS_LOG=off ANFS_EVENT_LOG=off HOMEBREW_NO_AUTO_UPDATE=1
+  sed '$d' "$REPO/install.sh" > "$BATS_TEST_TMPDIR/fns.sh"
+  # psm (its install's sync) runs from setup, before setup --dev's own links
+  run "$REAL_BASH" -c 'source "$1"; PPM_BREW_PREFIXES="$2"; setup_prereqs() { :; }; brew_is_owner() { return 0; }
+    main --dev --core --tap "$3" anfs/psm' _ "$BATS_TEST_TMPDIR/fns.sh" "$P" "$TAP" </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  not grep -q "library is missing" <<< "$output" || { echo "$output"; false; }
+  [[ "$output" == *"Installation complete (dev: the kernel at main)"* ]]
+  not grep -q "psm apply reported failures" <<< "$output"
+  [[ "$output" == *"anfs/psm      installed"* ]]
+}
