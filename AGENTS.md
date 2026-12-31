@@ -5252,29 +5252,38 @@ Rules:
   `anfs tool validate`'s `cd` row holds a tool to it, and its `arg-kind` row holds every argument
   that names one of its kinds, an id or a ref to a completion (`complete_<word>`; `__schema`'s
   `x-anfs-kind`).
-- **The rc file belongs to a shell package, never to `anfs/core`.** `anfs/zsh` owns
-  `.zshenv`, `.zprofile`, `.zshrc` and `.base.zsh` (the base environment and anfs's line);
-  `anfs/bash` owns `.bashrc`/`.bash_profile`. With no shell package installed nothing sources anything — `ppm` still works, but `ppm cd` and mise
-  activation are absent. A rc that adds the `sh/` tier must also add it to any reload helper it
-  ships (`anfs/zsh` updates both `.zshrc` and `zsrc`).
-- **The rc sets the base environment before it sources any snippet** — XDG vars, `$BIN_DIR`,
-  Homebrew, `$BIN_DIR` first on PATH. It must not live in a snippet: snippets guard on
-  `command -v <tool>`, so a tool that isn't on PATH yet makes them silently no-op. This is why
-  `anfs/zsh` keeps that block in `.base.zsh` rather than in `aliases.zsh`, and `anfs/bash` in
-  `.bashrc`. Reloading must stay idempotent (`ensure_path` strips before prepending).
-- **Re-assert Homebrew's PATH entries on every rc run, outside the `shellenv` guard.**
+- **The rc file belongs to a shell package, never to `anfs/core`, and holds nothing but anfs's
+  line** (anfs-6pqzc). `anfs/zsh` owns `.zshenv`, `.zprofile`, `.zshrc` (the early hook, then
+  `.base.zsh`) and `.base.zsh` (anfs's line); `anfs/bash` owns `.bashrc` (anfs's line) and
+  `.bash_profile`. Under a package root (a new machine's, anfs-u2r9o) those files are in the root,
+  where no shell reads them, and the home's rc is the person's own with anfs's line in it
+  (install.sh's block): so **everything a shell package needs at a shell's start reaches the shell
+  through `anfs shell init <shell>` and the band snippets**, never through an rc file a package
+  owns, and both layouts start alike. anfs/zsh's compinit is `zsh/30-ui/compinit.zsh`, its
+  `extended_glob` its `zsh/00-env/zsh.zsh`, the early hook `zsh/00-env/early.zsh` where `.zshrc`
+  did not run it; anfs/bash's bash-completion is `bash/00-env/bash-completion.bash`. A path to a
+  package's other files is the snippet's own tree (`ANFS_SHELL_ROOT`, below: anfs/oh-my-bash's
+  `OSH_CUSTOM`), never a layout's. With no shell package installed the person's rc and anfs's line
+  are the shell: `ppm` still works.
+- **The base environment comes before any snippet: anfs shell init's** (lib/anfs/shell.sh,
+  `anfs_shell_start`) — XDG vars, `ANFS_CLI_SHELL`, Homebrew, PATH (Homebrew's, the package
+  root's bin, `~/.local/bin` first), `ensure_path`. It must not live in a snippet: snippets guard on
+  `command -v <tool>`, so a tool that isn't on PATH yet makes them silently no-op. Reloading must
+  stay idempotent (`ensure_path` strips before prepending).
+- **Re-assert Homebrew's PATH entries on every start, outside the `shellenv` guard.**
   `brew shellenv` forks, so it sits behind `if [ -z "$HOMEBREW_PREFIX" ]` — everything else it
   exports (`HOMEBREW_*`, `FPATH`, `INFOPATH`) survives being inherited, but PATH does not. macOS
   runs `/usr/libexec/path_helper` from `/etc/zprofile` and `/etc/profile` in *every* login shell,
   including nested ones (tmux starts one by default, as do `zsh -l`, ssh to self, and an editor's
   or agent's shell), and it rebuilds PATH with `/etc/paths` in front. A nested login shell
   inherits `$HOMEBREW_PREFIX`, the guard skips `shellenv`, and the demotion stands:
-  `/opt/homebrew/bin` below `/bin`, so `bash` silently resolves to Apple's 3.2.57 again. Both rcs
-  therefore call `ensure_path` on `$HOMEBREW_PREFIX/sbin`, then `$HOMEBREW_PREFIX/bin`, then
-  `$BIN_DIR`, unconditionally. Each call prepends, so that order leaves `~/.local/bin` first.
-- **`ensure_path` is rc-provided base API in both shells.** `.zshrc` and `.bashrc` each define it
-  before their snippet loop, so a portable `sh/` snippet may call it, not only a `zsh/` or
-  `bash/` one (`anfs/ruby` and `anfs/go` do).
+  `/opt/homebrew/bin` below `/bin`, so `bash` silently resolves to Apple's 3.2.57 again.
+  `anfs_shell_start` therefore calls `ensure_path` on `$HOMEBREW_PREFIX/sbin`, then
+  `$HOMEBREW_PREFIX/bin`, then the package root's bin, then `~/.local/bin`, unconditionally. Each
+  call prepends, so that order leaves `~/.local/bin` first.
+- **`ensure_path` is the loader's base API in both shells** (lib/anfs/shell.sh), defined before
+  any snippet loads, so a portable `sh/` snippet of any band may call it (`anfs/ruby` and
+  `anfs/go` do in `00-env`).
 - **A shell whose rc path is fixed has to move the distro's file aside.** `~/.bashrc` exists on
   stock Debian and Fedora, so `anfs/bash`'s `pre_install` renames it to `.bashrc.pre-ppm` (and
   `post_remove` restores it); otherwise the install stops on it and `-f` would move it aside. Note
@@ -5300,7 +5309,7 @@ Rules:
   uninstall the formula, so the shell keeps working, and `/etc/shells` is machine-wide.
 - **A login shell gets the environment, an interactive one the rest.** The base environment and
   the `00-env` band load in a login shell that is not interactive too (`bash -l -c`, `zsh -l -c`:
-  pmm exec, an agent's or a script's shell; anfs-l64j, anfs-ugcc): `.bashrc`'s first half, which
+  pmm exec, an agent's or a script's shell; anfs-l64j, anfs-ugcc): anfs's line in `.bashrc`, which
   `.bash_profile` sources, and anfs/zsh's `.base.zsh`, which `.zprofile` sources then (`.zshrc`
   sources it in an interactive shell, after its early hook). The bands after `00-env` (the
   wrappers, completion, the prompt) only in an interactive shell (the loader's rule), so `ssh host
@@ -5320,17 +5329,21 @@ Rules:
   (`ANFS_SHELL_BANDS`; anfs/core's pre-commit piece checks a snippet's band against it). It
   sources `<root>/sh/<band>/*.sh` and then `<root>/<shell>/<band>/*.<shell>`, band by band; with
   no band, `00-env/` in every shell and the rest in an interactive one. The root is a parameter:
-  `~/.config` where ppm links the snippets today, an installed tree's later. The files are
+  `~/.config` and a package root's `.config`, read in place. The files are
   sourced inside the function, as a reload always did: a snippet's `typeset`/`declare` is global
-  only with `-g`. **`anfs shell init <zsh|bash>`** prints what an rc evals: the four XDG base directories
-  first (the spec's defaults where unset or empty, a set one left alone), `ANFS_CLI_SHELL`,
-  Homebrew's environment where the shell has none, `~/.local/bin` on PATH, `ANFS_LIB` when anfs's
-  settings name one, and the loader over `~/.config`. anfs's commands write into no rc (install.sh
-  puts the line in the login shell's: Repository Layout, `install.sh`); stack's `.zshrc`
-  and `.bashrc` carry the line (`eval "$(anfs shell init <shell>)"`, after their PATH is
-  complete), and source the loader from the library themselves when anfs cannot run; `zsrc`
-  reloads through the loader. The rc is for bash 5.2+, the floor (below): `.bashrc` under an
-  older bash sets the base environment and loads no snippets.
+  only with `-g`. While a snippet loads, `ANFS_SHELL_ROOT` is the root it is in (where its
+  package's other files are); `ANFS_SHELL_ROOTS` is the roots the last load read (`zsrc` reloads
+  them). **`anfs shell init <zsh|bash>`** prints what an rc evals: `ANFS_PACKAGE_ROOT` when it is
+  not the home, `ANFS_LIB` when anfs's settings name one, then the library's
+  `anfs_shell_start <shell> <roots> [brew]`: the four XDG base directories (the spec's defaults
+  where unset or empty, a set one left alone), `ANFS_CLI_SHELL`, Homebrew's environment where the
+  shell has none, PATH (above), and the loader over the package root's `.config` and `~/.config`.
+  anfs's commands write into no rc (install.sh puts the line in the login shell's: Repository
+  Layout, `install.sh`); stack's `.zshrc` and `.bashrc` carry the line (`eval "$(anfs shell init
+  <shell>)"`, anfs found by path when it is not on PATH yet), and source the library and call
+  `anfs_shell_start` themselves when anfs cannot run; `zsrc` reloads through the loader. Under a
+  bash older than 5.2, the floor (below), `anfs_shell_start` sets the base environment and loads
+  no snippets.
 - **In-shell hooks: `anfs_hook_add` / `anfs_hook_run`** (`sh/10-lib/anfs-hooks.sh`, anfs/core, ADR
   anfs-001). One package's snippet hooks into another's function without depending on load
   order: `anfs_hook_add <tool>.<name> <function>` adds a handler (idempotent, called in the order

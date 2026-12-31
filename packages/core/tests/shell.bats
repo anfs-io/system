@@ -141,9 +141,12 @@ bands_fixture() {
     [ "$output" = "$(printf '%s\n' "XDG_CACHE_HOME=$T/k" "XDG_CONFIG_HOME=$T/c" "XDG_DATA_HOME=$T/d" "XDG_STATE_HOME=$T/s")" ] ||
       { echo "$sh, set: $output"; false; }
   done
-  # first: before anything it prints that reads them
-  run "$HOME/.local/bin/anfs" shell init zsh
-  [ "${lines[1]}" = 'export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}" XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"' ]
+  # first: before the snippets, which read them (anfs_shell_start)
+  snippet sh 00-env x.sh 'echo "x=$XDG_CONFIG_HOME"'
+  for sh in zsh bash; do
+    case "$sh" in zsh) run env -u XDG_CONFIG_HOME zsh -f "$T/probe" "$sh" ;; bash) run env -u XDG_CONFIG_HOME "$BASH5" --norc --noprofile "$T/probe" "$sh" ;; esac
+    [ "${lines[0]}" = "x=$HOME/.config" ] || { echo "$sh: $output"; false; }
+  done
 }
 
 @test "anfs shell init: names the library as a shell finds it, ANFS_LIB from anfs's settings exported" {
@@ -151,13 +154,12 @@ bands_fixture() {
   [ "$status" -eq 0 ]
   # ANFS_LIB as the shell has it, else the library this anfs runs on (its own, beside it)
   [[ "$output" == *"_ANFS_SHELL_LIB=\"\${ANFS_LIB:-$LIB}\""* ]]
-  [[ "$output" == *'. "$_ANFS_SHELL_LIB/shell.sh" && anfs_shell_load "${XDG_CONFIG_HOME:-$HOME/.config}" zsh'* ]]
+  [[ "$output" == *'. "$_ANFS_SHELL_LIB/shell.sh" && anfs_shell_start zsh "${XDG_CONFIG_HOME:-$HOME/.config}"'* ]]
   [[ "$output" != *"export ANFS_LIB"* ]]
   printf 'ANFS_LIB=~/lib/anfs\n' > "$XDG_CONFIG_HOME/anfs/anfs.local.env"
   run "$HOME/.local/bin/anfs" shell init bash
   [ "$status" -eq 0 ]
   [[ "$output" == *"export ANFS_LIB=$HOME/lib/anfs"* ]]
-  [[ "$output" == *"export -n ANFS_CLI_SHELL"* ]]
   # a tool never exports the file's ANFS_LIB into its own run
   run env -u ANFS_LIB "$BASH5" -c "source '$LIB/paths.sh'; echo \"\${ANFS_LIB-unset}\""
   [ "$output" = unset ]
@@ -170,5 +172,49 @@ bands_fixture() {
   printf '#!/bin/sh\necho "export HOMEBREW_PREFIX=%s"\n' "$T/brew" > "$T/brew/bin/brew"
   chmod +x "$T/brew/bin/brew"
   run env HOMEBREW_PREFIX="$T/brew" "$HOME/.local/bin/anfs" shell init zsh
-  [[ "$output" == *"if [ -z \"\${HOMEBREW_PREFIX:-}\" ]; then eval \"\$($T/brew/bin/brew shellenv zsh)\"; fi"* ]]
+  [[ "$output" == *"anfs_shell_start zsh \"\${XDG_CONFIG_HOME:-\$HOME/.config}\" $T/brew/bin/brew; fi"* ]] || { echo "$output"; false; }
+  # the shell runs it only where it has no Homebrew of its own
+  for sh in zsh bash; do
+    run insh "$sh" ". '$LIB/shell.sh'; HOMEBREW_PREFIX=; anfs_shell_start $sh '$T/none' '$T/brew/bin/brew'; echo \"prefix=\$HOMEBREW_PREFIX\""
+    [ "$output" = "prefix=$T/brew" ] || { echo "$sh: $output"; false; }
+    run insh "$sh" ". '$LIB/shell.sh'; HOMEBREW_PREFIX=/elsewhere; anfs_shell_start $sh '$T/none' '$T/brew/bin/brew'; echo \"prefix=\$HOMEBREW_PREFIX\""
+    [ "$output" = "prefix=/elsewhere" ] || { echo "$sh: $output"; false; }
+  done
+}
+
+@test "anfs_shell_start: PATH first on every start, whatever was ahead (a login shell's path_helper): Homebrew's sbin and bin, the package root's bin, ~/.local/bin; a rerun adds nothing" {
+  mkdir -p "$T/brew/bin" "$T/brew/sbin" "$T/root/.local/bin"
+  for sh in zsh bash; do
+    run insh "$sh" ". '$LIB/shell.sh'; PATH=/usr/bin:/bin:$T/brew/bin:$HOME/.local/bin; HOMEBREW_PREFIX='$T/brew' ANFS_PACKAGE_ROOT='$T/root'
+      anfs_shell_start $sh '$T/none'; anfs_shell_start $sh '$T/none'; echo \"\$PATH\""
+    [ "$output" = "$HOME/.local/bin:$T/root/.local/bin:$T/brew/bin:$T/brew/sbin:/usr/bin:/bin" ] || { echo "$sh: $output"; false; }
+    # the root that is the home adds nothing of its own
+    run insh "$sh" ". '$LIB/shell.sh'; PATH=/usr/bin:/bin; HOMEBREW_PREFIX=/none ANFS_PACKAGE_ROOT='$HOME'; anfs_shell_start $sh '$T/none'; echo \"\$PATH\""
+    [ "$output" = "$HOME/.local/bin:/usr/bin:/bin" ] || { echo "$sh: $output"; false; }
+  done
+}
+
+@test "anfs_shell_start: ANFS_CLI_SHELL set, not exported; ensure_path there for a 00-env snippet; an old bash (macOS's 3.2) gets the environment and no snippets" {
+  snippet sh 00-env p.sh 'ensure_path /opt/x; echo "cli=$ANFS_CLI_SHELL"'
+  for sh in zsh bash; do
+    run insh "$sh" ". '$LIB/shell.sh'; export ANFS_CLI_SHELL=stale; HOMEBREW_PREFIX=/none; anfs_shell_start $sh '$XDG_CONFIG_HOME'; echo \"\${PATH%%:*}\"; /usr/bin/env | grep -c '^ANFS_CLI_SHELL=' || true"
+    [ "$output" = "$(printf 'cli=%s\n/opt/x\n0' "$sh")" ] || { echo "$sh: $output"; false; }
+  done
+  [ -x /bin/bash ] && /bin/bash -c '[ "${BASH_VERSINFO[0]}" -lt 5 ]' || skip "no bash older than 5 at /bin/bash"
+  run /bin/bash --norc --noprofile -i -c ". '$LIB/shell.sh'; PATH=/usr/bin:/bin; HOMEBREW_PREFIX=/none; anfs_shell_start bash '$XDG_CONFIG_HOME'; echo \"path=\${PATH%%:*}\""
+  [[ "$output" == *"older than 5.2, so no snippets are loaded"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"path=$HOME/.local/bin"* ]]
+  [[ "$output" != *cli=* ]]
+}
+
+@test "anfs_shell_load: ANFS_SHELL_ROOT is the root of the snippet loading, ANFS_SHELL_ROOTS the roots read; neither left exported" {
+  mkdir -p "$T/root/sh/10-lib" "$T/root/bash/10-lib" "$T/root/zsh/10-lib"
+  printf 'echo "root sh $ANFS_SHELL_ROOT"\n' > "$T/root/sh/10-lib/r.sh"
+  snippet sh 10-lib h.sh 'echo "home sh $ANFS_SHELL_ROOT"'
+  for sh in zsh bash; do
+    printf 'echo "root %s $ANFS_SHELL_ROOT"\n' "$sh" > "$T/root/$sh/10-lib/r.$sh"
+    run insh "$sh" -i ". '$LIB/shell.sh'; anfs_shell_load '$T/root:$XDG_CONFIG_HOME' $sh 10-lib; echo \"after \${ANFS_SHELL_ROOT-unset} \$ANFS_SHELL_ROOTS\"; /usr/bin/env | grep -c '^ANFS_SHELL_ROOT' || true"
+    [ "$output" = "$(printf 'root sh %s\nroot %s %s\nhome sh %s\nafter unset %s\n0' "$T/root" "$sh" "$T/root" "$XDG_CONFIG_HOME" "$T/root:$XDG_CONFIG_HOME")" ] ||
+      { echo "$sh: $output"; false; }
+  done
 }

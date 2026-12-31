@@ -122,8 +122,7 @@ has_brew() { [ -x /opt/homebrew/bin/brew ] || [ -x /home/linuxbrew/.linuxbrew/bi
   # anfs shell init: the root's bin on PATH, its snippets loaded before the home's
   run anfs shell init bash
   [[ "$output" == *"export ANFS_PACKAGE_ROOT=$ROOT"* ]]
-  [[ "$output" == *'$ANFS_PACKAGE_ROOT/.local/bin'* ]]
-  [[ "$output" == *'anfs_shell_load "$ANFS_PACKAGE_ROOT/.config:${XDG_CONFIG_HOME:-$HOME/.config}" bash'* ]]
+  [[ "$output" == *'anfs_shell_start bash "$ANFS_PACKAGE_ROOT/.config:${XDG_CONFIG_HOME:-$HOME/.config}"'* ]]
   run env -i HOME="$HOME" PATH="$T/bin:/usr/bin:/bin" bash -ic "$(anfs shell init bash)"'
     echo "path $(command -v tool) loaded ${TOOL_LOADED:-no}"' </dev/null
   [[ "$output" == *"path $ROOT/.local/bin/tool loaded 1"* ]]

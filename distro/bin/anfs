@@ -549,11 +549,14 @@ first, so a rerun does only what is missing. --steps, a step named,
 cli_group shell "What a shell needs from anfs"
 cli_cmd "shell init" "What a shell's rc evals: Homebrew, PATH and the tools' snippets
 
-What a shell's rc evals: Homebrew's environment when the shell has
-none, ~/.local/bin on PATH, and the snippets the packages put under
-~/.config ({sh,<shell>}/<band>/), band by band, through core's shell
-loader (lib/anfs/shell.sh: anfs_shell_load): 00-env in every shell,
-the rest in an interactive one. install.sh puts the line,
+What a shell's rc evals: the XDG directories, Homebrew's environment
+when the shell has none, Homebrew's bin, the package root's and
+~/.local/bin first on PATH, then the snippets the packages put under
+the package root's .config and ~/.config ({sh,<shell>}/<band>/), band
+by band, through core's shell loader (lib/anfs/shell.sh:
+anfs_shell_start): 00-env in every shell, the rest in an interactive
+one. Everything a shell package needs at a shell's start comes this
+way, never from an rc file of its own. install.sh puts the line,
 eval \"\$(anfs shell init <shell>)\", at the end of your login shell's
 rc (a block marked # >>> anfs >>>; anfs implode --all takes it out);
 anfs's commands write into no rc" \
@@ -1422,41 +1425,32 @@ cmd_setup() {
 # anfs shell init <zsh|bash>: the lines an rc evals. The library is named as a shell finds it
 # (ANFS_LIB, else this anfs's own), never as this run found it (a job's copy under ANFS_JOB);
 # ANFS_LIB from anfs's settings is exported first, so the shell and the services (lib/anfs/
-# service.sh) use one library. Homebrew is found now and loaded only where the shell has none.
+# service.sh) use one library. Homebrew is found now (the shell's prefix, else the usual ones) and
+# loaded only where the shell has none. What the shell gets is the library's anfs_shell_start
+# (lib/anfs/shell.sh): the base environment, PATH, then the snippets of the package root's .config
+# (when it is not the home) and ~/.config, so a package-root machine and a home one start alike.
 cmd_shell_init() {
   local shell="$1" brew="" p
   case "$shell" in zsh|bash) ;; *) anfs_fail 64 "shell init: zsh or bash, not '$shell'" ;; esac
   printf '# anfs shell init %s (anfs/core: lib/anfs/shell.sh)\n' "$shell"
-  # the XDG base directories first, the spec's defaults where the shell has none (unset or
-  # empty), a value it has never changed: every tool and snippet reads them, and in the package
-  # root's layout no file of the home's exports them (anfs-u2r9o)
-  printf 'export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}" XDG_DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"\n'
-  printf 'export XDG_STATE_HOME="${XDG_STATE_HOME:-$HOME/.local/state}" XDG_CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"\n'
-  printf 'ANFS_CLI_SHELL=%s\n' "$shell"
-  if [[ "$shell" == zsh ]]; then printf 'typeset +x ANFS_CLI_SHELL\n'; else printf 'export -n ANFS_CLI_SHELL\n'; fi
   for p in "${HOMEBREW_PREFIX:-}" /opt/homebrew /usr/local /home/linuxbrew/.linuxbrew; do
     [[ -n "$p" && -x "$p/bin/brew" ]] || continue
     brew="$p/bin/brew"
     break
   done
-  [[ -z "$brew" ]] ||
-    printf 'if [ -z "${HOMEBREW_PREFIX:-}" ]; then eval "$(%q shellenv %s)"; fi\n' "$brew" "$shell"
-  # the package root's bin first, so ~/.local/bin, put ahead of it, wins (yours over a package's)
   local cfg='${XDG_CONFIG_HOME:-$HOME/.config}'
   if [[ "$ANFS_PACKAGE_ROOT" != "$HOME" ]]; then
     printf 'export ANFS_PACKAGE_ROOT=%q\n' "$ANFS_PACKAGE_ROOT"
-    printf 'case ":$PATH:" in *":$ANFS_PACKAGE_ROOT/.local/bin:"*) ;; *) export PATH="$ANFS_PACKAGE_ROOT/.local/bin:$PATH" ;; esac\n'
     cfg='$ANFS_PACKAGE_ROOT/.config:'"$cfg"
   fi
-  printf 'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac\n'
   if anfs_conf_value anfs ANFS_LIB && [[ -n "$REPLY" ]]; then
     printf 'export ANFS_LIB=%q\n' "$REPLY"
   fi
   # the shell's own expression: ANFS_LIB, expanded there, else the library this anfs started with
   # (_ANFS_SHELL_LIB: the snippets' own reference to it, such as completion's)
   printf '_ANFS_SHELL_LIB="${ANFS_LIB:-%s}"\n' "$_ANFS_LIB_INSTALLED"
-  printf 'if [ -f "$_ANFS_SHELL_LIB/shell.sh" ]; then . "$_ANFS_SHELL_LIB/shell.sh" && anfs_shell_load "%s" %s; fi\n' \
-    "$cfg" "$shell"
+  printf 'if [ -f "$_ANFS_SHELL_LIB/shell.sh" ]; then . "$_ANFS_SHELL_LIB/shell.sh" && anfs_shell_start %s "%s"%s; fi\n' \
+    "$shell" "$cfg" "${brew:+ $(printf '%q' "$brew")}"
 }
 
 # The tool commands, from ~/.local/bin even when it is not on PATH
