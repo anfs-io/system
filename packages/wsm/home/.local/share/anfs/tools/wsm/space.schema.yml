@@ -9,7 +9,7 @@
 # ERE reads it as ECMA-262 does), properties, additionalProperties: false, required, items, and
 # oneOf whose branches differ by type. Anything else in it is for the forms and editors only.
 #
-# The shape (anfs-98gdy): the space's own keys at the top (id, repositories, sections), wsm's
+# The shape (anfs-98gdy): the space's own keys at the top (id, description, repositories, sections), wsm's
 # block (wsm:), then one block per package that reads a part, keyed by the package's name (psm:,
 # dsm:, agm:, anfsd:, ...). Each package ships its block's schema (package.yml meta: section:, the
 # space-sections contract, lib/anfs/sections.sh); wsm composes the installed packages' schemas into
@@ -47,6 +47,15 @@ properties:
     examples: [k3x9q2m7wa]
     readOnly: true
     x-wsm-check: id
+  description:
+    title: Description
+    description: >-
+      What the space is for, in a line of plain words, for a person choosing a space to add (the
+      ui's Add a space shows it beside each space its organisation offers; wsm ls --json's
+      description, wsm show's).
+    type: string
+    minLength: 1
+    examples: ["Marketing: the website, the campaigns and what we tell people"]
   repositories:
     title: Repositories
     description: >-

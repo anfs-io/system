@@ -71,9 +71,10 @@ EOF
   space_def acme org <<<'psm: {skills: [{repo: ./skills}]}'
   space_def acme org/team <<<'repositories: []'
   local dir; dir=$(cd -P "$SD/org/skills" && pwd)
+  # the space above it is installed with it (anfs-imyze R13), its skills in its own directory
   wsm install acme/org/team >/dev/null
   run cat "$SKILLS_LOG"
-  [ "$output" = "$ORGS/acme/spaces/org/team|add $dir -y -s hello -a widget-agent" ] || { echo "$output"; false; }
+  [ "$output" = "$ORGS/acme/spaces/org|add $dir -y -s hello -a widget-agent"$'\n'"$ORGS/acme/spaces/org/team|add $dir -y -s hello -a widget-agent" ] || { echo "$output"; false; }
   : > "$SKILLS_LOG"
   wsm install acme/org >/dev/null
   run cat "$SKILLS_LOG"

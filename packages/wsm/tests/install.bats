@@ -91,25 +91,43 @@ setup() {
 
 # --- specs ---------------------------------------------------------------------------------
 
-@test "a prefix is every space at or under it; an id that space only, not the ones above it" {
+@test "a prefix is every space at or under it; an id that space, and the ones above it not installed" {
   space_def acme <<<'repositories: []'
   space_def acme a/b/c <<<'repositories: []'
   space_def acme z <<<'repositories: []'
-  run wsm install -y acme/a/
-  [ "$status" -eq 0 ]
-  [ "$(installed | tr '\n' ' ')" = "acme/a/b/c " ]
-  [ ! -e "$ORGS/acme/spaces/space.yml" ]
-  run wsm install acme/z
-  [ "$(installed | tr '\n' ' ')" = "acme/a/b/c acme/z " ]
   # a prefix is asked about: no terminal and no -y is 77, nothing linked; -n does not ask
-  run wsm install acme/ </dev/null
+  run wsm install acme/a/ </dev/null
   [ "$status" -eq 77 ]
   [ ! -e "$ORGS/acme/spaces/space.yml" ]
-  run wsm install -n acme/ </dev/null
+  run wsm install -n acme/a/ </dev/null
   [ "$status" -eq 0 ]
-  run wsm install -y acme/
+  [ "$(ninstalled)" -eq 0 ]
+  run wsm install -y acme/a/
   [ "$status" -eq 0 ]
-  [ "$(ninstalled)" -eq 3 ]
+  [ "$(installed | tr '\n' ' ')" = "acme acme/a/b/c " ]
+  run wsm install acme/z
+  [ "$(installed | tr '\n' ' ')" = "acme acme/a/b/c acme/z " ]
+}
+
+@test "installing a space installs the spaces above it that are not, the root first (anfs-imyze R13)" {
+  space_def acme <<<'repositories: []'
+  space_def acme team <<<'repositories: []'
+  space_def acme team/web <<<'repositories: []'
+  space_file acme top.md
+  run wsm install -n acme/team/web
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"install acme: the space above acme/team/web"*"install acme/team: the space above acme/team/web"* ]] || { echo "$output"; false; }
+  [ "$(ninstalled)" -eq 0 ]
+  run wsm install acme/team/web
+  [ "$status" -eq 0 ]
+  [ "$(installed | tr '\n' ' ')" = "acme acme/team acme/team/web " ]
+  [ -L "$ORGS/acme/spaces/top.md" ] && [ -L "$ORGS/acme/spaces/team/web/space.yml" ]
+  # one above already installed is left as it is
+  rm "$ORGS/acme/spaces/top.md"
+  run wsm install acme/team/web
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"the space above"* ]] || { echo "$output"; false; }
+  [ ! -e "$ORGS/acme/spaces/top.md" ]
 }
 
 @test "several specs in one run" {
@@ -389,8 +407,9 @@ YML
   run wsm install
   [ "$status" -eq 0 ]
   [[ "$output" == *"install acme/a/b"* ]]
-  [ ! -e "$ORGS/acme/spaces/a/space.yml" ]
-  cd "$ORGS/acme/spaces/a"
+  # the space above it with it (anfs-imyze R13)
+  [ -L "$ORGS/acme/spaces/a/space.yml" ]
+  cd "$ORGS/acme/spaces"
   run wsm install
   [ "$status" -eq 64 ]
   cd "$ORGS/acme/spaces/a/b"
@@ -409,11 +428,12 @@ YML
   run wsm install acme/a/b
   [ "$status" -eq 0 ]
   [ -f "$ORGS/acme/spaces/a/b/repos/beta/README" ]
-  [ ! -e "$ORGS/acme/spaces/org-repo" ]
-  [ ! -e "$BATS_TEST_TMPDIR/srcs/acme/spaces/a/b/repos" ]
+  # the root space above it, installed with it, clones its own
+  [ -d "$ORGS/acme/spaces/org-repo/.git" ]
+  [ ! -e "$BATS_TEST_TMPDIR/srcs/acme/spaces/a/b/repos" ] && [ ! -e "$BATS_TEST_TMPDIR/srcs/acme/spaces/org-repo" ]
   run wsm install acme
   [ "$status" -eq 0 ]
-  [ -d "$ORGS/acme/spaces/org-repo/.git" ]
+  [[ "$output" == *"present org-repo"* ]]
 }
 
 @test "a repository inside a child space, or holding one, is invalid" {
@@ -481,6 +501,22 @@ YML
   [[ "$output" == *"clone failed"* ]]
   [ ! -e "$ORGS/acme/spaces/escaped" ]
   [ ! -e "$ORGS/acme/spaces/a/repos/nope" ]
+}
+
+@test "a clone it has no access to says so in plain words, git's own words before it" {
+  space_def acme mkt <<'YML'
+repositories:
+  - url: git@github.com:acme/private.git
+YML
+  # git as a host refusing it: no network, no ssh
+  mkdir -p "$BATS_TEST_TMPDIR/fake"
+  printf '#!/usr/bin/env bash\n[[ " $* " == *" clone "* ]] || exec %q "$@"\necho "ERROR: Repository not found." >&2\necho "fatal: Could not read from remote repository." >&2\nexit 128\n' \
+    "$(command -v git)" > "$BATS_TEST_TMPDIR/fake/git"
+  chmod +x "$BATS_TEST_TMPDIR/fake/git"
+  PATH="$BATS_TEST_TMPDIR/fake:$PATH" run wsm install acme/mkt
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"Repository not found."*"clone failed: git@github.com:acme/private.git: no access to it (a private repository"*"ask its owner for access, then wsm install acme/mkt again"* ]] || { echo "$output"; false; }
+  [ ! -e "$ORGS/acme/spaces/mkt/private" ]
 }
 
 @test "a repository with no path clones where git clone would; two in one place fail the second" {
@@ -578,9 +614,11 @@ _org_tree() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"space lgat/marketing/social -> ~/.local/share/anfs/organizations/lgat/spaces/marketing/social"* ]]
   [ "$(cat "$ORGS/lgat/spaces/marketing/social/post.md")" = social/post.md ]
-  # a prefix: the other source's spaces only; the organisation's: all four
+  # the spaces above it with it (anfs-imyze R13); a prefix: the other source's spaces, the
+  # organisation's: all four
+  [ "$(installed | tr '\n' ' ')" = "lgat lgat/marketing lgat/marketing/social " ]
   run wsm install -y lgat/marketing/
-  [ "$(installed | tr '\n' ' ')" = "lgat/marketing lgat/marketing/social " ]
+  [ "$(installed | tr '\n' ' ')" = "lgat lgat/marketing lgat/marketing/social " ]
   run wsm install -y lgat/
   [ "$(ninstalled)" -eq 4 ]
   [ -L "$ORGS/lgat/spaces/space.yml" ] && [ -L "$ORGS/lgat/spaces/marketing/space.yml" ]

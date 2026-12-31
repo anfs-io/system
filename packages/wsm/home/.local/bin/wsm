@@ -151,7 +151,7 @@ the command that fixes the row, why in parentheses. STATE:
   not in the source  installed, its source dropped it: wsm remove SPACE
 Incomplete and stale: incomplete, NEXT naming both (wsm help spaces: --json)" \
   --arg "[spec]: A space, a prefix (lgat/), or a directory (., ../lgat) as ls takes one" \
-  --table "SPACE:space STATE:state HARNESS:harness LEASE:lease_summary NEXT:next_summary :status :coordinator_kind :note :dir :missing :wrong :in_the_way :leftover :id :coordinator :coordinator_holder{} :file :lease{} :next :reason :parent :stamp :sections{} :sources{} :version"
+  --table "SPACE:space STATE:state HARNESS:harness LEASE:lease_summary NEXT:next_summary :status :coordinator_kind :note :dir :missing :wrong :in_the_way :leftover :id :coordinator :coordinator_holder{} :file :lease{} :next :reason :parent :stamp :sections{} :sources{} :version :description"
 cli_cmd "space show" "One space: its state, its space.yml, its skills and repositories
 
 One space by its id (as wsm ls names it, not a prefix): wsm ls's keys and
@@ -164,7 +164,7 @@ settings), the policy wsm install recorded beside that policy, and its
 space.yml as written, and its version (--json: space.yml's blob). The other
 packages' blocks are theirs (sections: dsm.stores, agm.hooks, ...); parent,
 stamp, sections and version are wsm ls --json's too" --arg "space" \
-  --detail "space:Name state status dir:Directory note id coordinator next:Next reason parent stamp version:- sections:Sections files[file,status] links[dest,src,status] skills[skill,status,repo,name,from] repos[repository,status,url,ahead,path,dir,name,source]:Repositories merged:Policy settings:Settings recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml"
+  --detail "space:Name description state status dir:Directory note id coordinator next:Next reason parent stamp version:- sections:Sections files[file,status] links[dest,src,status] skills[skill,status,repo,name,from] repos[repository,status,url,ahead,path,dir,name,source]:Repositories merged:Policy settings:Settings recorded[what,recorded,wanted]:Recorded_at_install space_yml:space.yml"
 cli_cmd "space install" "Link spaces and clone their repositories
 
 Link spaces into ~/.local/share/anfs/organizations/<org>/spaces/<rest> (the
@@ -379,7 +379,7 @@ cli_cmd migrate "Rewrite space.yml from the old shape to the new
 
 Rewrite each space.yml SPEC names (none: the space at ., a prefix: every
 space under it) in its source, into the shape by package (anfs-98gdy): the
-space's own keys at the top (id, repositories, sections), then one block per
+space's own keys at the top (id, description, repositories, sections), then one block per
 package that reads a part, keyed by the package (wsm, psm, dsm, pcm, pmm,
 agm, anfsd, telemetry, rsm, cxm, hrm, in that order), each under its
 package's one-line comment: skills: becomes psm.skills (wsm.inherit_skills
@@ -551,9 +551,10 @@ under no space is not linked.
     inherit: true            # the skills of the space above too (false:
                              # its own alone)
 
-The space's own keys are at the top (id, repositories, sections: wsm's);
-then one block per package that reads a part, keyed by the package's name,
-each under its package's one-line comment, in one order: wsm; what the
+The space's own keys are at the top (id, description, repositories,
+sections: wsm's); then one block per package that reads a part, keyed by
+the package's name, each under its package's one-line comment, in one
+order: wsm; what the
 space has (psm, dsm: its document store and notices, pcm: containers, pmm:
 machines); who works in it (agm: the agents, their hooks and MCP servers,
 anfsd: approvals, access, rules); what watches and reports (telemetry,
@@ -621,7 +622,8 @@ install links each space <org>/<rest> into ~/.local/share/anfs/organizations/
 link per file, so directories stay real and a space moved to another depth
 keeps its links), then clones its repositories. A
 prefix (lgat/, lgat/tech/) is every space at or under it; installing a space
-does not install the spaces above it. Re-running install links what is
+installs the spaces above it that are not, the root first (a space never looks
+up to one that is not there). Re-running install links what is
 missing and removes the links whose file left the source; it never pulls.
 Anything in the way fails the space; -f moves it aside, and remove never puts
 it back.
@@ -1752,6 +1754,24 @@ _repo_invalid() {
 
 # Clone the repositories space <id> declares into its directory, or only the one at <only>
 # Usage: _space_repositories <id> <dry:true|false> [only]
+# Why a clone failed, in plain words, from git's words in <file> (for space <id>), into
+# REPLY: no access (a private repository, or no key or credential the host takes), the host not
+# reached, its host key unknown; "" when git said something else (its words say it)
+_clone_why() {
+  local said
+  said=$(<"$1")
+  REPLY=""
+  case "$said" in
+    *"Permission denied"*|*"Repository not found"*|*"could not read Username"*|*"Authentication failed"*|\
+    *"terminal prompts disabled"*|*"access denied"*|*"Access denied"*|*"returned error: 403"*|*"returned error: 401"*)
+      REPLY="no access to it (a private repository, or this computer's key is not on your account there): ask its owner for access, then wsm install $2 again" ;;
+    *"Could not resolve host"*|*"Network is unreachable"*|*"Connection timed out"*|*"Operation timed out"*|*"Connection refused"*)
+      REPLY="its host could not be reached: check the network, then wsm install $2 again" ;;
+    *"Host key verification failed"*)
+      REPLY="its host's key is not known here (ssh's known_hosts): anfs setup adds GitHub's; another host's is yours to add" ;;
+  esac
+}
+
 _space_repositories() {
   local id="$1" dry="$2" only="${3:-}" root file why
   root=$(_space_home "$id") file="${SPACE_DIR[$id]}/space.yml"
@@ -1803,12 +1823,17 @@ _space_repositories() {
       continue
     fi
 
-    # lib/anfs/repo.sh: a failed clone or checkout of the ref leaves nothing at the path
-    if ! anfs_repo_clone "$url" "$target" "$ref"; then
-      warn "clone failed: $url${ref:+ at '$ref'}"
+    # lib/anfs/repo.sh: a failed clone or checkout of the ref leaves nothing at the path. git's
+    # words are kept, then said, and why in plain words when they say it (_clone_why)
+    _wsm_tmp
+    if ! anfs_repo_clone "$url" "$target" "$ref" 2>"$WSM_TMP/clone.err"; then
+      cat -- "$WSM_TMP/clone.err" >&2
+      _clone_why "$WSM_TMP/clone.err" "$id"
+      warn "clone failed: $url${ref:+ at '$ref'}${REPLY:+: $REPLY}"
       failed=$((failed + 1))
       continue
     fi
+    cat -- "$WSM_TMP/clone.err" >&2
     echo "  cloned $path"
     cloned=$((cloned + 1))
   done < <(_repo_entries "$file")
@@ -1897,6 +1922,17 @@ _space_parent() {
     if [[ -n "${SPACE_DIR[$p]:-}" ]]; then REPLY="$p"; return 0; fi
   done
   return 1
+}
+
+# The spaces above <id> that the sources define, the root first, into ABOVE (none at a root)
+ABOVE=()
+_spaces_above() {
+  local p="$1"
+  ABOVE=()
+  while [[ "$p" == */* ]]; do
+    p="${p%/*}"
+    [[ -z "${SPACE_DIR[$p]:-}" ]] || ABOVE=("$p" "${ABOVE[@]}")
+  done
 }
 
 # --- The manifest: links:, files: and skills: -------------------------------------------------
@@ -3100,15 +3136,31 @@ cmd_install() {
   _specs_expand "${specs[@]}"
   ! $prefix || $dry || anfs_confirm "install ${specs[*]} installs every space under a prefix: ${EXPANDED[*]}" "Install them?"
 
-  # The order given (a space depends on none: depends: went with units/machines/08)
-  ANFS_ORDER=("${EXPANDED[@]}")
-  for id in "${ANFS_ORDER[@]}"; do
+  # The order given (a space depends on none: depends: went with units/machines/08); the spaces
+  # above each (wombat R13, anfs-imyze) are read too, to install the ones that are not
+  for id in "${EXPANDED[@]}"; do
     [[ -n "${SPACE_DIR[$id]:-}" ]] || fail "$EX_NOTFOUND" "no space $id (wsm ls)"
     _in_list "${SPACE_SRC[$id]}" "${srcs[@]}" || srcs+=("${SPACE_SRC[$id]}")
+    _spaces_above "$id"
+    for i in "${ABOVE[@]}"; do
+      _in_list "${SPACE_SRC[$i]}" "${srcs[@]}" || srcs+=("${SPACE_SRC[$i]}")
+    done
   done
 
   _target_check || exit "$EX_NOTFOUND"
   _state_load true "${srcs[@]}"
+  # Installing a space installs the spaces above it that are not (R13: a child never looks up to a
+  # parent that is not there), each before the first space below it, the root first
+  ANFS_ORDER=()
+  for id in "${EXPANDED[@]}"; do
+    _spaces_above "$id"
+    for i in "${ABOVE[@]}"; do
+      [[ -z "${INSTALLED[$i]:-}" ]] && ! _in_list "$i" "${EXPANDED[@]}" "${ANFS_ORDER[@]}" || continue
+      echo "install $i: the space above $id"
+      ANFS_ORDER+=("$i")
+    done
+    _in_list "$id" "${ANFS_ORDER[@]}" || ANFS_ORDER+=("$id")
+  done
   local -A was=()
   for id in "${ANFS_ORDER[@]}"; do [[ -z "${INSTALLED[$id]:-}" ]] || was[$id]=1; done
   $dry || mkdir -p -- "$ROOT" || die "cannot create $ROOT"
@@ -3906,7 +3958,7 @@ _mg_file() {
 # Whether <key> is one a commented-out line names (#key:): the top's, the old shape's, the blocks'
 _mg_known() {
   local k
-  case " id repositories sections wsm links files depends policy dispatch guard notify $SCH_ORDER " in
+  case " id description repositories sections wsm links files depends policy dispatch guard notify $SCH_ORDER " in
     *" $1 "*) return 0 ;;
   esac
   for k in $WSM_MOVED; do [[ "${k%%:*}" != "$1" ]] || return 0; done
@@ -4078,7 +4130,7 @@ _mg_blocks() {
   for j in "${!tk[@]}"; do
     k="${tk[$j]}" c="${tc[$j]}" b="${tb[$j]}" h="${th[$j]}"
     case "$k" in
-      id|repositories|sections) _mg_put "$k" "$h" "$b" "$c" 0 top; continue ;;
+      id|description|repositories|sections) _mg_put "$k" "$h" "$b" "$c" 0 top; continue ;;
     esac
     if $c && [[ -z "${moved[$k]:-}" && " $SCH_ORDER " != *" $k "* ]]; then
       # a commented-out key no block takes: with the top entry above it
@@ -4182,16 +4234,16 @@ _mg_blocks() {
     _mg_put id "" "id: $REPLY                 # this space's id: never change it (wsm show says it; the event log is filed by it)"$'\n' false 0 top
     MG_DID+="id: $REPLY (it had none)"$'\n'
   fi
-  # written: the top (id, repositories, sections), the blocks in their order, the rest, the foot
+  # written: the top (id, description, repositories, sections), the blocks in their order, the rest, the foot
   local w=""
-  for k in id repositories sections; do
+  for k in id description repositories sections; do
     for i in "${!G_KEY[@]}"; do
       [[ "${G_DEST[$i]}" == top && "${G_KEY[$i]}" == "$k" ]] || continue
       _mg_render "$i" 0; w+="$REPLY"
     done
   done
   for i in "${!G_KEY[@]}"; do
-    [[ "${G_DEST[$i]}" == top && " id repositories sections " != *" ${G_KEY[$i]} "* ]] || continue
+    [[ "${G_DEST[$i]}" == top && " id description repositories sections " != *" ${G_KEY[$i]} "* ]] || continue
     _mg_render "$i" 0; w+="$REPLY"
   done
   order=($SCH_ORDER)
@@ -5208,17 +5260,18 @@ _ls_state() {
 # Each document's blocks, merged by file (a space.yml of two documents is one object), a line each:
 # <file index> TAB <compact JSON>; a file with no mapping has no line
 _ls_sections_expr() {
-  local k keys='"id","repositories","sections","wsm","policy","links","depends","files"'
+  local k keys='"id","description","repositories","sections","wsm","policy","links","depends","files"'
   for k in $WSM_MOVED; do keys+=",\"${k%%:*}\""; done
-  printf '%s' '[select(tag == "!!map") | {"i": fileIndex, "v": with_entries(select(.key as $k | (['"$keys"'] | any_c(. == $k)) | not) | select(.value | tag == "!!map"))}] | group_by(.i) | .[] | (.[0].i | tostring) + "\t" + ((map(.v) | .[] as $x ireduce ({}; . * $x)) | to_json(0))'
+  # then its description (the first document's that has one, on one line; "" for none)
+  printf '%s' '[select(tag == "!!map") | {"i": fileIndex, "d": ((.description | select(tag == "!!str")) // "" | sub("\s+"; " ")), "v": with_entries(select(.key as $k | (['"$keys"'] | any_c(. == $k)) | not) | select(.value | tag == "!!map"))}] | group_by(.i) | .[] | (.[0].i | tostring) + "\t" + ((map(.v) | .[] as $x ireduce ({}; . * $x)) | to_json(0)) + "\t" + ([.[].d | select(. != "")] | .[0] // "")'
 }
 
-# Spaces <id>...'s parent, sections and change stamp, for wsm ls --json, into LS_PARENT[id] (the
+# Spaces <id>...'s parent, sections, description and change stamp, for wsm ls --json, into LS_PARENT[id] (the
 # nearest space above it, "" at a root), LS_SECT[id] (its blocks, each package's, as written: _ls_sections_expr; compact
-# JSON: {} for none) and LS_STAMP[id] (its space.yml's git blob hash: it changes when the file's
+# JSON: {} for none), LS_DESC[id] (its description:, "" for none) and LS_STAMP[id] (its space.yml's git blob hash: it changes when the file's
 # content does, so a reader can cache what it took from it). One yq and one git for them all,
 # started by _ls_extra_start and read by _ls_extra_load, so they run while ls reads the rest
-declare -A LS_PARENT=() LS_SECT=() LS_STAMP=()
+declare -A LS_PARENT=() LS_SECT=() LS_DESC=() LS_STAMP=()
 declare -a LS_X_FILES=() LS_X_IDS=()
 WSM_NO_SECT="{}" LS_X_SECT_FD="" LS_X_STAMP_FD=""
 _ls_extra_start() {
@@ -5236,16 +5289,16 @@ _ls_extra_start() {
   exec {LS_X_STAMP_FD}< <(printf '%s\n' "${LS_X_FILES[@]}" | git hash-object --stdin-paths 2>/dev/null)
 }
 _ls_extra_load() {
-  local id i line expr bad=false
+  local id i line desc expr bad=false
   for id in "$@"; do
-    LS_PARENT[$id]="" LS_SECT[$id]="$WSM_NO_SECT" LS_STAMP[$id]=""
+    LS_PARENT[$id]="" LS_SECT[$id]="$WSM_NO_SECT" LS_DESC[$id]="" LS_STAMP[$id]=""
     ! _space_parent "$id" || LS_PARENT[$id]="$REPLY"
   done
   [[ -n "$LS_X_SECT_FD" ]] || return 0
-  while IFS=$'\t' read -r -u "$LS_X_SECT_FD" i line; do
+  while IFS=$'\t' read -r -u "$LS_X_SECT_FD" i line desc; do
     [[ "$i" != "!" ]] || { bad=true; continue; }
     [[ -n "$i" && -n "${LS_X_IDS[$i]:-}" ]] || continue
-    LS_SECT[${LS_X_IDS[$i]}]="$line"
+    LS_SECT[${LS_X_IDS[$i]}]="$line" LS_DESC[${LS_X_IDS[$i]}]="$desc"
   done
   exec {LS_X_SECT_FD}<&-
   LS_X_SECT_FD=""
@@ -5254,7 +5307,9 @@ _ls_extra_load() {
     for i in "${!LS_X_FILES[@]}"; do
       LS_SECT[${LS_X_IDS[$i]}]="$WSM_NO_SECT"
       line=$(yq ea -r "$expr" "${LS_X_FILES[$i]}" 2>/dev/null) || continue
-      [[ -z "$line" ]] || LS_SECT[${LS_X_IDS[$i]}]="${line#*$'\t'}"
+      [[ -n "$line" ]] || continue
+      IFS=$'\t' read -r _ line desc <<< "$line"
+      LS_SECT[${LS_X_IDS[$i]}]="$line" LS_DESC[${LS_X_IDS[$i]}]="$desc"
     done
   fi
   i=0
@@ -5275,7 +5330,8 @@ _ls_row() {
   _ls_state "$id" "$2" "$9"
   _row "$id" "$LS_ST" "$LS_KIND" "$LS_SAID" "$LS_NEXT_SAID" "$2" "$CH_KIND" "$3" "$4" "$5" "$6" "$7" "$8" \
     "${SID[$id]:-}" "$9" "$CH_OBJ" "${SPACE_DIR[$id]}/space.yml" "$LS_OBJ" "$LS_NEXT" "$_LS_WHY" \
-    "${LS_PARENT[$id]:-}" "${LS_STAMP[$id]:-}" "${LS_SECT[$id]:-$WSM_NO_SECT}" "$lsrc" "${LS_VER[$id]:-}"
+    "${LS_PARENT[$id]:-}" "${LS_STAMP[$id]:-}" "${LS_SECT[$id]:-$WSM_NO_SECT}" "$lsrc" "${LS_VER[$id]:-}" \
+    "${LS_DESC[$id]:-}"
 }
 
 # Space <id>'s source: entries for wsm ls --json's sources (anfs-pdmzq), into REPLY: an object by
@@ -5581,7 +5637,7 @@ cmd_list() {
 # An installed space's ls runs in a fork beside the reads of the rest (_show_reads), and is said
 # first.
 cmd_show() {
-  local spec="$1" out id="" tag a b c d e f g h i j k sep="$ANFS_US" sect="{}" read_id="" text
+  local spec="$1" out id="" tag a b c d e f g h i j k l sep="$ANFS_US" sect="{}" read_id="" text
   _spec_named "$spec"; spec="$REPLY"
   _spec_ok "$spec"
   [[ "$spec" != */ ]] || usage_err "show takes one space, not a prefix: $spec (wsm ls $spec)"
@@ -5592,7 +5648,7 @@ cmd_show() {
   fi
   _show_list_take || exit $?
   out="$REPLY"
-  while IFS="$sep" read -r tag a b c d e f g h i j k; do
+  while IFS="$sep" read -r tag a b c d e f g h i j k l; do
     case "$tag" in
       h)
         id="$a"
@@ -5602,6 +5658,7 @@ cmd_show() {
         anfs_field dir "$c"
         anfs_field note "$d"
         anfs_field id "$e"
+        anfs_field description "$l"
         anfs_field coordinator "$f"
         anfs_field next "$h"
         anfs_field reason "$i"
@@ -5776,7 +5833,7 @@ _show_list_start() {
     WSM_TMP="$WSM_TMP/list"
     mkdir -p -- "$WSM_TMP"
     out=$(ANFS_JSON=1 _ANFS_TABLE= CLI_COMMAND=list cmd_list "$1") || { printf '\x1f%s' "$?"; exit 0; }
-    WSM_SEP="$ANFS_US" WSM_RS=$'\x1e' yq -p json -o yaml -r '.[0] | ((["h", .space, .status, .dir, .note, .id, .coordinator, .state, .next, .reason, .parent, .stamp] | map(. // "") | join(strenv(WSM_SEP))),
+    WSM_SEP="$ANFS_US" WSM_RS=$'\x1e' yq -p json -o yaml -r '.[0] | ((["h", .space, .status, .dir, .note, .id, .coordinator, .state, .next, .reason, .parent, .stamp, .description] | map(. // "") | join(strenv(WSM_SEP))),
       ("s" + strenv(WSM_SEP) + ((.sections // {}) | to_json(0))),
       (.files[]? | ["f", .file, .status] | map(. // "") | join(strenv(WSM_SEP))),
       (.links[]? | ["l", .dest, .src, .status] | map(. // "") | join(strenv(WSM_SEP))),
@@ -6880,7 +6937,7 @@ _space_name_reserved() {
 # checked against the composed schema, and written once.
 
 # The keys wsm writes itself, and its own block: no package may declare one
-WSM_SECTIONS_OWN="id repositories sections wsm"
+WSM_SECTIONS_OWN="id description repositories sections wsm"
 
 # The declarations and the cascade for the new space <id> (src <src>, <path> in it; NEW_SRCDIR):
 # ANFS_SECTION_KEYS and the layers (anfs_sections_default), SEC_LABEL by layer name

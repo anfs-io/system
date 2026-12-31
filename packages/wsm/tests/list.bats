@@ -26,10 +26,25 @@ field() { wsm ls "$1" --json 2>/dev/null | yq -p json -r ".[0].$2"; }
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" =~ ^SPACE\ +STATE\ +HARNESS\ +LEASE\ +NEXT$ ]] || { echo "$output"; false; }
   run wsm ls --json
-  [ "$(yq -p json -r '.[0] | keys | join(" ")' <<< "$output")" = "space state harness lease_summary next_summary status coordinator_kind note dir missing wrong in_the_way leftover id coordinator coordinator_holder file lease next reason parent stamp sections sources version" ]
+  [ "$(yq -p json -r '.[0] | keys | join(" ")' <<< "$output")" = "space state harness lease_summary next_summary status coordinator_kind note dir missing wrong in_the_way leftover id coordinator coordinator_holder file lease next reason parent stamp sections sources version description" ]
 }
 
 # --- what other tools read of a space.yml, through wsm (anfs-860hm) -----------------------------
+
+@test "--json: description, the space's line for a person choosing one (null for none); show says it" {
+  space_def acme <<<'{}'
+  mkdir -p "$BATS_TEST_TMPDIR/srcs/acme/spaces/marketing"
+  printf 'id: acmemkt222\n---\ndescription: "Marketing:   the website\n  and campaigns"\nrepositories: []\n' > "$BATS_TEST_TMPDIR/srcs/acme/spaces/marketing/space.yml"
+  run wsm ls --space acme --state='not installed' --json
+  [ "$status" -eq 0 ]
+  [ "$(jq -c 'map([.space, .description])' <<< "$output")" = '[["acme",null],["acme/marketing","Marketing: the website and campaigns"]]' ] || { echo "$output"; false; }
+  [ "$(wsm show acme/marketing --json | jq -r .description)" = "Marketing: the website and campaigns" ]
+  run wsm show acme/marketing
+  [[ "$output" == *"Description"*"Marketing: the website and campaigns"* ]] || { echo "$output"; false; }
+  # a key the schema knows: validate is clean of it
+  run wsm validate acme/marketing
+  [[ "$output" != *description* ]] || { echo "$output"; false; }
+}
 
 @test "--json: parent, null at a root; a subspace's the nearest space above it, installed or not" {
   space_def acme <<<'{}'

@@ -32,7 +32,8 @@ A file under no space (with no `space.yml` above it) is not linked, and wsm warn
 `wsm install lgat/tech` links that space's files into `~/.local/share/anfs/organizations/lgat/spaces/tech/`,
 one absolute link per file, to the source's file (so the directories stay real, what you put in them
 stays yours and a space moved to another depth keeps its links), then clones the repositories its
-`space.yml` declares. It installs only the spaces named, not the spaces above it.
+`space.yml` declares. It installs the spaces above it first, those that are not installed, the root
+at least (anfs-imyze R13): a space never looks up to a parent that is not there.
 
 Each organisation's spaces are in its own directory, beside what else it runs here (anfs-384f5):
 the space `<org>/<rest>` is at `$XDG_DATA_HOME/anfs/organizations/<org>/spaces/<rest>`, an
@@ -214,10 +215,11 @@ What other tools take of a `space.yml` is in `wsm ls --json` too, so none reads 
 | --- | --- |
 | `parent` | the nearest space above it (`lgat` for `lgat/tech/web` when there is no `lgat/tech`), null at a root |
 | `sections` | every block but wsm's, by package, as written (a `space.yml` of two documents merged): `psm`, `dsm` (`stores`, `notices`), `pcm` (`containers`), `pmm` (`machines`), `agm` (`coordinator`, `routes`, `hooks`, `mcp`), `anfsd` (`approvals`, `access`, `routes`, `post_merge`, `dispatcher`), `rsm`, `cxm`, `hrm` and any other block; a block absent when the file has none, `{}` for none at all. A tool reads `.sections.<its package>`: `wsm ls --json \| jq '.[] \| {space, docs: .sections.dsm.stores.docs}'` |
+| `description` | the space's `description:`, what it is for in plain words (the ui's Add a space shows it beside each space its organisation offers); null when it has none |
 | `stamp` | the `space.yml`'s git blob hash: it changes when the file's content does, so a reader caches what it took on it |
 | `sources` | the sources the space works on, its `source:` entries (linked into it), by the entry's path: `source` (as written), `name`, `dir` (the source's clone, where anfs keeps it) and `status` (the link's: `ok`, `missing`, `missing src`, `wrong`, `in the way`, `invalid`); `{}` for none. How the other tools find them (agm's guard), with their spaces (`wsm ls --json \| jq '.[] \| {space, sources: (.sources \| keys)}'`) |
 
-`wsm show --json` has the three too (`wsm show` prints `Parent`, `Stamp` and `Sections`).
+`wsm show --json` has them too (`wsm show` prints `Description`, `Parent`, `Stamp` and `Sections`).
 
 `repo ls` reports each repository as `clean`, `dirty`, `unpushed`, `no upstream` (both may follow
 `dirty, `), `missing`, `not a repo`, `not installed`, `no path` or `invalid`; its `--json` adds

@@ -36,7 +36,7 @@ setup() {
   [ "$status" -eq 0 ]
   local json="$output"
   run yq -p json -r '.[0] | keys | join(" ")' <<< "$json"
-  [ "$output" = "space state harness lease_summary next_summary status coordinator_kind note dir missing wrong in_the_way leftover id coordinator coordinator_holder file lease next reason parent stamp sections sources version" ]
+  [ "$output" = "space state harness lease_summary next_summary status coordinator_kind note dir missing wrong in_the_way leftover id coordinator coordinator_holder file lease next reason parent stamp sections sources version description" ]
   run yq -p json -r '.[] | select(.space == "acme/main/tech") | .dir + " " + .status + " " + .missing' <<< "$json"
   [ "$output" = "$ORGS/acme/spaces/main/tech ok 0" ]
   run yq -p json -r '.[] | select(.space == "acme/spikes/tech") | (.dir | tag) + " " + .status' <<< "$json"
@@ -229,7 +229,7 @@ YML
   run wsm show acme/main/tech --json
   [ "$status" -eq 0 ]
   local json="$output"
-  [ "$(yq -p json -r 'keys | join(" ")' <<< "$json")" = "space state status dir note id coordinator next reason parent stamp version sections files links skills repos merged settings recorded space_yml" ]
+  [ "$(yq -p json -r 'keys | join(" ")' <<< "$json")" = "space description state status dir note id coordinator next reason parent stamp version sections files links skills repos merged settings recorded space_yml" ]
   [ "$(yq -p json -r '[.space, .status, .sections.pcm.containers[0], (.repos | map(.repository + "=" + .status) | join(","))] | join(" ")' <<< "$json")" = "acme/main/tech not installed web acme/main/tech/alpha=not installed" ]
   [[ "$(yq -p json -r '.space_yml' <<< "$json")" == "id: "*$'\n# a comment kept\n'* ]]
   wsm install acme/main/tech >/dev/null
@@ -872,8 +872,9 @@ YML
   run wsm __complete install ""
   [ "$status" -eq 0 ]
   [ "$(cut -f1 <<< "$output" | LC_ALL=C sort | tr '\n' ' ')" = "$(printf '%s\n' acme acme/ acme/main/ acme/main/finance acme/main/finance/ acme/main/tech acme/main/tech/ acme/spikes/ acme/spikes/tech acme/spikes/tech/ | LC_ALL=C sort | tr '\n' ' ')" ]
+  # the root above it installed with it (anfs-imyze R13)
   run wsm __complete remove ""
-  [ "$(cut -f1 <<< "$output" | tr '\n' ' ')" = "acme/main/tech " ]
+  [ "$(cut -f1 <<< "$output" | tr '\n' ' ')" = "acme/main/tech acme " ]
   run wsm __complete path ""
-  [ "$(cut -f1 <<< "$output" | tr '\n' ' ')" = "acme/main/tech tech " ]
+  [ "$(cut -f1 <<< "$output" | tr '\n' ' ')" = "acme/main/tech tech acme " ]
 }

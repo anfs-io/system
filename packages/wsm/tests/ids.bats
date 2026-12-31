@@ -95,7 +95,8 @@ setup() {
   [[ "$output" == *$'acme/main/bare\tok\tno id'* ]]
   [[ "$output" == *$'acme/main/tech\tok\tduplicate id (also acme/dup)'* ]]
   [[ "$output" == *$'acme/dup\tnot installed\tduplicate id (also acme/main/tech)'* ]]
-  [[ "$output" == *$'acme\tnot installed\t-'* ]]
+  # the root, installed with them (anfs-imyze R13)
+  [[ "$output" == *$'acme\tok\t-'* ]]
   run wsm ls
   [[ "$output" == *$'acme/main/bare\tincomplete\t-\t-\twsm id create acme/main/bare (no id)'* ]] || { echo "$output"; false; }
   [[ "$output" == *$'acme/main/tech\tincomplete\t-\t-\twsm id create acme/main/tech (duplicate id (also acme/dup): delete one\'s id: line first)'* ]] || { echo "$output"; false; }

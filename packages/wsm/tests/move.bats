@@ -57,7 +57,8 @@ inode() { ls -id "$1" | awk '{print $1}'; }
   [ "$status" -eq 0 ]
   [[ "$output" == *"moved spaces/tech/web: a/anfs -> b/anfs, 1 commit replayed"* ]]
   [ ! -e "$ROOT/a/spaces/tech" ]
-  [ ! -e "$ROOT/a/spaces" ]
+  # a's root, installed with it (anfs-imyze R13), stays
+  [ -L "$ROOT/a/spaces/space.yml" ]
   [ "$(git -C "$ROOT/b/spaces/tech/web/repos/app" rev-parse HEAD)" = "$head" ]
   [ "$(git -C "$ROOT/b/spaces/tech/web/repos/app" status --porcelain)" = "$st" ]
   [ "$(inode "$ROOT/b/spaces/tech/web/repos/app")" = "$ino" ]
