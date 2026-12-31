@@ -168,7 +168,7 @@ class AppGuardsAndAssetsTest < AppPagesTest
     # The one inline script: the import map, with the page's nonce
     assert_equal [%(<script type="importmap" nonce="#{nonce}" data-turbo-track="reload">)],
                  last_response.body.scan(/<script(?![^>]*src=)[^>]*>/)
-    refute_match(/style=/, last_response.body)
+    refute_match(/<[^>]+\sstyle=/, last_response.body) # a style attribute; data-style is no style
   end
 
   test "links its modules by their content, through an import map, and has them revalidated (anfs-oyg9s)" do

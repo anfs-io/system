@@ -520,6 +520,12 @@ class OrganizationKindPagesTest < AppTest
     get "/anfs/agents" # agm's plugin is not loaded here: its kind is the catalog's
     assert_has last_response.body, "Agents", "0 agents"
   end
+
+  test "a kind's page whose name has a hyphen has its page updates (rsm's report-definitions)" do
+    # the page's updates' address is /updates/org-<key>: a 404 left it with none and an error
+    get "/updates/org-report-definitions"
+    assert_equal 200, last_response.status
+  end
 end
 
 # Home's reads (anfs-z1jkv): at once, kept as a plugin's are, a failing one only its part

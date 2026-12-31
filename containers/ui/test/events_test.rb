@@ -303,6 +303,13 @@ class EventsSidebarTest < EventsTest
     assert_has html, "No event matches", "filter-fold"
   end
 
+  test "puts no inline style in its HTML, which the page's CSP would block: a time's day style is a data attribute" do
+    get "/admin/events"
+
+    assert_has html, 'data-style="day"'
+    refute_match(/<[^>]+\sstyle=/, html)
+  end
+
   test "writes each event's line and its time in words, the type in words, the severity as a bar" do
     get "/admin/events"
 

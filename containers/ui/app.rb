@@ -317,7 +317,7 @@ class App < Roda
     when /\Ajob:(\h+)\z/ then watch_job(show, Regexp.last_match(1), params)
     when /\Aplugin:([a-z0-9-]+)\z/ then watch_plugin(show, Regexp.last_match(1))
     when Views::UpdateBanner::ID then watch_update_banner(params["back"])
-    when *WHOLE_PAGES.keys, "org", /\Aorg-[a-z]+\z/ then whole_page(show)
+    when *WHOLE_PAGES.keys, "org", /\Aorg-[a-z][a-z-]*\z/ then whole_page(show) # org-report-definitions
     else watch_kind(Anfs::KINDS[show], params)
     end
   end
