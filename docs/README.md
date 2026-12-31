@@ -78,6 +78,9 @@ do.
   repository that anyone adds with one command, built on what anfs ships rather than a copy.
 - [Keep your host up to date](guides/upgrades.md): you want to be told when a new anfs, your
   sources' changes or newer software is ready, and to upgrade only when you say: now, or tonight.
+- [Keep your organisation's secrets in its own repo](guides/secrets.md): you want your agents and
+  tools to read your organisation's keys and tokens on every host that works for it, with no
+  password manager asking and nothing readable in git.
 - [Keep your work in a document store](guides/dsm.md): you want your project's plans, tasks and
   decisions written down where you and your AI agents both find them, with the questions agents
   ask you beside the work, and all of it on the dashboard.

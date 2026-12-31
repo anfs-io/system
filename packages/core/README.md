@@ -42,6 +42,18 @@ public key a browser subscribes with. The VAPID key pair is read by name,
 environment, else `$ANFS_SECRETS_CMD get <name>` (your secrets manager's command): never a file of
 anfs's. A subscription its push service says is gone is removed, and logged.
 
+`anfs secret` is the secrets contract, every tool's one way to a secret (`lib/anfs/secrets.sh`;
+the guide: `docs/guides/secrets.md`): `get <org>/<name>` (the value alone on stdout), `exec
+<name>... -- <cmd>` (each in a variable, its name upper-cased with `-` as `_`, or `VAR=<name>`),
+`set` (the value from stdin or a hidden prompt, never an argument) and `reader list|add|remove
+<org>`. `<org>/<name>` is an organisation's secret, a bare name the person's own. Core names no
+secrets manager: the answer comes from `ANFS_SECRETS_CMD` (anfs.env), else the one package that
+ships `~/.local/lib/anfs.d/<package>/secret` (anfs/vsm's: age-in-git, each organisation's
+`secrets/secrets.toml` in its `.anfs`). Exits 0, 1 not found, 64 usage, 69 unavailable, 77 locked;
+it never asks (stdin closed) and never hangs (`ANFS_SECRETS_TIMEOUT`, 20 s: the adapter and what it
+started are stopped, 77). The toolkit API never runs it (`--grant terminal`). A tool reads one with
+`anfs_secret_get <name>` (REPLY; the adapter's stderr never relayed).
+
 `anfs rpc [--grant read|write]` is the toolkit as an API, for a program (the dashboard) rather
 than a person: JSON-RPC 2.0, a request per line on stdin, a response per line on stdout
 (`{"jsonrpc":"2.0","id":1,"method":"ppm.list"}`; `"streaming":true` makes a streaming call, each line as it comes,

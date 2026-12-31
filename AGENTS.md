@@ -5940,6 +5940,11 @@ distro/lib/anfs/     what every tool sources
   tool/template/ # the generated tool, placeholders {{tool}} {{TOOL}} {{OWNER}} {{description}} {{author}}
                # and #{{if records}} ... #{{else}} ... #{{end}} blocks (anfs tool new --records)
   tool/calls.awk # anfs tool validate's calls rule: a call to another tool's install or remove passes --by
+  secrets.sh   # anfs secret, the secrets contract (sardine anfs-ftkl4 Q4): get, exec, set, reader
+               # list|add|remove through ANFS_SECRETS_CMD, else the one ~/.local/lib/anfs.d/<pkg>/secret
+               # (anfs_secrets_cmd; none or two: 69); exits 0 1 64 69 77 (a timeout 77, any other 69);
+               # stdin closed and ANFS_SECRETS_TIMEOUT on every read (the adapter's process group
+               # stopped); --grant terminal. anfs_secret_get <name> for a tool (REPLY, stderr dropped)
   schema.sh    # anfs_schema_check <schema> <file> <root> <shown>: a YAML value against a JSON Schema
                # in YAML (the subset its header names), with yq and bash; findings in arrays. Fails
                # closed: a file of two documents, a key twice, anchors or aliases, a control

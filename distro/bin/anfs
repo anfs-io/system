@@ -38,6 +38,10 @@
 #                                      subscribed (lib/anfs/notify.sh, webpush.sh; ANFS_NOTIFY,
 #                                      ANFS_NOTIFY_CMD); notification show; subscription
 #                                      list|create|remove
+#   secret get|exec|set <org>/<name>|<name>; secret reader list|add|remove <org>
+#                                      the secrets contract: a secret by name, from the secrets
+#                                      manager a package's adapter is (anfs.d/<package>/secret) or
+#                                      ANFS_SECRETS_CMD; exits 0, 1, 64, 69, 77 (lib/anfs/secrets.sh)
 #   upgrade [-n [--fetch]|--tonight|--cancel] [-y]
 #                                      what is ready to upgrade and what it brings (-n), the
 #                                      upgrade when the person says (lib/anfs/upgrade.sh; the
@@ -124,6 +128,9 @@ if [[ -f "$_ANFS_LIB_DIR/notify.sh" ]]; then source "$_ANFS_LIB_DIR/notify.sh"; 
 # anfs upgrade, anfs updates (lib/anfs/upgrade.sh): keeping the host up to date; the timer's tick
 # shellcheck source=/dev/null
 if [[ -f "$_ANFS_LIB_DIR/upgrade.sh" ]]; then source "$_ANFS_LIB_DIR/upgrade.sh"; fi
+# anfs secret (lib/anfs/secrets.sh): the secrets contract, every tool's way to a secret
+# shellcheck source=/dev/null
+if [[ -f "$_ANFS_LIB_DIR/secrets.sh" ]]; then source "$_ANFS_LIB_DIR/secrets.sh"; fi
 cli_group organization "The organisations: the namespaces every address names"
 cli_cmd "organization list" "The organisations in priority order
 
@@ -612,6 +619,7 @@ command that needs a terminal (cli_cmd --grant terminal) is error 77" \
   --opt "--grant GRANT: read (the default) or write" \
   --opt "--token: The first line must be {\"token\":\"...\"}; the token is the grant (the socket's TCP mode)"
 ! declare -F anfs_notify_cli >/dev/null || anfs_notify_cli
+! declare -F anfs_secret_cli >/dev/null || anfs_secret_cli
 ! declare -F anfs_upgrade_cli >/dev/null || anfs_upgrade_cli
 ! declare -F anfs_event_cli >/dev/null ||
   anfs_event_cli "every space and the machine scope (no SPEC, or --all), or the

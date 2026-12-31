@@ -91,6 +91,8 @@ ask          action  write    -    -           asked        -     own       put 
 commit       action  write    -    -           committed    -     own       write changed records to git in one commit, a trailer per record
 resolve      action  read     -    -           -            -     own       say where references are: each one's store, record and type
 find         action  read     -    -           -            -     own       say which repositories hold a package's instances, or the one a write of them goes to
+get          action  read     -    -           -            -     own       print one value as it is, for a program to read: a secret's (anfs secret get)
+add          action  write    yes  -           added        -     own       put one more into a set it belongs to: a reader of an organisation's secrets
 post         action  write    -    withdraw    posted       -     own       put a notice on the register
 respond      action  write    -    -           responded    -     own       answer a notice on the register
 finalize     action  write    -    -           finalized    -     own       close a notice's responses, with its outcome
