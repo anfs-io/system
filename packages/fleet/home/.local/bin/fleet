@@ -59,8 +59,26 @@ anfs_tool_paths fleet
 
 CLI_TOOL=fleet
 CLI_DESCRIPTION="the fleet tool: a fleet's nodes, and this machine's place in its fleet"
-CLI_COMMON="join show node pull"
+CLI_COMMON="create join show node pull"
 
+cli_cmd create "Start an organisation's fleet, this machine its first member
+
+A fleet of one: fleet/fleet.yml, its hub this node, in the repository
+that will hold it, and this machine joined as fleet join joins it. The
+repository: --repository, else wsm's (repo find fleet --write), else
+the organisation's only one that holds instances (its space installed
+when not here); none: --url makes one through wsm in --space, its
+remote yours to make (private). Refused (73) when the organisation has
+a fleet: fleet join it. Never pushes." \
+  --arg "organization: The organisation, or <organization>/<node>" \
+  --opt "--repository ID: A repository (or space) that holds instances, for it" \
+  --opt "--url URL: A new repository's remote, when none holds instances" \
+  --opt "--space SPACE: --url's space (default: <organization>/operations)" \
+  --opt "-n --dry-run: Say what would be done" \
+  --opt "-y --yes: Write into a public repository, and keep a differing machine.yml aside, without asking" \
+  --writes-source \
+  --example "fleet create acme  # where acme's instances are kept" \
+  --example "fleet create acme --url git@github.com:acme/acme-operations.git --commit" --changes
 cli_cmd join "Join this machine to its organisation's fleet, adopting its machine.yml
 
 Write the node's entry, fleet/nodes/<node>/node.yml (its host name, OS,
@@ -76,9 +94,13 @@ repo list --instances), or a space with one, installed on this machine
 first (-y). <node> defaults to this host's name on the bus (ANFS_HOST,
 else the short host name). An entry already there wins: a local
 machine.yml that differs is kept as machine.yml.before-fleet (asked
-first; -y). A node in two repositories is refused. Never pushes." \
+first; -y). A node in two repositories is refused. Then this host's
+key and its reading of the organisation's secrets (anfs secret setup,
+reader add); the bus to another node's hub: --invite (dvm join).
+Joined already: those only. Never pushes." \
   --arg "organization: The fleet's organisation, or <organization>/<node> to name this node" \
   --opt "--repository ID: The repository (or a space with one) that holds instances to write the entry into (default: wsm repo find fleet --write)" \
+  --opt "--invite CODE: The hub's invitation to its bus (its dvm invite)" \
   --opt "-n --dry-run: Say what would be done" \
   --opt "-y --yes: Write into a public repository, and keep a differing machine.yml aside, without asking" \
   --writes-source \
@@ -459,9 +481,62 @@ _fleet_public_check() {
 
 # --- join, leave --------------------------------------------------------------------------------
 
+# This host's key and its reading of <org>'s secrets, through core's contract (anfs secret setup:
+# the key, and the organisation's file when it has none, this host its first reader; then reader
+# add: this host), each committed in the organisation's source with --commit. No secrets manager
+# here (69): said once (<first>: true on a first join), skipped. 1 when it failed: said, with the
+# command a reader of the organisation's secrets runs instead
+_fleet_secrets() {
+  local org="$1" node="$2" first="$3" rc=0
+  local -a commit=()
+  ! ${CLI_OPT[commit]:-false} || commit=(--commit)
+  declare -F anfs_secrets_cmd >/dev/null || source "$_ANFS_LIB_DIR/secrets.sh"
+  if ! anfs_secrets_cmd; then
+    if $first; then anfs_note "no secrets manager here: this host's key and its reading of $org's secrets wait (anfs secret setup $org, then fleet join $org)"
+    else anfs_debug "no secrets manager: $ANFS_SECRETS_WHY"; fi
+    return 0
+  fi
+  if anfs_dry_run; then
+    anfs_info "this host's key and $org's secrets file, each when missing (anfs secret setup $org)"
+    anfs_info "this host a reader of $org's secrets (anfs secret reader add $org)"
+    return 0
+  fi
+  anfs_run "secret setup $org" -- "$_ANFS_DISTRO_BIN/anfs" secret setup "$org" "${commit[@]}" </dev/null || rc=$?
+  (( rc )) || anfs_run "secret reader add $org" -- "$_ANFS_DISTRO_BIN/anfs" secret reader add "$org" "${commit[@]}" </dev/null || rc=$?
+  (( rc )) || return 0
+  anfs_warn "this host is not a reader of $org's secrets (exit $rc, said above): a host that reads them adds it (anfs secret reader add $org <this host's public key> --name $node --commit)"
+  return 1
+}
+
+# The bus link to the fleet's hub (holly anfs-1ny19: fleet.yml's hub is the role; moving it is one
+# change there): nothing when the fleet has no hub or this node is it; --invite CODE (the hub's
+# dvm invite): this node's half, dvm join, committed and not pushed (the hub's approve makes it
+# active); none: the hub's steps said. Scoped to the organisation: the invitation shares its root
+# space (dresser anfs-74cd8: the root only when the whole organisation is meant)
+_fleet_bus() {
+  local org="$1" node="$2" dir="$3" hub="" code="${CLI_OPT[invite]:-}"
+  [[ -f "$dir/fleet/fleet.yml" ]] && { _fleet_yml "$dir/fleet/fleet.yml" '.hub'; hub="${REPLY#"$org"/}"; }
+  if [[ -z "$hub" || "$hub" == "$node" ]]; then
+    [[ -z "$code" ]] || anfs_note "--invite: $org's fleet has ${hub:+its hub here}${hub:-no hub}: no bus link to make"
+    return 0
+  fi
+  if [[ -z "$code" ]]; then
+    anfs_note "the bus: on $hub, dvm invite $node --owner $org --spaces $org; then here fleet join $org --invite <code>; then on $hub, dvm approve $node"
+    return 0
+  fi
+  command -v dvm >/dev/null 2>&1 || anfs_die_next "ppm install anfs/dvm" "dvm is not installed: the bus link to $hub is its join"
+  if anfs_dry_run; then
+    anfs_info "join $hub's bus with its invitation (dvm join <code> --no-push), this node's half; $hub's approve makes it active"
+    return 0
+  fi
+  anfs_run "bus link to $hub" -- dvm join "$code" --no-push </dev/null ||
+    anfs_die_next "dvm join <code> --no-push" "the bus link to $hub failed (said above): the fleet's entry is written"
+  anfs_note "the bus: joined $hub's (not pushed); push $org's source, then on $hub, dvm approve $node"
+}
+
 cmd_join() {
   local arg="$1" org node id dir entry mf="$_ANFS_MACHINE_FILE" dry="${CLI_OPT[dry-run]:-false}"
-  local host os arch kept="" asked
+  local host os arch kept="" asked joined=false rc=0
   org="${arg%%/*}" node=""
   [[ "$arg" != */* ]] || node="${arg#*/}"
   gitsrc_name_ok "$org" ||
@@ -471,13 +546,19 @@ cmd_join() {
     anfs_fail_next 64 "fleet join -h" "'$node' is not a node's id (a-z, 0-9, -)"
   asked="${CLI_OPT[repository]:-}"
 
-  # one fleet a machine
+  # one fleet a machine; joined already: the secrets and the bus only
   if _fleet_joined; then
     if [[ "$FLEET_ORG" == "$org" && "$FLEET_NODE" == "$node" ]]; then
       anfs_debug "already node $node of $org's fleet"
-      return 0
+      joined=true
+    else
+      anfs_die_next "fleet leave" "this machine is node $FLEET_NODE of ${FLEET_ORG:-another organisation}'s fleet: leave it first"
     fi
-    anfs_die_next "fleet leave" "this machine is node $FLEET_NODE of ${FLEET_ORG:-another organisation}'s fleet: leave it first"
+  fi
+  if $joined; then
+    _fleet_secrets "$org" "$node" false || rc=1
+    _fleet_bus "$org" "$node" "$FLEET_DIR"
+    return "$rc"
   fi
   [[ -z "$FLEET_LINK" ]] ||
     anfs_die "$(anfs_display "$mf") is a link ($FLEET_LINK): fleet adopts a file, not a link"
@@ -517,6 +598,8 @@ cmd_join() {
         anfs_info "write $id's fleet/nodes/$node/machine.yml (this machine has none: no organisations) and link $(anfs_display "$mf") to it"
       fi
     fi
+    _fleet_secrets "$org" "$node" true
+    _fleet_bus "$org" "$node" "$dir"
     return 0
   fi
 
@@ -559,10 +642,109 @@ cmd_join() {
   fi
   mkdir -p "${mf%/*}"
   ln -s -- "$entry/machine.yml" "$mf"
-  anfs_commit_message "fleet join $org/$node"
+  anfs_commit_message "${FLEET_COMMIT_MESSAGE:-fleet join $org/$node}"
   anfs_debug "node $node of $org's fleet: $(anfs_display "$mf") -> $entry/machine.yml"
   [[ -z "$kept" ]] || anfs_note "this machine's own machine.yml is kept as $(anfs_display "$mf.before-fleet")"
-  return 0
+  _fleet_secrets "$org" "$node" true || rc=1
+  _fleet_bus "$org" "$node" "$dir"
+  return "$rc"
+}
+
+# fleet create <org>[/<node>]: a fleet of one (anfs-zc92a; badger anfs-gu7u9's "every installation is
+# a fleet from its first setup"). Refused (73) when any of the organisation's repositories holds a
+# node; 69 when none holds instances and no --url names a new one's remote
+cmd_create() {
+  local arg="$1" org node id="" dir url="${CLI_OPT[url]:-}" space="" name="" made=false install=""
+  local -a commit=()
+  ! ${CLI_OPT[commit]:-false} || commit=(--commit)
+  org="${arg%%/*}" node=""
+  [[ "$arg" != */* ]] || node="${arg#*/}"
+  gitsrc_name_ok "$org" ||
+    anfs_fail_next 64 "fleet create -h" "'$org' is not an organisation (letters, digits, . _ -)"
+  if [[ -z "$node" ]]; then _fleet_node_default; node="$REPLY"; fi
+  [[ "$node" =~ $FLEET_ID_RE ]] ||
+    anfs_fail_next 64 "fleet create -h" "'$node' is not a node's id (a-z, 0-9, -)"
+  [[ -z "$url" || -z "${CLI_OPT[repository]:-}" ]] || cli_usage_err "--url makes a repository; --repository names one: not both"
+  if _fleet_joined; then
+    anfs_die_next "fleet show" "this machine is node $FLEET_NODE of ${FLEET_ORG:-another organisation}'s fleet already"
+  fi
+  _fleet_org_known "$org"
+  _fleet_wsm_need
+  _fleet_scan "$org"
+  if (( ${#FN_IDS[@]} )); then
+    anfs_fail_next 73 "fleet join $org" "$org has a fleet already (${#FN_IDS[@]} nodes, in ${FN_REPOS[*]}): join it"
+  fi
+
+  # where it is kept: the repository asked for, else wsm's answer, else the organisation's only
+  # one that holds instances, else a new one (--url)
+  if _fleet_home "$org"; then
+    id="$FH_ID"
+  elif [[ -n "${CLI_OPT[repository]:-}" ]]; then
+    [[ -n "$FH_ID" ]] || anfs_die_next "$FH_NEXT" "$FH_ERR"
+    id="$FH_ID" install="$FH_SPACE"
+  elif [[ -n "$url" ]]; then
+    (( ${#FR_IDS[@]} == 0 )) ||
+      anfs_fail_next 64 "fleet create $org --repository ${FR_IDS[0]}" "$org has repositories that hold instances (${FR_IDS[*]}): --repository names one, --url is for when none does"
+    space="${CLI_OPT[space]:-$org/operations}"
+    [[ "${space%%/*}" == "$org" && "$space" =~ $FLEET_REPO_RE ]] ||
+      anfs_fail_next 64 "fleet create -h" "--space '$space' is not a space of $org's (<organization>/<space>)"
+    anfs_repo_name_reply "$url"; name="$REPLY"
+    [[ -n "$name" ]] || anfs_fail_next 64 "fleet create -h" "--url '$url' is not a repository's address"
+    id="$space/$name" made=true
+  else
+    case ${#FR_IDS[@]} in
+      0) anfs_fail_next 69 "fleet create $org --url <a private repository's address>" \
+           "none of $org's repositories holds instances: --url names a new one's remote (you make it, private)" ;;
+      1) id="${FR_IDS[0]}" install="${FR_SPACE[$id]}" ;;
+      *) anfs_fail_next 64 "fleet create $org --repository ${FR_IDS[0]}" \
+           "$org has ${#FR_IDS[@]} repositories that hold instances (${FR_IDS[*]}): name the fleet's" ;;
+    esac
+    [[ -z "${FR_DIR[$id]}" ]] || install=""
+  fi
+
+  if anfs_dry_run; then
+    if $made; then
+      anfs_info "make the space $space when it is not there (wsm create $space), and install it"
+      anfs_info "make the repository $id there, holding instances, origin $url: its remote is yours to make (wsm repo create)"
+    elif [[ -n "$install" ]]; then
+      anfs_info "install $install, whose repository $id holds $org's instances (wsm install $install)"
+    fi
+    anfs_info "write $id's fleet/fleet.yml: $org's fleet, its hub $node"
+    anfs_info "join this machine to it as $node (fleet join $org/$node --repository $id)"
+    _fleet_secrets "$org" "$node" true
+    return 0
+  fi
+
+  # public: said and asked first (-y), here once, for the join too
+  _fleet_public_check "$id" "${url:-${FR_URL[$id]:-}}"
+  if $made; then
+    wsm show "$space" --json </dev/null >/dev/null 2>&1 ||
+      anfs_run "wsm create $space" -- wsm create "$space" "${commit[@]}" </dev/null ||
+      anfs_die_next "wsm create -i $space" "could not make the space $space (said above)"
+    anfs_run "wsm install $space" -- wsm install "$space" </dev/null ||
+      anfs_die_next "wsm install $space" "could not install $space (said above)"
+    anfs_run "wsm repo create $id" -- wsm repo create "$space" "$name" --url "$url" --instances "${commit[@]}" </dev/null ||
+      anfs_die_next "wsm repo create $space $name --url $url --instances" "could not make the repository $id (said above)"
+  elif [[ -n "$install" ]]; then
+    anfs_run "wsm install $install" -- wsm install "$install" </dev/null ||
+      anfs_die_next "wsm install $install" "could not install $install (said above)"
+  fi
+  # wsm's lists again, now they have it; a fleet its installed space brought is joined, not made
+  _FR_ORG=""
+  _fleet_scan "$org"
+  if (( ${#FN_IDS[@]} )); then
+    anfs_fail_next 73 "fleet join $org" "$org has a fleet already (${#FN_IDS[@]} nodes, in ${FN_REPOS[*]}): join it"
+  fi
+  dir="${FR_DIR[$id]:-}"
+  [[ -n "$dir" && -d "$dir" ]] || anfs_die_next "wsm repo list --instances --space $org" "$id is not a clone on this machine"
+  mkdir -p -- "$dir/fleet"
+  if [[ ! -f "$dir/fleet/fleet.yml" ]]; then
+    printf '%s\nhub: %s\n' "# $org's fleet (fleet create, anfs-zc92a): its hub, tailnet, defaults and rules. References only: never a secret." \
+      "$node" > "$dir/fleet/fleet.yml"
+    anfs_wrote "$dir/fleet/fleet.yml"
+  fi
+  CLI_OPT[repository]="$id" CLI_OPT[yes]=true
+  FLEET_COMMIT_MESSAGE="fleet create $org/$node" cmd_join "$org/$node"
 }
 
 cmd_leave() {

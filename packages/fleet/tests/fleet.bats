@@ -48,6 +48,24 @@ fake_wsm() {
   mkdir -p "$T/bin"
   cat > "$T/bin/wsm" <<'EOF'
 #!/usr/bin/env bash
+printf '%s\n' "$*" >> "$HOME/.wsm-log"
+# fleet create's: a space known (show), made (create), installed (install), a repository made in it
+# (repo create: its clone under ~/spaces, flagged when --instances, never pushed)
+case "$1" in
+  show) grep -qx "$2" "$HOME/.wsm-spaces" 2>/dev/null; exit ;;
+  create) printf '%s\n' "$2" >> "$HOME/.wsm-spaces"; exit 0 ;;
+  install) exit 0 ;;
+esac
+if [[ "$1 $2" == "repo create" ]]; then
+  space="$3" name="$4" url="" fl=-
+  shift 4
+  while (( $# )); do case "$1" in --url) url="$2"; shift ;; --instances) fl=i ;; esac; shift; done
+  d="$HOME/spaces/$space/$name"
+  git init -q -b main "$d" && git -C "$d" remote add origin "$url"
+  mkdir -p "$d/.anfs" && echo abcdefghij > "$d/.anfs/id" && git -C "$d" add .anfs && git -C "$d" commit -qm id
+  printf '%s %s %s %s\n' "$space/$name" "$d" "$url" "$fl" >> "$HOME/.wsm-repos"
+  exit 0
+fi
 cmd="$1 $2"
 case "$cmd" in "repo list"|"repo ls"|"repo find") ;; *) echo "fake wsm: $*" >&2; exit 64 ;; esac
 shift 2
@@ -391,7 +409,9 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   fleetrepo acme/operations/ops
   run "$TOOL" join acme/n1 --commit
   [ "$status" -eq 0 ]
-  [[ "$output" == "committed "*" in ~/spaces/acme/operations/ops" ]]
+  [[ "${lines[-1]}" == "committed "*" in ~/spaces/acme/operations/ops" ]]
+  # no secrets manager here: said, skipped
+  [[ "$output" == *"no secrets manager here: this host's key and its reading of acme's secrets wait"* ]]
   [ "$(git -C "$OPS" log -1 --format=%s)" = "fleet join acme/n1" ]
   [ "$(git -C "$OPS" show --name-only --format= HEAD | sort | tr '\n' ' ')" = "fleet/nodes/n1/machine.yml fleet/nodes/n1/node.yml " ]
   [ "$(git -C "$T/gh/acme/operations/ops" log -1 --format=%s main)" = seed ]
@@ -676,4 +696,225 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   [[ "$output" != *ANFS_FLEET_REPOSITORY* ]]
   [[ "$output" == *ANFS_FLEET_GITHUB_API* ]]
   [[ "$output" != *ANFS_FLEET_SOURCE* ]]
+}
+
+# A secrets manager for anfs secret (ANFS_SECRETS_CMD, core's contract): each call's argv logged,
+# "<machine> <argv>", in $T/secrets.log; exit FAKE_SECRET_RC (0). Never a real key or store
+fake_secrets() {
+  printf '#!/usr/bin/env bash\nprintf "%%s %%s\\n" "${HOME##*/}" "$*" >> "%s/secrets.log"\nexit "${FAKE_SECRET_RC:-0}"\n' "$T" > "$T/bin/fake-secret"
+  chmod +x "$T/bin/fake-secret"
+  export ANFS_SECRETS_CMD="$T/bin/fake-secret"
+}
+
+# The hub's half of the bus is another host's: a fake dvm, each call's argv in $T/dvm.log
+fake_dvm() {
+  printf '#!/usr/bin/env bash\nprintf "%%s %%s\\n" "${HOME##*/}" "$*" >> "%s/dvm.log"\nexit 0\n' "$T" > "$T/bin/dvm"
+  chmod +x "$T/bin/dvm"
+  [ "$(command -v dvm)" = "$T/bin/dvm" ]
+}
+
+@test "create: a fleet of one in the organisation's repository that holds instances; hub this node; its secrets" {
+  acme
+  oprepo acme/operations/ops
+  fake_secrets
+  ANFS_HOST=cherry run "$TOOL" create acme --commit
+  [ "$status" -eq 0 ]
+  # fleet.yml (its hub this node) and the entry, one commit in the repository, never pushed
+  [ "$(yq -r '.hub' "$OPS/fleet/fleet.yml")" = cherry ]
+  [ -f "$OPS/fleet/nodes/cherry/node.yml" ]
+  [ "$(readlink "$MF")" = "$OPS/fleet/nodes/cherry/machine.yml" ]
+  [ "$(git -C "$OPS" log -1 --format=%s)" = "fleet create acme/cherry" ]
+  [ "$(git -C "$OPS" show --name-only --format= HEAD | sort | tr '\n' ' ')" = "fleet/fleet.yml fleet/nodes/cherry/machine.yml fleet/nodes/cherry/node.yml " ]
+  [ "$(git -C "$T/gh/acme/operations/ops" log -1 --format=%s main)" = seed ]
+  # this host's key and acme's secrets file, then this host a reader: each committed in acme's source
+  [ "$(cat "$T/secrets.log")" = "one init acme --commit"$'\n'"one reader add acme --commit" ]
+  # a fleet of one: its node, the hub, valid
+  run "$TOOL" node list
+  [ "$status" -eq 0 ]
+  [ "${#lines[@]}" -eq 1 ]
+  [[ "${lines[0]}" == cherry$'\t'* ]]
+  run "$TOOL" show --json
+  [ "$(yq -p json -r '.hub + " " + .node + " " + (.nodes | tostring)' <<< "$output")" = "cherry cherry 1" ]
+  run "$TOOL" node validate acme
+  [ "$status" -eq 0 ]
+  # again: this machine is in a fleet already
+  run "$TOOL" create acme
+  [ "$status" -eq 1 ]
+  [ "${lines[0]}" = "fleet: this machine is node cherry of acme's fleet already" ]
+}
+
+@test "create with no repository that holds instances: 69 naming --url; --url makes one through wsm" {
+  acme
+  fake_secrets
+  ANFS_HOST=cherry run "$TOOL" create acme
+  [ "$status" -eq 69 ]
+  [ "${lines[0]}" = "fleet: none of acme's repositories holds instances: --url names a new one's remote (you make it, private)" ]
+  [ "${lines[1]}" = "next: fleet create acme --url <a private repository's address>" ]
+  [ ! -L "$MF" ]
+  local url="$T/gh/acme/acme-operations"
+  # -n: the plan, nothing made
+  ANFS_HOST=cherry run "$TOOL" create acme --url "$url" -n
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"make the space acme/operations when it is not there (wsm create acme/operations), and install it"* ]]
+  [[ "$output" == *"make the repository acme/operations/acme-operations there, holding instances, origin $url"* ]]
+  [[ "$output" == *"write acme/operations/acme-operations's fleet/fleet.yml: acme's fleet, its hub cherry"* ]]
+  [ ! -e "$HOME/.wsm-spaces" ] && [ ! -e "$HOME/spaces/acme/operations" ] && [ ! -e "$T/secrets.log" ]
+  ANFS_HOST=cherry run "$TOOL" create acme --url "$url" --commit
+  [ "$status" -eq 0 ]
+  # wsm made the space and the repository (committed in acme's source), installed it; nothing pushed
+  grep -qx 'create acme/operations --commit' "$HOME/.wsm-log"
+  grep -qx 'install acme/operations' "$HOME/.wsm-log"
+  grep -qx "repo create acme/operations acme-operations --url $url --instances --commit" "$HOME/.wsm-log"
+  local d="$HOME/spaces/acme/operations/acme-operations"
+  [ "$(yq -r '.hub' "$d/fleet/fleet.yml")" = cherry ]
+  [ "$(readlink "$MF")" = "$d/fleet/nodes/cherry/machine.yml" ]
+  [ "$(git -C "$d" log -1 --format=%s)" = "fleet create acme/cherry" ]
+  [ ! -d "$url" ]
+  # the organisation has a fleet now: refused, join it
+  "$TOOL" leave
+  run "$TOOL" create acme/other --url "$T/gh/acme/x"
+  [ "$status" -eq 73 ]
+}
+
+@test "create: refused (73) when the organisation has a fleet; join it" {
+  acme
+  fleetrepo acme/operations/ops
+  entry "$OPS" n1
+  run "$TOOL" create acme/n2
+  [ "$status" -eq 73 ]
+  [ "${lines[0]}" = "fleet: acme has a fleet already (1 nodes, in acme/operations/ops): join it" ]
+  [ "${lines[1]}" = "next: fleet join acme" ]
+  [ ! -L "$MF" ]
+  # several that hold instances, none with fleet/: name one
+  oprepo acme/eu/ops
+  rm -rf "$OPS/fleet"
+  run "$TOOL" create acme/n2
+  [ "$status" -eq 64 ]
+  [ "${lines[0]}" = "fleet: acme has 2 repositories that hold instances (acme/operations/ops acme/eu/ops): name the fleet's" ]
+}
+
+@test "a second machine joins: its entry, a reader of the secrets, the hub's steps; --invite is its bus half" {
+  acme
+  oprepo acme/operations/ops
+  fake_secrets
+  fake_dvm
+  ANFS_HOST=cherry "$TOOL" create acme --commit >/dev/null 2>&1
+  git -C "$OPS" push -q origin HEAD:main
+  # this Mac: acme, its operations space installed (the fleet's repository cloned), then the join
+  machine two
+  acme
+  oprepo acme/operations/ops
+  ANFS_HOST=mbp2 run "$TOOL" join acme --commit
+  [ "$status" -eq 0 ]
+  [ "$(git -C "$OPS" log -1 --format=%s)" = "fleet join acme/mbp2" ]
+  [ "$(git -C "$T/gh/acme/operations/ops" log -1 --format=%s main)" = "fleet create acme/cherry" ]
+  grep -qx 'two init acme --commit' "$T/secrets.log"
+  grep -qx 'two reader add acme --commit' "$T/secrets.log"
+  # the bus: the hub's invitation, said; nothing reached the hub
+  [[ "$output" == *"the bus: on cherry, dvm invite mbp2 --owner acme --spaces acme; then here fleet join acme --invite <code>; then on cherry, dvm approve mbp2"* ]]
+  [ ! -e "$T/dvm.log" ]
+  # joined already, with the invitation: the secrets again (no change) and the bus's join, not pushed
+  ANFS_HOST=mbp2 run "$TOOL" join acme --invite acme/mbp2/5f0c
+  [ "$status" -eq 0 ]
+  [ "$(cat "$T/dvm.log")" = "two join acme/mbp2/5f0c --no-push" ]
+  [[ "$output" == *"then on cherry, dvm approve mbp2"* ]]
+  git -C "$OPS" push -q origin HEAD:main
+  # both machines see both nodes
+  run "$TOOL" node list
+  [ "$(cut -f1 <<< "$output" | paste -sd, -)" = cherry,mbp2 ]
+  machine one
+  "$TOOL" pull >/dev/null 2>&1
+  run "$TOOL" node list --json
+  [ "$(yq -p json -r '[.[] | .node + ":" + (.this | tostring)] | join(",")' <<< "$output")" = "cherry:true,mbp2:false" ]
+}
+
+@test "join: a host its secrets cannot take (a reader must add it) fails the join's last step, said" {
+  acme
+  fleetrepo acme/operations/ops
+  fake_secrets
+  FAKE_SECRET_RC=77 run "$TOOL" join acme/n1
+  [ "$status" -eq 1 ]
+  [ -L "$MF" ]
+  [[ "$output" == *"this host is not a reader of acme's secrets (exit 77, said above): a host that reads them adds it (anfs secret reader add acme <this host's public key> --name n1 --commit)"* ]]
+}
+
+# anfs setup's fleet step (install.sh's onboard_fleet), as ppm __onboard runs it: the package's
+# install.sh sourced with the onboarding contract's functions (lib/ppm/onboard.sh) stood in for,
+# the real fleet on PATH. Your organisation is ppm_user_repo's (OB_ORG: acme, none when empty), your
+# repo's address OB_URL; a question's answer OB_OPT_<name> (- for none: its default then);
+# what the step said in OB_DETAIL, OB_STATE, OB_NEXT
+step() {
+  ln -sf "$TOOL" "$T/bin/fleet"
+  [ "$(command -v fleet)" = "$T/bin/fleet" ]
+  OB_DETAIL="" OB_STATE="" OB_NEXT="" OB_ASKED=""
+  ppm_user_repo() { [[ -n "${OB_ORG-acme}" ]] && echo "${OB_ORG-acme}/anfs"; }
+  onboard_user_repo_url() { echo "${OB_URL:-git@github.com:acme/.anfs.git}"; }
+  onboard_detail() { OB_DETAIL="$*"; }
+  onboard_state() { OB_STATE="$1"; }
+  onboard_next() { OB_NEXT="$*"; }
+  onboard_propose() { return 0; }
+  onboard_opt() { local v="OB_OPT_${1//-/_}"; echo "${!v:-}"; }
+  onboard_ask() { OB_ASKED="$1 [$3]"; REPLY=$(onboard_opt "$1"); [[ -n "$REPLY" ]] || REPLY="${3:-}"; }
+  # shellcheck source=/dev/null
+  source "$PKG/install.sh"
+  "$@"
+}
+
+@test "setup's fleet step: the first setup makes the organisation's fleet, this computer its first member" {
+  acme
+  oprepo acme/operations/ops
+  fake_secrets
+  # nothing to do without an organisation of your own
+  OB_ORG="" step onboard_fleet_detect
+  [ "$OB_STATE" = n/a ]
+  # to do, then done: the fleet of one, committed, never pushed; nothing asked
+  ANFS_HOST=cherry step onboard_fleet_detect || true
+  [ "$OB_DETAIL" = "this computer is in none of acme's fleet yet" ]
+  ANFS_HOST=cherry step onboard_fleet
+  [ -z "$OB_ASKED" ]
+  [ "$OB_DETAIL" = "this computer is the first of acme's fleet (committed, not pushed)" ]
+  [ "$OB_NEXT" = "wsm repo push acme/operations/ops && anfs source push acme/anfs" ]
+  [ "$(yq -r '.hub' "$OPS/fleet/fleet.yml")" = cherry ]
+  [ "$(git -C "$OPS" log -1 --format=%s)" = "fleet create acme/cherry" ]
+  grep -qx 'one init acme --commit' "$T/secrets.log"
+  ANFS_HOST=cherry step onboard_fleet_detect
+  [ "$OB_DETAIL" = "this computer is cherry in acme's fleet" ]
+}
+
+@test "setup's fleet step: none of the organisation's repositories can keep it: asked where, once" {
+  acme
+  fake_secrets
+  # the suggestion: beside your own repo; an answer given is taken (here a local bare repository)
+  OB_OPT_fleet_remote="$T/gh/acme/acme-operations" ANFS_HOST=cherry step onboard_fleet
+  [ "$OB_ASKED" = "fleet-remote [git@github.com:acme/acme-operations.git]" ]
+  [ "$OB_DETAIL" = "this computer is the first of acme's fleet (committed, not pushed)" ]
+  [[ "$OB_NEXT" == "make the private repository $T/gh/acme/acme-operations; then wsm repo cd acme/operations/acme-operations and git push -u origin main"* ]]
+  grep -qx "repo create acme/operations acme-operations --url $T/gh/acme/acme-operations --instances --commit" "$HOME/.wsm-log"
+  [ -L "$MF" ]
+}
+
+@test "setup's fleet step fails setup when it cannot finish: no address to keep the records at" {
+  acme
+  fake_secrets
+  # your repo is on this computer only: nothing to suggest, nothing answered
+  OB_URL=/local/acme ANFS_HOST=cherry run step onboard_fleet
+  [ "$status" -eq 1 ]
+  [ ! -L "$MF" ]
+}
+
+@test "setup's fleet step on a second machine: the organisation's fleet exists, this computer joins it" {
+  acme
+  oprepo acme/operations/ops
+  fake_secrets
+  ANFS_HOST=cherry "$TOOL" create acme --commit >/dev/null 2>&1
+  git -C "$OPS" push -q origin HEAD:main
+  machine two
+  acme
+  oprepo acme/operations/ops
+  ANFS_HOST=mbp2 step onboard_fleet
+  [ "$OB_DETAIL" = "this computer joined acme's fleet (committed, not pushed)" ]
+  [ "$(git -C "$OPS" log -1 --format=%s)" = "fleet join acme/mbp2" ]
+  [ ! -f "$OPS/fleet/nodes/mbp2/fleet.yml" ]
+  [ "$(yq -r '.hub' "$OPS/fleet/fleet.yml")" = cherry ]
+  grep -qx 'two reader add acme --commit' "$T/secrets.log"
 }

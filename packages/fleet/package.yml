@@ -17,6 +17,28 @@ depends:
 # <prefix>/share/anfs/setup.d (fleet.yml), so this machine is set up as the fleet door leaves it.
 # Brewed only where anfs is Homebrew's; from a checkout ppm leaves it out, said (lib/ppm/anfs.sh)
 brew: [anfs-io/tap/anfs-fleet]
+# anfs setup's fleet step (anfs-zc92a, anfs-3jn85; install.sh): every installation is a fleet from
+# its first setup (badger anfs-gu7u9). Your organisation's fleet made with this computer its first
+# member (fleet create), or joined when it has one (fleet join); each committed, never pushed.
+# After your settings repository (core's repo step: your organisation) and your secrets manager
+onboard:
+  steps:
+    - name: fleet
+      summary: This computer in your organisation's computers
+      topic: Your computers
+      after: [repo, backend]
+      questions:
+        # asked by the step itself, only when none of the organisation's repositories can keep
+        # the records (fleet create's 69): the person's choice, its remote theirs to make
+        - name: fleet-remote
+          kind: URL
+          prompt: Where should the records of your computers be kept?
+          help: >-
+            The address of a private repository for them (like git@github.com:you/you-operations.git);
+            you make it, and nothing is sent to it until you push.
+          flag: "A new repository for the fleet, when none holds instances (fleet create --url)"
+          check: '^(git@|https?://|ssh://|file://|/|~)'
+          collect: false
 # Its lists and shows are reads in the toolkit API (anfs rpc), for the fleet's ui (CLI first)
 meta:
   no_skill: "its skill waits for fleet's plan (anfs-fk39q, the list's last)"

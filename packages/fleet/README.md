@@ -12,6 +12,8 @@ installs and clones the space; `fleet pull` pulls the fleet's repositories; push
 anfs organization create acme              # first: the organisation on this machine
 wsm install acme/operations                # a space with a repository that holds instances
 wsm repo list --instances --space acme     # acme's repositories that hold instances, and what each holds
+fleet create acme                          # a fleet of one: fleet.yml (its hub this node), this machine joined
+fleet create acme --url git@github.com:acme/acme-operations.git   # none holds instances: one made through wsm
 fleet join acme --repository acme/operations/ops    # the first: names the repository; fleet/ made there
 fleet join acme                            # the next: this machine, by its name on the bus, where the fleet is
 fleet join acme/mbp2 --commit              # named, and the entry committed in the repository (never pushed)
@@ -92,6 +94,38 @@ there, in any of the organisation's repositories (a node rebuilt), wins and stay
 local `machine.yml` that differs is kept as `machine.yml.before-fleet`, asked first (`-y`). Joining
 another fleet or node needs `fleet leave` first.
 
+## A fleet of one, at setup
+
+Every installation is a fleet from its first setup (badger anfs-gu7u9, anfs-zc92a): anfs setup's
+fleet step (this package's `onboard:`, install.sh; after your settings repository, core's repo
+step, which makes your organisation) runs `fleet create <your organisation>`, so this machine is
+the first member of its organisation's fleet and its hub (`hub:` in `fleet.yml`). When the
+organisation has a fleet already, the step joins it instead (`fleet join`, anfs-3jn85). The one
+question, asked only when none of the organisation's repositories holds instances, is where the
+fleet's records go: a private repository's address (`--fleet-remote`), made through wsm (`wsm
+create <organization>/operations`, `wsm repo create ... --instances`) and cloned here; its remote
+is yours to make, and nothing is pushed. A step that cannot finish fails setup. The agents door
+installs the fleet tool too (`distro/share/anfs/setup.d/agents.yml`), so every door has the step.
+
+`fleet create` refuses (73) an organisation that has a fleet (join it), says 69 with the `--url`
+to give when none of its repositories holds instances, and `-n` says every step.
+
+## Secrets and the bus at a join
+
+A join, and a create, then make this host's key and its reading of the organisation's secrets
+through core's contract (`anfs secret setup <org>`: the key, and the organisation's file when it
+has none, this host its first reader; then `anfs secret reader add <org>`), each committed in the
+organisation's `.anfs` with `--commit`; you push it. No secrets manager on the host: said, skipped.
+A host the secrets cannot take (they have values, and this host is no reader yet) fails the join's
+last step, with the command a reader runs (`anfs secret reader add <org> <key> --name <node>`).
+
+The bus link to the fleet's hub (holly anfs-1ny19: `fleet.yml`'s `hub:` is the role, so moving the
+hub is one change there): a join whose fleet's hub is another node says the hub's steps, `dvm
+invite <node> --owner <org> --spaces <org>` on the hub (the organisation's root space: the whole
+organisation, dresser anfs-74cd8), then `fleet join <org> --invite <code>` here (dvm join, committed,
+not pushed), then `dvm approve <node>` on the hub. A join of a machine joined already does only
+these two steps. Never a tailnet change.
+
 ## Pulling
 
 wsm clones a space's repositories and never pulls them. `fleet pull` brings the fleet's
@@ -114,7 +148,7 @@ config list`. Where the fleet is is no setting (anfs-imyze): wsm finds it.
 
 ## Not yet
 
-No identities (dvm's), tailnet render (pim's `anfs/tailnet`), services, fleet devices, secrets
+No identities beyond the bus's (dvm's), tailnet render (pim's `anfs/tailnet`), services, fleet devices, secrets
 backend or bootstrap credential's reference, no fleet-wide defaults in the machine's cascade, no
 federation: badger (anfs-gu7u9) and the fleet design (the document store's
 `items/anfs-k61py-*.fleet.md`) have them, in order.
