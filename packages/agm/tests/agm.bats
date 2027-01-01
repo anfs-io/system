@@ -1011,6 +1011,41 @@ remote_h1() {
   [[ "$stderr" == *"; again in 1s"* ]] || { echo "$stderr"; false; }
 }
 
+# anfs/nats's kv.sh linked into <home> as ppm links it (<home>/.local/lib/anfs.d/nats)
+bus_in() { mkdir -p "$1/.local/lib/anfs.d" && ln -sfn "$PKG/../nats/home/.local/lib/anfs.d/nats" "$1/.local/lib/anfs.d/nats"; }
+
+@test "__watch without the bus (anfs-922ps): agm __mirror not started, said once; started when the bus is installed; by hand still 69" {
+  harnesses; host; spike_spaces
+  : > "$FX/watch"
+  local later
+  ( sleep 2; bus_in "$HOME" ) >/dev/null 2>&1 3>&- &
+  later=$!
+  run --separate-stderr timeout 5 env _AGM_WATCH_BACKOFF="0 1" "$HOME/.local/bin/agm" __watch </dev/null
+  wait "$later"
+  [ "$status" -eq 124 ] || { echo "$status $stderr"; false; }
+  [ "$(grep -c 'agm __watch: agm __mirror waits: the bus (anfs/nats) is not installed here' <<< "$output")" -eq 1 ] || { echo "$output"; false; }
+  [ "$(grep -c 'agm __watch: agm __mirror starts' <<< "$output")" -eq 1 ] || { echo "$output"; false; }
+  # __mirror ran only once the bus was there (no NATS set up here: it ends, 69)
+  [[ "$stderr" == *"agm __watch: agm __mirror ended (69)"* ]] || { echo "$stderr"; false; }
+  [[ "${output%%starts*}" == *waits* ]] || { echo "$output"; false; }
+  rm -f "$HOME/.local/lib/anfs.d/nats"
+  agm __mirror
+  [ "$status" -eq 69 ] && [[ "$stderr" == *"the bus (anfs/nats) is not installed here"* ]] || { echo "$status $stderr"; false; }
+}
+
+@test "__watch: the bus installed under the package root only (anfs-922ps): agm __mirror started, never waits" {
+  harnesses; host; spike_spaces
+  : > "$FX/watch"
+  bus_in "$T/root"
+  run --separate-stderr timeout 3 env ANFS_PACKAGE_ROOT="$T/root" _AGM_WATCH_BACKOFF="0 1" "$HOME/.local/bin/agm" __watch </dev/null
+  [ "$status" -eq 124 ] || { echo "$status $stderr"; false; }
+  [[ "$output" != *waits* ]] || { echo "$output"; false; }
+  [[ "$stderr" == *"agm __watch: agm __mirror ended (69)"* ]] || { echo "$stderr"; false; }
+  # by hand, kv.sh is the root's: past the lookup, to NATS not being set up here
+  run --separate-stderr env ANFS_PACKAGE_ROOT="$T/root" "$HOME/.local/bin/agm" __mirror </dev/null
+  [ "$status" -eq 69 ] && [[ "$stderr" != *"not installed here"* ]] || { echo "$status $stderr"; false; }
+}
+
 
 # --- a person with no terminal (rugby, anfs-0pksx): harness check and login, session open, send --typed
 

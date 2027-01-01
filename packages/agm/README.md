@@ -106,8 +106,10 @@ agm help coordinators|harnesses|hosts|guard|hooks|jobs
 - The session watch is agm's own user service (anfs-1e99h Q8): install.sh writes and loads
   `io.anfs.agm-watch` (launchd) or `anfs-agm-watch.service` (systemd), running `agm __watch`:
   `agm session watch`, again at once after a run of a minute or more, else after
-  `_AGM_WATCH_BACKOFF`'s delays (5 10 30 60 s); its output `~/.local/state/anfs/tools/agm/watch.log`
-  (macOS) or the journal. `agm installation validate` has its row; `ppm remove anfs/agm` takes it
+  `_AGM_WATCH_BACKOFF`'s delays (5 10 30 60 s), and `agm __mirror` the same way beside it; without
+  the bus installed here (anfs/nats's `kv.sh`, the home's or the package root's) `__mirror` is not
+  started: the watch says so once and asks again after the longest delay (by hand it is 69); its
+  output `~/.local/state/anfs/tools/agm/watch.log` (macOS) or the journal. `agm installation validate` has its row; `ppm remove anfs/agm` takes it
   away.
 - Settings: `~/.config/anfs/tools/agm/agm.env` (`ANFS_AGM_INSTRUCTIONS`, `ANFS_AGM_SESSION_HOST`, `ANFS_AGM_HOOKS`, `ANFS_AGM_HOOKS_OFF`, `ANFS_AGM_HOOK_LIMIT`, `ANFS_AGM_HOOK_TIMEOUT`, `ANFS_AGM_GUARD_LEVEL`,
   `ANFS_AGM_DRAIN_TIMEOUT`); this machine's values in `agm.local.env`.

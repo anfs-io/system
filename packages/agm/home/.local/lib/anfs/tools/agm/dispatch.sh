@@ -109,6 +109,11 @@ cmd_route_list() {
 AGM_PAUSE_KEY=dispatch.pause
 AGM_PAUSE_BUCKETS="agm anfsd"
 
+# True when the bus is installed here: anfs/nats's kv.sh found (the home's or the package root's)
+_ag_kv_here() {
+  declare -F anfs_kv_get >/dev/null || [[ -f "$(anfs_lib_dir anfs.d/nats)/kv.sh" ]]
+}
+
 # kv.sh (anfs/nats's): 69 when the bus is not installed here
 _ag_kv() {
   declare -F anfs_kv_get >/dev/null && return 0

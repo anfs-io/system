@@ -643,8 +643,10 @@ _agm_self() {
 # The service's program, two watches side by side, each again at once after a run of a minute or
 # more, else after _AGM_WATCH_BACKOFF's delays (5 10 30 60 s, the last again and again): agm session
 # watch (no session host, its core stopped, another watch, 75) and agm __mirror, anfsd's keys kept
-# in agm's state (lib/anfs/tools/agm/anfsd.sh; the bus away). It never ends of itself: launchd or systemd ends
-# it, and its process group with it
+# in agm's state (lib/anfs/tools/agm/anfsd.sh; the bus away). Without the bus installed here
+# (anfs/nats: there is nothing to mirror) __mirror is not started: the watch says so once and asks
+# again after the longest delay, so a bus installed later is mirrored. It never ends of itself:
+# launchd or systemd ends it, and its process group with it
 cmd___watch() {
   local self m w
   _agm_self; self="$REPLY"
@@ -656,16 +658,38 @@ cmd___watch() {
   wait
 }
 
-# <what> <command...>: the command again and again, the backoff between short runs; TERM ends it
-# and the command it runs
+# True when what the watch runs as <what> can run here; else 1, why not in REPLY: __mirror needs
+# the bus installed (dispatch.sh's _ag_kv_here)
+_agm_watch_ready() {
+  REPLY=""
+  [[ "$1" == __mirror ]] || return 0
+  _ag_kv_here && return 0
+  REPLY="the bus (anfs/nats) is not installed here (ppm install anfs/nats)"
+  return 1
+}
+
+# <what> <command...>: the command again and again, the backoff between short runs; while it
+# cannot run (_agm_watch_ready) it waits, said once, asked again after the longest delay; TERM
+# ends it and the command it runs
 _agm_watch_again() {
-  local what="$1" start rc i=0 c=""
+  local what="$1" start rc i=0 c="" said=""
   local -a delays
   shift
   read -ra delays <<< "${_AGM_WATCH_BACKOFF:-5 10 30 60}"
   (( ${#delays[@]} )) || delays=(60)
   trap '[[ -z "$c" ]] || kill "$c" 2>/dev/null; exit 143' TERM INT HUP
   while :; do
+    if ! _agm_watch_ready "$what"; then
+      [[ -n "$said" ]] || anfs_info "agm __watch: agm $what waits: $REPLY"
+      said=1
+      sleep "${delays[-1]}" &
+      c=$!
+      wait "$c" || true
+      c=""
+      continue
+    fi
+    [[ -z "$said" ]] || anfs_info "agm __watch: agm $what starts"
+    said=""
     start=$SECONDS rc=0
     "$@" </dev/null &
     c=$!

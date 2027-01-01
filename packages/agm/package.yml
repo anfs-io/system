@@ -9,7 +9,7 @@ categories: [ai]
 # the bus is installed (without it there is no anfsd to pause: 69), so the base stays without a
 # bus; so does agm's projection of the spaces' coordinators and routes (agm route apply, anfs-1e99h
 # Q5: routes.<host>.<space id> in agm's bucket, where anfsd reads them). The headless sessions and the approvals (agm message) are anfsd's
-# (anfs/anfsd): agm reads them from anfsd's KV bucket, a copy its watch keeps (agm __mirror; never
+# (anfs/anfsd): agm reads them from anfsd's KV bucket, a copy its watch keeps with the bus installed (agm __mirror; never
 # anfsd's files), and asks with keys in its own (session.create, session.remove: anfs-1e99h Q7); it
 # needs anfsd's binary only for its commands (anfsd routes, match, log), so agm is in the base and
 # anfsd is not a dependency. anfs/anfsd
