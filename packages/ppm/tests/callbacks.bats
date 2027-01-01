@@ -78,6 +78,20 @@ register() {
   [[ "$output" == *"[ai/psm] ERROR: callback 'a' failed"* ]]
 }
 
+@test "a callback that fails is counted, so an install run with one fails (anfs-8fwow)" {
+  subscriber ai psm a
+  subscriber pde other c
+  echo 'a() { return 1; }' >> "$_ANFS_SOURCES_DIR/ai/anfs/packages/psm/install.sh"
+  register ai/psm a
+  register pde/other c
+  _ppm_callback_invoke package.installed ai/acme-agent 2>/dev/null
+  [ "$_ANFS_CALLBACK_FAILED" = 1 ]
+  # none failed: 0, the previous run's count not kept
+  echo 'a() { :; }' >> "$_ANFS_SOURCES_DIR/ai/anfs/packages/psm/install.sh"
+  _ppm_callback_invoke package.installed ai/acme-agent 2>/dev/null
+  [ "$_ANFS_CALLBACK_FAILED" = 0 ]
+}
+
 @test "callbacks get the event and every package, as their own package" {
   subscriber ai psm psm_changed
   register ai/psm psm_changed

@@ -240,7 +240,7 @@ cmd_install() {
   ! declare -F _ppm_by_apply_kept >/dev/null || _ppm_by_apply_kept
   ${config:-false} || _mise_install_declared
   _ppm_callback_invoke package.installed "${RESOLVE_ORDER[@]}"
-  local n=${#RESOLVE_ORDER[@]} word=packages
+  local n=${#RESOLVE_ORDER[@]} word=packages cb_failed=${_ANFS_CALLBACK_FAILED:-0}
   (( n != 1 )) || word=package
   if [[ ${#PPM_FAILED[@]} -gt 0 ]]; then
     anfs_summary "Installed $PPM_DONE of $n $word"
@@ -248,10 +248,14 @@ cmd_install() {
     anfs_summary "Installed $n $word"
   fi
   flush_user_messages
-  # any package failed is the run failed (anfs-eokn): pmm apply and a stack read the exit
-  [[ ${#PPM_FAILED[@]} -gt 0 ]] || return 0
-  anfs_next "ppm install -v ${PPM_FAILED[0]}"
-  return 1
+  # any package failed is the run failed (anfs-eokn): pmm apply and a stack read the exit; so is a
+  # callback that failed (psm's sync: anfs-8fwow), its own line having said what to run
+  if [[ ${#PPM_FAILED[@]} -gt 0 ]]; then
+    anfs_next "ppm install -v ${PPM_FAILED[0]}"
+    return 1
+  fi
+  (( cb_failed == 0 )) || return 1
+  return 0
 }
 
 # Run a command in $HOME (mise reads the global config there)
@@ -911,12 +915,14 @@ _ppm_event_log_removed() {
 # --- Post-run callbacks (lib/anfs/callbacks.sh; see core.sh) ---
 
 # Call every registered callback once with the packages this run installed or removed. The loop is
-# anfs's (anfs_callback_invoke): one that fails is reported and the rest still run. Skipped with -c,
+# anfs's (anfs_callback_invoke): one that fails is reported and the rest still run, and counted in
+# _ANFS_CALLBACK_FAILED (an install run with one is a failed run: anfs-8fwow). Skipped with -c,
 # like hooks.
 # Usage: _ppm_callback_invoke <package.installed|package.removed> <repo/pkg>...
 _ppm_callback_invoke() {
   local event="$1"
   shift
+  _ANFS_CALLBACK_FAILED=0
   ${config:-false} && return 0
   [[ $# -gt 0 ]] || return 0
   declare -F anfs_callback_invoke >/dev/null || return 0
@@ -943,7 +949,8 @@ ppm_callback_run() {
     ppm_fail "registered callback '$fn' is not defined in install.sh" || true
     return 0
   fi
-  ( "$fn" "$@" ) || ppm_fail "callback '$fn' failed" || true
+  # a handler that fails is the callback's failure (anfs_callback_invoke counts it: anfs-8fwow)
+  ( "$fn" "$@" ) || { ppm_fail "callback '$fn' failed" || true; return 1; }
   return 0
 }
 

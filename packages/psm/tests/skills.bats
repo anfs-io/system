@@ -710,6 +710,14 @@ callback() {
   )
 }
 
+@test "callback: psm apply failing is the callback's failure, said, so ppm's run fails (anfs-8fwow)" {
+  psm() { [ "$1" != apply ] || return 2; command psm "$@"; }
+  run callback package.installed ai/acme
+  [ "$status" -ne 0 ] || { echo "$output"; return 1; }
+  grep -q "fail: psm apply reported failures" "$T/said"
+  unset -f psm
+}
+
 @test "callback: a gone package that declared no agent says nothing" {
   callback package.installed ai/acme   # psm records the agents installed packages declare
   [ "$(cat "$XDG_STATE_HOME/anfs/tools/psm/agents")" = "$(printf '%s\n' acme-agent widget-agent)" ]

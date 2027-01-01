@@ -482,6 +482,21 @@ clone_core() {
 }
 
 
+# setup_failed <exit> <setup's command...>: anfs setup failed (anfs-8fwow): its step said above
+# (setup names it), the command that finishes it, never "complete"; no rc line, no dashboard;
+# this script exits with setup's status (77: a step needs sudo, anfs-d29d)
+setup_failed() {
+  local rc="$1" cmd="" a
+  shift
+  for a in "$@"; do cmd="${cmd:+$cmd }$(printf '%q' "$a")"; done
+  [[ "$1" != "$HOME"/* ]] || cmd="~/${cmd#"$(printf '%q' "$HOME")"/}"
+  echo -e "\n${RED}Installation not complete:${NC} anfs setup failed (exit $rc); the step that failed is said above." >&2
+  echo "Once it is fixed, finish the install with (or run this installer again):" >&2
+  echo "  $cmd" >&2
+  exit "$rc"
+}
+
+
 usage() {
   cat << "USAGE"
 Usage: install.sh [--fleet | --core] [--dev] [--tap <path>] [--repo <url> [--as <name>]] [--sources DIR] [--skip-deps] [--no-modify-rc] [package...]
@@ -517,7 +532,7 @@ USAGE
 
 main() {
   local skip_deps=false dev=false tap="${_ANFS_INSTALL_TAP:-}" anfs formula="$ANFS_FORMULA" sources="${_ANFS_INSTALL_SOURCES:-}"
-  local modify_rc=true
+  local modify_rc=true rc
   [[ -z "${_ANFS_INSTALL_NO_MODIFY_RC:-}" || "${_ANFS_INSTALL_NO_MODIFY_RC}" == 0 ]] || modify_rc=false
   [[ -z "${_ANFS_INSTALL_FLEET:-}" || "${_ANFS_INSTALL_FLEET}" == 0 ]] || formula="$ANFS_FLEET_FORMULA"
   [[ -z "${_ANFS_INSTALL_CORE:-}" || "${_ANFS_INSTALL_CORE}" == 0 ]] || formula="$ANFS_CORE_FORMULA"
@@ -594,7 +609,9 @@ BANNER
     hash -r
     clone_core "$sources"
     # the clone's own setup, its --dev: the door's layer only (anfs-agents: agents)
-    _ANFS_SETUP_RC_LINE=off "$REPLY/distro/bin/anfs" setup --dev --door "${formula##*/anfs-}" ${setup[@]+"${setup[@]}"} </dev/null || exit $?
+    rc=0
+    _ANFS_SETUP_RC_LINE=off "$REPLY/distro/bin/anfs" setup --dev --door "${formula##*/anfs-}" ${setup[@]+"${setup[@]}"} </dev/null || rc=$?
+    (( rc == 0 )) || setup_failed "$rc" "$REPLY/distro/bin/anfs" setup --dev --door "${formula##*/anfs-}" ${setup[@]+"${setup[@]}"}
     # (setup --dev linked it there; a new shell has no ~/.local/bin on PATH before the line)
     rc_setup "$HOME/.local/bin/anfs" "$modify_rc"
     echo -e "\n${GREEN}Installation complete (dev: the kernel at main)!${NC} Open a new shell to use it."
@@ -605,7 +622,9 @@ BANNER
   anfs=$(command -v anfs) || die "anfs is installed but not on PATH (brew --prefix: $(brew --prefix))"
 
   # (the rc's line is this script's, after setup: _ANFS_SETUP_RC_LINE)
-  _ANFS_SETUP_RC_LINE=off "$anfs" setup ${setup[@]+"${setup[@]}"} </dev/null
+  rc=0
+  _ANFS_SETUP_RC_LINE=off "$anfs" setup ${setup[@]+"${setup[@]}"} </dev/null || rc=$?
+  (( rc == 0 )) || setup_failed "$rc" "$anfs" setup ${setup[@]+"${setup[@]}"}
   rc_setup "$anfs" "$modify_rc"
   echo -e "\n${GREEN}Installation complete!${NC} Open a new shell to use it."
 }

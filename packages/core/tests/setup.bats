@@ -301,6 +301,20 @@ stub() {  # stub <cmd> <body>
   [ "$status" -eq 3 ]
 }
 
+@test "_setup_toolkit: a step that fails is setup's failure, the step named; the other packages still tried (anfs-8fwow)" {
+  setup_fns
+  stub stm 'exit 0'
+  stub ppm "echo \"ppm \$*\" >> '$BATS_TEST_TMPDIR/calls'; [ \"\$*\" != 'install -y anfs/herdr' ]"
+  run _setup_toolkit acme/extra
+  [ "$status" -ne 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"setup's toolkit step failed: ppm install anfs/herdr"* ]] || { echo "$output"; false; }
+  grep -qx 'ppm install -y acme/extra' "$BATS_TEST_TMPDIR/calls"
+  stub stm 'exit 1'
+  run _setup_toolkit
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"setup's toolkit step failed: stm install anfs/system (exit 1"* ]] || { echo "$output"; false; }
+}
+
 @test "_setup_toolkit: a checkout (every layer's setup file: agents and fleet): the stacks, then the packages, each door's package too, then the ones named" {
   setup_fns
   stub stm "echo \"stm \$*\" >> '$BATS_TEST_TMPDIR/calls'"

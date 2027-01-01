@@ -252,6 +252,19 @@ main_door() { main --skip-deps "$@"; }
   [ ! -e "$HOME/.zshrc" ]
 }
 
+@test "main: anfs setup failing is the install failing: setup's status, the command that finishes it, never complete, no rc line (anfs-8fwow)" {
+  [ "$(id -u)" -ne 0 ] || skip "main refuses root"
+  main_fns
+  printf '#!/bin/sh\necho "anfs $*" >> "%s/calls"\n[ "$1" != setup ] || exit 3\n' "$BATS_TEST_TMPDIR" > "$TOOLS/anfs"
+  run main_door --repo git@example.com:me/anfs.git
+  [ "$status" -eq 3 ] || { echo "$status: $output"; return 1; }
+  [[ "$output" == *"Installation not complete:"*"anfs setup failed (exit 3)"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"finish the install with"*"  $TOOLS/anfs setup --repo git@example.com:me/anfs.git"* ]] || { echo "$output"; false; }
+  not grep -q "Installation complete" <<< "$output"
+  [ ! -e "$HOME/.zshrc" ]
+  not grep -q "anfs ui" "$BATS_TEST_TMPDIR/calls"
+}
+
 @test "install.sh --help: the three doors and the other doors' packages; parses and runs under macOS's bash 3.2 (the bootstrap rule)" {
   run "$BASH" "$REPO/install.sh" --help
   [ "$status" -eq 0 ]

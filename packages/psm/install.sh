@@ -73,7 +73,8 @@ psm_ppm_changed() {
       done
       $sync || return 0
       _psm_agents_record "$(_psm_installed_agents)"
-      psm apply || ppm_fail "psm apply reported failures — fix and re-run: psm apply" || true
+      # a sync that failed is this callback's failure, so ppm's run fails (anfs-8fwow)
+      psm apply || { ppm_fail "psm apply reported failures — fix and re-run: psm apply" || true; return 1; }
       ;;
     package.removed)
       for qualified in "$@"; do

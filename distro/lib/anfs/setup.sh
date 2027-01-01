@@ -218,7 +218,8 @@ _setup_layers() {
 }
 
 # 6. the toolkit: the installed layers' stacks, then their packages and the packages named. 77 (a
-# step needs sudo nobody here can give) is setup's 77, said
+# step needs sudo nobody here can give) is setup's 77, said; any other failure is setup's failure,
+# the step named (anfs-8fwow: never "set up" after one)
 _setup_toolkit() {
   local rc=0 pkg stack
   _setup_layers
@@ -228,11 +229,12 @@ _setup_toolkit() {
       anfs_warn "the toolkit needs sudo for a step (said above): once an admin has done it, or in a terminal, run anfs setup again"
       exit 77
     fi
-    (( rc == 0 )) || exit "$rc"
+    (( rc == 0 )) || { anfs_warn "setup's toolkit step failed: stm install $stack (exit $rc, said above)"; exit "$rc"; }
   done
   "$_ANFS_DISTRO_BIN/ppm" __tidy </dev/null || anfs_warn "clearing what an old install left failed: run ppm upgrade"
   for pkg in "${SETUP_PACKAGES[@]}" "$@"; do
-    "$_ANFS_DISTRO_BIN/ppm" install -y "$pkg" </dev/null || rc=1
+    "$_ANFS_DISTRO_BIN/ppm" install -y "$pkg" </dev/null ||
+      { rc=1; anfs_warn "setup's toolkit step failed: ppm install $pkg (said above)"; }
   done
   return "$rc"
 }
