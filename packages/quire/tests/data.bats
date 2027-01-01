@@ -264,3 +264,20 @@ REPORT_OWN='.properties | with_entries(select((.value["x-quire-kinds"] // []) | 
   # the item's default: its list (wim list's ITEM NAME KIND STATE PROGRESS UNIT TITLE; progress wim's)
   [ "$(schema_json item | jq -c '."x-quire-summary".default')" = '["id","name","kind","state","progress","unit_id","title"]' ]
 }
+
+@test "one id definition (thistle, anfs-mdzl4): \$defs/id the same in both schemas, the engine's pattern named never copied, every id field it" {
+  local i d
+  i=$(schema_json item) d=$(schema_json document)
+  [ "$(jq -c '."$defs".id' <<< "$i")" = "$(jq -c '."$defs".id' <<< "$d")" ]
+  [ "$(jq -r '."$defs".id["x-quire-pattern"]' <<< "$i")" = id_pattern ]
+  [ "$(jq -r '."$defs".id.pattern // "none"' <<< "$i")" = none ]
+  # no field holding a record's id is a string of its own: id, *_id, *_ids (a store's or a
+  # space's id is no record's)
+  local q='.properties | to_entries[]
+    | select(.key == "id" or ((.key | test("_ids?$")) and (.key | test("^(space|store)_id$") | not)))
+    | select((.value."$ref" // .value.items."$ref" // "") | test("^#/\\$defs/(id|external_ref)$") | not) | .key'
+  [ "$(jq -r "$q" <<< "$i" | tr '\n' ' ')" = "" ]
+  [ "$(jq -r "$q" <<< "$d" | tr '\n' ' ')" = "" ]
+  # a unit and a document have a name; a part's D<n> is no id
+  [ "$(jq -r '.properties.name.type' <<< "$d")" = string ]
+}

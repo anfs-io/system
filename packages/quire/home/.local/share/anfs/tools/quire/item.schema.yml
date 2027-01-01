@@ -62,8 +62,8 @@ properties:
     type: string
     minLength: 1
   unit_id:
-    description: The unit it belongs to, a unit's id.
-    type: string
+    description: The unit it belongs to, a unit's id (its name, for a unit given no id yet).
+    $ref: "#/$defs/id"
     x-quire-association: {class_name: document, kind: unit, inverse_of: items}
   epic_id:
     description: The epic it is in, the narrowest (a child epic, when its epic has them); an item of kind epic.
@@ -103,7 +103,7 @@ properties:
     type: array
     items: {type: string}
   name:
-    description: The word it is said by (two or three joined by - once the words are spent), one item's for ever, never reused.
+    description: The word it is said by (two or three joined by - once the words are spent), one item's for ever, never reused; unique in its store across types, as every name.
     type: string
     pattern: "^[a-z]+(-[a-z]+){0,2}$"
   objective:
@@ -147,9 +147,14 @@ properties:
     enum: [draft, stable, deprecated]
 $defs:
   id:
-    description: A record's id in its document store, unique there, stable and never reused.
+    description: >-
+      A record's id: the store engine's, opaque (random, no meaning: never read for its store, its
+      kind or its order), unique across the stores, stable and never reused; the only thing a
+      reference stores. Its pattern is the engine's id_pattern (x-quire-pattern: dsm store show
+      --json's rules), never copied here. One definition: every id of both schemas is this one.
     type: string
     minLength: 1
+    x-quire-pattern: id_pattern
   external_ref:
     description: A record of another document store, its store id and its id there (FORMAT.md 2.11).
     type: object

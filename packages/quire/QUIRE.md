@@ -40,11 +40,13 @@ that tool (`wim type show`; core AGENTS.md, "The document layers").
 
 ## Records in git
 
-Every record with an id of the store engine's is `<its kind's directory>/<id>-<slug>.md` (`items/`,
-`reports/`), the id the store engine gave it, then a slug for people browsing the repository; a
-unit is `units/<its name>.md`; a part is in its record's file; any other document's place is
-FORMAT.md 2.9's. The id is the record's key and holds no meaning; the slug is never read: tools go
-by the front matter's `id`, and a file renamed keeps its record.
+Every record has an id of the store engine's (thistle, anfs-mdzl4): an item, a unit, a generated
+record, a standalone document and a part alike. A record of a kind's directory is `<its kind's
+directory>/<id>-<slug>.md` (`items/`, `units/`, `reports/`), the id the store engine gave it, then
+a slug for people browsing the repository; a part is in its record's file (its id beside its
+label, D<n>); any other document's place is FORMAT.md 2.9's. The id is the record's key and holds
+no meaning; the slug is never read: tools go by the front matter's `id`, and a file renamed keeps
+its record.
 
 ## The item
 
@@ -82,9 +84,18 @@ for the same kind, `<kind>_id` for another). A subtask with no `epic_id` is in i
 A key Quire does not declare is kept and warned of, never read (`additionalProperties: true`). The
 body, Markdown, is the item's spec; its `## Log` its log (FORMAT.md 2.5).
 
-**The id**: Quire says only that an id is unique in its document store, stable and never reused.
-Its grammar (`<prefix>-<hash>`) is the store engine's, given out by its commands, never copied
-(padlock Q3).
+**The id**: an id is opaque (random, no meaning), unique across the stores, stable and never
+reused, and it is the only thing a reference stores (`epic_id`, `blocked_by_ids`, `parent_id`,
+`Decided:`, a link, a `Dsm-Item:` trailer). Its grammar is the store engine's (ten of `0-9a-z`;
+one given before, `<prefix>-<hash>`, stays valid and is never read for its store), given out by its
+commands as `id_pattern`, never copied (padlock Q3): the schemas' one `$defs/id` names it
+(`x-quire-pattern: id_pattern`), and every id field of both schemas is that definition.
+
+**The name**: what a person calls a record, unique in its store across types (an item's, a unit's,
+a document's); it may change, the id never. An **address** finds a record by its name from
+anywhere: `<org>/<space>[/<child>...]/<type>/<name>`, the type Quire's (`item` or `document`, never
+the kind), as `anfs/technical/item/trinket`. Every command that takes an id takes an address, and
+the ui's URL is one; nothing stores an address.
 
 **The workflow**: a document type's workflow states, each in one of Quire's four **categories**,
 `open`, `active`, `done` and `dropped`. A tool binds to a state's category, never its name. The
