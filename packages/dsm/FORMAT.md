@@ -213,7 +213,9 @@ What an id and a name mean for an item is Quire's (QUIRE.md: unique in its store
 reused); their grammar here is the store engine's encoding.
 
 An id is opaque (thistle, anfs-mdzl4): ten characters of lowercase base36 (`0-9a-z`), random, no
-prefix, no meaning (`k3j5x9q2ab`). It is a primary key: unique across every store, stable, never
+prefix, no meaning (`k3j5x9q2ab`). A new one holds at least one digit and one letter (the engine
+draws again until it does: thistle Q1), so written bare in prose it is never a word and is always
+found; an id given before without one stays valid. It is a primary key: unique across every store, stable, never
 reused, and the only thing a reference stores (front matter's `unit_id`, `epic_id`,
 `blocked_by_ids`, `parent_id`, `decision_ids`, `superseded_ids`, `refs`; `**Decided:**`; a
 `Dsm-Item:` trailer; the index).

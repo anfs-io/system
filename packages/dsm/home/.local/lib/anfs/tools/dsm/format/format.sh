@@ -611,21 +611,32 @@ _fmt_alias_word() {
   return 1
 }
 
+# DSM_ID_LEN random characters of FMT_ALPHABET into REPLY, drawn again until they hold a digit
+# and a letter (thistle Q1, anfs-mdzl4): an id written bare in prose is then never a word, and
+# dsm's prose recognition finds every one
+_fmt_draw_id() {
+  local n c
+  while :; do
+    REPLY=""
+    for (( n = 0; n < DSM_ID_LEN; n++ )); do c=$(( SRANDOM % 36 )); REPLY+="${FMT_ALPHABET:$c:1}"; done
+    [[ "$REPLY" != *[0-9]* || "$REPLY" != *[a-z]* ]] || return 0
+  done
+}
+
 # A fresh id into REPLY (FORMAT.md 2.4; thistle, anfs-mdzl4): DSM_ID_LEN random characters of
 # FMT_ALPHABET, no prefix (it names nothing: not the store, the kind or an order), none an item's
 # (loaded, or a file in its directory starting with it), a notice's (notices/<id>.*: a store can
 # be a docs store and the register both) nor an old name in MIGRATION.md. _DSM_ID_TRY (tests):
 # the ids to try first, space-separated
 _fmt_new_id() {
-  local n c id tries=0
+  local id tries=0
   local -a tried=()
   _rec_types
   read -ra tried <<< "${_DSM_ID_TRY:-}"
   while :; do
     if (( tries < ${#tried[@]} )); then id="${tried[$tries]}"
     else
-      id=""
-      for (( n = 0; n < DSM_ID_LEN; n++ )); do c=$(( SRANDOM % 36 )); id+="${FMT_ALPHABET:$c:1}"; done
+      _fmt_draw_id; id="$REPLY"
     fi
     if ! { declare -p I_FILE &>/dev/null && [[ -n "${I_FILE[$id]:-}" ]]; } && ! { [[ -n "$REC_IDIR" ]] && compgen -G "$FMT_SRC/$REC_IDIR/$id[-.]*" >/dev/null; } &&
        ! compgen -G "$FMT_SRC/notices/$id.*" >/dev/null &&

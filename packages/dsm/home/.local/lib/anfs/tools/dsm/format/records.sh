@@ -703,17 +703,17 @@ _rec_cmd_create() {
   [[ -z "$sha" ]] || anfs_info "committed $sha"
 }
 
-# A fresh id (FORMAT.md 2.4; thistle, anfs-mdzl4): DSM_ID_LEN random characters of base36, no
-# prefix, none a record's, a document's or a notice's of the store (its index, its files). Ten of
-# 36 make a clash between stores as good as never: none is coordinated. _DSM_ID_TRY (tests): the
+# A fresh id (FORMAT.md 2.4; thistle, anfs-mdzl4): DSM_ID_LEN random characters of base36, a
+# digit and a letter among them (_fmt_draw_id), no prefix, none a record's, a document's or a
+# notice's of the store (its index, its files). Ten of 36 make a clash between stores as good as never: none is coordinated. _DSM_ID_TRY (tests): the
 # ids to try first
 _rec_new_id() {
-  local tries=0 c n id t2 hit
+  local tries=0 id t2 hit
   local -a tried=()
   read -ra tried <<< "${_DSM_ID_TRY:-}"
   while :; do
     if (( tries < ${#tried[@]} )); then id="${tried[$tries]}"
-    else id=""; for (( n = 0; n < DSM_ID_LEN; n++ )); do c=$(( SRANDOM % 36 )); id+="${FMT_ALPHABET:$c:1}"; done
+    else _fmt_draw_id; id="$REPLY"
     fi
     if ! _idx_sql -noheader -list "SELECT 1 FROM records WHERE id = '$id' UNION ALL SELECT 1 FROM docs WHERE doc_id = '$id' LIMIT 1;" 2>/dev/null | grep -q 1 &&
        ! compgen -G "$FMT_SRC/notices/$id.*" >/dev/null &&
