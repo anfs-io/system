@@ -82,8 +82,14 @@ itself stays there and the program's place gets a link to it); `anfs implode` ta
 Podman's machine, which `pcm up` starts on macOS, keeps its files where podman puts them. One
 rc file is written, by the installer only: anfs's line, `eval "$(anfs shell init <shell>)"`, at
 the end of your login shell's rc (`~/.zshrc`, `~/.bashrc`; bash's login file sourcing
-`~/.bashrc` when it did not), in a block marked `# >>> anfs >>>`, recorded so `anfs implode
---all` takes out exactly that (`install.sh --no-modify-rc`: nothing written).
+`~/.bashrc` when it did not), in a block marked `# >>> anfs >>>`; and anfs's PATH alone (`anfs
+shell path`'s directories, no shell start) at the top of the file a non-interactive shell reads
+(`~/.zshenv`; bash's `~/.bashrc`, above a distro's interactive-only guard, and its login file), in
+a block marked `# >>> anfs path >>>`, so `ssh <host> <command>` finds the tools. Both are recorded
+so `anfs implode --all` takes out exactly those, each file left as it was (`install.sh
+--no-modify-rc`: nothing written). Nothing else of your shell is written unless you opt into
+anfs's own (`install.sh --shell`: your login shell's package, which keeps your files aside as
+`<file>.pre-anfs`).
 
 ## A tool's settings: two files and the environment
 

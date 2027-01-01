@@ -49,6 +49,14 @@ rc_fns() {
   source <(sed '$d' "$REPO/install.sh")
 }
 
+# <file> without install.sh's PATH block at its top (install-path.bats has it), as the person wrote it
+sans_path() {
+  awk '!s && !d && $0 == "# >>> anfs path >>>" { s = 1; next }
+    s { if ($0 == "# <<< anfs path <<<") { s = 0; d = 1 }; next }
+    d { d = 0; if ($0 == "") next }
+    { print }' "$1"
+}
+
 # anfs implode in the temp home: the tool's own list, its source nowhere (no network)
 implode_env() {
   export _ANFS_MACHINE_DEFAULT="$BATS_TEST_TMPDIR/machine.yml" ANFS_GITHUB="file:///nowhere"
@@ -66,7 +74,8 @@ implode_env() {
   [ "$(tail -n 2 "$HOME/.zshrc" | head -n 1)" = "if [ -x $ANFS ]; then eval \"\$($ANFS shell init zsh)\"; fi" ]
   [ "$(tail -n 1 "$HOME/.zshrc")" = "# <<< anfs <<<" ]
   grep -qx "rc_blocks=.zshrc" "$HOME/.local/state/anfs/bootstrap"
-  not grep -q "^rc_created=" "$HOME/.local/state/anfs/bootstrap"
+  # (~/.zshenv, the PATH block's, was made: install-path.bats)
+  not grep -q "^rc_created=.*zshrc" "$HOME/.local/state/anfs/bootstrap"
   local before
   before=$(cat "$HOME/.zshrc")
   _ANFS_INSTALL_SHELL=zsh run rc_setup "$ANFS" true
@@ -104,16 +113,17 @@ implode_env() {
   _ANFS_INSTALL_SHELL=bash run rc_setup "$ANFS" true
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   grep -qx "if \[ -x $ANFS \]; then eval \"\\\$($ANFS shell init bash)\"; fi" "$HOME/.bashrc"
-  cmp "$HOME/.profile" "$BATS_TEST_TMPDIR/profile"
+  # (the PATH block at its top aside: install-path.bats)
+  cmp <(sans_path "$HOME/.profile") "$BATS_TEST_TMPDIR/profile"
   grep -qx "rc_blocks=.bashrc" "$HOME/.local/state/anfs/bootstrap"
   # a ~/.bash_profile, read first, that does not source it: a block that does
   printf 'export X=1\n' > "$HOME/.bash_profile"
   _ANFS_INSTALL_SHELL=bash run rc_setup "$ANFS" true
   [[ "$output" == *"Added to ~/.bash_profile: a login bash sources ~/.bashrc"* ]] || { echo "$output"; false; }
   grep -qxF 'if [ -n "${BASH_VERSION:-}" ] && [ -f "$HOME/.bashrc" ]; then . "$HOME/.bashrc"; fi' "$HOME/.bash_profile"
-  [ "$(head -n 1 "$HOME/.bash_profile")" = "export X=1" ]
+  [ "$(sans_path "$HOME/.bash_profile" | head -n 1)" = "export X=1" ]
   grep -qx "rc_blocks=.bashrc .bash_profile" "$HOME/.local/state/anfs/bootstrap"
-  cmp "$HOME/.profile" "$BATS_TEST_TMPDIR/profile"
+  cmp <(sans_path "$HOME/.profile") "$BATS_TEST_TMPDIR/profile"
   # again: nothing twice
   _ANFS_INSTALL_SHELL=bash run rc_setup "$ANFS" true
   [ "$(grep -c '^# >>> anfs >>>$' "$HOME/.bash_profile")" -eq 1 ]

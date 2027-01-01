@@ -37,6 +37,19 @@
 #      skipped when the rc has the line already (a rerun writes nothing twice); never through a
 #      link; recorded, so anfs implode --all takes out exactly the block (and a file it created,
 #      once empty). --no-modify-rc: nothing written, the line said instead
+#   7. anfs's PATH (anfs-h8y1b): a second block (# >>> anfs path >>> ... # <<< anfs path <<<), PATH
+#      only (anfs shell path's directories: ~/.local/bin, the package root's bin, Homebrew's; no shell
+#      start, no eval), at the top of the file a non-interactive shell reads, so ssh <host>
+#      <command>, zsh -c, zsh -lc and bash -lc find the tools: zsh's ~/.zshenv; bash's ~/.bashrc,
+#      above a distro's interactive-only guard (Debian's returns early), and the file a login bash
+#      reads. As the rc's block: never twice, never through a link, recorded (rc_path_blocks), so
+#      anfs implode --all takes it out, each file as it was; --no-modify-rc: said instead
+#   8. --shell (anfs-h8y1b Q3): anfs's whole shell, opted into: the login shell's package,
+#      anfs/<shell> (zsh's or bash's), installed with the rest (setup's --install; ppm install
+#      anfs/<shell> any time after). It takes over the shell: its prompt, aliases, completion and
+#      command-line tools, and where packages are linked into the home its rc files (yours kept
+#      aside, <file>.pre-anfs; ppm remove puts them back). Without it nothing of your shell but the
+#      two blocks is touched
 #
 # --dev (anfs-qu6ti): a developer's or tester's machine, on main. Steps 1-3 as above (the
 #   libraries from main, with the paths register and its reader, roots.sh); then, instead of 4 and 5:
@@ -53,7 +66,7 @@
 #      door's layer only (agents by default, --fleet, --core: none); --repo, --as, --sources and
 #      the packages passed on. anfs --version and anfs validate say "dev, on main at <sha>"; anfs
 #      implode --all removes what the record says this added, as for a formula's install
-#   7. The rc's line as above (6), naming ~/.local/bin/anfs
+#   7. The rc's line and the PATH block as above (6, 7), naming ~/.local/bin/anfs
 #
 # LAST (anfs-9hqnm): the dashboard (anfs/ui, the agents door's) in the browser at its first page,
 #   where a new person is onboarded, once it answers (anfs ui status, at most
@@ -64,7 +77,7 @@
 #
 # FILES CREATED: Homebrew's (the door's formula and its dependencies; --dev: the prerequisites it
 # installed), ~/.local/state/anfs/bootstrap (what this found and added, for anfs implode --all);
-# the rc's block (and the rc, when there was none); --dev: the kernel's clone; the rest is anfs
+# the rc's block and the PATH block (and their files, when there were none); --dev: the kernel's clone; the rest is anfs
 # setup's (anfs help setup)
 #
 # EXTERNAL FETCHES:
@@ -98,8 +111,10 @@
 #                   (above; or set _ANFS_INSTALL_DEV=1)
 #   --skip-deps     skip prerequisites and Homebrew's setup (you manage them; --dev: what anfs
 #                   runs on too)
-#   --no-modify-rc  write nothing into your shell's rc: the line is said instead (or set
-#                   _ANFS_INSTALL_NO_MODIFY_RC=1)
+#   --no-modify-rc  write nothing into your shell's files (the rc's line, the PATH block): they
+#                   are said instead (or set _ANFS_INSTALL_NO_MODIFY_RC=1)
+#   --shell         anfs's whole shell: the login shell's package, anfs/<shell> (or set
+#                   _ANFS_INSTALL_SHELL_PKG=1)
 #   --no-ui         never open the dashboard in a browser, its URL said only (or set
 #                   _ANFS_INSTALL_NO_UI=1); headless (SSH, CI, no display) is the same by itself
 #   <package...>    packages to install too (or set _ANFS_INSTALL_PACKAGES; none by default):
@@ -508,13 +523,15 @@ setup_failed() {
 
 usage() {
   cat << "USAGE"
-Usage: install.sh [--fleet | --core] [--dev] [--tap <path>] [--repo <url> [--as <name>]] [--sources DIR] [--skip-deps] [--no-modify-rc] [--no-ui] [package...]
+Usage: install.sh [--fleet | --core] [--dev] [--tap <path>] [--repo <url> [--as <name>]] [--sources DIR] [--skip-deps] [--no-modify-rc] [--shell] [--no-ui] [package...]
 
 Installs Homebrew (when missing), a front door's formula, runs `anfs setup`,
-puts anfs's line into your login shell's rc, then opens the dashboard (anfs
-ui) in your browser, where a new person starts, once it answers. Its URL is
-said always; it is opened only where there is a desktop (never over SSH, in
-CI or with no display).
+puts anfs's line into your login shell's rc and anfs's PATH where a
+non-interactive shell reads it (ssh <host> <command>), then opens the
+dashboard (anfs ui) in your browser, where a new person starts, once it
+answers. Its URL is said always; it is opened only where there is a desktop
+(never over SSH, in CI or with no display). Nothing else of your shell is
+touched unless you opt into anfs's own (--shell).
 
   A developer's machine, on main (the line to copy-paste):
     curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh | bash -s -- --dev
@@ -535,9 +552,17 @@ CI or with no display).
   --as <name>     --repo's organisation name, when not its GitHub owner (or ANFS_INSTALL_AS)
   --sources DIR   local checkouts for the sources (anfs setup --sources; or _ANFS_INSTALL_SOURCES)
   --skip-deps     skip prerequisites and Homebrew's setup (you manage them)
-  --no-modify-rc  write nothing into your shell's rc (anfs's line, a marked
-                  block at its end; anfs implode --all takes it out): the line
-                  is said instead (or _ANFS_INSTALL_NO_MODIFY_RC=1)
+  --no-modify-rc  write nothing into your shell's files (anfs's line, a marked
+                  block at the end of its rc; anfs's PATH, a marked block at
+                  the top of ~/.zshenv, or of ~/.bashrc and bash's login file;
+                  anfs implode --all takes both out): they are said instead
+                  (or _ANFS_INSTALL_NO_MODIFY_RC=1)
+  --shell         anfs's whole shell: your login shell's package, anfs/<shell>
+                  (zsh's or bash's). It takes over your shell: its prompt,
+                  aliases, completion and command-line tools, and where
+                  packages are linked into your home its rc files (yours kept
+                  aside as <file>.pre-anfs; ppm remove puts them back). Later:
+                  ppm install anfs/<shell> (or _ANFS_INSTALL_SHELL_PKG=1)
   --no-ui         never open the dashboard in a browser: its URL is said only
                   (or _ANFS_INSTALL_NO_UI=1); over SSH, in CI or with no
                   display it is not opened anyway
@@ -550,8 +575,9 @@ USAGE
 
 main() {
   local skip_deps=false dev=false tap="${_ANFS_INSTALL_TAP:-}" anfs formula="$ANFS_FORMULA" sources="${_ANFS_INSTALL_SOURCES:-}"
-  local modify_rc=true rc open_ui=true
+  local modify_rc=true rc open_ui=true shell_pkg=false
   [[ -z "${_ANFS_INSTALL_NO_MODIFY_RC:-}" || "${_ANFS_INSTALL_NO_MODIFY_RC}" == 0 ]] || modify_rc=false
+  [[ -z "${_ANFS_INSTALL_SHELL_PKG:-}" || "${_ANFS_INSTALL_SHELL_PKG}" == 0 ]] || shell_pkg=true
   [[ -z "${_ANFS_INSTALL_NO_UI:-}" || "${_ANFS_INSTALL_NO_UI}" == 0 ]] || open_ui=false
   [[ -z "${_ANFS_INSTALL_FLEET:-}" || "${_ANFS_INSTALL_FLEET}" == 0 ]] || formula="$ANFS_FLEET_FORMULA"
   [[ -z "${_ANFS_INSTALL_CORE:-}" || "${_ANFS_INSTALL_CORE}" == 0 ]] || formula="$ANFS_CORE_FORMULA"
@@ -564,6 +590,7 @@ main() {
     case "$1" in
       --skip-deps) skip_deps=true ;;
       --no-modify-rc) modify_rc=false ;;
+      --shell) shell_pkg=true ;;
       --no-ui) open_ui=false ;;
       --dev) dev=true ;;
       --fleet) formula="$ANFS_FLEET_FORMULA" ;;
@@ -592,6 +619,15 @@ main() {
   [[ -z "$sources" ]] || setup+=(--sources "$sources")
   if [[ ${#packages[@]} -eq 0 && -n "${_ANFS_INSTALL_PACKAGES:-}" ]]; then
     read -ra packages <<< "$_ANFS_INSTALL_PACKAGES"
+  fi
+  # --shell: the login shell's package with the rest (anfs-h8y1b Q3)
+  if $shell_pkg; then
+    local sh
+    sh=$(login_shell)
+    case "$sh" in
+      zsh|bash) packages+=("anfs/$sh") ;;
+      *) warn "--shell: your login shell is ${sh:-unknown}: anfs's shell packages are zsh's and bash's, so none is installed" ;;
+    esac
   fi
   # the packages named are setup's --install, comma-separated: its arguments are its steps, which
   # install nothing (anfs-01kgg)
@@ -718,9 +754,18 @@ ui_open() {
 # framework's prompt: anfs's snippets load after it and leave it). Recorded (rc_blocks,
 # rc_created) for anfs implode --all, which takes out exactly the block, and a file this created
 # once it is empty.
+#
+# That line runs in an interactive shell only (the rc), so a second block (anfs-h8y1b), PATH alone,
+# goes at the top of the file a non-interactive shell reads: anfs's bin directories (anfs shell
+# path's), written as they are now, no shell start, no eval. zsh reads ~/.zshenv in every shell;
+# sshd's bash reads ~/.bashrc for a command, where a distro's guard (Debian's case $- in *i*)
+# returns early, so the block goes above it; a login bash reads its login file. Recorded
+# (rc_path_blocks) for anfs implode --all, which takes it out and leaves the file as it was.
 
 ANFS_RC_BEGIN='# >>> anfs >>>'
 ANFS_RC_END='# <<< anfs <<<'
+ANFS_PATH_BEGIN='# >>> anfs path >>>'
+ANFS_PATH_END='# <<< anfs path <<<'
 
 # The login shell's name (zsh, bash, ...): the account's (dscl, getent), else $SHELL.
 # _ANFS_INSTALL_SHELL stands in for it (tests)
@@ -777,6 +822,8 @@ rc_block_write() {
   rel="${file#"$HOME"/}"
   [[ -e "$file" ]] || created=true
   mkdir -p "$(dirname "$file")"
+  # (a file with no final newline gets one: recorded, so implode takes it out again)
+  if [[ -s "$file" && -n "$(tail -c1 "$file")" ]]; then bootstrap_add rc_newline "$rel"; fi
   {
     if [[ -s "$file" ]]; then
       [[ -z "$(tail -c1 "$file")" ]] || echo
@@ -790,9 +837,91 @@ rc_block_write() {
   ! $created || bootstrap_add rc_created "$rel"
 }
 
-# rc_setup <anfs> <true|false: write>: anfs's line in the login shell's rc, and for bash the login
-# file sourcing ~/.bashrc; with false (--no-modify-rc), or a shell other than zsh and bash, or an
-# rc that is a link (its target is a package's or a source's file), the line said instead
+# <path> as a word of a POSIX shell's: "$HOME/..." under the home (no character there a double
+# quote expands), else single-quoted
+sh_word() {
+  local rest q="'\\''"
+  rest="${1#"$HOME"/}"
+  if [[ "$1" == "$HOME"/* && "$rest" != *[\"\$\`\\]* ]]; then
+    printf '"$HOME/%s"' "$rest"
+  else
+    printf "'%s'" "${1//\'/$q}"
+  fi
+}
+
+# path_block_lines <dir>...: the PATH block's lines, the markers' included, for <dir>s in PATH's
+# order (the first first: each is put first in turn, so the list is walked from its end). A
+# directory already on PATH stays where it is; one not there is skipped as the shell starts. POSIX
+# sh, so zsh, bash and a login sh read it alike
+path_block_lines() {
+  local words="" d
+  for d in "$@"; do words="$(sh_word "$d")${words:+ $words}"; done
+  printf '%s\n' "$ANFS_PATH_BEGIN" \
+    "# anfs's tools on PATH in every shell, a non-interactive one too (ssh <host> <command>, zsh -c):" \
+    "# anfs's installer wrote this block; anfs implode --all takes it out" \
+    "for _anfs_d in $words; do" \
+    '  case ":${PATH:-}:" in *":$_anfs_d:"*) ;; *) if [ -d "$_anfs_d" ]; then PATH="$_anfs_d${PATH:+:$PATH}"; fi ;; esac' \
+    'done' 'unset _anfs_d' 'export PATH' "$ANFS_PATH_END"
+}
+
+# path_block_write <file> <dir>...: the PATH block at the top of <file> (created when missing), a
+# blank line between it and what was there; recorded (rc_path_blocks; rc_created when this made
+# it). Its inode, mode and owner kept
+path_block_write() {
+  local file="$1" rel created=false tmp
+  shift
+  rel="${file#"$HOME"/}"
+  [[ -e "$file" ]] || created=true
+  mkdir -p "$(dirname "$file")"
+  tmp=$(mktemp "${TMPDIR:-/tmp}/anfs-path.XXXXXX")
+  {
+    path_block_lines "$@"
+    if [[ -s "$file" ]]; then echo; cat "$file"; fi
+  } > "$tmp"
+  cat "$tmp" > "$file"
+  rm -f "$tmp"
+  bootstrap_add rc_path_blocks "$rel"
+  ! $created || bootstrap_add rc_created "$rel"
+}
+
+# rc_path_setup <anfs> <true|false: write> <shell>: anfs's PATH block at the top of the files a
+# non-interactive <shell> reads (zsh: ~/.zshenv; bash: ~/.bashrc and its login file); with false
+# (--no-modify-rc), or a file that is a link, the block said instead. The directories are anfs
+# shell path's; an anfs that gives none (it failed) is said, and nothing written
+rc_path_setup() {
+  local anfs="$1" modify="$2" sh="$3" out d f
+  local -a dirs=() files=()
+  case "$sh" in
+    zsh) files=("$HOME/.zshenv") ;;
+    bash) files=("$HOME/.bashrc" "$(bash_login_file)") ;;
+    *) return 0 ;;
+  esac
+  out=$("$anfs" shell path </dev/null 2>/dev/null) || out=""
+  while IFS= read -r d; do
+    [[ "$d" != /* ]] || dirs+=("$d")
+  done <<< "$out"
+  if [[ ${#dirs[@]} -eq 0 ]]; then
+    warn "anfs shell path gave no directories: no PATH block for a non-interactive shell (run install.sh again once anfs works)"
+    return 0
+  fi
+  for f in "${files[@]}"; do
+    if [[ -f "$f" ]] && grep -qxF "$ANFS_PATH_BEGIN" "$f"; then
+      info "$(tilde "$f") has anfs's PATH block already"
+    elif ! $modify || [[ -L "$f" ]]; then
+      [[ ! -L "$f" ]] || warn "$(tilde "$f") is a link: nothing written through it"
+      echo -e "\n${CYAN}==>${NC} For anfs's tools in a non-interactive shell too (ssh <host> <command>), add these lines at the top of $(tilde "$f"):"
+      path_block_lines "${dirs[@]}" | sed 's/^/  /'
+    else
+      path_block_write "$f" "${dirs[@]}"
+      info "Added anfs's PATH to the top of $(tilde "$f") (a block marked $ANFS_PATH_BEGIN, for a non-interactive shell; anfs implode --all takes it out)"
+    fi
+  done
+}
+
+# rc_setup <anfs> <true|false: write>: anfs's PATH block (rc_path_setup), anfs's line in the login
+# shell's rc, and for bash the login file sourcing ~/.bashrc; with false (--no-modify-rc), or a
+# shell other than zsh and bash, or an rc that is a link (its target is a package's or a source's
+# file), the line said instead
 rc_setup() {
   local anfs="$1" modify="$2" sh rc line login q
   sh=$(login_shell)
@@ -803,6 +932,7 @@ rc_setup() {
     echo "  eval \"\$($q shell init <zsh|bash>)\""
     return 0
   fi
+  rc_path_setup "$anfs" "$modify" "$sh"
   line="eval \"\$($q shell init $sh)\""
   if rc_has "$rc" 'anfs shell init'; then
     info "$(tilde "$rc") has anfs's line already"

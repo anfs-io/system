@@ -563,6 +563,17 @@ rc (a block marked # >>> anfs >>>; anfs implode --all takes it out);
 anfs's commands write into no rc" \
   --arg "shell" --result text \
   --example 'eval "$(anfs shell init zsh)"  # in ~/.zshrc'
+cli_cmd "shell path" "The directories anfs's tools are in, for PATH, the first first
+
+The directories anfs shell init puts first on PATH, in its order:
+~/.local/bin, the package root's bin (when the root is not the home),
+Homebrew's bin and sbin (the shell's prefix, else the usual ones). What
+a non-interactive shell needs to find the tools: install.sh writes
+them, as they are now, into a block of its own at the top of the file
+such a shell reads (~/.zshenv; bash's ~/.bashrc and login file: a
+block marked # >>> anfs path >>>, anfs implode --all takes it out)" \
+  --result text \
+  --example 'anfs shell path  # ~/.local/bin, then the rest'
 cli_group service "The services: what the packages keep running here"
 cli_cmd "service list" "The services the packages keep running here, and how each is
 
@@ -1431,14 +1442,10 @@ cmd_setup() {
 # (lib/anfs/shell.sh): the base environment, PATH, then the snippets of the package root's .config
 # (when it is not the home) and ~/.config, so a package-root machine and a home one start alike.
 cmd_shell_init() {
-  local shell="$1" brew="" p
+  local shell="$1" brew=""
   case "$shell" in zsh|bash) ;; *) anfs_fail 64 "shell init: zsh or bash, not '$shell'" ;; esac
   printf '# anfs shell init %s (anfs/core: lib/anfs/shell.sh)\n' "$shell"
-  for p in "${HOMEBREW_PREFIX:-}" /opt/homebrew /usr/local /home/linuxbrew/.linuxbrew; do
-    [[ -n "$p" && -x "$p/bin/brew" ]] || continue
-    brew="$p/bin/brew"
-    break
-  done
+  ! _shell_brew || brew="$REPLY/bin/brew"
   local cfg='${XDG_CONFIG_HOME:-$HOME/.config}'
   if [[ "$ANFS_PACKAGE_ROOT" != "$HOME" ]]; then
     printf 'export ANFS_PACKAGE_ROOT=%q\n' "$ANFS_PACKAGE_ROOT"
@@ -1452,6 +1459,30 @@ cmd_shell_init() {
   printf '_ANFS_SHELL_LIB="${ANFS_LIB:-%s}"\n' "$_ANFS_LIB_INSTALLED"
   printf 'if [ -f "$_ANFS_SHELL_LIB/shell.sh" ]; then . "$_ANFS_SHELL_LIB/shell.sh" && anfs_shell_start %s "%s"%s; fi\n' \
     "$shell" "$cfg" "${brew:+ $(printf '%q' "$brew")}"
+}
+
+# Homebrew's prefix as a shell finds it, into REPLY: the shell's (HOMEBREW_PREFIX), else the first
+# of the usual ones with a brew; 1 when there is none
+_shell_brew() {
+  local p
+  REPLY=""
+  for p in "${HOMEBREW_PREFIX:-}" /opt/homebrew /usr/local /home/linuxbrew/.linuxbrew; do
+    [[ -n "$p" && -x "$p/bin/brew" ]] || continue
+    REPLY="$p"
+    return 0
+  done
+  return 1
+}
+
+# anfs shell path: the directories anfs_shell_start (lib/anfs/shell.sh) puts first on PATH, the
+# first first: ~/.local/bin, the package root's bin (when it is not the home), Homebrew's bin and
+# sbin (those it has). install.sh's PATH block (anfs-h8y1b) is written from it
+cmd_shell_path() {
+  printf '%s\n' "$HOME/.local/bin"
+  [[ "$ANFS_PACKAGE_ROOT" == "$HOME" ]] || printf '%s\n' "$ANFS_PACKAGE_ROOT/.local/bin"
+  _shell_brew || return 0
+  [[ ! -d "$REPLY/bin" ]] || printf '%s\n' "$REPLY/bin"
+  [[ ! -d "$REPLY/sbin" ]] || printf '%s\n' "$REPLY/sbin"
 }
 
 # The tool commands, from ~/.local/bin even when it is not on PATH
@@ -2350,7 +2381,7 @@ _implode_tool() {
 # --- the bootstrap record ($ANFS_BOOTSTRAP_RECORD, written by install.sh) -------------------------
 
 REC_HOMEBREW="" _REC_PREFIX="" REC_FORMULAS="" REC_KNOWN_HOSTS="" REC_EXISTING="" REC_CHECKED=""
-REC_RC_BLOCKS="" REC_RC_CREATED=""
+REC_RC_BLOCKS="" REC_RC_CREATED="" REC_RC_PATH_BLOCKS="" REC_RC_NEWLINE=""
 _record_load() {
   [[ -f "$ANFS_BOOTSTRAP_RECORD" ]] || return 0
   local key value
@@ -2364,6 +2395,8 @@ _record_load() {
       checked_homes)   REC_CHECKED="$value" ;;
       rc_blocks)       REC_RC_BLOCKS="$value" ;;
       rc_created)      REC_RC_CREATED="$value" ;;
+      rc_path_blocks)  REC_RC_PATH_BLOCKS="$value" ;;
+      rc_newline)      REC_RC_NEWLINE="$value" ;;
     esac
   done < "$ANFS_BOOTSTRAP_RECORD"
 }
@@ -2392,43 +2425,68 @@ _bootstrap_summary() {
   [[ "$REC_KNOWN_HOSTS" != added ]] || echo "${indent}known_hosts  GitHub's host keys in ~/.ssh/known_hosts"
   _rc_blocks
   [[ -z "$REPLY" ]] || echo "${indent}rc block     anfs's line in ${REPLY% } (# >>> anfs >>>)"
+  _rc_blocks path
+  [[ -z "$REPLY" ]] || echo "${indent}path block   anfs's PATH in ${REPLY% } (# >>> anfs path >>>)"
   [[ "$REC_HOMEBREW" != installed ]] || echo "${indent}Homebrew     ${_REC_PREFIX:-its prefix}, installed by anfs"
   return 0
 }
 
-# The rc files install.sh put anfs's block in that still have it (~/<rel> each, a space after
-# each), into REPLY
+# The files install.sh put anfs's block in that still have it (~/<rel> each, a space after each),
+# into REPLY; path: its PATH block's (anfs-h8y1b)
 _rc_blocks() {
-  local rel
+  local rel list="$REC_RC_BLOCKS" begin="$_ANFS_RC_BEGIN"
+  [[ "${1:-}" != path ]] || { list="$REC_RC_PATH_BLOCKS"; begin="$_ANFS_PATH_BEGIN"; }
   REPLY=""
-  for rel in $REC_RC_BLOCKS; do
-    [[ -f "$HOME/$rel" ]] && grep -qxF "$_ANFS_RC_BEGIN" "$HOME/$rel" && REPLY+="~/$rel "
+  for rel in $list; do
+    [[ -f "$HOME/$rel" ]] && grep -qxF "$begin" "$HOME/$rel" && REPLY+="~/$rel "
   done
   return 0
 }
 
-# install.sh's block (# >>> anfs >>> to # <<< anfs <<<) out of each rc it wrote it in, with the
-# blank line it put before it; an rc it created goes once nothing else is in it. A link is never
-# written through (it was a file when the block went in: a package's or a source's file now)
+# install.sh's blocks out of each file it wrote one in: the rc's (# >>> anfs >>> to # <<< anfs <<<)
+# with the blank line it put before it, and the newline it gave a file that had no final one
+# (rc_newline) when the block is still the file's end; the PATH block (# >>> anfs path >>>) with the
+# blank line it put after it at the file's top. What else is in the file is left as it was, byte
+# for byte; a file it created goes once nothing else is in it. A link is never written through (it
+# was a file when the block went in: a package's or a source's file now)
 _ANFS_RC_BEGIN='# >>> anfs >>>' _ANFS_RC_END='# <<< anfs <<<'
+_ANFS_PATH_BEGIN='# >>> anfs path >>>' _ANFS_PATH_END='# <<< anfs path <<<'
 _implode_rc_blocks() {
-  local rel f tmp rc=0
-  for rel in $REC_RC_BLOCKS; do
+  local rel f tmp rc=0 nonl seen=" " main path
+  for rel in $REC_RC_BLOCKS $REC_RC_PATH_BLOCKS; do
+    [[ "$seen" != *" $rel "* ]] || continue
+    seen+="$rel "
     f="$HOME/$rel"
-    [[ -f "$f" ]] && grep -qxF "$_ANFS_RC_BEGIN" "$f" || continue
+    [[ -f "$f" ]] || continue
+    main=false path=false
+    [[ " $REC_RC_BLOCKS " != *" $rel "* ]] || ! grep -qxF "$_ANFS_RC_BEGIN" "$f" || main=true
+    [[ " $REC_RC_PATH_BLOCKS " != *" $rel "* ]] || ! grep -qxF "$_ANFS_PATH_BEGIN" "$f" || path=true
+    $main || $path || continue
     if [[ -L "$f" ]]; then
-      echo "anfs: ~/$rel is a link now: take anfs's block (# >>> anfs >>>) out of it yourself" >&2
+      echo "anfs: ~/$rel is a link now: take anfs's block (# >>> anfs >>>, # >>> anfs path >>>) out of it yourself" >&2
       rc=1
       continue
     fi
-    echo "Removing anfs's line from ~/$rel"
+    ! $main || echo "Removing anfs's line from ~/$rel"
+    ! $path || echo "Removing anfs's PATH from ~/$rel"
+    # no final newline: the file had none (the PATH block leaves the end alone), or the rc's
+    # block, still its end, gave it one
+    nonl=0
+    [[ -z "$(tail -c1 "$f")" ]] || nonl=1
+    if $main && [[ " $REC_RC_NEWLINE " == *" $rel "* && "$(tail -n 1 "$f")" == "$_ANFS_RC_END" ]]; then nonl=1; fi
     tmp=$(mktemp) || { rc=1; continue; }
-    awk -v b="$_ANFS_RC_BEGIN" -v e="$_ANFS_RC_END" '
-      !skip && $0 == b { skip = 1; hold = 0; next }
-      skip { if ($0 == e) skip = 0; next }
-      /^$/ { if (hold) print ""; hold = 1; next }
-      { if (hold) print ""; hold = 0; print }
-      END { if (hold) print "" }' "$f" > "$tmp" || { rm -f "$tmp"; rc=1; continue; }
+    awk -v b="$_ANFS_RC_BEGIN" -v e="$_ANFS_RC_END" -v pb="$_ANFS_PATH_BEGIN" -v pe="$_ANFS_PATH_END" \
+      -v main="$($main && echo 1 || echo 0)" -v path="$($path && echo 1 || echo 0)" -v nonl="$nonl" '
+      skip { if ($0 == want) { skip = 0; droptop = top }; next }
+      main && $0 == b { skip = 1; want = e; top = 0; hold = 0; next }
+      path && $0 == pb { skip = 1; want = pe; top = (n == 0 && !hold); next }
+      droptop { droptop = 0; if ($0 == "") next }
+      /^$/ { if (hold) out[n++] = ""; hold = 1; next }
+      { if (hold) out[n++] = ""; hold = 0; out[n++] = $0 }
+      END {
+        if (hold) out[n++] = ""
+        for (i = 0; i < n; i++) printf "%s%s", out[i], (i < n - 1 || !nonl) ? "\n" : ""
+      }' "$f" > "$tmp" || { rm -f "$tmp"; rc=1; continue; }
     # its own inode, mode and owner kept
     cat "$tmp" > "$f" || rc=1
     rm -f "$tmp"

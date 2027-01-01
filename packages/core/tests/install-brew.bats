@@ -14,7 +14,7 @@ unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TE
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   export HOME="$BATS_TEST_TMPDIR/home"
-  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ZDOTDIR _ANFS_INSTALL_NO_MODIFY_RC
+  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME ZDOTDIR _ANFS_INSTALL_NO_MODIFY_RC _ANFS_INSTALL_SHELL_PKG
   [ "$HOME" != /Users/robertroach ] || exit 1
   # the login shell, never the account's (dscl, getent): its rc is the temp home's
   export _ANFS_INSTALL_SHELL=zsh
@@ -187,8 +187,9 @@ main_fns() {
   source_libs() { :; }
   record_existing_homes() { :; }
   install_anfs() { echo "install_anfs [$1] $2" >> "$BATS_TEST_TMPDIR/calls"; }
-  # (no dashboard: anfs ui is an unknown command, as on a machine without anfs/ui; install-ui.bats has it)
-  printf '#!/bin/sh\n[ "$1" != ui ] || exit 64\necho "anfs $*" >> "%s/calls"\n' "$BATS_TEST_TMPDIR" > "$TOOLS/anfs"
+  # (no dashboard: anfs ui is an unknown command, as on a machine without anfs/ui; install-ui.bats has
+  # it; anfs shell path, the PATH block's, answered and not logged: install-path.bats has it)
+  printf '#!/bin/sh\n[ "$1" != ui ] || exit 64\n[ "$1 ${2:-}" != "shell path" ] || { echo "$HOME/.local/bin"; exit 0; }\necho "anfs $*" >> "%s/calls"\n' "$BATS_TEST_TMPDIR" > "$TOOLS/anfs"
   chmod +x "$TOOLS/anfs"
 }
 main_door() { main --skip-deps "$@"; }
@@ -226,10 +227,31 @@ main_door() { main --skip-deps "$@"; }
   grep -qx 'install_anfs \[\] anfs-io/tap/anfs-core' "$BATS_TEST_TMPDIR/calls"
 }
 
+@test "main --shell (or _ANFS_INSTALL_SHELL_PKG=1): the login shell's package with the rest, setup's --install; a shell that is neither: said, none (anfs-h8y1b Q3)" {
+  [ "$(id -u)" -ne 0 ] || skip "main refuses root"
+  main_fns
+  _ANFS_INSTALL_SHELL=zsh run main_door --shell
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qx 'anfs setup --install anfs/zsh' "$BATS_TEST_TMPDIR/calls" || { cat "$BATS_TEST_TMPDIR/calls"; false; }
+  : > "$BATS_TEST_TMPDIR/calls"
+  _ANFS_INSTALL_SHELL=bash _ANFS_INSTALL_SHELL_PKG=1 run main_door acme/extra
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  grep -qx 'anfs setup --install acme/extra,anfs/bash' "$BATS_TEST_TMPDIR/calls" || { cat "$BATS_TEST_TMPDIR/calls"; false; }
+  : > "$BATS_TEST_TMPDIR/calls"
+  _ANFS_INSTALL_SHELL=fish run main_door --shell
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"--shell: your login shell is fish"*"so none is installed"* ]] || { echo "$output"; false; }
+  grep -qx 'anfs setup' "$BATS_TEST_TMPDIR/calls"
+  # without it: no shell package (the default: nothing of the shell but anfs's two blocks)
+  : > "$BATS_TEST_TMPDIR/calls"
+  _ANFS_INSTALL_SHELL=zsh run main_door
+  grep -qx 'anfs setup' "$BATS_TEST_TMPDIR/calls"
+}
+
 @test "main: setup leaves the rc to install.sh, which puts anfs's line in the login shell's rc, naming anfs where it found it; --no-modify-rc says it instead (anfs-ly8tf)" {
   [ "$(id -u)" -ne 0 ] || skip "main refuses root"
   main_fns
-  printf '#!/bin/sh\n[ "$1" != ui ] || exit 64\necho "anfs $* rc_line=$_ANFS_SETUP_RC_LINE" >> "%s/calls"\n' "$BATS_TEST_TMPDIR" > "$TOOLS/anfs"
+  printf '#!/bin/sh\n[ "$1" != ui ] || exit 64\n[ "$1 ${2:-}" != "shell path" ] || { echo "$HOME/.local/bin"; exit 0; }\necho "anfs $* rc_line=$_ANFS_SETUP_RC_LINE" >> "%s/calls"\n' "$BATS_TEST_TMPDIR" > "$TOOLS/anfs"
   run main_door
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   grep -qx 'anfs setup rc_line=off' "$BATS_TEST_TMPDIR/calls"
@@ -241,12 +263,14 @@ main_door() { main --skip-deps "$@"; }
   [[ "$output" == *"Added anfs's line to ~/.zshrc"* ]]
   [[ "${lines[${#lines[@]}-1]}" == *"Installation complete!"*"Open a new shell"* ]]
   grep -qx "rc_blocks=.zshrc" "$HOME/.local/state/anfs/bootstrap"
-  grep -qx "rc_created=.zshrc" "$HOME/.local/state/anfs/bootstrap"
+  # and the PATH block, at the top of ~/.zshenv (install-path.bats)
+  grep -qx "rc_path_blocks=.zshenv" "$HOME/.local/state/anfs/bootstrap"
+  grep -qx "rc_created=.zshenv .zshrc" "$HOME/.local/state/anfs/bootstrap"
   # --no-modify-rc (or _ANFS_INSTALL_NO_MODIFY_RC=1): nothing written, the line said
-  rm -rf "$HOME/.zshrc" "$HOME/.local/state"
+  rm -rf "$HOME/.zshrc" "$HOME/.zshenv" "$HOME/.local/state"
   run main_door --no-modify-rc
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [ ! -e "$HOME/.zshrc" ]
+  [ ! -e "$HOME/.zshrc" ] && [ ! -e "$HOME/.zshenv" ]
   [[ "$output" == *"Add this line to ~/.zshrc, then open a new shell:"*"  eval \"\$($TOOLS/anfs shell init zsh)\""* ]] || { echo "$output"; false; }
   not grep -q '^rc_' "$HOME/.local/state/anfs/bootstrap"
   _ANFS_INSTALL_NO_MODIFY_RC=1 run main_door

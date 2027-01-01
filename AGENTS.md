@@ -2768,7 +2768,14 @@ This repo (`anfs/kernel/`) contains:
   `.bashrc`, and its login file sourcing it when it did not; anfs-ly8tf): created when missing,
   skipped when the rc has the line, never through a link, recorded in the bootstrap record
   (`rc_blocks`, `rc_created`) so `anfs implode --all` takes out exactly the block (a file it
-  made, once empty); `--no-modify-rc` says the line instead. setup alone prints it, and setup
+  made, once empty); `--no-modify-rc` says the line instead. A second block, PATH alone
+  (anfs-h8y1b: `anfs shell path`'s directories, written as they are, no shell start, no eval),
+  marked `# >>> anfs path >>>`, goes at the top of the file a non-interactive shell reads (zsh's
+  `~/.zshenv`; bash's `~/.bashrc`, above a distro's interactive-only guard, and its login file),
+  so `ssh <host> <command>` finds the tools; the same rules, recorded as `rc_path_blocks` (and
+  `rc_newline`, the newline the rc's block gave a file that had none), so implode leaves each file
+  byte for byte as it was. `--shell` adds the login shell's package (`anfs/<shell>`) to setup's
+  `--install`: the opt-in to anfs's whole shell. setup alone prints it, and setup
   `--check`'s shell row says whether the home's rc has it. A shell package (stack's bash and zsh)
   carries it only where the packages are linked into the home: under a package root (a new
   machine's) the home's rc is the person's, and needs the line (anfs-u2r9o)

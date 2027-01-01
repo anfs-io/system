@@ -113,7 +113,8 @@ It does three things, in one run:
    formulas, no tap); the kernel cloned at main into its source path, its tools run from the clone
    (`anfs source pull` brings what is pushed; `anfs --version` says `dev, on main at <sha>`).
 2. **Sets up**: the clone's `anfs setup --dev`: the sources, the stack `anfs/system`, herdr-core,
-   `anfs/agents` and the dashboard (`anfs/ui`), and anfs's line in your shell's rc. A step that
+   `anfs/agents` and the dashboard (`anfs/ui`), anfs's line in your shell's rc, and anfs's PATH
+   for a non-interactive shell (`~/.zshenv`; bash's `~/.bashrc` and login file). A step that
    fails stops it: it says "Installation not complete", the step, and the command that finishes
    it, never "complete".
 3. **Opens the dashboard** in your browser at its first page, where a new person is onboarded,
@@ -228,6 +229,35 @@ installs the irreducible prerequisites and then hands over to ppm itself:
 if [ -x /opt/homebrew/bin/anfs ]; then eval "$(/opt/homebrew/bin/anfs shell init zsh)"; fi
 # <<< anfs <<<
 ```
+
+- anfs's PATH where a non-interactive shell reads it (`ssh <host> <command>`, `zsh -c`, `zsh -lc`,
+  `bash -lc`: the rc's line runs in an interactive shell only), in a block of its own at the top of
+  `~/.zshenv` (zsh) or of `~/.bashrc` (bash: above a distro's interactive-only guard, Debian's
+  `case $- in *i*)`, which returns early for a command over ssh) and of the file a login bash
+  reads. PATH only: the directories `anfs shell path` gives (`~/.local/bin`, the package root's
+  bin, Homebrew's), written as they are, no shell start, no eval; one already on PATH stays where
+  it is. As the rc's block: a rerun writes nothing twice, never through a link, `--no-modify-rc`
+  prints it instead, and `anfs implode --all` takes it out, leaving the file as it was:
+
+```sh
+# >>> anfs path >>>
+# anfs's tools on PATH in every shell, a non-interactive one too (ssh <host> <command>, zsh -c):
+# anfs's installer wrote this block; anfs implode --all takes it out
+for _anfs_d in '/opt/homebrew/sbin' '/opt/homebrew/bin' "$HOME/.local/share/anfs/extensions/.local/bin" "$HOME/.local/bin"; do
+  case ":${PATH:-}:" in *":$_anfs_d:"*) ;; *) if [ -d "$_anfs_d" ]; then PATH="$_anfs_d${PATH:+:$PATH}"; fi ;; esac
+done
+unset _anfs_d
+export PATH
+# <<< anfs path <<<
+```
+
+Nothing else of your shell is touched. anfs's whole shell is an opt-in: `install.sh --shell` (or
+`anfs setup`'s packages step, where it is offered unchecked, or `ppm install anfs/zsh` any time
+after) installs your login shell's package, `anfs/zsh` or `anfs/bash`, which takes over the shell:
+its prompt, aliases, completion and command-line tools, and, where packages are linked into your
+home, its rc files (zsh's `ZDOTDIR` and `.zshrc`). Your `~/.zshenv`, `~/.zprofile` and `~/.zshrc`
+(bash's `~/.bashrc`, `~/.bash_profile`, `~/.bash_login`) are kept aside as `<file>.pre-anfs`,
+never lost, and `ppm remove` puts them back.
 
 Open a new shell when it finishes (`anfs setup --check`'s `shell` row says whether your rc has
 the line).
