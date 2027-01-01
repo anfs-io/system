@@ -16,8 +16,8 @@ setup() {
   file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first\nstate: active\n---\n\n# Alpha\n\n## Decisions\n\n### D1. Files win\n\n*Decided 2026-12-01 by the person.*\n\nText.\n\n### D2. Ids win\n\n*Decided 2026-12-02 by the person; supersedes D1.*\n"
   file docs/units/beta.md "---\ntype: document\nkind: unit\nobjective: The second\nstate: active\n---\n\n# Beta\n\n## Decisions (2026-11-01)\n\n1. **Lists first.** Before format 2.\n"
   file docs/units/alpha.features.md "# Alpha's features\n"
-  file docs/items/acme-k3q7-build-the-one.md "---\ntype: item\nid: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\ncreated_at: \"2026-12-01T09:30:00+08:00\"\n---\n\n# One\n\n**Decided:** units/alpha.md#d2, as [the unit](../units/alpha.md#d2) says; see [the guide](../notes/guide.md).\n\nThe word alpha stays a word.\n"
-  file docs/notes/guide.md "---\ntype: document\nkind: note\ntitle: Guide\n---\n\n# Guide\n\nIn [alpha](../units/alpha.md), see \`units/alpha.md\` and ![pic](guide/pic.png).\n"
+  file docs/items/acme-k3q7-build-the-one.md "---\ntype: item\nid: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\ncreated_at: \"2026-12-01T09:30:00+08:00\"\n---\n\n# One\n\n**Decided:** units/alpha.md#d2, as [the unit](../units/alpha.md#d2) says; see [the guide](../notes/guide.md).\n\nThe word alpha stays a word.\n\nSigns: §units/alpha.md#d1, ×[alpha](../units/alpha.md).\n"
+  file docs/notes/guide.md "---\ntype: document\nkind: note\ntitle: Guide\n---\n\n# Guide\n\nIn [alpha](../units/alpha.md), see \`units/alpha.md\` and ![pic](guide/pic.png).\n\n## [Its pictures](guide/)\n"
   file docs/notes/guide/pic.png "png"
   file docs/standards/std.md "---\ntype: document\nkind: standard\ntitle: Std\nstatus: draft\ndecision_ids: [units/alpha.md#d1]\nsuperseded_ids: [notes/guide.md]\n---\n\n# Std\n"
   # the units' decisions as wim gives them (decisions:)
@@ -51,11 +51,15 @@ setup() {
   [ -z "$(git status --porcelain)" ]
   [ ! -e units/alpha.md.mg33 ]
   r=$(grep '"result"' <<< "$output")
-  [ "$(jf "$r" '.result | [.units, .documents, .decisions, .references] | map(tostring) | join(" ")')" = "2 2 3 9" ]
+  [ "$(jf "$r" '.result | [.units, .documents, .decisions, .references] | map(tostring) | join(" ")')" = "2 2 3 12" ]
 }
 
 @test "migrate --to 3.3: ids, names and files; every reference the id, a link its new path; one commit; again: nothing" {
-  run dsm migrate --to 3.3 --commit
+  # in a UTF-8 locale (the person's): a character of two bytes beside a reference (§, ×) is no
+  # failure of macOS's awk (towc), the reference rewritten
+  local loc
+  loc=$(locale -a 2>/dev/null | grep -ixm1 -e 'en_US.UTF-8' -e 'C.UTF-8' -e 'en_US.utf8' -e 'C.utf8') || loc=C
+  LC_ALL="$loc" run dsm migrate --to 3.3 --commit
   [ "$status" -eq 0 ]
   [ -z "$(git status --porcelain)" ]
   # the unit: its id, its name its old id, its file and its attachment renamed
@@ -71,7 +75,10 @@ setup() {
   [ "$(fm items/acme-k3q7-build-the-one.md | grep unit_id)" = "unit_id: u000000001" ]
   grep -qxF '**Decided:** p000000001, as [the unit](../units/u000000001-alpha.md#d2) says; see [the guide](../notes/d000000001-guide.md).' items/acme-k3q7-build-the-one.md
   grep -qxF 'The word alpha stays a word.' items/acme-k3q7-build-the-one.md
+  grep -qxF 'Signs: §p000000002, ×[alpha](../units/u000000001-alpha.md).' items/acme-k3q7-build-the-one.md
   grep -qxF 'In [alpha](../units/u000000001-alpha.md), see `units/u000000001-alpha.md` and ![pic](d000000001-guide/pic.png).' notes/d000000001-guide.md
+  # a link to the directory beside it (cnfs's notes/archive.md: `archive/adrs/`)
+  grep -qxF '## [Its pictures](d000000001-guide/)' notes/d000000001-guide.md
   # a decision written as a list: its id at its line's end
   grep -qxF '1. **Lists first.** Before format 2. <!-- id: p000000003 -->' units/u000000002-beta.md
   [ "$(fm standards/d000000002-std.md | grep _ids)" = "$(printf 'decision_ids: [p000000002]\nsuperseded_ids: [d000000001]')" ]
@@ -111,4 +118,22 @@ setup() {
   run dsm migrate --to 3.3
   [ "$status" -eq 1 ]
   [[ "$output" == *"--to 3.3 moves a 3.2 store"* ]]
+}
+
+# the references' awk failing (thistle's merge: macOS's awk in a UTF-8 locale) stops the migration:
+# nothing written, the store as it was; it once went on and committed the ids with their references
+# left as they were
+@test "migrate --to 3.3: a failing read of the references writes nothing" {
+  local real
+  real=$(command -v awk)
+  printf '#!/usr/bin/env bash\nfor a in "$@"; do [[ "$a" != MAP=* ]] || exit 2; done\nexec "%s" "$@"\n' "$real" > "$BATS_TEST_TMPDIR/bin/awk"
+  chmod +x "$BATS_TEST_TMPDIR/bin/awk"
+  [ "$(command -v awk)" = "$BATS_TEST_TMPDIR/bin/awk" ]
+  local before
+  before=$(git rev-parse HEAD)
+  run dsm migrate --to 3.3 --commit
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"the references of ~/docs could not be read: nothing written"* ]]
+  [ "$(git rev-parse HEAD)" = "$before" ] && [ -z "$(git status --porcelain)" ]
+  [ -f units/alpha.md ] && grep -qx 'format: "3.2"' .anfs/store.yml
 }

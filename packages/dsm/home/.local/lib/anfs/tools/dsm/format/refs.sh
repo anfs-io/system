@@ -9,7 +9,8 @@
 # Nothing is written on the other side: backlinks are computed from the index (index.sh's links
 # table), each store's own, ATTACHed. Sourced by format.sh.
 #
-#   _ref_stores                 REF_BYID[store id or wsm id] (its index)
+#   _ref_stores                 REF_BYID[store id or wsm id] (its index), REF_PFX (the prefixes here)
+#   _ref_prefixes               those prefixes, sorted, one line (the index's links depend on them)
 #   _ref_ids <i>                the ids store <i> holds, once: REF_AT[<i> US <id>]
 #   _ref_entry <text>           one written reference into RE_Q (its store, "" bare) and RE_T
 #   _ref_resolve <q> <t> [home] where it is: RR_I (the store), RR_PATH, RR_TYPE, RR_STATUS, RR_AMBIG
@@ -18,19 +19,30 @@
 #   _ref_show <id> <file>       dsm show's refs (out) and backlinks (in)
 
 # What a body's references are, one record a line: <kind>, <file>, <line>, <store>,
-# <target>, US-separated. kind B a bare id (a word of the id grammar: a reference when a store
-# has it), Q a qualified one (<store id>:<id>), L a relative link to what may be an item's file (_ref_scan checks it is one; store "b"
+# <target>, US-separated. kind B a bare id (a reference when a store has it): a word that can only
+# be an id, never an English one: the engine's shape with a digit and a letter in it
+# (`vl3fvukzbv`, never `background`), or <prefix>-<hash> with one of PFX's prefixes, the stores'
+# here (`anfs-mdzl4`, never `self-hosted`; a store's old ids, anfs-mdzl4 point 6). Every such word
+# was once a row (35,000 of anfs's prose), Q a qualified one (<store id>:<id>), L a relative link to what may be an item's file (_ref_scan checks it is one; store "b"
 # when it is backticked from the source's root, as lint's link check reads it). Front matter and
 # fenced code are skipped
 # shellcheck disable=SC2016
 _REFS_AWK='
-BEGIN { IDRE = "^(" IDS ")$"; TOKRE = "[a-z0-9]+:(" IDS ")|" IDS }
+BEGIN { IDRE = "^(" IDS ")$"; TOKRE = "[a-z0-9]+:(" IDS ")|" IDS
+        n = split(PFX, a, " "); for (i = 1; i <= n; i++) pfx[a[i]] = 1 }
 # the id grammar (dsm.sh, its lengths apart): LEN of base36, or <prefix>-<hash> (a prefix never LEN)
 function idok(t,   p, h) {
   if (t !~ IDRE) return 0
   if (t !~ /-/) return length(t) == LEN
   p = t; sub(/-.*$/, "", p); h = t; sub(/^[^-]*-/, "", h)
   return length(p) <= PMAX && length(p) != LEN && length(h) >= HMIN && length(h) <= HMAX
+}
+# an id written bare in prose: never a word of English (above)
+function bare(t,   p) {
+  if (!idok(t)) return 0
+  if (t !~ /-/) return t ~ /[0-9]/ && t ~ /[a-z]/
+  p = t; sub(/-.*$/, "", p)
+  return p in pfx
 }
 function out(k, s, t) { printf "%s%s%s%s%s%s%s%s%s\n", k, US, FILENAME, US, FNR, US, s, US, t }
 function link(target, b,   base, id) {
@@ -72,29 +84,38 @@ fence { next }
     if (tok ~ /:/) {
       q = tok; sub(/:.*$/, "", q); id = tok; sub(/^[^:]*:/, "", id)
       if (idok(id) && length(q) == LEN) out("Q", q, id)
-      else if (idok(id)) out("B", "", id)
+      else if (bare(id)) out("B", "", id)
       continue
     }
-    if (idok(tok)) out("B", "", tok)
+    if (bare(tok)) out("B", "", tok)
   }
 }
 '
 
 # Every store on the machine by id, once: REF_BYID[<store id>] and REF_BYID[<wsm repository id>]
-# (its index), REF_ORDER (every store's index, in dsm store list's order)
+# (its index), REF_ORDER (every store's index, in dsm store list's order), REF_PFX[<prefix>] (a
+# store has it: what a bare old id in prose is read by, never what finds its store)
 _ref_stores() {
   local i
   [[ -z "${_REF_STORES_DONE:-}" ]] || return 0
   _stores_load
-  declare -gA REF_BYID=()
+  declare -gA REF_BYID=() REF_PFX=()
   REF_ORDER=()
   for i in "${!P_NAME[@]}"; do
     [[ "${P_STATUS[$i]}" == ok ]] || continue
     REF_ORDER+=("$i")
+    REF_PFX[${P_PREFIX[$i]:-${P_NAME[$i]}}]=1
     [[ -z "${P_STORE[$i]}" ]] || REF_BYID[${P_STORE[$i]}]="$i"
     [[ -z "${P_SID[$i]}" ]] || REF_BYID[${P_SID[$i]}]="$i"
   done
   _REF_STORES_DONE=1
+}
+
+# The prefixes known here, sorted, one line (the index's links depend on them: meta's prefixes)
+_ref_prefixes() {
+  _ref_stores
+  REPLY=$(printf '%s\n' "${!REF_PFX[@]}" | LC_ALL=C sort | tr '\n' ' ')
+  REPLY="${REPLY% }"
 }
 
 # The ids store <i> holds, from its index (brought current once a run; the one dsm show read from
@@ -311,7 +332,10 @@ _ref_scan() {
     done
   done < <(_frontmatter "$@" | grep -F -- "${US}refs$US" || true)
   _rec_types
-  exec {fd}< <(printf '%s\0' "$@" | xargs -0 awk -v US="$US" -v IDIR="$REC_IDIR" -v IDS="$DSM_ID_SHAPE" -v LEN="$DSM_ID_LEN" -v PMAX="$DSM_ID_PREFIX_MAX" -v HMIN="$DSM_ID_HASH_MIN" -v HMAX="$DSM_ID_HASH_MAX" "$_REFS_AWK")
+  _ref_prefixes
+  # bytes, never characters (LC_ALL=C): the scan takes one byte either side of a word, and macOS's
+  # awk fails a regex on half a character in a UTF-8 locale (towc: ×10, §1)
+  exec {fd}< <(printf '%s\0' "$@" | LC_ALL=C xargs -0 awk -v PFX="$REPLY" -v US="$US" -v IDIR="$REC_IDIR" -v IDS="$DSM_ID_SHAPE" -v LEN="$DSM_ID_LEN" -v PMAX="$DSM_ID_PREFIX_MAX" -v HMIN="$DSM_ID_HASH_MIN" -v HMAX="$DSM_ID_HASH_MAX" "$_REFS_AWK")
   pid=$!
   while IFS="$US" read -r -u "$fd" k file ln s t rest; do
     case "$k" in

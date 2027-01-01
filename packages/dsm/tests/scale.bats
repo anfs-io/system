@@ -92,6 +92,13 @@ deep_notes() {
   [ "$status" -ne 0 ]
   [[ "$output" == *"the references could not be read"* ]]
   [ "$(sqlite3 "$db" "SELECT count(*) FROM links;")" -eq "$was" ]
+  # as JSON lines (the ui's calls, ANFS_JSON): the warning stays out of the index's SQL script (it
+  # was a line of it: sqlite's "unrecognized token: {")
+  ANFS_JSON=1 run dsm index --rebuild
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"the references could not be read"* ]]
+  [[ "$output" != *"unrecognized token"* && "$output" != *"Parse error"* ]]
+  [ "$(sqlite3 "$db" "SELECT count(*) FROM links;")" -eq "$was" ]
   run dsm validate
   [ "$status" -ne 0 ]
   [[ "$output" == *"could not be read"* ]]

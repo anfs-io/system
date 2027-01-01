@@ -235,6 +235,10 @@ _idx_state() {
   while IFS="$US" read -r k v; do printf -v "IDX_M[$k]" '%b' "$v"; done < <(
     _idx_sql -separator "$US" "SELECT key, $(_idx_nl value) FROM internal_metadata UNION ALL SELECT 'journal_mode', journal_mode FROM pragma_journal_mode;" 2>/dev/null)
   [[ "${IDX_M[schema_version]:-}" == "$IDX_SCHEMA" ]] || return 0
+  # the links (a bare old id is one when its prefix is a store's here): read again when the
+  # stores' prefixes changed
+  _ref_prefixes
+  [[ "${IDX_M[prefixes]:-}" == "$REPLY" ]] || { anfs_debug "index: the stores' prefixes changed"; return 0; }
   # the commits' items: read again when the map of those from before dsm changed
   _idx_map_key
   [[ "${IDX_M[map]:-}" == "$REPLY" ]] || { anfs_debug "index: the commits' map changed"; return 0; }
@@ -489,6 +493,10 @@ _idx_apply() {
   IDX_TMP="$tmp" script="$tmp/script.sql"
   gen="$EPOCHREALTIME.$$.$SRANDOM"
   IDX_TARGET=""
+  # the script is stdout here: a warning as a JSON line (ANFS_JSON, the ui's calls) would be a line
+  # of it (sqlite's "unrecognized token: {"); while it is written they are text, on stderr
+  local json="${ANFS_JSON-}" json_set="${ANFS_JSON+x}"
+  ANFS_JSON=""
   {
     printf '.bail on\n.timeout 10000\n'
     if ! $IDX_OK; then
@@ -509,8 +517,9 @@ _idx_apply() {
     _idx_changes_script
     _idx_events_script
     local k v
-    for k in source_head source_dirty repos_key repo_paths repo_list scopes event_cursor map types changes_head built_at generation; do
+    for k in source_head source_dirty repos_key repo_paths repo_list scopes event_cursor prefixes map types changes_head built_at generation; do
       case "$k" in
+        prefixes) _ref_prefixes; v="$REPLY" ;;
         map) _idx_map_key; v="$REPLY" ;;
         types) _idx_types_key; v="$REPLY" ;;
         source_head) v="$IDX_NOW_HEAD" ;;
@@ -529,6 +538,7 @@ _idx_apply() {
     done
     printf 'COMMIT;\n'
   } > "$script" || rc=1
+  if [[ -n "$json_set" ]]; then ANFS_JSON="$json"; else unset ANFS_JSON; fi
   if (( rc == 0 )); then
     if ! (cd "$tmp" && _idx_sql < "$script") >"$tmp/out" 2>&1; then
       if grep -q 'CHECK constraint failed' "$tmp/out"; then IDX_RACED=1

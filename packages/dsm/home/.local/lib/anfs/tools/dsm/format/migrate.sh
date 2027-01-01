@@ -306,7 +306,7 @@ function substp(s,   key, i, out, rest, L, hit, c) {
   return s
 }
 # s with each Markdown link to a moved file (a path key, its new path) made its new one
-function links(s, dir,   out, rest, i, j, t, anc, full, nb, ob, pre, k, suf) {
+function links(s, dir,   out, rest, i, j, t, anc, full, nb, ob, pre, k, suf, sl) {
   out = ""; rest = s
   while ((i = index(rest, "](")) > 0) {
     out = out substr(rest, 1, i + 1); rest = substr(rest, i + 2)
@@ -314,6 +314,8 @@ function links(s, dir,   out, rest, i, j, t, anc, full, nb, ob, pre, k, suf) {
     t = substr(rest, 1, j - 1); anc = ""
     if (t !~ /^[a-z]+:/ && t !~ /^\//) {
       if ((k = index(t, "#")) > 0) { anc = substr(t, k); t = substr(t, 1, k - 1) }
+      # a link to a directory (`archive/adrs/`): its slash kept aside, put back
+      sl = ""; if (t ~ /.\/$/) { sl = "/"; t = substr(t, 1, length(t) - 1) }
       full = norm(dir "/" t)
       # the file moved, or a directory it is in (the one beside a note): that part renamed
       pre = full; suf = ""
@@ -325,7 +327,7 @@ function links(s, dir,   out, rest, i, j, t, anc, full, nb, ob, pre, k, suf) {
         ob = pre; sub(/.*\//, "", ob); nb = MOVE[pre]; sub(/.*\//, "", nb)
         if (substr(t, length(t) - length(ob suf) + 1) == ob suf) { t = substr(t, 1, length(t) - length(ob suf)) nb suf; n++ }
       }
-      t = t anc
+      t = t sl anc
     }
     out = out t; rest = substr(rest, j)
   }
@@ -508,8 +510,15 @@ _mg33_cmd() {
   while IFS= read -r -d '' f; do all+=("$f"); done < <(find "$FMT_SRC" -path "$FMT_SRC/.*" -prune -o -name '*.md' ! -name MIGRATION.md -type f -print0 2>/dev/null)
   local -A refn=()
   if [[ ${#all[@]} -gt 0 && -s "$tmp/map" ]]; then
-    while IFS=$'\t' read -r p k; do refn[$p]="$k" n_refs=$(( n_refs + k )); done < <(
-      printf '%s\0' "${all[@]}" | xargs -0 awk -v MAP="$tmp/map" -v SRC="$FMT_SRC" "$_MG33_AWK")
+    # bytes, never characters (LC_ALL=C): a reference's neighbours are one byte each, and macOS's
+    # awk fails a regex on half a character in a UTF-8 locale (towc: §, ×). An awk that fails
+    # stops the migration before anything is written
+    if ! printf '%s\0' "${all[@]}" | LC_ALL=C xargs -0 awk -v MAP="$tmp/map" -v SRC="$FMT_SRC" "$_MG33_AWK" > "$tmp/refs"; then
+      for f in "${all[@]}"; do rm -f -- "$f.mg33"; done
+      rm -rf -- "$tmp"
+      anfs_fail 1 "the references of $(anfs_display "$FMT_SRC") could not be read: nothing written"
+    fi
+    while IFS=$'\t' read -r p k; do refn[$p]="$k" n_refs=$(( n_refs + k )); done < "$tmp/refs"
   fi
   # the plan: each file that changes, once
   local -A seen=()

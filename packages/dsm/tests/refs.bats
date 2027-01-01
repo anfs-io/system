@@ -160,14 +160,37 @@ machine() {
   local before="$(sqlite3 "$db" 'SELECT * FROM links ORDER BY path, line, target_id')"
   dsm index --rebuild spaces/beta/docs >/dev/null
   [ "$(sqlite3 "$db" 'SELECT * FROM links ORDER BY path, line, target_id')" = "$before" ]
-  # a word of the id grammar is kept as a link whoever has it (no prefix is read): a store that
-  # comes later finds its backlinks
-  file spaces/beta/docs/notes/new.md '---\ntype: document\nkind: note\ntitle: New\n---\n\nAbout eps-e1e1.\n'
+  # a bare word in prose is an id only when it cannot be an English one: an old id's prefix a
+  # store's here, the engine's shape with a digit and a letter (never self-hosted, background,
+  # 1234567890). A store that comes later (its prefix new) has the links read again: it finds
+  # its backlinks
+  file spaces/beta/docs/notes/new.md '---\ntype: document\nkind: note\ntitle: New\n---\n\nAbout eps-e1e1, self-hosted background work, 1234567890 and k3j5x9q2ab.\n'
   git -C spaces/beta/docs add -A && git -C spaces/beta/docs commit -q -m new
   dsm index spaces/beta/docs >/dev/null
-  [ "$(sqlite3 "$db" "SELECT count(*) FROM links WHERE target_id = 'eps-e1e1'")" = 1 ]
+  [ "$(sqlite3 "$db" "SELECT group_concat(target_id) FROM links WHERE path = 'notes/new.md'")" = k3j5x9q2ab ]
   store epsilon eps eeeeeeeee1 items/eps-e1e1-eps.md "$(item eps-e1e1 'Eps' 'E.')"
   rm -f .cache/anfs/tools/dsm/projects.tsv .cache/anfs/tools/dsm/stores.tsv
   run dsm show eps-e1e1 --store epsilon/docs --json
   [ "$(jf "$output" '[.backlinks[] | .id + "@" + .store] | join(",")')" = "notes/new.md@bet" ]
+}
+
+# thistle's merge (anfs-mdzl4): in a UTF-8 locale macOS's awk (20200816) failed the whole index
+# ("towc: multibyte conversion failure") on a character of two bytes just before a word of the id
+# grammar, `×10`, `§1`: the scan cut a byte of it off and matched a regex on it. The host's real
+# stores have both; every store's index, and every command on it, failed
+@test "index: prose with a multibyte character beside an id-shaped word, in a UTF-8 locale" {
+  local loc
+  loc=$(locale -a 2>/dev/null | grep -ixm1 -e 'en_US.UTF-8' -e 'C.UTF-8' -e 'en_US.utf8' -e 'C.utf8') || skip "no UTF-8 locale here"
+  machine
+  file spaces/beta/docs/items/bet-b4b4-beta-signs.md "$(item bet-b4b4 'Beta signs' 'Both ways (`zsh -i -c exit` ×10), as [network.md §1](bet-b1b1-beta-plan.md#1-how) says; ×alp-a1a1, §alp-a2a2 and «bet-b2b2».')"
+  git -C spaces/beta/docs add -A && git -C spaces/beta/docs commit -q -m signs
+  LC_ALL="$loc" run dsm index --rebuild spaces/beta/docs
+  [ "$status" -eq 0 ]
+  [[ "$output" != *towc* && "$output" != *"could not be read"* ]]
+  local db="$HOME/.cache/anfs/tools/dsm/bbbbbbbbb1.sqlite3"
+  [ "$(sqlite3 "$db" "SELECT via || '|' || target_id FROM links WHERE path LIKE '%b4b4%' ORDER BY line, via, target_id")" = "$(printf '%s\n' \
+    'link|bet-b1b1' 'prose|alp-a1a1' 'prose|alp-a2a2' 'prose|bet-b2b2')" ]
+  LC_ALL="$loc" run dsm show alp-a1a1 --store alpha/docs --json
+  [ "$status" -eq 0 ]
+  [[ "$(jf "$output" '[.backlinks[] | .id] | join(",")')" == *bet-b4b4* ]]
 }

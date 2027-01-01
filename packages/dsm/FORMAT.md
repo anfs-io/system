@@ -719,9 +719,13 @@ links.
   ```
 
 - **In prose**, an id alone (`k3j5x9q2ab`, `lgat-x1y2`) is a reference when a store has it: it
-  resolves through every store on the machine, this store first, then those above, then the others
-  (the index keeps every word of the id's grammar as a link, so a store cloned later finds its
-  backlinks). When two stores have it (an id given before, a prefix two stores shared), the id is
+  resolves through every store on the machine, this store first, then those above, then the others.
+  A bare word is read as an id only when it cannot be a word of English: the engine's ten
+  characters with a digit and a letter among them (`k3j5x9q2ab`, never `background`), or an old
+  `<prefix>-<hash>` whose prefix is a store's on the machine (`lgat-x1y2`, never `self-hosted`);
+  the index keeps each as a link whichever store has it, and reads the links again when the
+  machine's prefixes change, so a store cloned later finds its backlinks. An id of the engine's
+  with no digit in it is a reference in prose when qualified or linked. When two stores have it (an id given before, a prefix two stores shared), the id is
   qualified, `<store id>:<id>` (`j5ftceiysh:rws-x1y2`), or linked. A word that only looks like an
   id (no store has it, a path, inside a fenced block) is no reference.
 - **A Markdown link** to an item's file (`[x](../items/rws-x1y2-slug.md)`, a relative path; into
@@ -1144,7 +1148,7 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
   note's file (and its directory) `<id>-<name>`; each decision its id's line; every reference to
   them the id (a Markdown link its new path); `format: "3.3"`, one commit. Until then a unit with
   no id is read by its name, said (an ok row; an error at 3.3). The index's schema is 19 (a document's
-  `doc_id` and `name`); a bare id in prose is a link whichever store has it.
+  `doc_id` and `name`); a bare id in prose (2.11's shapes) is a link whichever store has it.
 
 - **3.2**, 2026-12-31 (okra anfs-blxeo; yardstick anfs-6blnc): a document is Quire's document
   (`type: document`, `kind: <its kind>`; Quire 3, cove anfs-cfjg3), its kinds, fields, lifecycles
