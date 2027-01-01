@@ -175,7 +175,7 @@ setup() {
   git add -A && git commit -qm catalog
   _DSM_ALIAS_TRY=osprey run wim create --from 'alpha#login'
   [ "$status" -eq 0 ]
-  grep -q '^name: osprey$' items/acme-*-login.md
+  grep -q '^name: osprey$' items/*-login.md
 }
 
 @test "a store below format 3 (aliases, the old names): wim refuses it (no dsm moves it: anfs-89xei)" {

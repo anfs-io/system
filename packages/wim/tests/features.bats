@@ -92,8 +92,8 @@ setup() {
 @test "create --from <unit>#<slug>: a plan item from the row, the row's Item cell names it; one commit" {
   run wim create --from 'crm#filters-sort-search'
   [ "$status" -eq 0 ]
-  f=$(ls items/acme-*-filters-sort-search.md)
-  id=$(basename "$f" | cut -d- -f1-2)
+  f=$(ls items/*-filters-sort-search.md)
+  id=$(basename "$f" | cut -d- -f1)
   grep -q '^kind: plan$' "$f"
   grep -q '^priority: 2$' "$f"
   grep -q '^tags: \[area/records\]$' "$f"
@@ -115,7 +115,7 @@ setup() {
   [ "$status" -eq 1 ]
   [[ "$output" == *"acme-k3q7 already"* ]]
   wim create --from 'crm#merge'
-  grep -q '^tags: \[area/records, deferred\]$' items/acme-*-merge.md
+  grep -q '^tags: \[area/records, deferred\]$' items/*-merge.md
   file docs/units/ops.md "---\ntype: document\nkind: unit\nid: ops\nobjective: Ops\nstate: idea\n---\n\n## Features\n\n| P | Feature |\n|---|---|\n| P1 | Nightly |\n"
   run wim create --from 'ops#nightly'
   [ "$status" -eq 1 ]

@@ -81,7 +81,7 @@ CLI_COMMON="list show create update graph validate"
 WM_TABLE_ITEM="PROGRESS:progress :path :needs_line :needs_at# :blocks[] :merged# :unmerged# :branches[] :commits[] :done_tasks_count# :tasks_count# :url :store :blocked? :depth# :unblocks_count# :version :effective_epic_id :rollup_count# :rollup_done_count#"
 WM_TABLE_UNIT="ITEMS:items OPEN:open DONE:done :path :url"
 WM_TABLE_FEATURE="RANK:n# STATE:state PROGRESS:progress :p :path :line#"
-WM_TABLE_DECISION=":path :line# :superseded_by[]"
+WM_TABLE_DECISION=":path :line# :superseded_by[] :part_id"
 cli_cmd "item list" "A document store's records: ITEM NAME KIND STATE PROGRESS UNIT TITLE
 
 The store is DIR, --store's or --space's, else the current directory's (FORMAT.md).

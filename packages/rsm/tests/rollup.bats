@@ -24,7 +24,7 @@ setup() {
   [ "$status" -eq 0 ]
   eng=$(cd "$HOME/spaces/acme/eng/docs" && dsm record list --type reports --json | jq -r '.[0].id')
   engsid=$(cd "$HOME/spaces/acme/eng/docs" && dsm store show --json | jq -r .id)
-  [[ "$eng" == eng-* ]]
+  [[ "$eng" =~ ^[0-9a-z]{10}$ ]]   # the store engine's id: it names no store
   [ "$(jf "$output" '.subspaces | map("\(.space):\(.reports | map(.id) | join(","))") | join(" ")')" = "acme/eng:$eng acme/ops:" ]
   [ "$(jf "$output" '.subspaces[0].reports[0] | "\(.report_definition) \(.store_id) \(.fields.claims_count) \(.fields.claim_accuracy)"')" = "anfs/weekly-summary $engsid 1 1" ]
   [[ "$(jf "$output" '.subspaces[0].reports[0].body')" == *"The service"* ]]
@@ -34,7 +34,7 @@ setup() {
   run rsm run rollup --since "2026-12-15 00:00 +08"
   [ "$status" -eq 1 ]
   f=$(dsm record list --type reports --json | jq -r '.[0].path')
-  [[ "$f" == */reports/acme-*-rollup-2026-12-15.md ]]
+  [[ "$f" == */reports/*-rollup-2026-12-15.md ]]
   [ "$(yq --front-matter=extract -o=json -I=0 '.child_report_ids' "$f")" = "[{\"store_id\":\"$engsid\",\"record_id\":\"$eng\"}]" ]
   grep -q 'acme/eng: 1 report' "$f"
 }

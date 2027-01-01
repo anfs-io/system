@@ -625,6 +625,8 @@ _wim_set_apply() {
   case "$field" in
     priority) from="${I_PRIORITY[$W_ID]}" ;;
     unit_id) from="${I_UNIT[$W_ID]}"
+      # a unit by its name too: its id written (a reference holds the id)
+      _wim_unit_id "$value"; value="$REPLY"
       [[ -z "$value" || -n "${U_FILE[$value]:-}" ]] || cli_field_err --exit 1 --next "wim list --kind unit" unit_id unknown "unit_id $value: no such unit"
       units="$from $value" ;;
     blocked_by_ids) from="${I_BLOCKED_BY[$W_ID]}"
@@ -866,6 +868,7 @@ _wim_cmd_create() {
   $commit || [[ -z "${CLI_OPT[message]:-}${CLI_OPT[trailer]:-}" ]] || cli_usage_err "-m and --trailer are --commit's"
   _wim_new_item_input
   _wim_load
+  _wim_unit_id "$unit"; unit="$REPLY"
   [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || cli_field_err --exit 1 --next "wim list --kind unit" unit unknown "$unit: no such unit"
   # a name is one item's, open or closed, never reused: one another item has (or an id, a
   # unit's) is refused, naming it (a retry finds it). A new item that is active gets a word of its

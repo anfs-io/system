@@ -42,7 +42,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
     'ppm: it broke, "quoted"' < "$BATS_TEST_TMPDIR/body.md"
   [ "$status" -eq 0 ]
   id=$(jf "$output" .result.id) f=$(jf "$output" .result.path)
-  [[ "$id" =~ ^acme-[0-9a-z]{4}$ ]]
+  [[ "$id" =~ ^[0-9a-z]{10}$ ]]
   [ -n "$(jf "$output" .result.commit)" ]
   [ "$(yq --front-matter=extract -o json -I0 '[.kind, .state, .unit_id, .priority, .tags, .name, .created_at, .generated.by]' "$f")" = \
     '["bug","ready","alpha",1,["a","b"],"kestrel","2026-12-14T09:00:00+00:00","process"]' ]
@@ -133,7 +133,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(jq -c '.[] | select(.id == "alpha") | [.id, .state, .items, .open, .done, .objective, .kind]' <<< "$output")" = \
     '["alpha","active","2","1","1","The first unit","unit"]' ]
   # Quire's unit's columns, then its other fields, then wim's (trinket, anfs-y3nnh)
-  [ "$(jq -c '.[0] | keys_unsorted' <<< "$output")" = '["id","state","items","open","done","objective","type","kind","title","description","created_at","generated","verified","tags","refs","path","url"]' ]
+  [ "$(jq -c '.[0] | keys_unsorted' <<< "$output")" = '["id","state","items","open","done","objective","type","kind","name","title","description","created_at","generated","verified","tags","refs","path","url"]' ]
   run wim list --kind unit
   [ "${lines[0]}" = $'alpha\tactive\t2\t1\t1\tThe first unit' ]
   # a filter of a key a unit's rows lack, a flag of the items': usage
@@ -168,7 +168,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   local rows
   rows=$(wim __schema | jq -c '.methods[] | select(.name == "wim.item.list") | .result.schema.anyOf[0].items')
   [ "$(jq -c '.["x-anfs-kinds"] | keys' <<< "$rows")" = '["decision","feature","item","unit"]' ]
-  [ "$(jq -c '.["x-anfs-kinds"].unit' <<< "$rows")" = '["id","state","items","open","done","objective","type","kind","title","description","created_at","generated","verified","tags","refs","path","url"]' ]
+  [ "$(jq -c '.["x-anfs-kinds"].unit' <<< "$rows")" = '["id","state","items","open","done","objective","type","kind","name","title","description","created_at","generated","verified","tags","refs","path","url"]' ]
   [ "$(jq -r '.["x-anfs-kinds"].item | index("superseded_by")' <<< "$rows")" = null ]
   [ "$(jq -r '.properties | has("item_id") and has("unit_id") and has("superseded_by")' <<< "$rows")" = true ]
 }

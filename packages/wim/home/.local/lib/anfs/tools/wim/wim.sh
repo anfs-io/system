@@ -368,10 +368,15 @@ _wim_source() {
     [[ -d "$dir" ]] || anfs_fail_next "$EX_NOSTORE" "dsm store list" "$dir: no such directory"
     dir=$(cd -P -- "$dir" && pwd -P)
     WM_LARGS=("$dir") WM_SARGS=(--source "$dir")
-  elif [[ "$ref" == [a-z]*-* && "$ref" != *[!a-z0-9-]* ]] && ! dsm store path >/dev/null 2>&1 &&
+  elif [[ "$ref" =~ ^([a-z0-9][a-z0-9._/-]*)/(item|document)/[a-z0-9][a-z0-9._-]*$ ]] &&
+       dir=$(dsm store path "${BASH_REMATCH[1]}" 2>/dev/null) && [[ -n "$dir" ]]; then
+    # an address (<org>/<space>/<type>/<name>: thistle, anfs-mdzl4): its space's store, wherever
+    # this is
+    WM_LARGS=("$dir") WM_SARGS=(--source "$dir")
+  elif [[ "$ref" != *[!a-z0-9-]* && -n "$ref" ]] && ! dsm store path >/dev/null 2>&1 &&
        dir=$(dsm store path "$ref" 2>/dev/null) && [[ -n "$dir" ]]; then
-    # no store here: the one the id's prefix names (anfs-0zvi6 Q9: an id finds its store from
-    # anywhere; whether <ref> is an id is dsm's, its grammar's one definition)
+    # no store here: the one that has the id (anfs-0zvi6 Q9: an id finds its store from anywhere,
+    # through the stores, never from the id; whether <ref> is an id is dsm's)
     WM_LARGS=("$dir") WM_SARGS=(--source "$dir")
   fi
   _wim_kinds
@@ -479,7 +484,7 @@ _wim_sqlq() { REPLY="'${1//\'/\'\'}'"; }
 # The globals of _wim_load, empty
 _wim_reset() {
   UNITS=() ITEMS=() LINT=() WM_DUP=() WM_UCOMMITS=() GR_UNK=() GR_FEED="" WM_DERIVED=""
-  declare -gA U_FILE=() U_PATH=() U_URL=() U_STATE=() U_OBJ=() U_TAGS=() U_KEYS=() U_TITLE=() U_BLOB=() U_COMMIT=()
+  declare -gA U_FILE=() U_PATH=() U_URL=() U_STATE=() U_OBJ=() U_TAGS=() U_KEYS=() U_TITLE=() U_BLOB=() U_COMMIT=() U_NAME=() U_BYNAME=()
   declare -gA I_FILE=() I_PATH=() I_URL=() I_BLOB=() I_TITLE=() I_KIND=() I_STATE=() I_UNIT=() I_BLOCKED_BY=() I_NEEDS=()
   declare -gA I_ALIAS=() I_WORD=() I_CREATED=() I_CLOSED=() I_PRIORITY=() I_TAGS=() I_REPOS=() I_KEYS=() I_LINKS=()
   declare -gA B_DONE=() B_TOTAL=() B_NEEDS=() B_NEEDS_AT=() ALIAS=() I_COMMIT=() I_FTYPE=() I_FID=() I_FM=() U_FTYPE=() U_FID=() U_KIND=() U_FM=()
@@ -532,7 +537,9 @@ def icols: [["I_FILE", (.file)], ["I_PATH", (.path)], ["I_URL", (.url // "")], [
     assoc("U_COMMIT"; .commit // ""), assoc("U_STATE"; .fields.state | s), assoc("U_OBJ"; .fields.objective | one),
     assoc("U_TAGS"; .fields.tags | s), assoc("U_KEYS"; .fields | keys_unsorted | join(" ")), assoc("U_TITLE"; .title // ""),
     assoc("U_FTYPE"; .fields.type | s), assoc("U_FID"; .fields.id | s), assoc("U_KIND"; .fields.kind | s),
-    assoc("U_FM"; .fields | tojson)),
+    assoc("U_FM"; .fields | tojson), assoc("U_NAME"; .name // "")),
+  # a unit by its name (its name:, the store engine\u0027s id its key: thistle, anfs-mdzl4)
+  ($u | map(select((.name // "") != "")) | "U_BYNAME=(" + (map("[" + (.name | @sh) + "]=" + (.id | @sh)) | join(" ")) + ")"),
   ($ic | (.[0].c // []) | length) as $nc | range(0; $nc) as $k
     | "\($ic[0].c[$k][0])=(" + ($ic | map("[" + (.id | @sh) + "]=" + (.c[$k][1] | @sh)) | join(" ")) + ")",
   ($alias | to_entries | "ALIAS=(" + (map("[" + (.key | @sh) + "]=" + (.value | @sh)) | join(" ")) + ")"),
@@ -735,6 +742,7 @@ _wim_find() {
   if [[ -n "${I_FILE[$ref]:-}" ]]; then REPLY="$ref" FOUND=item; return 0; fi
   if [[ -n "${ALIAS[$ref]:-}" ]]; then REPLY="${ALIAS[$ref]}" FOUND=item; return 0; fi
   if [[ -n "${U_FILE[$ref]:-}" ]]; then REPLY="$ref" FOUND=unit; return 0; fi
+  if [[ -n "${U_BYNAME[$ref]:-}" ]]; then REPLY="${U_BYNAME[$ref]}" FOUND=unit; return 0; fi
   if [[ "$ref" == *#* && "$ref" != */* ]]; then
     _wim_rows_load
     local r="${ROW_OF[$ref]:-}"
@@ -749,6 +757,13 @@ _wim_find() {
   if [[ "$t" == items && -n "${I_FILE[$id]:-}" ]]; then REPLY="$id" FOUND=item; return 0; fi
   if [[ "$t" == units && -n "${U_FILE[$id]:-}" ]]; then REPLY="$id" FOUND=unit; return 0; fi
   return 1
+}
+
+# The unit <ref> names (its id or its name) into REPLY: its id; <ref> itself when no unit has it
+_wim_unit_id() {
+  REPLY="$1"
+  [[ -n "$1" && -z "${U_FILE[$1]:-}" && -n "${U_BYNAME[$1]:-}" ]] && REPLY="${U_BYNAME[$1]}"
+  return 0
 }
 
 # The word among <names> an item is said by (FORMAT.md 2.4: the first that is a word of a-z) into

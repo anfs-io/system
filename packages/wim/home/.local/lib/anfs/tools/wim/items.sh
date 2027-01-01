@@ -202,9 +202,9 @@ _wim_rows_load() {
     f="$WM_TREE/${U_FILE[$u]}"
     if [[ -n "${sect[$f]:-}" ]]; then
       has_section[$u]=1 U_CATALOG[$u]="${U_FILE[$u]}"
-      [[ ! -f "$WM_TREE/$WM_UDIR/$u.features.md" ]] || WM_CAT_BOTH+=("$u")
-    elif [[ -f "$WM_TREE/$WM_UDIR/$u.features.md" ]]; then
-      U_CATALOG[$u]="$WM_UDIR/$u.features.md"
+      [[ ! -f "$WM_TREE/${U_FILE[$u]%.md}.features.md" ]] || WM_CAT_BOTH+=("$u")
+    elif [[ -f "$WM_TREE/${U_FILE[$u]%.md}.features.md" ]]; then
+      U_CATALOG[$u]="${U_FILE[$u]%.md}.features.md"
     else
       continue
     fi
@@ -302,14 +302,16 @@ _wim_sections() {
   done
 }
 
-# A unit's decisions: <file> US <line> US <n> US <title> US <date> US <by> US <supersedes m>, from
-# "### D<n>. <title>" and the first line under it, "*Decided YYYY-MM-DD by <actor>[ with
-# <actor>][; supersedes D<m>].*". Fenced code is not read
+# A unit's decisions: <file> US <line> US <n> US <title> US <date> US <by> US <supersedes m> US
+# <id>, from "### D<n>. <title>", its id's line under it when it has one ("<!-- id: <id> -->",
+# the store engine's: a part's id, D<n> its label in its unit; thistle, anfs-mdzl4) and the first
+# line under them, "*Decided YYYY-MM-DD by <actor>[ with <actor>][; supersedes D<m>].*". Fenced
+# code is not read
 # shellcheck disable=SC2016
 _WIM_AWK_DECISIONS='
 function flush() {
   if (n == "") return
-  print file US ln US n US title US date US by US sup
+  print file US ln US n US title US date US by US sup US pid
   n = ""
 }
 FNR == 1 { flush(); fence = 0; want = 0; indec = 0 }
@@ -320,16 +322,18 @@ fence { next }
   flush()
   n = $0; sub(/^### D/, "", n); title = n; sub(/\..*$/, "", n)
   sub(/^[0-9]+\.[ \t]+/, "", title); gsub(US, " ", title)
-  file = FILENAME; ln = FNR; date = by = sup = ""; want = 1; next
+  file = FILENAME; ln = FNR; date = by = sup = pid = ""; want = 1; next
 }
 want && /^[ \t]*$/ { next }
+want && /^<!-- id: [0-9a-z-]+ -->[ \t]*$/ { pid = $3; next }
 # a decision numbered in a list before format 2 (FORMAT.md 3: they stay as they are), under a
 # "## Decisions" heading: "<n>. **<title>** ...", dated by a date in the heading
 indec && !want && /^[0-9]+\. \*\*[^*]+\*\*/ {
   flush()
   n = $0; sub(/\..*$/, "", n)
   title = $0; sub(/^[0-9]+\. \*\*/, "", title); sub(/\*\*.*$/, "", title); sub(/[.:][ \t]*$/, "", title); gsub(US, " ", title)
-  file = FILENAME; ln = FNR; date = decdate; by = sup = ""
+  file = FILENAME; ln = FNR; date = decdate; by = sup = pid = ""
+  if (match($0, /<!-- id: [0-9a-z-]+ -->/)) { pid = substr($0, RSTART + 9, RLENGTH - 13) }
   if (match($0, /supersedes (decision |D)?[0-9]+/)) { sup = substr($0, RSTART, RLENGTH); sub(/^[^0-9]*/, "", sup) }
   flush(); next
 }
@@ -445,6 +449,7 @@ _wim_cmd_list() {
   _wim_needs_filter
   _wim_ref_filter epic_id
   _wim_ref_filter parent_id
+  _wim_ref_filter unit_id
   # --epic_id: the epic an item is in, its own or inherited from its parent (x-quire-inherit:
   # the list's effective_epic_id)
   if [[ -n "${CLI_FILTER[epic_id]:-}" ]]; then
@@ -1030,6 +1035,7 @@ _wim_show_unit() {
   local id="$1" url="$2" json="$3" it r st pg note
   _wim_unit_docs "$id" "$json"; json="$REPLY"
   anfs_field id "$id"
+  anfs_field name "${U_NAME[$id]:-}"
   anfs_field kind unit
   anfs_field path "${U_PATH[$id]}"
   anfs_field url "$url"
@@ -1215,21 +1221,23 @@ _wim_cmd_count() {
 # Every unit's decision (### D<n>. under ## Decisions, FORMAT.md 3), newest first (then by name),
 # into DECS (refs: <unit's file>#d<n>) and per ref DEC_DATE DEC_STATUS (superseded when a later
 # one supersedes it, else accepted) DEC_UNIT DEC_TITLE DEC_PATH (the file, relative) DEC_BY
-# DEC_SUP DEC_SUPBY DEC_ID (D<n>) DEC_LINE
+# DEC_SUP DEC_SUPBY DEC_ID (D<n>, its label) DEC_LINE DEC_PID (its id, the store engine's; "" one
+# written before parts had ids)
 _wim_decisions() {
   local rel n title date by sup ln u key
   local -a rows=() files=()
   local -A unit_of=()
   DECS=()
-  declare -gA DEC_DATE=() DEC_STATUS=() DEC_UNIT=() DEC_TITLE=() DEC_PATH=() DEC_BY=() DEC_SUP=() DEC_SUPBY=() DEC_ID=() DEC_LINE=()
+  declare -gA DEC_DATE=() DEC_STATUS=() DEC_UNIT=() DEC_TITLE=() DEC_PATH=() DEC_BY=() DEC_SUP=() DEC_SUPBY=() DEC_ID=() DEC_LINE=() DEC_PID=()
   for u in "${UNITS[@]}"; do files+=("$WM_TREE/${U_FILE[$u]}"); unit_of[${U_FILE[$u]}]="$u"; done
   [[ ${#files[@]} -gt 0 ]] || return 0
-  while IFS="$US" read -r rel ln n title date by sup; do
+  local pid
+  while IFS="$US" read -r rel ln n title date by sup pid; do
     rel="${rel#"$WM_TREE"/}"
     u="${unit_of[$rel]:-}"
     key="$rel#d$n"
     DEC_DATE[$key]="$date" DEC_UNIT[$key]="$u" DEC_TITLE[$key]="$title" DEC_PATH[$key]="$rel"
-    DEC_BY[$key]="$by" DEC_SUP[$key]="${sup:+$rel#d$sup}" DEC_SUPBY[$key]="" DEC_ID[$key]="D$n" DEC_LINE[$key]="$ln"
+    DEC_BY[$key]="$by" DEC_SUP[$key]="${sup:+$rel#d$sup}" DEC_SUPBY[$key]="" DEC_ID[$key]="D$n" DEC_LINE[$key]="$ln" DEC_PID[$key]="$pid"
     DEC_STATUS[$key]=accepted
     rows+=("${date:-0000-00-00}$US$key")
   done < <(awk -v US="$US" "$_WIM_AWK_DECISIONS" "${files[@]}")
@@ -1244,7 +1252,8 @@ _wim_decisions() {
 }
 
 # wim list --kind decision [dir]: every unit's D<n>, newest first: DECISION DATE STATUS UNIT TITLE;
-# --json adds ref, kind (decision), path, line, by, supersedes, superseded_by
+# --json adds ref, kind (decision), path, line, by, supersedes, superseded_by, part_id (its id:
+# the store engine's, given by dsm migrate --to 3.3; D<n> is its label in its unit)
 _wim_cmd_decision() {
   local k rows=()
   _wim_source "${1:-}"
@@ -1252,9 +1261,9 @@ _wim_cmd_decision() {
   _wim_decisions
   for k in "${DECS[@]}"; do
     rows+=("$(anfs_row "{}" "${DEC_ID[$k]}" "${DEC_DATE[$k]}" "${DEC_STATUS[$k]}" "${DEC_UNIT[$k]}" "${DEC_TITLE[$k]}" \
-      "$k" decision "${DEC_PATH[$k]}" "${DEC_LINE[$k]}" "${DEC_BY[$k]}" "${DEC_SUP[$k]}" "${DEC_SUPBY[$k]}")")
+      "$k" decision "${DEC_PATH[$k]}" "${DEC_LINE[$k]}" "${DEC_BY[$k]}" "${DEC_SUP[$k]}" "${DEC_SUPBY[$k]}" "${DEC_PID[$k]}")")
   done
   # a unit's decision has no front matter: its values by Quire's names (anfs_rows_json)
   { [[ ${#rows[@]} -eq 0 ]] || printf '%s\n' "${rows[@]}"; } |
-    anfs_rows_json id date status unit_id title ref kind path line by supersedes superseded_by | anfs_table
+    anfs_rows_json id date status unit_id title ref kind path line by supersedes superseded_by part_id | anfs_table
 }

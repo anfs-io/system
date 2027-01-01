@@ -80,7 +80,7 @@ _wim_lint_catalogs() {
   local -A by=() slugs=()
   _wim_rows_load
   for u in "${WM_CAT_BOTH[@]}"; do
-    _lint "$WM_UDIR/$u.features.md" 0 features warning "$WM_UDIR/$u.md has a ## Features section too: only the section is read"
+    _lint "${U_FILE[$u]%.md}.features.md" 0 features warning "${U_FILE[$u]} has a ## Features section too: only the section is read"
   done
   for r in "${ROWS[@]}"; do
     rel="${R_FILE[$r]}" u="${R_UNIT[$r]}" id="${R_ITEM[$r]}" slug="${R_SLUG[$r]#*#}"
@@ -96,7 +96,7 @@ _wim_lint_catalogs() {
     area="${R_AREATAG[$r]}"
     if [[ -n "${R_AREACOL[$r]}" && -n "$area" ]] && [[ " ${U_TAGS[$u]:-} " == *" area/"* ]]; then
       _wim_in "$area" "${U_TAGS[$u]}" ||
-        _lint "$rel" "${R_LINE[$r]}" features warning "area ${R_AREA[$r]}: $WM_UDIR/$u.md declares no $area (its tags)"
+        _lint "$rel" "${R_LINE[$r]}" features warning "area ${R_AREA[$r]}: ${U_FILE[$u]} declares no $area (its tags)"
     fi
     [[ -n "$id" ]] || continue
     if [[ -z "${I_FILE[$id]:-}" ]]; then
@@ -146,7 +146,7 @@ _wim_lint_tags() {
         $m || _lint "${I_FILE[$id]}" 1 tags warning "tag $t: none of quire.yml's tags (item.tags: ${decl[*]})"
       fi
       if [[ "$t" == area/* && -n "$u" && -n "${U_FILE[$u]:-}" ]] && ! _wim_in "$t" "${U_TAGS[$u]:-}"; then
-        _lint "${I_FILE[$id]}" 1 tags warning "tag $t: $WM_UDIR/$u.md does not declare it (its tags: the unit's areas)"
+        _lint "${I_FILE[$id]}" 1 tags warning "tag $t: ${U_FILE[$u]} does not declare it (its tags: the unit's areas)"
       elif [[ "$t" == deferred && -n "${I_STATE[$id]}" ]] &&
            { [[ "${WM_CATEGORY[${I_STATE[$id]}]:-}" != open ]] || [[ "${I_STATE[$id]}" == "$WM_QUEUE" ]]; }; then
         _lint "${I_FILE[$id]}" 1 tags warning "tag deferred on a ${I_STATE[$id]} item: deferred is an item put off before it can start (state: $WM_STATE_DEFAULT), else take the tag out"
@@ -295,7 +295,8 @@ fm { if ($0 ~ /^(---|\.\.\.)[ \t]*$/) fm = 0; next }
 fence { next }
 {
   line = $0
-  if (dnum != "" && line !~ /^[ \t]*$/) {
+  # (the id line under a decision heading, <!-- id: X -->, is not its text)
+  if (dnum != "" && line !~ /^[ \t]*$/ && substr(line, 1, 9) != "<!-- id: ") {
     sup = "-"
     if (match(line, /supersedes D[0-9]+/)) sup = substr(line, RSTART + 12, RLENGTH - 12)
     printf "D\t%s\t%s\t%s %s\n", FILENAME, dline, dnum, sup
@@ -352,7 +353,7 @@ _wim_lint() {
     rel="${I_FILE[$id]}"
     _wim_lint_item "$id"
     u="${I_UNIT[$id]}"
-    [[ -z "$u" || -n "${U_FILE[$u]:-}" ]] || _lint "$rel" 1 ref error "unit_id: $u is no unit ($WM_UDIR/$u.md)"
+    [[ -z "$u" || -n "${U_FILE[$u]:-}" ]] || _lint "$rel" 1 ref error "unit_id: $u is no unit of the store (wim list --kind unit)"
     for a in ${I_NEEDS[$id]}; do
       [[ "$a" == person || -n "${I_FILE[$a]:-}" ]] || _lint "$rel" 1 enum error "needs: $a is neither person nor an item"
     done
