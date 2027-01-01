@@ -627,6 +627,15 @@ SH
   [ -z "$bad" ] || { printf '%s' "$bad"; false; }
 }
 
+@test "columns.yml: every word once, in one section, upper case joined by _ (a kind's or a row's is a column's too)" {
+  local vocab="$BATS_TEST_DIRNAME/../home/.config/anfs/columns.yml"
+  run yq -r '(.kinds + .rows + .columns)[]' "$vocab"
+  [ "$status" -eq 0 ]
+  [ -n "$output" ]
+  [ -z "$(printf '%s\n' "$output" | sort | uniq -d)" ] || { printf '%s\n' "$output" | sort | uniq -d; false; }
+  [ -z "$(printf '%s\n' "$output" | grep -vE '^[A-Z][A-Z0-9]*(_[A-Z0-9]+)*$')" ]
+}
+
 # Every core package's lib/ in the temp HOME, as installs stow them: each directory a link, but
 # anfs.d, which several packages share (core/nats's bus.sh, for anfsd's commands), one of links
 core_libs() {

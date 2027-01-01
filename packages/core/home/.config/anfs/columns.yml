@@ -6,7 +6,8 @@
 #
 # One word for one thing: before adding a word, look for the one that says it already (DATE, not
 # WHEN; PATH, not LOCATION). A word is singular, but for a column of several (REPOS, MACHINES);
-# a word of two is joined by _ (STEPS_LEFT).
+# a word of two is joined by _ (STEPS_LEFT). A word is in one section, once: a kind's or a row's
+# word is a column's too (ADDRESS: a public address list's rows, a machine's column).
 
 # A resource's kind, in the singular: the first column of its list, holding source/name. Such a
 # list has no SOURCE column: the source is in the first.
@@ -30,12 +31,15 @@ kinds:
   - BLUEPRINT
   - TARGET
   - DEPLOYMENT
+  - TENANT
 
 # What a row of any other list is, its noun: the first column of that list.
 rows:
   - ACCOUNT
+  - ADDRESS
   - AGENT
   - BENCHMARK
+  - BUCKET
   - BUG
   - CATEGORY
   - CHECK
@@ -50,6 +54,7 @@ rows:
   - HOME
   - HOST
   - IMPORT
+  - INSTANCE
   - INTERACTION
   - ITEM
   - JOB
@@ -61,6 +66,7 @@ rows:
   - MOUNT
   - NODE
   - NOTICE
+  - POOL
   - QUESTION
   - RECORD
   - REPO
@@ -70,6 +76,7 @@ rows:
   - RUN
   - SCOPE
   - SECRET
+  - SECURITY_GROUP
   - SERVER
   - SERVICE
   - SESSION
@@ -91,10 +98,11 @@ rows:
 # Every other column. The lifecycle column is STATE or STATUS, whichever word the record uses
 # (dsm's records say state:, so its lists say STATE; the others STATUS).
 columns:
+  - ACCESS
+  - ACCESS_KEY_ID
   - ACTIONS
   - ACTIVE
   - ACTUAL
-  - ADDRESS
   - AGE
   - AHEAD
   - ANSWER
@@ -112,6 +120,7 @@ columns:
   - BY
   - CATALOG
   - CATEGORIES
+  - CERTIFICATE
   - CHANGE
   - CLASS
   - COORDINATOR
@@ -128,6 +137,7 @@ columns:
   - DONE
   - DUE
   - END
+  - ENDPOINT
   - ENTRIES
   - FEATURE
   - FETCHED
@@ -136,6 +146,7 @@ columns:
   - FINDING
   - FINDINGS
   - FOR
+  - FREE
   - FROM
   - FUNNEL
   - HANDLER
@@ -145,6 +156,7 @@ columns:
   - HOW
   - ID
   - IMPLEMENTATION
+  - INSTANCES
   - IP
   - ITEMS
   - JOBS
@@ -172,6 +184,7 @@ columns:
   - NOTE
   - NUMBER
   - OBJECTIVE
+  - OBJECTS
   - ON
   - OPEN
   - OS
@@ -189,24 +202,29 @@ columns:
   - PREPARED
   - PRIORITY
   - PROGRESS
+  - PROMPT
   - PROVIDER
   - PROVIDERS
-  - PROMPT
   - PROVISIONED
+  - PUBLIC
+  - PUBLIC_ADDRESS
   - PURPOSE
   - QUESTIONS
   - RANK
   - READS
   - REASON
   - RECORDS
+  - REGION
   - REGISTER
   - REMOTE
   - RENEWED
   - REPOS
   - ROLE
   - ROT
+  - RULES
   - SCHEDULE
   - SEATS
+  - SECURITY_GROUPS
   - SERVICE_ACCOUNT
   - SESSIONS
   - SEVERITY
@@ -230,12 +248,12 @@ columns:
   - TOKEN_ITEM
   - TOKEN_VAULT
   - TOOLS
-  - TYPE
   - UNBLOCKS
   - UNTIL
   - UPDATED
   - UPSTREAM
   - USB_ID
+  - USED
   - USED_BY
   - VALUE
   - VARIABLE
