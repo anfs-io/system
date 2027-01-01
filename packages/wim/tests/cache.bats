@@ -63,7 +63,7 @@ reads() {
   item acme-n3w1-new "id: acme-n3w1\ntitle: New\nkind: idea\nstate: draft\nname: osprey\n"
   [ "$(wim list --json | jq -r '[.[].id] | join(" ")')" = "acme-k3q7 acme-n3w1 acme-x9z2" ]
   [ "$(wim show osprey --json | jq -r .title)" = New ]
-  [ "$(wim list --kind unit --json | jq -r '.[0] | "\(.unit) \(.open)"')" = "alpha 1" ]
+  [ "$(wim list --kind unit --json | jq -r '.[0] | "\(.id) \(.open)"')" = "alpha 1" ]
 }
 
 @test "a cache another wim wrote (its first line not this one's) is not read: the store is read again" {

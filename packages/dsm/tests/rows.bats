@@ -28,7 +28,7 @@ setup() {
 #!/usr/bin/env bash
 printf '%s\n' "$*" >> "$HOME/wim.calls"
 [ "$*" = "list --kind feature --json" ] || exit 64
-printf '[{"item":"acme-k3q7","unit":"alpha","slug":"alpha#login"},{"item":"","unit":"alpha","slug":"alpha#search"}]\n'
+printf '[{"item_id":"acme-k3q7","unit_id":"alpha","slug":"alpha#login"},{"item_id":"","unit_id":"alpha","slug":"alpha#search"}]\n'
 SH
   chmod +x "$BATS_TEST_TMPDIR/bin/wim"
   cd "$HOME/docs"
@@ -65,7 +65,7 @@ items_by_subject() { jf "$1" '[.[] | select(.repository == "code") | "\(.subject
   ! command -v wim
   run dsm git history ls --json
   [ "$(items_by_subject "$output")" = "by a row with no item:alpha#search,by its row:alpha#login,by no row:alpha#gone,by the item:acme-k3q7,init:" ]
-  printf '[{"item":"acme-k3q7","slug":"alpha#login"}]\n' > "$BATS_TEST_TMPDIR/rows.json"
+  printf '[{"item_id":"acme-k3q7","slug":"alpha#login"}]\n' > "$BATS_TEST_TMPDIR/rows.json"
   _DSM_ROWS="$BATS_TEST_TMPDIR/rows.json" run dsm git history ls --json
   [ "$(items_by_subject "$output")" = "by a row with no item:,by its row:acme-k3q7,by no row:,by the item:acme-k3q7,init:" ]
 }

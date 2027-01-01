@@ -227,7 +227,7 @@ module Views
         group("decisions", "Decisions proposed", href, @decisions) do |_, row|
           span(class: "font-mono text-xs text-muted-foreground") { row["id"].to_s }
           span(class: "min-w-0 flex-1 truncate") { row["title"].to_s }
-          span(class: "text-xs text-muted-foreground") { [row["unit"], row["date"]].compact.join(" · ") }
+          span(class: "text-xs text-muted-foreground") { [row["unit_id"], row["date"]].compact.join(" · ") }
         end
       end
 

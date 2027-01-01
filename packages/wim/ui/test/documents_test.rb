@@ -21,7 +21,7 @@ class WimDocumentsBase < PluginTest
       ["wim.item.list", { "store" => repo }] => fixture("list.json"),
       ["wim.item.show", { "ref" => "anfs-v19zc", "store" => repo }] => fixture("show-anfs-v19zc.json"),
       ["wim.item.show", { "ref" => "toolkit-api", "store" => repo }] => fixture("show-unit-toolkit-api.json"),
-      ["wim.item.list", { "kind" => "feature", "unit" => "toolkit-api", "store" => repo }] => [],
+      ["wim.item.list", { "kind" => "feature", "unit_id" => "toolkit-api", "store" => repo }] => [],
       ["dsm.store.show", { "store" => repo }] => fixture("store-show.json"),
       ["agm.message.list", { "to" => "person" }] => []
     }

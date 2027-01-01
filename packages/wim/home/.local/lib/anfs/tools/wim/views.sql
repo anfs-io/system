@@ -263,14 +263,16 @@ FROM wim_list;
 -- the units (wim list --kind unit's rows, its JSON: the view wim.units, anfs-a58qo): the first record of
 -- each id, by path; its state and objective as wim reads them (an array's items joined by a
 -- blank, an objective's newlines blanks); its items, those open (not done or dropped) and done
--- (done or dropped), each a number as text, as wim list --kind unit --json gives them
+-- (done or dropped), each a number as text, as wim list --kind unit --json gives them; over its
+-- front matter as the index keeps it (Quire's fields of a unit: trinket, anfs-y3nnh)
 CREATE TEMP VIEW wim_unit_list_json AS
-SELECT u.n, u.id, json_object('unit', nullif(u.id, ''), 'state', nullif(u.state, ''),
+SELECT u.n, u.id, json_patch(CASE WHEN json_valid(u.fm) AND json_type(u.fm) = 'object' THEN u.fm ELSE '{}' END,
+  json_object('id', nullif(u.id, ''), 'state', nullif(u.state, ''),
   'items', CAST(coalesce(c.items, 0) AS TEXT), 'open', CAST(coalesce(c.open, 0) AS TEXT),
   'done', CAST(coalesce(c.done, 0) AS TEXT), 'objective', nullif(u.objective, ''), 'kind', 'unit',
   'path', nullif((SELECT value FROM dsm_params WHERE key = 'source') || u.path, ''),
-  'url', nullif(coalesce((SELECT value FROM dsm_params WHERE key = 'url') || '/units/' || u.id, ''), '')) AS json
-FROM (SELECT row_number() OVER (ORDER BY r.path) AS n, r.path, r.id,
+  'url', nullif(coalesce((SELECT value FROM dsm_params WHERE key = 'url') || '/units/' || u.id, ''), ''))) AS json
+FROM (SELECT row_number() OVER (ORDER BY r.path) AS n, r.path, r.id, r.front_matter AS fm,
     coalesce((SELECT CASE e.type WHEN 'null' THEN '' WHEN 'true' THEN 'true' WHEN 'false' THEN 'false'
         WHEN 'array' THEN coalesce((SELECT group_concat(replace(replace(CASE a.type WHEN 'true' THEN 'true'
             WHEN 'false' THEN 'false' WHEN 'null' THEN 'null' ELSE CAST(a.value AS TEXT) END, char(10), ' '), char(9), ' '), ' ')

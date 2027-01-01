@@ -403,9 +403,9 @@ module Views
 
       # A row with an item is selectable as the list's rows are (J/K, Enter, S and P act on its item)
       def row_keys(feature)
-        return {} unless feature.item
+        return {} unless feature.item_id
 
-        { keys_row: "", href: item_href(feature.item), id: feature.item, write: paths.item_path(feature.item),
+        { keys_row: "", href: item_href(feature.item_id), id: feature.item_id, write: paths.item_path(feature.item_id),
           action: "click->items--items#pick" }
       end
 
@@ -424,15 +424,15 @@ module Views
             whitespace
             progress_badge(feature)
           end
-          td(class: "id") { feature.item ? item_link(feature.item) : slug(feature.slug) }
+          td(class: "id") { feature.item_id ? item_link(feature.item_id) : slug(feature.slug) }
         end
       end
 
       def feature_cell(feature)
-        if feature.item
-          a(href: item_href(feature.item)) { feature.feature }
+        if feature.item_id
+          a(href: item_href(feature.item_id)) { feature.title }
         else
-          span { feature.feature }
+          span { feature.title }
         end
         div(class: "items-what muted") { feature.what } if feature.what
       end

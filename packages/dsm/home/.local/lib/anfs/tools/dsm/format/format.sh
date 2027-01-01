@@ -654,7 +654,7 @@ _fmt_rows() {
     [[ -n "$s" ]] || continue
     [[ "$i" != - ]] || i=""
     ROW_ITEM[$s]="$i"
-  done < <(jq -r '.[] | [.slug // "", .item // ""] | @tsv' <<< "$json" 2>/dev/null)
+  done < <(jq -r '.[] | [.slug // "", .item_id // ""] | @tsv' <<< "$json" 2>/dev/null)
 }
 
 # The store's items as the items' tool lists them (list:, wim's list --json: anfs-l2a6f), once:

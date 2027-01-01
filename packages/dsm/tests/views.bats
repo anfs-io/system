@@ -113,19 +113,19 @@ listed() {
   [ "$(listed "$output" "$(wim list --up --json)")" = "$(wim list --up --json | jq -cS '.')" ]
 }
 
-@test "record list --view wim.units: its rows equal wim list --kind unit --json's on every unit, --where unit= the units" {
+@test "record list --view wim.units: its rows equal wim list --kind unit --json's on every unit, --where id= the units" {
   run dsm record list --view wim.units --json
   [ "$status" -eq 0 ]
   view=$output
   run wim list --kind unit --json
   [ "$status" -eq 0 ]
   list=$output
-  [ "$(jq_ 'map(.unit)' <<< "$view")" = '["alpha","beta","zeta"]' ] || { echo "$view"; false; }
-  [ "$(jq_ -S '.' <<< "$view")" = "$(jq_ -S '.' <<< "$list")" ] || { diff <(jq -S . <<< "$view") <(jq -S . <<< "$list"); false; }
+  [ "$(jq_ 'map(.id)' <<< "$view")" = '["alpha","beta","zeta"]' ] || { echo "$view"; false; }
+  [ "$(listed "$view" "$list")" = "$(jq_ -S '.' <<< "$list")" ] || { diff <(listed "$view" "$list" | jq -S .) <(jq -S . <<< "$list"); false; }
   # what the fixture holds: alpha's three items, one done; zeta's objective on one line; beta no state
-  [ "$(jq_ '[.[] | [.unit, .state, .items, .open, .done, .objective]]' <<< "$view")" = '[["alpha","active","3","2","1","The first unit"],["beta",null,"0","0","0","Nested"],["zeta","planned","0","0","0","Two lines: the second"]]' ]
-  run dsm record list --view wim.units --json --where unit=zeta,alpha
-  [ "$(jq_ 'map(.unit)' <<< "$output")" = '["alpha","zeta"]' ]
+  [ "$(jq_ '[.[] | [.id, .state, .items, .open, .done, .objective]]' <<< "$view")" = '[["alpha","active","3","2","1","The first unit"],["beta",null,"0","0","0","Nested"],["zeta","planned","0","0","0","Two lines: the second"]]' ]
+  run dsm record list --view wim.units --json --where id=zeta,alpha
+  [ "$(jq_ 'map(.id)' <<< "$output")" = '["alpha","zeta"]' ]
 }
 
 @test "record list --view: --where over the rows' JSON (record list's: a list holds one; KEY=: none; true is 1), --where id= the ids, --keys those keys alone" {

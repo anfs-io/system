@@ -431,11 +431,6 @@ _wim_cmd_list() {
     feature) cli_table_as feature "features"; _wim_list_doc_only at; _wim_cmd_feature "$@"; return ;;
     decision) cli_table_as decision "decisions"; _wim_list_doc_only at; _wim_cmd_decision "$@"; return ;;
   esac
-  # --unit: an item's unit_id (unit is a unit's own key, and its parts')
-  if [[ -n "${CLI_FILTER[unit]:-}" ]]; then
-    CLI_FILTER[unit_id]="${CLI_FILTER[unit_id]:+${CLI_FILTER[unit_id]}$'\n'}${CLI_FILTER[unit]}"
-    unset 'CLI_FILTER[unit]'
-  fi
   cli_table_as item "items"
   _wim_source "${1:-}"
   # --unblocked: what can start now: the derived blocked false (graph.sh), the queue's state
@@ -1099,12 +1094,12 @@ _wim_list_doc_only() {
 }
 
 # wim list --kind feature [--unit unit]: the units' feature catalogs as one table, a row per
-# feature in the build order (FORMAT.md 2.7): ITEM UNIT RANK PRIORITY STATE PROGRESS FEATURE AREA;
-# --json every key (kind feature; path the catalog's file, line its row's). One unit named (--unit,
+# feature in the build order (FORMAT.md 2.7): its columns Quire's feature's (ITEM UNIT RANK PRIORITY
+# STATE PROGRESS FEATURE AREA); --json every key (kind feature; path the catalog's file, line its row's). One unit named (--unit,
 # a plain word): no such unit is EX_NOTFOUND, one with no catalog said
 _wim_cmd_feature() {
   local unit="" r st pg rows=()
-  [[ ! "${CLI_FILTER[unit]:-}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || unit="${CLI_FILTER[unit]}"
+  [[ ! "${CLI_FILTER[unit_id]:-}" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || unit="${CLI_FILTER[unit_id]}"
   _wim_source "${1:-${CLI_OPT[source]:-}}"
   _wim_load
   [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next "$EX_NOTFOUND" "wim list --kind unit" "$unit: no such unit"
@@ -1116,11 +1111,13 @@ _wim_cmd_feature() {
     [[ -z "$unit" || "${R_UNIT[$r]}" == "$unit" ]] || continue
     _wim_row_state "$r"; st="$REPLY"
     _wim_row_progress "$r"; pg="$REPLY"; [[ "$pg" != - ]] || pg=""
-    rows+=("$(anfs_row "${R_ITEM[$r]}" "${R_UNIT[$r]}" "${R_N[$r]}" "${R_PRIO[$r]}" "$st" "$pg" "${R_FEATURE[$r]}" \
+    rows+=("$(anfs_row "{}" "${R_ITEM[$r]}" "${R_UNIT[$r]}" "${R_N[$r]}" "${R_PRIO[$r]}" "$st" "$pg" "${R_FEATURE[$r]}" \
       "${R_AREA[$r]}" feature "${R_SLUG[$r]}" "${R_WHAT[$r]}" "${R_REF[$r]}" \
       "$([[ -n "${R_DEFER[$r]}" ]] && echo true || echo false)" "${R_P[$r]}" "$WM_SRC/${R_FILE[$r]}" "${R_LINE[$r]}")")
   done
-  if [[ ${#rows[@]} -gt 0 ]]; then printf '%s\n' "${rows[@]}" | anfs_table; else anfs_table < /dev/null; fi
+  # a catalog's row has no front matter: its values by Quire's names (anfs_rows_json)
+  { [[ ${#rows[@]} -eq 0 ]] || printf '%s\n' "${rows[@]}"; } |
+    anfs_rows_json item_id unit_id n priority state progress title area kind slug what ref deferred p path line | anfs_table
 }
 
 # wim list --kind unit [dir]: UNIT STATE ITEMS OPEN DONE OBJECTIVE; --at as a commit held them
@@ -1136,10 +1133,12 @@ _wim_cmd_unit_list() {
     if _wim_closed "${I_STATE[$id]}"; then cd[$u]=$(( ${cd[$u]:-0} + 1 )); else co[$u]=$(( ${co[$u]:-0} + 1 )); fi
   done
   for u in "${UNITS[@]}"; do
-    rows+=("$(anfs_row "$u" "${U_STATE[$u]}" "${cn[$u]:-0}" "${co[$u]:-0}" "${cd[$u]:-0}" "${U_OBJ[$u]}" unit "${U_PATH[$u]}" "${U_URL[$u]}")")
+    rows+=("$(anfs_row "${U_FM[$u]:-"{}"}" "$u" "${U_STATE[$u]}" "${cn[$u]:-0}" "${co[$u]:-0}" "${cd[$u]:-0}" "${U_OBJ[$u]}" \
+      unit "${U_PATH[$u]}" "${U_URL[$u]}")")
   done
   [[ ${#rows[@]} -gt 0 ]] || return 0
-  printf '%s\n' "${rows[@]}" | anfs_table
+  # its front matter as written (Quire's fields), then what wim derives and reads (anfs_rows_json)
+  printf '%s\n' "${rows[@]}" | anfs_rows_json id state items open done objective kind path url | anfs_table
 }
 
 # wim render [dir]: each unit's generated list of its items, rewritten where it changed (dsm
@@ -1252,8 +1251,10 @@ _wim_cmd_decision() {
   _wim_load
   _wim_decisions
   for k in "${DECS[@]}"; do
-    rows+=("$(anfs_row "${DEC_ID[$k]}" "${DEC_DATE[$k]}" "${DEC_STATUS[$k]}" "${DEC_UNIT[$k]}" "${DEC_TITLE[$k]}" \
+    rows+=("$(anfs_row "{}" "${DEC_ID[$k]}" "${DEC_DATE[$k]}" "${DEC_STATUS[$k]}" "${DEC_UNIT[$k]}" "${DEC_TITLE[$k]}" \
       "$k" decision "${DEC_PATH[$k]}" "${DEC_LINE[$k]}" "${DEC_BY[$k]}" "${DEC_SUP[$k]}" "${DEC_SUPBY[$k]}")")
   done
-  if [[ ${#rows[@]} -gt 0 ]]; then printf '%s\n' "${rows[@]}" | anfs_table; else anfs_table < /dev/null; fi
+  # a unit's decision has no front matter: its values by Quire's names (anfs_rows_json)
+  { [[ ${#rows[@]} -eq 0 ]] || printf '%s\n' "${rows[@]}"; } |
+    anfs_rows_json id date status unit_id title ref kind path line by supersedes superseded_by | anfs_table
 }

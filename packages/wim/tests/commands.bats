@@ -117,9 +117,9 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   # the units then: alpha's counts as its items were
   file docs/units/beta.md "---\ntype: document\nkind: unit\nid: beta\nobjective: Later\nstate: active\n---\n\n# Beta\n"
   git add units/beta.md && git commit -qm beta
-  [ "$(wim list --kind unit --at "$first" --json | jq -c '[.[] | [.unit, .open, .done]]')" = '[["alpha","1","0"]]' ]
+  [ "$(wim list --kind unit --at "$first" --json | jq -c '[.[] | [.id, .open, .done]]')" = '[["alpha","1","0"]]' ]
   [ "$(wim list --kind unit --at "$first" --json | jq -r '.[0].path')" = "$HOME/docs/units/alpha.md" ]
-  [ "$(wim list --kind unit --json | jq -r '[.[].unit] | join(",")')" = "alpha,beta" ]
+  [ "$(wim list --kind unit --json | jq -r '[.[].id] | join(",")')" = "alpha,beta" ]
   run wim list --at nosuchrev
   [ "$status" -eq 1 ]
   [ -z "$(ls -A "$XDG_CACHE_HOME/anfs/tools/dsm/tmp")" ]
@@ -130,9 +130,10 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   git add -A && git commit -qm old
   run wim list --kind unit --json
   [ "$status" -eq 0 ]
-  [ "$(jq -c '.[] | select(.unit == "alpha") | [.unit, .state, .items, .open, .done, .objective, .kind]' <<< "$output")" = \
+  [ "$(jq -c '.[] | select(.id == "alpha") | [.id, .state, .items, .open, .done, .objective, .kind]' <<< "$output")" = \
     '["alpha","active","2","1","1","The first unit","unit"]' ]
-  [ "$(jq -c '.[0] | keys_unsorted' <<< "$output")" = '["unit","state","items","open","done","objective","kind","path","url"]' ]
+  # Quire's unit's columns, then its other fields, then wim's (trinket, anfs-y3nnh)
+  [ "$(jq -c '.[0] | keys_unsorted' <<< "$output")" = '["id","state","items","open","done","objective","type","kind","title","description","created_at","generated","verified","tags","refs","path","url"]' ]
   run wim list --kind unit
   [ "${lines[0]}" = $'alpha\tactive\t2\t1\t1\tThe first unit' ]
   # a filter of a key a unit's rows lack, a flag of the items': usage
@@ -167,9 +168,9 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   local rows
   rows=$(wim __schema | jq -c '.methods[] | select(.name == "wim.item.list") | .result.schema.anyOf[0].items')
   [ "$(jq -c '.["x-anfs-kinds"] | keys' <<< "$rows")" = '["decision","feature","item","unit"]' ]
-  [ "$(jq -c '.["x-anfs-kinds"].unit' <<< "$rows")" = '["unit","state","items","open","done","objective","kind","path","url"]' ]
-  [ "$(jq -r '.["x-anfs-kinds"].item | index("feature")' <<< "$rows")" = null ]
-  [ "$(jq -r '.properties | has("feature") and has("unit_id") and has("superseded_by")' <<< "$rows")" = true ]
+  [ "$(jq -c '.["x-anfs-kinds"].unit' <<< "$rows")" = '["id","state","items","open","done","objective","type","kind","title","description","created_at","generated","verified","tags","refs","path","url"]' ]
+  [ "$(jq -r '.["x-anfs-kinds"].item | index("superseded_by")' <<< "$rows")" = null ]
+  [ "$(jq -r '.properties | has("item_id") and has("unit_id") and has("superseded_by")' <<< "$rows")" = true ]
 }
 
 @test "needs_at: the Needs the person line's number in the item's file, from the index and --at" {

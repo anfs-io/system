@@ -142,7 +142,7 @@ module StoreEngine
   # The units a units' view's where asks (unit=a,b: the models' preload, anfs-a58qo; id=a,b their
   # records')
   def units_of(wheres)
-    Array(wheres).filter_map { it.split("=", 2).last if it.start_with?("unit=", "id=") }.flat_map { it.split(",") }
+    Array(wheres).filter_map { it.split("=", 2).last if it.start_with?("id=") }.flat_map { it.split(",") }
   end
 
   # wim list --kind unit's rows of the units asked (unit: a list or a comma list), each its objective
@@ -154,7 +154,7 @@ module StoreEngine
     Array(params["unit"]).flat_map { it.to_s.split(",") }.map do |unit|
       shown = fixtures[["wim.item.show", { "ref" => unit, "store" => repo }]]
       objective = shown.is_a?(Hash) ? shown.dig("fields", "objective") : nil
-      { "unit" => unit, "kind" => "unit", "state" => "active", "objective" => objective, "items" => nil, "open" => nil,
+      { "id" => unit, "kind" => "unit", "state" => "active", "objective" => objective, "items" => nil, "open" => nil,
         "done" => nil }
     end
   end
@@ -182,8 +182,8 @@ module DocumentEngine
 
   # A unit's record as dsm record list --type units gives it: its front matter
   def unit_record(row)
-    { "id" => row["unit"], "type" => "units",
-      "fields" => { "type" => "document", "kind" => "unit", "id" => row["unit"], "state" => row["state"],
+    { "id" => row["id"], "type" => "units",
+      "fields" => { "type" => "document", "kind" => "unit", "id" => row["id"], "state" => row["state"],
                     "objective" => row["objective"] }.compact }
   end
 end

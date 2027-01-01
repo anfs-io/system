@@ -46,7 +46,7 @@ _ANFS_KINDS_SH=1
 #                                   the store asks the kind's meaning by (anfs-akuyt; padlock Q1 b)
 #   ANFS_KIND_ROWS[<name>]          the command of its tool that gives a store's catalog rows of it
 #                                   (rows:, its words space-separated, e.g. "list --kind feature --json":
-#                                   each row's slug, <record>#<slug>, and the item it names): what
+#                                   each row's slug, <record>#<slug>, and the item it names, item_id): what
 #                                   the store resolves a row's ref by (anfs-1vgw0)
 #   ANFS_KIND_DECISIONS[<name>]     the command of its tool that gives a store's decisions of it
 #                                   (decisions:, e.g. "list --kind decision --json": each one's ref): what
