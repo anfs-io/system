@@ -162,6 +162,15 @@ module Anfs
         # derived)
         def extras = (@row&.attrs || {}).except(*self.class.field_names, *self.class.derived_names)
 
+        # Its extension keys (OKF's x-: the schema's patternProperties), as read: kept by the tool's
+        # writes (which change only the fields given), never a field
+        def extensions = extras.select { |key, _| self.class.kind.pattern_key?(key) }
+
+        # The keys a closed type (additionalProperties false: spigot Q13) declares not, as read: what
+        # the tool's validate fails (wim validate's field rule); a write never sends them, so they
+        # never stop one. None for an open type
+        def undeclared = self.class.kind.closed ? extras.reject { |key, _| self.class.kind.pattern_key?(key) } : {}
+
         # The version it was read at (the row's): what a write checks (if:)
         def version = derived["version"]
 

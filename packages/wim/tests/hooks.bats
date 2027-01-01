@@ -31,16 +31,19 @@ commit() { run git -C "$HOME/$1" commit -q --allow-empty -m "$2"; }
   commit docs "$(printf 'one\n\nDsm-Item: anfs-k3q7')"
   [ "$status" -ne 0 ]
   [[ "$output" == *"items/anfs-k3q7-one.md"*"enum"*"fail"*"kind: chore is not one of"* ]] || { echo "$output"; false; }
-  [[ "$output" == *"units/alpha.md"*"field"*"warn"*"unknown field: colour"* ]]
+  # every key declared (Quire's closed types, spigot Q13): an undeclared one a fail
+  [[ "$output" == *"units/alpha.md"*"field"*"fail"*"unknown field: colour"* ]]
   # a unit no file names is the store's rule (wim validate), not the record's
   [[ "$output" != *"nope"* ]]
   [ "$(git -C "$HOME/docs" rev-list --count HEAD)" -eq "$before" ]
   # as the index holds it: fixed and staged, the commit is made, the warn said
   sed -i.bak 's/^kind: chore$/kind: task/' "$HOME/docs/items/anfs-k3q7-one.md" && rm -f "$HOME/docs/items/"*.bak
-  git -C "$HOME/docs" add items
+  # a field of another kind is a warning; an x- key (OKF's extension) is never checked
+  sed -i.bak 's/^colour: red$/item_ids: [anfs-k3q7]\nx-colour: red/' "$HOME/docs/units/alpha.md" && rm -f "$HOME/docs/units/"*.bak
+  git -C "$HOME/docs" add items units
   commit docs "$(printf 'one\n\nDsm-Item: anfs-k3q7')"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"unknown field: colour"* && "$output" != *"kind: chore"* ]]
+  [[ "$output" == *"item_ids: kind unit has none"* && "$output" != *"kind: chore"* && "$output" != *colour* ]]
   # the rows of one record, by its file or id, and of every one
   cd "$HOME/docs"
   run wim item validate items/anfs-k3q7-one.md --json
@@ -48,7 +51,7 @@ commit() { run git -C "$HOME/$1" commit -q --allow-empty -m "$2"; }
   [ "$(jf "$output" '.[0] | .thing + " " + .rule + " " + .status')" = "items/anfs-k3q7-one.md item ok" ]
   run wim unit validate
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'units/alpha.md\tfield\twarn\tunknown field: colour'* ]]
+  [[ "$output" == *$'units/alpha.md\tfield\twarn\titem_ids: kind unit has none'* ]]
   run wim unit validate --strict
   [ "$status" -eq 1 ]
 }

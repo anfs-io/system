@@ -81,7 +81,12 @@ for the same kind, `<kind>_id` for another). A subtask with no `epic_id` is in i
 | `tags` | no | free words; the namespaces with a meaning are the type's |
 | `status` | no | how settled the document is (OKF's), never its workflow state |
 
-A key Quire does not declare is kept and warned of, never read (`additionalProperties: true`). The
+Every key is declared (spigot Q13, 43zj1tmiuo; `additionalProperties: false`): a field of the
+schema, or one of the store's own in its `quire.yml` (`fields:`, below); a key neither declares is
+an error of `wim validate` and `dsm validate`, naming it. OKF's extension keys, `x-<name>`
+(`patternProperties: {"^x-": {}}`), are the exception: kept by every writer (dsm's and wim's
+write in place), never checked, never read for a meaning; the store's index keeps them apart
+(`x_keys`). The same holds for a document. The
 body, Markdown, is the item's spec; its `## Log` its log (FORMAT.md 2.5).
 
 **The id**: an id is opaque (random, no meaning), unique across the stores, stable and never
@@ -126,8 +131,24 @@ item:                          # one key per document type it overrides
 words: words.txt               # the words names are given from, one a line (default: core's)
 ```
 
-No item kind of a store's own (padlock Q13), and no field: a field and its association
-(`x-quire-association`) are the schema's alone.
+No item kind of a store's own (padlock Q13). **A store's own fields** (spigot Q13) are declared
+under its type's `fields:`, each a value's JSON Schema, and join the schema's properties for that
+store (`<tool> type show --json`'s `schema`, `store_fields` naming them), so the closed type takes
+them; the store's index gives each a column:
+
+```yaml
+item:
+  fields:
+    customer:                  # snake_case, never a field Quire has
+      type: string             # string, integer, number, boolean, or array (items: {type: ...})
+      description: The customer it is for.
+    effort: {type: integer, minimum: 1, maximum: 13, x-quire-kinds: [plan, task]}
+```
+
+Its keys are JSON Schema's for a value (`type`, `description`, `enum`, `items`, `pattern`,
+`minimum`, `maximum`, `minLength`, `maxLength`, `format`) and `x-quire-kinds`: a store's field
+holds a value, never a reference (`x-quire-association` is Quire's alone). A key that breaks
+these is not applied, and `wim validate`'s `quire` rows say why.
 
 **A store's model** (crag Q15): Quire's schema is the store's `db/schema.rb`, its `quire.yml` the
 model's declarations over it, in Rails' words. Its `validates:` requires more of an item than the
@@ -149,8 +170,8 @@ item:
   category (`open`, `active`, `done`, `dropped`); none, always.
 
 A field is validated only on the kinds that have it (`x-quire-kinds`: an epic has no `epic_id`).
-A field Quire's schema does not have is refused, naming it (no field of the store's own), as a
-rule or a key not above. The tool that keeps the type applies them on every write (`wim create`
+A field neither Quire's schema nor the store's `fields:` has is refused, naming it, as a rule or
+a key not above. The tool that keeps the type applies them on every write (`wim create`
 and `wim update` refuse what breaks one, exit 1, naming the field) and `wim validate` lists each
 item that breaks one (`validates`, a fail); the SDK's models (`Anfs::Model`) read them from the
 store's item type and declare the same validations, their errors on the field. What can start is an item in the store's last

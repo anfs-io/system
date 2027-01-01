@@ -222,14 +222,63 @@ YML
   [ "${QQ_QUEUE[item]}" = idea ]
   [ -z "${QQ_PROB[item]}" ]
   anfs_quire_load document
-  [[ "${QQ_PROB[document]}" == *"quire.yml: document.validates.nosuch: no field of Quire's document schema"* ]]
-  [[ "${QQ_PROB[document]}" == *"quire.yml: document.states: not one of tags, validates"* ]]
+  [[ "${QQ_PROB[document]}" == *"quire.yml: document.validates.nosuch: no field of Quire's document schema nor of the store's document.fields"* ]]
+  [[ "${QQ_PROB[document]}" == *"quire.yml: document.states: not one of tags, validates, fields"* ]]
   # a key wrong: not applied; the whole validates then none
   [ "${QQ_VALIDATES[document]}" = "{}" ]
   printf '%s' '[{"id":"anfs-1","file":"items/anfs-1.md","fields":{"kind":"task","state":"idea"}},{"id":"anfs-2","file":"items/anfs-2.md","fields":{"kind":"epic","state":"idea"}}]' > "$STORE/r.json"
   [ "$(anfs_quire_validates item "$STORE/r.json" | tr '\037' '|')" = "anfs-1|items/anfs-1.md|epic_id|can't be blank|presence, if open" ]
   # what it inherits is present
   [ -z "$(anfs_quire_validates item "$STORE/r.json" '{"anfs-1":{"epic_id":"anfs-9"}}')" ]
+}
+
+@test "Quire's types are closed: an undeclared key an error, an x- key kept unchecked, a store's own fields declared (spigot Q13)" {
+  real
+  local out
+  anfs_quire_load item
+  [ "${QQ_OPEN[item]}" = closed ]
+  out=$(anfs_quire_record_rules "item document" '{"type":"item","id":"k3j5x9q2ab","title":"T","kind":"task","state":"ready","colour":"red","x-okf-source":"somewhere"}' | tr '\037' '|')
+  [ "$out" = "colour|field|error|unknown field: colour (undeclared: Quire's item has none, nor the store's quire.yml item.fields; an extension is x-colour)" ]
+  anfs_quire_load document
+  [ "${QQ_OPEN[document]}" = closed ]
+  # the store's own: declared in its quire.yml, in the type's schema and fields, checked as Quire's are
+  cat > "$STORE/quire.yml" <<'YML'
+item:
+  fields:
+    colour: {type: string, enum: [red, blue], description: Its colour.}
+    effort: {type: integer, minimum: 1, x-quire-kinds: [task]}
+    labels: {type: array, items: {type: string}}
+  validates:
+    colour: {presence: true}
+document:
+  fields:
+    title: {type: string}
+    Bad-name: {type: string}
+    ref_id: {type: string, x-quire-association: {class_name: item}}
+    shape: {type: object}
+    size: {type: integer, x-quire-kinds: [nosuch]}
+YML
+  ANFS_QUIRE_STORE="$STORE"
+  anfs_quire_load item
+  [ -z "${QQ_PROB[item]}" ]
+  anfs_quire_fields item; [[ " $REPLY " == *" colour effort labels "* ]]
+  [ "$(jq -c '.store_fields' <<< "${QQ_JSON[item]}")" = '["colour","effort","labels"]' ]
+  [ "$(jq -c '.properties.effort' <<< "${QQ_SCHEMA[item]}")" = '{"type":"integer","minimum":1,"x-quire-kinds":["task"]}' ]
+  anfs_quire_has item task effort
+  not anfs_quire_has item plan effort
+  [ "${QQ_VALIDATES[item]}" = '{"colour":{"presence":true}}' ]
+  out=$(anfs_quire_record_rules "item document" '{"type":"item","id":"k3j5x9q2ab","title":"T","kind":"task","state":"ready","colour":"green","effort":2}' | tr '\037' '|')
+  [ "$out" = "colour|enum|error|colour: one of red, blue" ]
+  out=$(anfs_quire_record_rules "item document" '{"type":"item","id":"k3j5x9q2ab","title":"T","kind":"plan","state":"ready","effort":2}' | tr '\037' '|')
+  [ "$out" = "effort|field|warning|effort: kind plan has none (the kinds that have it: task)" ]
+  anfs_quire_load document
+  [[ "${QQ_PROB[document]}" == *"quire.yml: document.fields.title: Quire's own field: a store declares only fields Quire has not"* ]]
+  [[ "${QQ_PROB[document]}" == *"quire.yml: document.fields.Bad-name: a field's name is snake_case"* ]]
+  [[ "${QQ_PROB[document]}" == *"quire.yml: document.fields.ref_id: x-quire-association: not one of type, description, enum"*"never a reference"* ]]
+  [[ "${QQ_PROB[document]}" == *"quire.yml: document.fields.shape: type: one of string, integer, number, boolean, array"* ]]
+  [[ "${QQ_PROB[document]}" == *"quire.yml: document.fields.size: x-quire-kinds: a list of document's kinds"* ]]
+  # a wrong fields: is not applied: none of them
+  [ "$(jq -c '.store_fields' <<< "${QQ_JSON[document]}")" = '[]' ]
 }
 
 @test "quire missing: 69, saying how to install it" {

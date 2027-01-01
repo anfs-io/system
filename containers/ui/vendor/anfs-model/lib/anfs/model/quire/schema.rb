@@ -71,9 +71,13 @@ module Anfs
         # store's model over it (validates: its quire.yml's item.validates, as the tool applies
         # it: {field => {presence, inclusion, format, length, if, unless}}; crag Q15), and its kinds'
         # capabilities (the type's capabilities, crag Q10: {"rollup" => {"kinds", "under"}})
+        # closed: every key declared (the schema's additionalProperties false, spigot Q13) but those
+        # its patternProperties take (patterns: OKF's ^x-, its extension keys)
         Kind = Struct.new(:name, :plural, :key, :fields, :required, :kinds, :states, :categories, :validates,
-                          :capabilities, keyword_init: true) do
+                          :capabilities, :closed, :patterns, keyword_init: true) do
           def field(name) = fields[name.to_s]
+          # a key the schema takes by a pattern (x-okf-source), kept and never a field
+          def pattern_key?(key) = Array(patterns).any? { key.to_s.match?(it) }
           def category(state) = categories[state.to_s]
 
           # The kinds of the type with a capability (rollup: epic), and that capability's fields
@@ -142,7 +146,14 @@ module Anfs
                    required: doc.fetch("required", []), kinds: Array(type["kinds"]),
                    states: states.filter_map { it["name"] },
                    categories: states.to_h { [it["name"].to_s, it["category"]] }.compact,
-                   validates: validates_of(name, fields, type["validates"]), capabilities: capabilities_of(type))
+                   validates: validates_of(name, fields, type["validates"]), capabilities: capabilities_of(type),
+                   **openness(doc))
+        end
+
+        # Whether the schema takes only its declared keys, and the patterns of the keys it takes beside
+        def openness(doc)
+          { closed: doc["additionalProperties"] == false,
+            patterns: (doc["patternProperties"] || {}).keys.map { Regexp.new(it) } }
         end
 
         # A document type's kind (unit, report) as a kind of its own: the fields it has
@@ -159,7 +170,7 @@ module Anfs
                    required: part_required(doc, props, name) & fields.keys, kinds: [name],
                    states: Array(type.dig("lifecycles", name, "values")).map(&:to_s), categories: {},
                    validates: validates_of(name, fields, (type["validates"] || {}).slice(*fields.keys)),
-                   capabilities: capabilities_of(type).select { |_, c| names?(c["kinds"], name) })
+                   capabilities: capabilities_of(type).select { |_, c| names?(c["kinds"], name) }, **openness(doc))
         end
 
         # An inverse named for the type's records (documents) is, from one of its kinds, that kind's

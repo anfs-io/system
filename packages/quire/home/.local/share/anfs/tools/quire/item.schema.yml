@@ -37,7 +37,11 @@ description: >-
   What is derived (blocked, depth, progress, blocks) is the tool's, never stored.
 type: object
 required: [type, id, title, kind, state]
-additionalProperties: true
+# Every key is declared (spigot Q13, 43zj1tmiuo): a field here, or the store's own in its
+# quire.yml (<type>.fields); an x- key is OKF's extension, kept by every writer, never checked
+additionalProperties: false
+patternProperties:
+  "^x-": {}
 x-quire-summary:
   default: [id, name, kind, state, progress, unit_id, title]
 properties:

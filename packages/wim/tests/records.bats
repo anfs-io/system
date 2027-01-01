@@ -133,7 +133,7 @@ setup() {
   [[ "$output" == *$'enum\tfail\tstate: started'* ]]
   [[ "$output" == *$'ref\tfail\tblocked_by_ids: acme-zzzz is no item'* ]]
   [[ "$output" == *$'ref\tfail\tunit_id: nope is no unit'* ]]
-  [[ "$output" == *$'field\twarn\tunknown field: colour'* ]]
+  [[ "$output" == *$'field\tfail\tunknown field: colour'* ]]
   run wim validate --json
   [ "$(jf "$output" 'map(select(.status != "ok") | .rule) | unique | join(" ")')" = "enum field ref" ]
   # the markers, links and ids are dsm's (any record's), in dsm validate
@@ -157,10 +157,13 @@ setup() {
 }
 
 @test "validate: warnings alone exit 0, 1 with --strict; a renamed id is a fail" {
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\ncreated_at: 2026-12-01\nsize: big\n" "# One\n"
+  # a title too long is a warning; an x- key (OKF's extension) nothing (an undeclared key is a fail)
+  local long; long=$(printf 'Build the one%.0s' 1 2 3 4 5 6 7 8)
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: $long\nkind: plan\nstate: ready\nunit_id: alpha\ncreated_at: 2026-12-01\nx-size: big\n" "# One\n"
   run wim validate
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'field\twarn\tunknown field: size'* ]]
+  [[ "$output" == *$'title\twarn\tthe title is 104 characters: at most 100'* ]]
+  [[ "$output" != *"size"* ]]
   run wim validate --strict
   [ "$status" -eq 1 ]
   git checkout -q -- items

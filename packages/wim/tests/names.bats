@@ -167,7 +167,7 @@ setup() {
   [[ "$output" != *"name quiet-otter"* ]]
   # an item's fields are wim's rules
   run wim validate
-  [[ "$output" == *$'field\twarn\tunknown field: aka'* ]]
+  [[ "$output" == *$'field\tfail\tunknown field: aka'* ]]
 }
 
 @test "create --from a catalog's row: the item's name a word (the row's Item cell names it)" {

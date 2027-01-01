@@ -104,8 +104,9 @@ The front matter is YAML, read by dsm without yq: `key: value`, quoted values, f
 ISO 8601 with an offset, quoted (`"2026-12-29T10:04:37+08:00"`). The names follow one standard
 (the docs store's `standards/naming.md`): snake_case; a record's key `id`; a reference
 `<singular>_id`, a list of them `<singular>_ids`; a datetime `_at`, a date `_on`; a boolean without
-`is_`; an actor `<verb>_by`; and OKF's own fields keep OKF's names and shapes (2.1). Every key not in a type's table is **[lint: field]** a warning, so a
-misspelt key is caught. `status` is never work state (OKF and other formats use it for how settled
+`is_`; an actor `<verb>_by`; and OKF's own fields keep OKF's names and shapes (2.1). Every key not in a type's table (Quire's, or the store's own
+`fields:` in its `quire.yml`: QUIRE.md) is **[lint: field]** an error, so a misspelt key is
+caught; an `x-<name>` key is OKF's extension, kept and never checked (2.1). `status` is never work state (OKF and other formats use it for how settled
 a document is).
 
 ### 2.1 Common, borrowed from OKF
@@ -117,7 +118,7 @@ a document is).
 | `verified` | list of `{by, at}` | MAY: a person's review, OKF's list of events (each kept as history; a map, not flattened). A report marks a claim that rests on a document an agent generated and nobody verified since (`verified[].at` ≥ `generated.at`). `wim update <id> verified=true` adds one (the person's; refused for an agent) |
 | `tags` | list of strings | MAY; the namespaces dsm reads are 2.8's |
 | `status` | `draft`, `stable`, `deprecated` | MAY: OKF's meaning (settledness), never work state |
-| `x-<name>` | any | MAY: OKF's extension prefix, never checked; a key another tool shares is `x-anfs-<name>` |
+| `x-<name>` | any | MAY: OKF's extension prefix, never checked, kept by every writer (Quire's `patternProperties: {"^x-": {}}`); a key another tool shares is `x-anfs-<name>` |
 
 ### 2.2 Units: `units/<id>-<slug>.md`
 

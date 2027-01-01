@@ -66,8 +66,15 @@ _wim_lint_item() {
   st="${I_STATE[$id]}"
   if [[ -z "$st" ]]; then _lint "$rel" 1 required error "no state: one of $WM_STATES"
   elif [[ " $WM_STATES " != *" $st "* ]]; then _lint "$rel" 1 enum error "state: $st is not one of $WM_STATES"; fi
+  # every key declared (Quire's item, or the store's quire.yml item.fields) but an x- key, OKF's
+  # extension (kept, never checked); an error once the type is closed (spigot Q13)
   for key in ${I_KEYS[$id]}; do
-    [[ " $WM_ITEM_FIELDS " == *" $key "* ]] || _lint "$rel" 1 field warning "unknown field: $key"
+    [[ "$key" != x-* && " $WM_ITEM_FIELDS " != *" $key "* ]] || continue
+    if [[ "${QQ_OPEN[item]:-open}" == closed ]]; then
+      _lint "$rel" 1 field error "unknown field: $key (undeclared: Quire's item has none, nor the store's quire.yml item.fields; an extension is x-$key)"
+    else
+      _lint "$rel" 1 field warning "unknown field: $key"
+    fi
   done
 }
 

@@ -141,7 +141,7 @@ no_quire() {
   stub_quire
   run --separate-stderr wim type show --json
   [ "$status" -eq 0 ]
-  [ "$(jq -cS . <<< "$output")" = "$(jq -cS '. + {moves: {}, validates: {}}' "$STUB/item.json")" ]
+  [ "$(jq -cS . <<< "$output")" = "$(jq -cS '. + {moves: {}, validates: {}, store_fields: []}' "$STUB/item.json")" ]
   [ "$(jq -r '.schema.properties.blocked_by_ids["x-quire-association"].inverse_of' <<< "$output")" = blocks ]
   run --separate-stderr wim type show
   [ "$status" -eq 0 ]

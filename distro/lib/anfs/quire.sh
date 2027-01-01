@@ -85,7 +85,9 @@
 #   QQ_WORDS (the store's words file, "" core's), QQ_VALIDATES[type] (its validates, JSON),
 #   QQ_PROB[type] (what is wrong with the store's model, a line each: validate's rows),
 #   QQ_JSON[type] (Quire's type with the store's lists in it: what `<tool> type show --json` gives),
-#   QQ_SCHEMA[type] (its JSON Schema, JSON), QQ_QFILE (the store's quire.yml, "" none)
+#   QQ_SCHEMA[type] (its JSON Schema, JSON: the store's own fields, quire.yml's <type>.fields, in
+#   its properties), QQ_QFILE (the store's quire.yml, "" none), QQ_OPEN[type] (closed: every key
+#   declared, additionalProperties: false, but x- keys; open else)
 #
 # VALUES AND RECORDS
 #   anfs_quire_check <type> <kind> <field> <value>
@@ -104,7 +106,9 @@
 #                         a record's own rules by its (type, kind): rows on stdout, field US rule US
 #                         level (error, warning) US message: its type and kind, the required fields
 #                         its kind has, each value's check, a key of another kind (a warning) and
-#                         a key Quire does not declare (a warning: kept, never read)
+#                         a key neither Quire nor the store's quire.yml declares (an error when the
+#                         type is closed, additionalProperties: false, QQ_OPEN closed; a warning
+#                         else); an x- key (OKF's extension) is kept and never checked
 #   anfs_quire_validates <type> <records JSON file> [inherited JSON]
 #                         the store's model (its validates) over records [{id, file, fields}]:
 #                         a line for each rule one breaks, id US file US field US message US rule
@@ -113,7 +117,7 @@
 [[ -z "${_ANFS_QUIRE_SH:-}" ]] || return 0
 _ANFS_QUIRE_SH=1
 
-declare -gA QQ_LOADED=() QQ_JSON=() QQ_SCHEMA=() QQ_KINDS=() QQ_FIELDS=() QQ_REQUIRED=() QQ_ATTR=() QQ_FKINDS=()
+declare -gA QQ_LOADED=() QQ_OPEN=() QQ_JSON=() QQ_SCHEMA=() QQ_KINDS=() QQ_FIELDS=() QQ_REQUIRED=() QQ_ATTR=() QQ_FKINDS=()
 declare -gA QQ_SUMMARY=() QQ_CAPK=() QQ_CAPJ=() QQ_LIFE=() QQ_STATES=() QQ_CATEGORY=() QQ_CLOSED=() QQ_QUEUE=() QQ_DONE=()
 declare -gA QQ_STATE_DEFAULT=() QQ_KIND_DEFAULT=() QQ_MOVES=() QQ_MOVES_ANY=() QQ_TAGS=() QQ_VALIDATES=() QQ_PROB=()
 QQ_WORDS="" QQ_QFILE="" ANFS_QUIRE_WHY="" ANFS_QUIRE_FIELD=""
@@ -125,12 +129,15 @@ _QQ_DATE_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
 # jq: the store's model ($q: its quire.yml, null none) over Quire's type (.), for the type named
 # $type (its key in quire.yml): P lines (its problems), then W (its words file), T (its tags, US-
 # joined; "" open), A (true: any move), M (the merged type, JSON). A type with a workflow (states)
-# takes states, default_state, moves, tags and validates; one without, tags and validates
+# takes states, default_state, moves, tags, validates and fields; one without, tags, validates and
+# fields. fields: the store's own (spigot Q13, 43zj1tmiuo), each a value's JSON Schema (type,
+# description, enum, items, pattern, range, length, format, x-quire-kinds; never a reference),
+# merged into the schema's properties (store_fields names them), so a closed type declares them
 # shellcheck disable=SC2016
 _QQ_JQ_MODEL='
 . as $t | ($t.categories // ["open", "active", "done", "dropped"]) as $cats
 | (($t.states // []) | length > 0) as $flow
-| (if $flow then ["states", "default_state", "moves", "tags", "validates"] else ["tags", "validates"] end) as $keys
+| (if $flow then ["states", "default_state", "moves", "tags", "validates", "fields"] else ["tags", "validates", "fields"] end) as $keys
 | def p($m): {p: $m};
   def stateok: type == "object" and ((.name // null) | type == "string" and test("^[a-z][a-z0-9_-]*$"))
     and ((.category // null) as $c | $cats | index([$c]) != null);
@@ -139,7 +146,7 @@ _QQ_JQ_MODEL='
     [($q | keys[] | select(IN("item", "document", "words") | not) | p("quire.yml: \(.): not a key of it (item, document, words)")),
      (($q[$type] // {}) | if type != "object" then p("quire.yml: \($type): not a mapping (\($keys | join(", ")))")
        else keys[] | select(. as $k | $keys | index([$k]) | not)
-         | p("quire.yml: \($type).\(.): not one of \($keys | join(", ")) (a field and its association are Quire'"'"'s schema'"'"'s)") end)]
+         | p("quire.yml: \($type).\(.): not one of \($keys | join(", "))") end)]
   end) as $p0
 | (if ($q | type) == "object" and ($q[$type] | type) == "object" then $q[$type] else {} end) as $i
 | ($i.states // null) as $s
@@ -162,12 +169,28 @@ _QQ_JQ_MODEL='
 | (if $g == null then [] elif ($g | type) != "array" then [p("quire.yml: \($type).tags: a list of {tag, on, means}")]
    else [$g[] | select(type != "object" or ((.tag // null) | type) != "string") | p("quire.yml: \($type).tags: \(tojson): {tag, on, means}, tag a word or <namespace>/<x>")] end) as $pg
 | (if $g != null and ($pg | length) == 0 then $g | map({tag, on: (.on // ""), means: (.means // "")}) else ($t.tags // []) end) as $tags
-| ($t.schema.properties // {}) as $props
+| ($t.schema.properties // {}) as $qprops
+| ($i.fields // null) as $fd
+| ["type", "description", "enum", "items", "pattern", "minimum", "maximum", "minLength", "maxLength", "format", "x-quire-kinds"] as $fkeys
+| ["string", "integer", "number", "boolean", "array"] as $ftypes
+| def fp($f; $m): p("quire.yml: \($type).fields.\($f): \($m)");
+  (if $fd == null then [] elif ($fd | type) != "object" then [p("quire.yml: \($type).fields: a mapping, each field of the store'"'"'s own its JSON Schema")]
+   else [$fd | to_entries[] | .key as $f | .value as $d
+     | if ($f | test("^[a-z][a-z0-9_]*$") | not) then fp($f; "a field'"'"'s name is snake_case (a-z, 0-9, _), a letter first (an x- key needs no declaring)")
+       elif $qprops[$f] != null then fp($f; "Quire'"'"'s own field: a store declares only fields Quire has not")
+       elif ($d | type) != "object" then fp($f; "its JSON Schema, a mapping (type, description, enum, items, ...)")
+       else ($d | keys[] | select(. as $k | $fkeys | index([$k]) | not) | fp($f; "\(.): not one of \($fkeys | join(", ")) (a field of the store'"'"'s own holds a value, never a reference)")),
+         (if (($d.type // null) as $ty | $ftypes | index([$ty])) == null then fp($f; "type: one of \($ftypes | join(", "))") else empty end),
+         (if $d.type == "array" and ((($d.items // {}) | type) != "object" or (((($d.items.type // "string")) as $it | ["string", "integer", "number", "boolean"] | index([$it])) == null)) then fp($f; "items: {type: string|integer|number|boolean}") else empty end),
+         (if $d["x-quire-kinds"] != null and (($d["x-quire-kinds"] | type) != "array" or ([$d["x-quire-kinds"][] | . as $k | ($t.kinds // []) | index([$k]) == null] | any))
+            then fp($f; "x-quire-kinds: a list of \($type)'"'"'s kinds (\(($t.kinds // []) | join(", ")))") else empty end) end] end) as $pf
+| (if $fd != null and ($pf | length) == 0 then $fd else {} end) as $fields
+| ($qprops + $fields) as $props
 | ($i.validates // null) as $v
 | def vp($f; $m): p("quire.yml: \($type).validates.\($f): \($m)");
   (if $v == null then [] elif ($v | type) != "object" then [p("quire.yml: \($type).validates: a mapping, each field its rules")]
    else [$v | to_entries[] | .key as $f | .value as $r
-     | if $props[$f] == null then vp($f; "no field of Quire'"'"'s \($type) schema (a store validates the fields Quire has, never one of its own)")
+     | if $props[$f] == null then vp($f; "no field of Quire'"'"'s \($type) schema nor of the store'"'"'s \($type).fields")
        elif ($r | type) != "object" then vp($f; "a mapping of rules (presence, inclusion, format, length; if, unless)")
        else ($r | keys[] | select(IN("presence", "inclusion", "format", "length", "if", "unless") | not) | vp($f; "\(.): not a rule (presence, inclusion, format, length; if, unless)")),
          (if ($r | has("presence") or has("inclusion") or has("format") or has("length")) | not then vp($f; "no rule (presence, inclusion, format, length)") else empty end),
@@ -182,11 +205,12 @@ _QQ_JQ_MODEL='
 | (if $v != null and ($pv | length) == 0 then $v else {} end) as $validates
 | (if ($q | type) == "object" then $q.words else null end) as $w
 | (if $w == null then [] elif ($w | type) != "string" or ($w | test("^/|(^|/)\\.\\.(/|$)")) then [p("quire.yml: words: a file of the store'"'"'s, its path from the store'"'"'s root")] else [] end) as $pw
-| (($p0 + $ps + $pd + $pm + $pg + $pv + $pw)[] | "P\t\(.p)"),
+| (($p0 + $ps + $pd + $pm + $pg + $pf + $pv + $pw)[] | "P\t\(.p)"),
   ("W\t" + (if $w != null and ($pw | length) == 0 then $w else "" end)),
   ("T\t" + (if $g != null and ($pg | length) == 0 then ($tags | map(.tag) | join("\u001f")) else "" end)),
   ("A\t" + (if $m != null and ($pm | length) == 0 then "false" else "true" end)),
-  ("M\t" + ($t + {states: $states, default_state: $dstate, tags: $tags, moves: $moves, validates: $validates} | tojson))'
+  ("M\t" + ($t + {states: $states, default_state: $dstate, tags: $tags, moves: $moves, validates: $validates, store_fields: ($fields | keys)}
+    | .schema.properties = $props | tojson))'
 
 # jq: the merged type's reflection, a line each: K kinds, F fields, Q required, D default kind, S
 # default state, C state=category, V state=moves, A field US attr US value, N field US kinds
@@ -198,6 +222,7 @@ def first_sentence: tostring | gsub("[\t\n]"; " ") | (capture("^(?<s>.*?[.;:])(\
 | def res: if type == "object" and has("$ref") and (."$ref" | startswith("#/$defs/"))
             then ($defs[."$ref" | ltrimstr("#/$defs/")] // {}) + del(."$ref") else . end;
 "K\t" + ((.kinds // []) | join(" ")),
+"X\t" + (if .schema.additionalProperties == false then "closed" else "open" end),
 "F\t" + ((.schema.properties // {}) | keys_unsorted | join(" ")),
 "Q\t" + ((.schema.required // []) | join(" ")),
 "D\t" + (.default_kind // ""),
@@ -275,6 +300,7 @@ anfs_quire_load() {
   while IFS=$'\t' read -r t v; do
     case "$t" in
       K) QQ_KINDS[$type]="$v" ;;
+      X) QQ_OPEN[$type]="$v" ;;
       F) QQ_FIELDS[$type]="$v" ;;
       Q) QQ_REQUIRED[$type]="$v" ;;
       D) QQ_KIND_DEFAULT[$type]="$v" ;;
@@ -568,7 +594,16 @@ anfs_quire_record_rules() {
   while IFS="$_QQ_US" read -r k v; do
     [[ -n "$k" ]] || continue
     has[$k]=1
-    if ! _qq_in "$k" "${QQ_FIELDS[$type]}"; then printf '%s\n' "$k${_QQ_US}field${_QQ_US}warning${_QQ_US}unknown field: $k (kept, never read)"; continue; fi
+    # an x- key is OKF's extension: kept by every writer, never checked (patternProperties ^x-)
+    [[ "$k" != x-* ]] || continue
+    if ! _qq_in "$k" "${QQ_FIELDS[$type]}"; then
+      if [[ "${QQ_OPEN[$type]:-open}" == closed ]]; then
+        printf '%s\n' "$k${_QQ_US}field${_QQ_US}error${_QQ_US}unknown field: $k (undeclared: Quire's $type has none, nor the store's quire.yml $type.fields; an extension is x-$k)"
+      else
+        printf '%s\n' "$k${_QQ_US}field${_QQ_US}warning${_QQ_US}unknown field: $k (kept, never read)"
+      fi
+      continue
+    fi
     if ! anfs_quire_has "$type" "$kind" "$k"; then
       printf '%s\n' "$k${_QQ_US}field${_QQ_US}warning${_QQ_US}$k: kind $kind has none (the kinds that have it: ${QQ_FKINDS[$type$_QQ_US$k]// /, })"; continue
     fi

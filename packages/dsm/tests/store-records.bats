@@ -398,3 +398,14 @@ Its text.' ]
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.[0] | "\(.path) \(.text | test("Later")) \(.files | map("\(.file):\(.text | test("Later"))") | join(","))"')" = "$HOME/docs/items/acme-k3q7-build-the-one.md false items/acme-k3q7-build-the-one.research.md:false" ]
 }
+
+@test "record update: an x- key (OKF's extension) is kept where it is, its value as written (spigot Q13)" {
+  sed -i.bak 's/^created_at: 2026-12-01$/created_at: 2026-12-01\nx-okf-source: "somewhere: else"\nx-okf-tags: [a, b]/' items/acme-k3q7-build-the-one.md && rm items/*.bak
+  git commit -qam x
+  run dsm record update acme-k3q7 state=done priority=1 --json
+  [ "$status" -eq 0 ]
+  grep -qx 'x-okf-source: "somewhere: else"' items/acme-k3q7-build-the-one.md
+  grep -qx 'x-okf-tags: \[a, b\]' items/acme-k3q7-build-the-one.md
+  grep -qx 'state: done' items/acme-k3q7-build-the-one.md
+  grep -qx 'priority: 1' items/acme-k3q7-build-the-one.md
+}

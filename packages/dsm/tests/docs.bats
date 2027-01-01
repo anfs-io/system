@@ -121,7 +121,7 @@ setup() {
   [[ "$output" == *$'notes/bad.md\tref\tfail\tunit_id: nope is no unit'* ]]
   [[ "$output" == *$'notes/bad.md\tref\tfail\titem_ids: acme-zzzz is no item'* ]]
   [[ "$output" == *$'notes/bad.md\tref\tfail\tdecision_ids: units/alpha.md#d9'* ]]
-  [[ "$output" == *$'notes/bad.md\tfield\twarn\tunknown field: colour'* ]]
+  [[ "$output" == *$'notes/bad.md\tfield\tfail\tunknown field: colour'* ]]
   [[ "$output" != *"x-mine"* ]]
   # a release's and a context's fields are the tool's that wrote it (2.9.2): not unknown here
   [[ "$output" != *"releases/"* ]]

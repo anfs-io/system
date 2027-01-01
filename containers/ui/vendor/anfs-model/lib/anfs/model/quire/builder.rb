@@ -315,10 +315,22 @@ module Anfs
             (schema["enum"].nil? || schema["enum"].include?(value)) && value.size >= schema.fetch("minLength", 0)
         end
 
+        # A map: its required keys, its keys declared when it is closed (a key a patternProperties
+        # pattern takes is declared, its value matched by that pattern's schema)
         def object_matches?(value, schema)
+          patterns = (schema["patternProperties"] || {}).transform_keys { Regexp.new(it) }
           value.is_a?(Hash) && (schema["required"] || []).all? { value.key?(it) } &&
-            (schema["additionalProperties"] != false || value.keys.all? { schema.fetch("properties", {}).key?(it) }) &&
-            value.all? { |k, v| matches?(v, schema.dig("properties", k)) }
+            value.all? { |k, v| entry_matches?(k, v, schema, patterns) }
+        end
+
+        def entry_matches?(key, value, schema, patterns)
+          declared = schema.fetch("properties", {})
+          return matches?(value, declared[key]) if declared.key?(key)
+
+          pattern = patterns.keys.find { key.to_s.match?(it) }
+          return matches?(value, patterns[pattern]) if pattern
+
+          schema["additionalProperties"] != false
         end
 
         # Each changed local association names a record of its kind in the record's store, one
