@@ -13,7 +13,7 @@ setup() { dsm_setup; }
 many() {
   local d="$HOME/$1" n="$2" t="$3" k kind
   mkdir -p "$d/items" "$d/.anfs"
-  printf 'prefix: tst\n' > "$d/.anfs/store.yml"
+  printf 'prefix: tst\n' > "$d/store.yml"
   for (( k = 1; k <= n; k++ )); do
     kind=plan
     (( k % 2 )) || kind=bug
@@ -28,7 +28,7 @@ many() {
 # A small source: ~/s, an item with an alias, a unit, a note, a question
 small() {
   local d="$HOME/s"
-  file s/.anfs/store.yml 'prefix: tst\n'
+  file s/store.yml 'prefix: tst\n'
   file s/items/tst-a1b2-brand-kit.md '---\ntype: item\nid: tst-a1b2\ntitle: The brand kit\nkind: plan\nstate: ready\nunit_id: brand\nname: falcon\n---\n\n# The brand kit\n\nThe logo and its backlog. Code: `_sr_cmd` and a->>b.\n'
   file s/items/tst-c3d4-backlog.md '---\ntype: item\nid: tst-c3d4\ntitle: The backlog\nkind: bug\nstate: draft\nunit_id: brand\n---\n\n# The backlog\n\nIt names tst-a1b2, the kit.\n'
   file s/units/brand.md '---\ntype: unit\nid: brand\nobjective: One brand\nstate: active\n---\n\n# brand\n\nThe kit lives here.\n'

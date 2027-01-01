@@ -126,7 +126,7 @@ call() {
 for n in $sizes; do
   [[ -f "$dir/$n/env.sh" ]] || { echo "dsmd: no store of $n items in $dir" >&2; continue; }
   docs="$dir/$n/home/syn/docs"
-  store=$(cat "$docs/.anfs/id")
+  store=$(sed -n "s/^id: *//p" "$docs/store.yml")
   # one open item for view.wim.id (the last branch's, as scale's show reads)
   one=$(git -C "$dir/$n/home/syn/code" for-each-ref refs/heads --format='%(refname:short)' | grep -- '-wip$' | tail -1)
   one="${one%-wip}"

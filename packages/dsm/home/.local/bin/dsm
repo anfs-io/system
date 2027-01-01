@@ -5,12 +5,12 @@
 #
 # A docs store is the repository a space's space.yml names in dsm.stores: {docs: <name>} (and its
 # register, dsm.stores.register), found through wsm (wsm ls, wsm repo list; the store finder,
-# ~/.local/lib/anfs/tools/dsm/stores.sh). Its own settings are its .anfs/store.yml (prefix, docs, planned,
-# priorities, format: FORMAT.md 2.6), beside .anfs/id, the repository's id, by which its index
-# ($XDG_CACHE_HOME/anfs/tools/dsm/<id>.sqlite3) is named. Its records count the commits of its space's tree
+# ~/.local/lib/anfs/tools/dsm/stores.sh). A store is a directory with store.yml at its root: its id,
+# by which its index ($XDG_CACHE_HOME/anfs/tools/dsm/<id>.sqlite3) is named, and its settings
+# (prefix, planned, priorities, glossary, format: FORMAT.md 2.6). Its records count the commits of its space's tree
 # (each repo by the nearest store up the tree; a source as a repositories entry {source: <org>/<label>}),
 # by their Dsm-Item: trailer and
-# the store's map of the commits from before dsm (.anfs/commits-map.tsv, dsm migrate). A reader
+# the store's map of the commits from before dsm (commits-map.tsv beside store.yml, dsm migrate). A reader
 # in a store reads every store above it too (its parent spaces' docs, up to the top).
 #
 #   repositories: [{url: git@github.com:you/docs}, {source: core}]
@@ -115,7 +115,7 @@ the ui serves a document's images from." \
 cli_group decision "The store's decisions: its ADRs" --default list
 cli_cmd "decision list" "The ADRs, newest first: DECISION DATE STATUS UNIT TITLE
 
-The source's ADRs (adr/, or .anfs/store.yml's docs.adr; FORMAT.md 3); the
+The source's ADRs (adr/, or store.yml's docs.adr; FORMAT.md 3); the
 units' decisions (### D<n>.) are wim decision list's. --json adds ref (its
 path), kind (adr), path, line, by, supersedes, superseded_by and justifies
 (the standards it justifies)." \
@@ -580,13 +580,13 @@ cli_cmd "store list" "The document stores: STORE SPACE KIND SOURCE REPOS
 
 Found through wsm (wsm ls, wsm repo list): the repository each space's
 space.yml names in dsm.stores (docs:, register:) is a store, named by its
-prefix (its .anfs/store.yml). KIND is docs, or register (a register that is
-no space's docs: .anfs/id, .anfs/store.yml and notices/). REPOS are the
+prefix (its store.yml). KIND is docs, or register (a register that is
+no space's docs: store.yml and notices/). REPOS are the
 repos whose commits count for its items: its space's tree (each repository
 by the nearest store up the tree), its source: entries among them. --json's up is
 the store above it (its parent space's docs), above every one up to the top;
 spaces each installed space that reads it as its docs (its own, or the nearest
-up the tree): its dir and its register; deprecated the old keys it is read from (unmigrated: no .anfs/store.yml yet,
+up the tree): its dir and its register; deprecated the old keys it is read from (unmigrated: no store.yml yet,
 dsm migrate). A store whose settings cannot be read is a warning naming it,
 and is left out; so is an id that names no repo (dsm validate). --json's
 rules are the store's rules, declared (the id and name grammars, each record
@@ -748,12 +748,11 @@ or a wsm repository id (anfs/runtime), resolved through anfs source ls and
 wsm repo list; one that names no repo is a dsm validate fail and a warning
 elsewhere.
 
-The store's own settings are its .anfs/store.yml: prefix (its items' ids and
-the store's name here), docs (its documents' homes and types), planned,
-priorities, format. Its id is .anfs/id on its default branch (wsm repo show
---new <repo>); its index is $XDG_CACHE_HOME/anfs/tools/dsm/<id>.sqlite3. A store from
-before dsm (its settings in its old file, its commits' old trailer) is read
-until dsm migrate moves it onto these; dsm validate says so.
+A store is a directory with store.yml at its root: its id (id:, 10 of a-z
+and 0-9; its index is $XDG_CACHE_HOME/anfs/tools/dsm/<id>.sqlite3) and its
+settings: prefix (the store's name here), docs, planned, priorities,
+glossary, format. A store from before format 4 (its settings and id in
+.anfs/) is read from there until dsm migrate moves it; dsm validate says so.
 
 What is found is cached ($XDG_CACHE_HOME/anfs/tools/dsm/stores.tsv), found again when
 the source lists, a space, a clone, a space.yml or a store's settings change.
@@ -787,7 +786,7 @@ resolves (dsm.stores.register, up the tree; the top's document store by default)
     stores: {docs: docs, register: register}   (register: optional)
 
 A register that is no space's document store is a store of its own when it has
-.anfs/id, .anfs/store.yml and notices/: no items or units needed, and dsm
+store.yml and notices/: no items or units needed, and dsm
 validate checks only its notices.
 
 A notice is notices/<id>.yml in it, written only by dsm notice: a title,
@@ -821,7 +820,7 @@ its name, and keeps its files; their fields are their tool's (wim's: wim
 list, wim show).
 
 Everything else is a document (format 2.1, opt-in by format: 2.1 in its
-.anfs/store.yml): typed in its front matter (type: adr, standard, guide,
+store.yml): typed in its front matter (type: adr, standard, guide,
 research, review, findings, report, note, ...), with a description (what it
 concluded), a date, a status by type, and relations (unit, items, decisions,
 supersedes) whose other side dsm derives. A review or an evaluation is an
@@ -974,7 +973,7 @@ cmd_store_list() {
       if anfs_json_on || [[ "${_ANFS_TABLE:-}" == json ]]; then
         # the store's rules (records.sh's _rec_rules): the same for every store dsm reads now
         [[ -n "$rules" ]] || { _format_lib; _rec_rules || anfs_fail 1 "the store's rules could not be read"; rules="$REPLY"; }
-        # the format its settings declare (FORMAT.md 2.6: .anfs/store.yml's format:)
+        # the format its settings declare (FORMAT.md 2.6: store.yml's format:)
         FMT_SRC="${P_SPATH[$i]}"
         _doc_declared
         for k in "${!P_SPNAME[@]}"; do

@@ -97,8 +97,7 @@ space() {
   local id="$1" prefix="$2" more="${3:-}" d="spaces/$1"
   mkdir -p "$HOME/$d"
   [[ -d "$HOME/$d/docs/.git" ]] || git init -q -b main "$HOME/$d/docs"
-  file "$d/docs/.anfs/store.yml" "prefix: $prefix\n"
-  file "$d/docs/.anfs/id" "$(printf '%s' "$id" | shasum | tr '0189' 'abcd' | cut -c1-10)\n"
+  file "$d/docs/store.yml" "id: $(printf '%s' "$id" | shasum | tr '0189' 'abcd' | cut -c1-10)\nprefix: $prefix\n"
   GIT_AUTHOR_DATE="@$(( T0 - 86400 )) +0800" GIT_COMMITTER_DATE="@$(( T0 - 86400 )) +0800" \
     git -C "$HOME/$d/docs" add -A
   GIT_AUTHOR_DATE="@$(( T0 - 86400 )) +0800" GIT_COMMITTER_DATE="@$(( T0 - 86400 )) +0800" \

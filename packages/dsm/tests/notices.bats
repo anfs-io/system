@@ -20,10 +20,9 @@ store() {
   local s="$1" p="$2" id="$3" d="spaces/$1/docs"
   shift 3
   repo "$d"
-  file "$d/.anfs/store.yml" "prefix: $p\n"
-  file "$d/.anfs/id" "$id\n"
+  file "$d/store.yml" "id: $id\nprefix: $p\n"
   file "$d/README.md" "# $s\n"
-  printf 'format: "3.1"\n' >> "$d/.anfs/store.yml"
+  printf 'format: "3.1"\n' >> "$d/store.yml"
   mkdir -p "$HOME/$d/items"
   while [[ $# -ge 2 ]]; do file "$d/$1" "$2"; shift 2; done
   git -C "$HOME/$d" add -A && git -C "$HOME/$d" commit -q -m docs

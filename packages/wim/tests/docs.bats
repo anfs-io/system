@@ -13,7 +13,7 @@ setup() {
   wim_setup
   git init -q -b main "$HOME/docs"
   file docs/README.md "# Docs\n"
-  file docs/.anfs/store.yml "format: \"3.1\"\n"
+  file docs/store.yml "format: \"3.1\"\n"
   file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\nWhat alpha is.\n\n## Decisions\n\n### D1. Files, not a database\n\n*Decided 2026-12-01 by human:person.*\n\n### D2. Plain files\n\n*Decided 2026-12-10 by human:person; supersedes D1.*\n"
   file docs/units/beta.md "---\ntype: document\nkind: unit\nid: beta\nobjective: The second\nstate: idea\n---\n\n# Beta\n\n## Decisions (with the person, 2026-11-20)\n\n1. **Beta waits.** Not before alpha.\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\n" "# One\n\nThe rules: [the standard](../standards/files.md).\n"

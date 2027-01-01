@@ -19,5 +19,5 @@ post_install() {
 }
 
 post_remove() {
-  user_message "Left in place: each document store's .anfs/store.yml and .anfs/commits-map.tsv, and \$XDG_CACHE_HOME/anfs/tools/dsm (the indexes: deleting them loses nothing)."
+  user_message "Left in place: each document store's store.yml and commits-map.tsv, and \$XDG_CACHE_HOME/anfs/tools/dsm (the indexes: deleting them loses nothing)."
 }

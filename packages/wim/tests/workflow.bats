@@ -19,7 +19,7 @@ setup() {
   export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   repo code
   git init -q -b main "$HOME/docs"
-  file docs/.anfs/store.yml 'prefix: acme\nformat: "3.1"\n'
+  file docs/store.yml 'prefix: acme\nformat: "3.1"\n'
   file docs/quire.yml 'item:
   states:
     - {name: idea, category: open}
@@ -79,7 +79,7 @@ words: words.txt
   run wim validate
   [ "$status" -eq 1 ]
   [[ "$output" == *"quire.yml: kinds: not a key of it (item, document, words)"* ]]
-  [[ "$output" == *"quire.yml: item.fields: not one of states, default_state, moves, tags"* ]]
+  [[ "$output" == *"quire.yml: item.fields.unit_id: Quire's own field: a store declares only fields Quire has not"* ]]
   [[ "$output" == *"quire.yml: item.states: idea twice"* ]]
   [[ "$output" == *'"odd"'*"a category of open, active, done, dropped"* ]]
   [[ "$output" == *"quire.yml: words: missing.txt: no such file in the store"* ]]

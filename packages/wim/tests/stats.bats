@@ -36,7 +36,7 @@ setup() {
   item acme-a2a2 draft alpha acme-a1a1 'needs: person\n'
   item acme-a3a3 ready beta
   item acme-b1b1 ready alpha
-  file docs/.anfs/id "acmestats1\n"
+  file docs/store.yml "id: acmestats1\n"
   commit_docs 2026-12-01T10:00:00Z init
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   git -C "$HOME/docs" add -A && at 2026-12-01T11:00:00Z git -C "$HOME/docs" commit -qm store

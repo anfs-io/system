@@ -42,16 +42,24 @@ _mg_commit() {
   anfs_item "$(git -C "$FMT_SRC" log -1 --format='%h %s' | cut -c1-90)" committed
 }
 
-# format: <version> written into the store's .anfs/store.yml (made when it has none)
+# format: <version> written into the store's settings (its store.yml; a store before format 4, the
+# .anfs/store.yml it has: the moves to 3.1 and 3.2 are of such stores), made when it has none
 _mgd_set_format() {
   local f="$FMT_SRC/$DSM_STORE_FILE"
+  [[ -f "$f" || ! -f "$FMT_SRC/$DSM_OLD_FILE" ]] || f="$FMT_SRC/$DSM_OLD_FILE"
   mkdir -p -- "${f%/*}" || anfs_fail 1 "cannot make $(anfs_display "${f%/*}")"
   [[ -f "$f" ]] || printf '%s\n' "$MGD_HEAD" > "$f"
   V="$1" yq -i '.format = strenv(V)' "$f" || anfs_fail 1 "cannot write $(anfs_display "$f")"
 }
 
-MGD_HEAD="# The document store's own settings (dsm, FORMAT.md 2.6), beside its .anfs/id: its items' id
-# prefix, its documents' homes and types, its planned repos, what each priority means, its format."
+# The settings file _mgd_set_format writes, relative to the store, into REPLY
+_mgd_store_rel() {
+  REPLY="$DSM_STORE_FILE"
+  [[ -f "$FMT_SRC/$REPLY" || ! -f "$FMT_SRC/$DSM_OLD_FILE" ]] || REPLY="$DSM_OLD_FILE"
+}
+
+MGD_HEAD="# The document store's id and its own settings (dsm, FORMAT.md 2.6): its prefix, its planned
+# repos, what each priority means, its glossaries, its format."
 
 # --- The command ------------------------------------------------------------------------------
 
@@ -157,10 +165,11 @@ _mg31_cmd() {
     mv -f -- "$tmp/out/$k" "$FMT_SRC/$rel" || { rm -rf -- "$tmp"; anfs_fail 1 "cannot write $(anfs_display "$FMT_SRC/$rel")"; }
   done < "$tmp/plan"
   rm -rf -- "$tmp"
-  if $MG_DRY; then anfs_item "$DSM_STORE_FILE" "would write" 'format: "3.1"'
-  else _mgd_set_format 3.1; anfs_item "$DSM_STORE_FILE" written 'format: "3.1"'
+  _mgd_store_rel
+  if $MG_DRY; then anfs_item "$REPLY" "would write" 'format: "3.1"'
+  else _mgd_set_format 3.1; anfs_item "$REPLY" written 'format: "3.1"'
   fi
-  changed+=("$DSM_STORE_FILE")
+  changed+=("$REPLY")
   if $commit && ! $MG_DRY; then
     _mg_commit "dsm migrate --to 3.1: blocked_by_ids and Waiting on ($n files)" "${changed[@]}"
   fi
@@ -210,10 +219,11 @@ _mg32_cmd() {
     anfs_item "$p" written "type: document, kind: ${D_TYPE[$p]}"
   done
   rm -rf -- "$tmp"
-  if $MG_DRY; then anfs_item "$DSM_STORE_FILE" "would write" 'format: "3.2"'
-  else _mgd_set_format 3.2; anfs_item "$DSM_STORE_FILE" written 'format: "3.2"'
+  _mgd_store_rel
+  if $MG_DRY; then anfs_item "$REPLY" "would write" 'format: "3.2"'
+  else _mgd_set_format 3.2; anfs_item "$REPLY" written 'format: "3.2"'
   fi
-  changed+=("$DSM_STORE_FILE")
+  changed+=("$REPLY")
   if $commit && ! $MG_DRY; then
     _mg_commit "dsm migrate --to 3.2: documents are Quire's (type: document, kind) ($n files)" "${changed[@]}"
   fi
@@ -558,10 +568,11 @@ _mg33_cmd() {
   for f in "${all[@]}"; do rm -f -- "$f.mg33"; done
   rm -rf -- "$tmp"
   (( left == 0 )) || anfs_note "$left decision(s) at no line of theirs the units' tool gave: no id given them"
-  if $MG_DRY; then anfs_item "$DSM_STORE_FILE" "would write" 'format: "3.3"'
-  else _mgd_set_format 3.3; anfs_item "$DSM_STORE_FILE" written 'format: "3.3"'
+  _mgd_store_rel
+  if $MG_DRY; then anfs_item "$REPLY" "would write" 'format: "3.3"'
+  else _mgd_set_format 3.3; anfs_item "$REPLY" written 'format: "3.3"'
   fi
-  changed+=("$DSM_STORE_FILE")
+  changed+=("$REPLY")
   if $commit && ! $MG_DRY; then
     # the moves are staged (git mv); the rest added where it is now (a moved path is gone), then
     # the commit of what is staged (the source was clean)

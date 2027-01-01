@@ -37,7 +37,7 @@ install_space() {
 }
 clone_docs() {
   repo .local/share/anfs/organizations/org/spaces/tech/docs
-  file .local/share/anfs/organizations/org/spaces/tech/docs/.anfs/store.yml 'prefix: tech\n'
+  file .local/share/anfs/organizations/org/spaces/tech/docs/store.yml 'prefix: tech\n'
 }
 
 @test "a space not installed when the cache was made: once installed and its store cloned, store list has it, the cache found again once" {
@@ -91,14 +91,14 @@ clone_docs() {
   [ "$(jf "$output" 'map(.store + " " + .space) | join(",")')" = "tech org/tech" ]
 }
 
-@test "a store cloned without its settings: listed, and its .anfs/store.yml read once written" {
+@test "a store cloned without its settings: listed, and its store.yml read once written" {
   install_space
   repo .local/share/anfs/organizations/org/spaces/tech/docs
   wsm_says installed "$SH/org/spaces/tech/docs"
   run dsm store list --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" 'map(.space) | join(",")')" = org/tech ]
-  file .local/share/anfs/organizations/org/spaces/tech/docs/.anfs/store.yml 'prefix: tech\n'
+  file .local/share/anfs/organizations/org/spaces/tech/docs/store.yml 'prefix: tech\n'
   run dsm store list --json
   [ "$(jf "$output" 'map(.store + " " + .space) | join(",")')" = "tech org/tech" ]
 }
@@ -115,18 +115,16 @@ two_repos() {
     {repository: "org/tech/docs", status: "clean", space: "org/tech", path: "docs", dir: ($d + "/docs"), role: "code", name: "docs", source: null}]' > "$STUB/wsm.json"
 }
 
-# The store named in the source's file (the link's target), docs given its .anfs/id and store.yml,
-# committed
+# The store named in the source's file (the link's target), docs given its store.yml (its id in
+# it), committed
 add_store() {
   local d="$SH/org/spaces/tech/docs"
   printf 'repositories: []\ndsm: {stores: {docs: docs}}\n' > "$SRCFILE"
-  mkdir -p "$d/.anfs"
-  printf 'prefix: tech\n' > "$d/.anfs/store.yml"
-  printf 'abcdefghij\n' > "$d/.anfs/id"
-  git -C "$d" add .anfs && git -C "$d" commit -q -m store
+  printf 'id: abcdefghij\nprefix: tech\n' > "$d/store.yml"
+  git -C "$d" add store.yml && git -C "$d" commit -q -m store
 }
 
-@test "a store added to a linked space.yml, its docs given .anfs/id and store.yml: store list has it (8bc08eea)" {
+@test "a store added to a linked space.yml, its docs given store.yml: store list has it (8bc08eea)" {
   two_repos
   run dsm store list --json
   [ "$status" -eq 0 ]
@@ -158,12 +156,11 @@ add_store() {
   [ "$(jf "$output" 'map(.store + " " + .space) | join(",")')" = "tech org/tech" ]
 }
 
-@test "a register's .anfs/id written last: once there, it is a store (8bc08eea)" {
+@test "a register's store.yml written last: once there, it is a store (8bc08eea)" {
   two_repos
   local r="$SH/org/spaces/tech/reg"
   repo .local/share/anfs/organizations/org/spaces/tech/reg
-  mkdir -p "$r/.anfs" "$r/notices"
-  printf 'prefix: reg\n' > "$r/.anfs/store.yml"
+  mkdir -p "$r/notices"
   : > "$r/notices/.keep"
   git -C "$r" add -A && git -C "$r" commit -qm reg
   jq --arg d "$r" '. + [{repository: "org/tech/reg", status: "clean", space: "org/tech", path: "reg", dir: $d, role: "code", name: "reg", source: null}]' \
@@ -172,8 +169,8 @@ add_store() {
   run dsm store list --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" 'map(.store) | join(",")')" = "" ]
-  printf 'regid00001\n' > "$r/.anfs/id"
-  git -C "$r" add .anfs/id && git -C "$r" commit -q -m id
+  printf 'id: regid00001\nprefix: reg\n' > "$r/store.yml"
+  git -C "$r" add store.yml && git -C "$r" commit -q -m store
   run dsm store list --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" 'map(.store + " " + .kind) | join(",")')" = "reg register" ]

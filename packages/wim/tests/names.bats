@@ -18,7 +18,7 @@ setup() {
   export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   repo code
   git init -q -b main "$HOME/docs"
-  file docs/.anfs/store.yml 'prefix: acme\nformat: "3.1"\n'
+  file docs/store.yml 'prefix: acme\nformat: "3.1"\n'
   file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\ncreated_at: 2026-12-01\n" "# One\n"
   item acme-d0n1-old-heron "id: acme-d0n1\ntitle: Old heron\nkind: idea\nstate: done\nname: heron\nclosed_at: \"2026-12-02T09:00:00+00:00\"\n" "# Old heron\n"
@@ -179,7 +179,7 @@ setup() {
 }
 
 @test "a store below format 3 (aliases, the old names): wim refuses it (no dsm moves it: anfs-89xei)" {
-  printf 'prefix: acme\nformat: "2.6"\n' > .anfs/store.yml
+  printf 'prefix: acme\nformat: "2.6"\n' > store.yml
   git commit -qam "format 2.6"
   local c
   for c in list "show falcon" validate "list --kind unit"; do
@@ -191,7 +191,7 @@ setup() {
 }
 
 @test "a store at format 3 (after_ids, Blocked by): wim refuses it, naming dsm migrate --to 3.1" {
-  printf 'prefix: acme\nformat: "3"\n' > .anfs/store.yml
+  printf 'prefix: acme\nformat: "3"\n' > store.yml
   git commit -qam "format 3"
   local c
   for c in list "show falcon" validate; do

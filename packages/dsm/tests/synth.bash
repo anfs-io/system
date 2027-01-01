@@ -47,14 +47,12 @@ synth_store() {
     split("done done done done done done done done done done done ready ready ready ready draft draft draft draft dropped", ST, " ")
     split("task task task plan plan bug idea", KD, " ")
     U = int(N / 18); if (U < 3) U = 3
-    system("mkdir -p " D "/items " D "/units " D "/notes " D "/adr " D "/.anfs")
+    system("mkdir -p " D "/items " D "/units " D "/notes " D "/adr")
     # the store: its settings, its glossary
-    printf "prefix: syn\nformat: \"3.1\"\nglossary:\n  vocabulary: info\n" > (D "/.anfs/store.yml")
-    printf "syn0store1\n" > (D "/.anfs/id")
+    printf "id: syn0store1\nprefix: syn\nformat: \"3.1\"\nglossary:\n  vocabulary: info\n" > (D "/store.yml")
     printf "---\ntype: document\nkind: glossary\ntitle: Glossary\ndescription: The words of the synthetic store\n---\n\n# Glossary\n\n## Words\n\n### store\n\nWhere the items are.\n\n- Avoid: repository of docs, the backlog database\n\n### unit\n\nA part of the work.\n\n- Avoid: epic, workstream\n" > (D "/GLOSSARY.md")
-    close(D "/.anfs/store.yml"); close(D "/.anfs/id"); close(D "/GLOSSARY.md")
-    ops = "M 100644 :" blob("prefix: syn\nformat: \"3.1\"\nglossary:\n  vocabulary: info\n") " .anfs/store.yml\n"
-    ops = ops "M 100644 :" blob("syn0store1\n") " .anfs/id\n"
+    close(D "/store.yml"); close(D "/GLOSSARY.md")
+    ops = "M 100644 :" blob("id: syn0store1\nprefix: syn\nformat: \"3.1\"\nglossary:\n  vocabulary: info\n") " store.yml\n"
     commit(DS, "the store", ops)
     for (u = 1; u <= U; u++) {
       f = D "/units/u" u ".md"

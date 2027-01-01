@@ -14,7 +14,7 @@ item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 setup() {
   wim_setup
   git init -q -b main "$HOME/docs"
-  file docs/.anfs/store.yml 'prefix: acme\nformat: "3.1"\n'
+  file docs/store.yml 'prefix: acme\nformat: "3.1"\n'
   file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\ncreated_at: 2026-12-01\n" "# One\n"
   item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: bug\nstate: draft\nunit_id: alpha\nname: heron\nblocked_by_ids: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"

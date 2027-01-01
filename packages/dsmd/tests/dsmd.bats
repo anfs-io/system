@@ -225,8 +225,8 @@ bus() {
 # bench/scale's shape (<n>/env.sh, <n>/home/syn/docs, <n>/home/syn/code)
 bench_store() {
   local d="$T/fx/$1"
-  mkdir -p "$d/home/syn/docs/.anfs" "$d/home/.local/state"
-  printf 'syn0store1\n' > "$d/home/syn/docs/.anfs/id"
+  mkdir -p "$d/home/syn/docs" "$d/home/.local/state"
+  printf 'id: syn0store1\n' > "$d/home/syn/docs/store.yml"
   git init -q -b main "$d/home/syn/code"
   git -C "$d/home/syn/code" -c user.name=t -c user.email=t@example.com commit -q --allow-empty -m init
   git -C "$d/home/syn/code" branch syn-ab12-wip

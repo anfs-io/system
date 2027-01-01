@@ -48,19 +48,23 @@ _DSM_HOT="${_DSM_HOT:-false}"
 # or view; no such store (none here, none of that name, its clone not here)
 EX_NOTFOUND="$ANFS_EX_NOTFOUND" EX_NOSTORE="$ANFS_EX_NOSTORE"
 
-# The store's own files (FORMAT.md 2.6): its settings beside .anfs/id, and the map of its items'
-# commits from before dsm (dsm migrate: a line per commit and item, <sha> TAB <ref>)
-DSM_STORE_FILE=.anfs/store.yml
-DSM_MAP_FILE=.anfs/commits-map.tsv
+# The store's own files (FORMAT.md 1, 2.6; spigot, 43zj1tmiuo): store.yml at its root, its id and
+# every setting (what makes a directory a store: a child store is any directory below with one),
+# and beside it the map of its items' commits from before dsm (a line per commit and item, <sha>
+# TAB <ref>)
+DSM_STORE_FILE=store.yml
+DSM_MAP_FILE=commits-map.tsv
 # The trailer that names a commit's item (FORMAT.md 7), and the reader of a message's trailers
 # (every trailer paragraph, not only git's last: trailers.awk)
 DSM_TRAILER=Dsm-Item
 DSM_TRAILERS_AWK="${BASH_SOURCE[0]%/*}/trailers.awk"
-# The names a store had before dsm (anfs-rp3dk Q7: every store has moved off them, and dsm migrate
-# no longer does it): its settings file, read until a store has .anfs/store.yml, and the tool its
-# README's format line was named for (the 2.1 documents' freeze reads its history). The one place
-# they are named
-DSM_OLD_FILE=chorus.yml
+# The files of a store before format 4 (spigot): its settings and its id in .anfs/, read only to
+# migrate it (dsm migrate --to 4, and the moves before it) and to say it is not migrated; the map
+# of its commits beside them. And the tool its README's format line was named for before dsm (the
+# 2.1 documents' freeze reads its history). The one place they are named
+DSM_OLD_FILE=.anfs/store.yml
+DSM_OLD_ID_FILE=.anfs/id
+DSM_OLD_MAP_FILE=.anfs/commits-map.tsv
 DSM_OLD_TOOL=chorus
 
 fail() { anfs_fail "$@"; }

@@ -61,8 +61,7 @@ setup() {
   [ "$(git diff --name-only "$before..HEAD" | sort | paste -sd' ' -)" = ".anfs/store.yml items/acme-k3q7-build-the-one.md units/alpha.md" ]
   [ "$(yq -r '.format' .anfs/store.yml)" = 3.1 ]
   # then every command reads it, by the new names
-  run dsm validate
-  [ "$status" -eq 0 ]
+  old_validate
   [ "$(dsm show acme-k3q7 --json | jq -r '.fields.blocked_by_ids | join(" ")')" = acme-x9z2 ]
 }
 

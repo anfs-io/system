@@ -83,14 +83,14 @@ _fmt_address() {
 _fmt_has_dir() { [[ -n "$1" && -d "$FMT_SRC/$1" ]]; }
 
 # 0 when the source is a register only (anfs-4ysxi): the store finder found it as one, or it has
-# notices/ and .anfs/store.yml and neither the items' nor the units' directory (as declared)
+# notices/ and store.yml and neither the items' nor the units' directory (as declared)
 _fmt_register_only() {
   if [[ -n "${FMT_PI:-}" ]]; then [[ "${P_STYPE[$FMT_PI]:-}" == register ]]; return; fi
   _rec_types
   [[ -d "$FMT_SRC/notices" && -f "$FMT_SRC/$DSM_STORE_FILE" ]] && ! _fmt_has_dir "$REC_IDIR" && ! _fmt_has_dir "$REC_UDIR"
 }
 
-# 0 when the source is a docs store (its .anfs/store.yml, the store's marker; else the items' or
+# 0 when the source is a docs store (its store.yml, the store's marker; else the items' or
 # the units' directory, as declared; or it is a register only) of format 3.1; else a failure
 # naming the way on: a store that declares an earlier format is refused, its migration named (dsm
 # migrate --to 3.1 alone reads it: _DSM_MIGRATING)
@@ -805,8 +805,8 @@ _fmt_config() {
     end' <<< "$json" 2>/dev/null)
 }
 
-# The store's settings file, relative to FMT_SRC, into REPLY: .anfs/store.yml, else (a store not
-# migrated yet) the old one; 1 and "" when it has neither
+# The store's settings file, relative to FMT_SRC, into REPLY: store.yml, else (a store not migrated
+# yet, before format 4) the old one in .anfs/; 1 and "" when it has neither
 _fmt_store_file() {
   REPLY="$DSM_STORE_FILE"
   [[ -f "$FMT_SRC/$REPLY" ]] && return 0
@@ -883,9 +883,10 @@ _fmt_url_only() {
 # The store's definition (FORMAT.md 2.6), [lint: project]: its settings unreadable or wrong (the
 # store is skipped); each id of its repos that resolves to no repo here, an error naming it (a
 # source's id anfs does not know, a wsm repository wsm does not, a path); one not cloned here, a
-# warning. A store not migrated yet (no .anfs/store.yml: its progress is not read), [lint:
-# migrate]: an error naming dsm migrate. A store with no id (.anfs/id), and the old keys its
-# settings still have: warnings saying what to do. Settings in a repo anfs does not list: a warning
+# warning. A store not migrated yet (no store.yml: its settings and id still in .anfs/, before
+# format 4), [lint: migrate]: an error naming dsm migrate. A store with no id (store.yml's id:),
+# and the old keys its settings still have: warnings saying what to do. Settings in a repo anfs
+# does not list: a warning
 _fmt_lint_project() {
   local i pidx="" u sev id why ln d f
   _fmt_store_file || true
@@ -905,7 +906,7 @@ _fmt_lint_project() {
   # where an old key is, its line
   _fmt_lint_key_line() { ln=$(grep -n -m1 -E "^$1:" "$FMT_SRC/$f" 2>/dev/null) && ln="${ln%%:*}" || ln=0; }
   if [[ ! -f "$FMT_SRC/$DSM_STORE_FILE" ]] && [[ " ${P_DEP[$pidx]} " == *" unmigrated "* ]]; then
-    _lint "$f" 0 migrate error "the store is not migrated to dsm: its settings are $f, not $DSM_STORE_FILE, and its records' progress is not read (its settings go to $DSM_STORE_FILE: FORMAT.md 2.6)"
+    _lint "$f" 0 migrate error "the store is not migrated: its settings are $f, not $DSM_STORE_FILE at its root (format 4, FORMAT.md 2.6): dsm migrate --to 4 --commit"
   fi
   # the old keys its settings still have (dsm migrate takes them out)
   for d in ${P_DEP[$pidx]}; do
@@ -917,7 +918,7 @@ _fmt_lint_project() {
     esac
   done
   [[ -n "${P_STORE[$pidx]}" ]] ||
-    _lint .anfs/id 0 project warning "the store has no id: wsm repo show --new ${P_SID[$pidx]}, then commit .anfs/id (its index is named by it)"
+    _lint "$f" 0 project warning "the store has no id: its $DSM_STORE_FILE's id:, 10 of a-z and 0-9 (its index and its references across stores are named by it)"
   [[ "${P_STATUS[$pidx]}" == ok ]] || _lint "$f" 0 project error "${P_STATUS[$pidx]}: the store is skipped"
   [[ -n "${P_UNRES[$pidx]}" ]] || return 0
   local sf="$f"

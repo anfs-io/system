@@ -6,10 +6,10 @@
 # name as `wsm repo list --json` gives it; anfs-pvkbg), read through wsm ls --json's sections. A
 # space with none reads its parent's, up the tree; `dsm.stores.register` likewise (absent: the
 # parent's; at the top, the top's docs). The repository `dsm.stores.register` names is a store of its
-# own when it is no space's docs (a register only, anfs-4ysxi): it has .anfs/id, .anfs/store.yml
-# and notices/, no items needed. The store's own settings are its .anfs/store.yml (FORMAT.md
-# 2.6): `prefix`, `planned`, `priorities`, `docs`. Its id is the repository's (lib/anfs/repo.sh's
-# anfs_repo_id: .anfs/id).
+# own when it is no space's docs (a register only, anfs-4ysxi): it has store.yml and notices/, no
+# items needed. A store is a directory with store.yml at its root (FORMAT.md 1, 2.6; spigot,
+# 43zj1tmiuo): its id (`id:`, which names its index and its references across stores) and every
+# setting, `prefix`, `planned`, `priorities`, `docs`, `glossary`, `format`.
 #
 # The store's repos (whose commits count for its items: _fmt_progress, the index) are its tree:
 # every repository of the spaces that resolve their docs to it, but the stores themselves. A
@@ -17,9 +17,9 @@
 # (wsm's, anfs-mtsyn: the source's clone, linked into the space), counted from the source's own
 # directory even where the link is not made.
 #
-# A store not migrated yet (no .anfs/store.yml) is read from its old settings file (DSM_OLD_FILE),
-# and dsm validate says it is not migrated; that file's old keys (name:, repos:) are read by
-# nothing (dsm validate says so).
+# A store not migrated yet (no store.yml: a store before format 4, its settings and id in .anfs/)
+# is read from its old files (DSM_OLD_FILE, DSM_OLD_ID_FILE) only for dsm migrate, and dsm validate
+# says it is not migrated; old keys (name:, repos:) are read by nothing (dsm validate says so).
 #
 # A repo a store names is an id, never a path: a source's (`anfs/kernel`; an organisation's
 # default source `<org>/anfs`, or `<org>`), a wsm repository id (`anfs/runtime`) or
@@ -41,20 +41,18 @@
 # check's and brief's path while the cache is fresh. Needs core's anfs_canon_reply, dsm.sh's (
 # _common_of, _name_ok, _expand, ...), yq and jq. The bash floor.
 
-# The store's own settings file, beside its .anfs/id (FORMAT.md 2.6; dsm.sh's DSM_STORE_FILE)
+# The store's own settings file, its id in it (FORMAT.md 2.6; dsm.sh's DSM_STORE_FILE)
 PJ_FILE="$DSM_STORE_FILE"
+# A store's id: 10 of a-z and 0-9 (wsm's repositories' and spaces' shape; what names its index)
+PJ_SID_RE='^[a-z0-9]{10}$'
+
 
 declare -gA PJ_DIR=() PJ_ID_OF=() PJ_KNOWN=() PJ_SPACE=() PJ_NAME=() PJ_PATH=() PJ_SPDIR=() PJ_DOCS_OF=() PJ_REG_OF=()
 declare -gA PJ_PARENT=() PJ_STORE_OF=() PJ_SPFILE=() PJ_BYNAME=() PJ_REG_FROM=()
 declare -ga PJ_SRC=() PJ_WSM=() PJ_WATCH=() PJ_SPACE_LINES=()
 _PJ_LISTED=false _PJ_ROLES=false PJ_SH=""
-# The repository id of a docs store (lib/anfs/repo.sh, anfs 0.46.0): an older core has none
 # Each space's stores up the tree: lib/anfs/layers.sh (_pj_cascade)
 declare -F anfs_layers_reset >/dev/null || source "$_ANFS_LIB_DIR/layers.sh"
-if ! declare -F anfs_repo_id >/dev/null && [[ -f "$_ANFS_LIB_DIR/repo.sh" ]]; then
-  # shellcheck source=/dev/null
-  source "$_ANFS_LIB_DIR/repo.sh"
-fi
 
 # The repositories anfs knows here (see the header). Each list's failure is a warning (outside
 # check and brief) and that list is empty: a store naming its ids has them unresolved
@@ -273,6 +271,9 @@ _pj_cascade() {
   done
 }
 
+# Field <n> (1-based) of a cache line (US-joined), on stdout
+_pj_field() { local IFS="$US" f; read -ra f <<< "$1"; printf '%s' "${f[$(( $2 - 1 ))]:-}"; }
+
 # A JSON string for <text>, quotes included, into REPLY (no fork)
 _pj_json() {
   local s="${1//\\/\\\\}"
@@ -353,7 +354,7 @@ _pj_label() {
 # ("unmigrated": read from DSM_OLD_FILE)
 _pj_line() {
   local file="$1" sid="$2" sdir="$3" mode="${4:-store}" json='{}' name="" status="" prefix="" scanon scommon=""
-  local kind id rest space="" spfile="" hasrepos=false store="" dep=""
+  local kind id rest space="" spfile="" hasrepos=false store="" dep="" sidv=""
   local -a ids=() inames=() rpaths=() rcanon=() rcommon=() unres=() kept=() away=()
   local -A intree=()
   anfs_canon_reply "$sdir"; scanon="$REPLY"
@@ -368,6 +369,7 @@ _pj_line() {
     else
       ("N\t" + (if (.name|t) == "string" then .name elif .name == null then "" else "!" end)),
       ("P\t" + (if (.prefix|t) == "string" then .prefix elif .prefix == null then "" else "!" end)),
+      ("I\t" + (if (.id|t) == "string" then .id elif .id == null then "" else "!" end)),
       (if .repos == null then empty else "K\t" end)
     end'
   while IFS=$'\t' read -r kind rest; do
@@ -375,6 +377,7 @@ _pj_line() {
       E) status="$rest" ;;
       N) name="$rest" ;;
       P) prefix="$rest" ;;
+      I) sidv="$rest" ;;
       K) hasrepos=true ;;
     esac
   done < <(jq -r "$prog" <<< "$json" 2>/dev/null)
@@ -400,8 +403,13 @@ _pj_line() {
   if [[ -n "$prefix" && "$prefix" != "!" ]]; then name="$prefix"
   elif [[ -z "$name" || "$name" == "!" ]]; then _pj_label "${space:-$sid}"; name="${REPLY:-${sid//\//-}}"
   fi
-  # the store's id: the repository's (lib/anfs/repo.sh), "" when it has none (dsm validate says so)
-  if declare -F anfs_repo_id >/dev/null && anfs_repo_id "$sdir"; then store="$REPLY"; fi
+  # the store's id: its store.yml's id:; a store not migrated yet, its .anfs/id (dsm migrate's); ""
+  # when it has none or it is not one (dsm validate says so)
+  if [[ ! -f "$sdir/$PJ_FILE" && -f "$sdir/$DSM_OLD_ID_FILE" ]]; then
+    sidv=""; { IFS= read -r sidv < "$sdir/$DSM_OLD_ID_FILE"; } 2>/dev/null || true
+    sidv="${sidv//[[:space:]]/}"
+  fi
+  [[ ! "$sidv" =~ $PJ_SID_RE ]] || store="$sidv"
   for id in "${ids[@]}"; do
     if [[ -n "${intree[$id]:-}" && -z "${PJ_DIR[$id]:-}" ]]; then
       [[ "${PJ_KNOWN[$id]:-}" != wsm ]] || away+=("${PJ_SPACE[$id]}/${PJ_NAME[$id]}")
@@ -433,8 +441,8 @@ _pj_line() {
 }
 
 # The cache's content (see the header): every space's docs store cloned here is a store, and every
-# register that is no space's docs but has .anfs/id, .anfs/store.yml and notices/ (a register
-# only). Two of one label: the second is skipped, naming the first
+# register that is no space's docs but has store.yml and notices/ (a register only). Two of one
+# label: the second is skipped, naming the first
 _pj_discover() {
   local id dir f line name w mode
   local -a found=() cands=()
@@ -449,9 +457,9 @@ _pj_discover() {
   for id in "${!regs[@]}"; do
     dir="${PJ_DIR[$id]:-}"
     [[ -z "${PJ_STORE_OF[$id]:-}" && -n "$dir" ]] || continue
-    # what makes it a store, each watched: its id, its settings and notices/
-    PJ_WATCH+=("$dir/.anfs/id" "$dir/$PJ_FILE" "$dir/notices")
-    [[ -f "$dir/.anfs/id" && -f "$dir/$PJ_FILE" && -d "$dir/notices" ]] && cands+=("register$US$id")
+    # what makes it a store, each watched: its store.yml and notices/
+    PJ_WATCH+=("$dir/$PJ_FILE" "$dir/notices")
+    [[ -f "$dir/$PJ_FILE" && -d "$dir/notices" ]] && cands+=("register$US$id")
   done
   for w in "${cands[@]}"; do
     mode="${w%%"$US"*}" id="${w#*"$US"}"
@@ -459,20 +467,16 @@ _pj_discover() {
     [[ -n "$dir" ]] || continue
     anfs_canon_reply "$dir"
     [[ -z "${seen_dir[$REPLY]:-}" ]] || continue
-    # its settings: .anfs/store.yml, else (not migrated yet) the old file
+    # its settings: store.yml, else (not migrated yet: before format 4) the old file
     f="$dir/$PJ_FILE"
     [[ "$mode" == register || -f "$f" || ! -f "$dir/$DSM_OLD_FILE" ]] || f="$dir/$DSM_OLD_FILE"
     seen_dir[$REPLY]=1
-    PJ_WATCH+=("$dir/$PJ_FILE" "$dir/$DSM_OLD_FILE" "$dir/.anfs/id")
-    # an id written and not committed yet: found again at the repo's next commit (its index)
-    if [[ -f "$dir/.anfs/id" ]] && declare -F anfs_repo_id >/dev/null && ! anfs_repo_id "$dir"; then
-      _common_of "$dir" && PJ_WATCH+=("$REPLY/index")
-    fi
+    PJ_WATCH+=("$dir/$PJ_FILE" "$dir/$DSM_OLD_FILE" "$dir/$DSM_OLD_ID_FILE")
     line=$(_pj_line "$f" "$id" "$dir" "$mode")
     name="${line%%"$US"*}"
     # a docs store whose prefix another store has (anfs-ivt4w: its bare ids are ambiguous, and
     # qualified by its id): named <prefix>.<space> ("/" made "."), its prefix kept
-    if [[ -n "${names[$name]:-}" && "$mode" == store && -n "${PJ_SPACE[$id]:-}" && -f "$dir/.anfs/id" ]]; then
+    if [[ -n "${names[$name]:-}" && "$mode" == store && -n "${PJ_SPACE[$id]:-}" && -n "$(_pj_field "$line" 16)" ]]; then
       local alt="$name.${PJ_SPACE[$id]//\//.}"
       if [[ -z "${names[$alt]:-}" ]]; then name="$alt" line="$alt$US${line#*"$US"}"; fi
     fi

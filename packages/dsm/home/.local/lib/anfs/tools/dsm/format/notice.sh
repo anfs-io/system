@@ -242,7 +242,7 @@ _nt_register() {
     [[ "${P_STATUS[$i]}" == ok && "${P_SID[$i]}" == "$repo" ]] || continue
     NT_RI="$i"; break
   done
-  [[ -n "$NT_RI" ]] || anfs_fail_next 1 "dsm store list" "the register of $s is $repo: not a store dsm reads here (cloned, with .anfs/id, $DSM_STORE_FILE and notices/)"
+  [[ -n "$NT_RI" ]] || anfs_fail_next 1 "dsm store list" "the register of $s is $repo: not a store dsm reads here (cloned, with $DSM_STORE_FILE and notices/)"
   NT_REPO="$repo" NT_RFROM="$from"
   FMT_SRC="${P_SCANON[$NT_RI]}" FMT_PI="$NT_RI"
 }

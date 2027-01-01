@@ -31,8 +31,7 @@ setup() {
 }
 
 @test "a 3.2 store: a unit named before units had ids is read by its name, a warning naming the migration" {
-  run dsm validate --strict
-  [ "$status" -eq 0 ]
+  old_validate --strict
   run dsm validate -a
   [[ "$output" == *$'units/alpha.md\tid\tok\talpha: a unit named before units had ids'*"dsm migrate --to 3.3"* ]]
   # at 3.3 it is an error
@@ -95,8 +94,7 @@ setup() {
   [ "$status" -eq 0 ] && [ "$(jf "$output" .id)" = acme-k3q7 ]
   # the units' tool gives the parts' ids now (wim list --kind decision's part_id)
   printf '[{"id":"D2","ref":"units/u000000001-alpha.md#d2","path":"units/u000000001-alpha.md","line":20,"part_id":"p000000001"},{"id":"D1","ref":"units/u000000001-alpha.md#d1","path":"units/u000000001-alpha.md","line":14,"part_id":"p000000002"},{"id":"D1","ref":"units/u000000002-beta.md#d1","path":"units/u000000002-beta.md","line":14,"part_id":"p000000003"}]\n' > "$_DSM_DECISIONS"
-  run dsm validate
-  [ "$status" -eq 0 ]
+  old_validate
   [[ "$output" != *"before units had ids"* ]]
   [[ "$output" != *$'\tfail\t'* ]]
   run dsm migrate --to 3.3

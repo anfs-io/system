@@ -83,7 +83,7 @@ IDX_EV_CURSOR0='{"v":1,"files":{},"last":"","at":"1970-01-01T00:00:00Z"}'
 # --- Where, and whether -----------------------------------------------------------------------
 
 # 0 when FMT_SRC can be indexed: the source is the top of a git work tree. IDX_DB: its database: <store id>.sqlite3 for a docs store's own clone (its
-# repository's id, .anfs/id: anfs-49apq), <label>.sqlite3 for one with no id yet, else
+# store.yml's id: anfs-49apq, spigot), <label>.sqlite3 for one with no id yet, else
 # <directory>-<hash of its path>.sqlite3 (a worktree of it, a source no store has)
 _idx_usable() {
   local name top base

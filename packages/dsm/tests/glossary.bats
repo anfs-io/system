@@ -15,7 +15,7 @@ setup() {
   dsm_setup
   git init -q -b main "$HOME/docs"
   file docs/README.md "# Docs\n"
-  file docs/.anfs/store.yml "format: \"3.1\"\n"
+  file docs/store.yml "format: \"3.1\"\n"
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Decisions\n\n### D1. The words\n\n*Decided 2026-12-01 by human:person.*\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\n" "# One\n\nThe words.\n"
   item acme-d0n3-old "id: acme-d0n3\ntitle: Old\nkind: plan\nstate: done\nunit_id: alpha\n" "# Old\n\nThe Resource hub was here.\n"
@@ -93,7 +93,7 @@ setup() {
 
 @test "validate vocabulary: glossary.vocabulary info is an ok row (on a terminal with -a), never an exit; off reads nothing; a wrong value is a fail" {
   item acme-n3w0-new "id: acme-n3w0\ntitle: New\nkind: idea\nstate: draft\nname: heron\n" "# New\n\nOpen the resource hub.\n"
-  printf 'glossary:\n  vocabulary: info\n' >> .anfs/store.yml
+  printf 'glossary:\n  vocabulary: info\n' >> store.yml
   run dsm validate --strict
   [ "$status" -eq 0 ]
   [[ "$output" == *"clean"* ]]
@@ -104,11 +104,11 @@ setup() {
   [[ "$output" != *"resource hub"* && "$output" == *"dsm validate: 3 ok"* ]]
   run env _ANFS_TABLE=aligned "$DSM" validate -a
   [[ "$output" == *"resource hub"* ]]
-  sed -i.bak 's/vocabulary: info/vocabulary: off/' .anfs/store.yml && rm -f .anfs/store.yml.bak
+  sed -i.bak 's/vocabulary: info/vocabulary: off/' store.yml && rm -f store.yml.bak
   run dsm validate
   [ "$status" -eq 0 ]
   [[ "$output" != *"info"* ]]
-  sed -i.bak 's/vocabulary: off/vocabulary: loud/' .anfs/store.yml && rm -f .anfs/store.yml.bak
+  sed -i.bak 's/vocabulary: off/vocabulary: loud/' store.yml && rm -f store.yml.bak
   run dsm validate
   [ "$status" -eq 1 ]
   [[ "$output" == *"glossary: vocabulary: warning, info or off"* ]]
@@ -121,7 +121,7 @@ setup() {
   printf '\n### Help\n\nAgain.\n' >> GLOSSARY.md
   run dsm validate
   [[ "$output" != *"a term of"* ]]
-  printf 'glossary:\n  consumers: guide/words.md\n' >> .anfs/store.yml
+  printf 'glossary:\n  consumers: guide/words.md\n' >> store.yml
   run dsm validate
   [ "$status" -eq 1 ]
   [[ "$output" == *$'~/kernel/guide/words.md\tglossary\tfail\tHelp is a term of GLOSSARY.md too'* ]]

@@ -181,14 +181,14 @@ repo_id() {
 # directory is the one above it), the space's space.yml naming it (dsm: {stores: {docs: <its path>}})
 # and the repos, each path a repo the stubs know (made a source when none): a source is one of the
 # space's repositories, {source: <id>} (anfs-mtsyn), the stub wsm listing it as wsm does (the
-# space's <id>, source: <id>, not linked: no dir), the store's .anfs/store.yml its prefix (default
+# space's <id>, source: <id>, not linked: no dir), the store's store.yml its id and prefix (default
 # the name, its label)
 project() {
   local name="$1" y sp p out sid space path spdir st
   y=$(printf '%b' "$2")
   sp=$(yq -r '.source.path // ""' <<< "$y")
   sp="${sp/#\~/$HOME}"
-  mkdir -p "$sp/.anfs"
+  mkdir -p "$sp"
   sid=$(jq -r --arg d "$sp" 'map(select(.dir == $d)) | .[0].repository // empty' "$STUB/wsm.json")
   if [[ -z "$sid" ]]; then
     sid="$name/${sp##*/}"
@@ -197,17 +197,30 @@ project() {
   space=$(jq -r --arg r "$sid" 'map(select(.repository == $r)) | .[0].space' "$STUB/wsm.json")
   path=$(jq -r --arg r "$sid" 'map(select(.repository == $r)) | .[0].path' "$STUB/wsm.json")
   spdir="${sp%/"$path"}"
-  out="prefix: $(yq -r ".prefix // \"$name\"" <<< "$y")"$'\n'
-  # what the test wrote there before (format:, docs:) kept
-  [[ ! -f "$sp/.anfs/store.yml" ]] || out+="$(grep -v '^prefix:' "$sp/.anfs/store.yml" || true)"
-  printf '%s\n' "${out%$'\n'}" > "$sp/.anfs/store.yml"
-  # its id (.anfs/id, read from its default branch): committed where the store is a git clone
-  if [[ ! -f "$sp/.anfs/id" ]]; then
-    printf '%s\n' "$(printf '%s' "$name" | shasum | tr '0189' 'abcd' | cut -c1-10)" > "$sp/.anfs/id"
-    if git -C "$sp" rev-parse -q --verify HEAD >/dev/null 2>&1; then
-      git -C "$sp" add .anfs/id && git -C "$sp" commit -q -m "store id" -- .anfs/id
+  # its store.yml (FORMAT.md 2.6): its id (10 of a-z0-9 from its name, unless the test wrote one),
+  # its prefix, and what the test wrote there before (format:, docs:) kept
+  local sidv
+  sidv=$(printf '%s' "$name" | shasum | tr '0189' 'abcd' | cut -c1-10)
+  if [[ -f "$sp/.anfs/store.yml" && ! -f "$sp/store.yml" ]]; then
+    # a store before format 4 (a migration's test wrote its .anfs/store.yml): its old files, the
+    # id in .anfs/id (committed where the store is a git clone)
+    out="prefix: $(yq -r ".prefix // \"$name\"" <<< "$y")"$'\n'
+    out+="$(grep -v '^prefix:' "$sp/.anfs/store.yml" || true)"
+    printf '%s\n' "${out%$'\n'}" > "$sp/.anfs/store.yml"
+    if [[ ! -f "$sp/.anfs/id" ]]; then
+      printf '%s\n' "$sidv" > "$sp/.anfs/id"
+      if git -C "$sp" rev-parse -q --verify HEAD >/dev/null 2>&1; then
+        git -C "$sp" add .anfs/id && git -C "$sp" commit -q -m "store id" -- .anfs/id
+      fi
     fi
+    sidv=""
   fi
+  [[ -z "$sidv" ]] || {
+  [[ ! -f "$sp/store.yml" ]] || ! grep -q '^id:' "$sp/store.yml" || sidv=$(sed -n 's/^id:[[:space:]]*//p' "$sp/store.yml" | head -1)
+  out="id: $sidv"$'\n'"prefix: $(yq -r ".prefix // \"$name\"" <<< "$y")"$'\n'
+  [[ ! -f "$sp/store.yml" ]] || out+="$(grep -v '^prefix:\|^id:' "$sp/store.yml" || true)"
+  printf '%s\n' "${out%$'\n'}" > "$sp/store.yml"
+  }
   # its space.yml: dsm.stores names it; each source among the repos a repositories entry
   local rp rid rs=""
   while IFS= read -r rp; do
@@ -225,7 +238,7 @@ project() {
 }
 
 # The usual fixture: ~/repo, whose commits count for store anfs (a source of its space), its
-# source ~/docs (a git repository; its .anfs/store.yml its prefix)
+# source ~/docs (a git repository; its store.yml its id and prefix)
 governed() {
   repo repo
   repo docs
@@ -259,4 +272,13 @@ case "$*" in
 esac
 SH
   chmod +x "$BATS_TEST_TMPDIR/bin/wim"
+}
+
+# dsm validate [args] on a store before format 4 (its settings in .anfs/): its one fail is [lint:
+# migrate]'s (not migrated: dsm migrate --to 4); output the rest, as validate says them
+old_validate() {
+  run dsm validate "$@"
+  [ "$status" -eq 1 ] && [[ "$output" == *$'\tmigrate\tfail\t'*"dsm migrate --to 4"* ]] || { echo "$output" >&2; return 1; }
+  output=$(grep -v $'\tmigrate\tfail\t' <<< "$output" || true)
+  [[ "$output" != *$'\tfail\t'* ]] || { echo "$output" >&2; return 1; }
 }

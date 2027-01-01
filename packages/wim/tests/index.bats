@@ -12,8 +12,8 @@ bats_require_minimum_version 1.5.0
 item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 commit_docs() { git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm "${1:-docs}"; }
 code_commit() { git -C "$HOME/code" commit -q --allow-empty -m "$(printf '%s\n\nDsm-Item: %s' "$1" "$2")"; }
-# The store's index: named by its id (.anfs/id, anfs-49apq)
-IDX() { printf '%s/.cache/anfs/tools/dsm/%s.sqlite3' "$HOME" "$(cat "$HOME/docs/.anfs/id")"; }
+# The store's index: named by its id (store.yml's id:, anfs-49apq)
+IDX() { printf '%s/.cache/anfs/tools/dsm/%s.sqlite3' "$HOME" "$(sed -n "s/^id: *//p" "$HOME/docs/store.yml")"; }
 DB() { sqlite3 "$(IDX)" "$@"; }
 event() { mkdir -p "$HOME/.local/state/anfs/events/machine"; printf '%s' "$2" >> "$HOME/.local/state/anfs/events/machine/$1"; }
 
@@ -52,7 +52,7 @@ setup() {
   item acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: draft\nunit_id: alpha\nblocked_by_ids: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
   file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: document\nkind: research\ndescription: What we found\n---\n\n# Found\n\nText.\n"
   file docs/notes/plan.md "# A note\n\nOn indexes.\n"
-  file docs/.anfs/id "acme2store\n"
+  file docs/store.yml "id: acme2store\n"
   commit_docs init
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   code_commit "the first" acme-k3q7

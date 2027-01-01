@@ -18,8 +18,7 @@ store() {
   local s="$1" p="$2" id="$3" d="spaces/$1/docs"
   shift 3
   repo "$d"
-  file "$d/.anfs/store.yml" "prefix: $p\n"
-  file "$d/.anfs/id" "$id\n"
+  file "$d/store.yml" "id: $id\nprefix: $p\n"
   while [[ $# -ge 2 ]]; do file "$d/$1" "$2"; shift 2; done
   git -C "$d" add -A && git -C "$d" commit -q -m docs
   wsm_repo "$s/docs" "$d" "$s"

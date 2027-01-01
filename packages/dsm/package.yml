@@ -87,5 +87,5 @@ meta:
     - {name: views, class: state, noun: view}
   keeps:
     state: [dsm]
-    files: {store: [.anfs/store.yml]}
+    files: {store: [store.yml, commits-map.tsv]}
     trailers: [Dsm-Item]

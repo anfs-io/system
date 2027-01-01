@@ -24,8 +24,7 @@ setup() {
 }
 
 @test "a 3.1 store: a document written before Quire 3 is read as its kind, a warning; dsm doc list --kind finds it" {
-  run dsm validate
-  [ "$status" -eq 0 ]
+  old_validate
   [[ "$output" == *$'notes/old.md\tdoc-type\twarn\ttype: note is Quire 2\'s'*"dsm migrate --to 3.2"* ]]
   [[ "$output" != *"notes/new.md"* ]]
   run dsm doc list --kind note --json
@@ -47,8 +46,7 @@ setup() {
   grep -qx 'format: "3.2"' .anfs/store.yml
   [ -z "$(git status --porcelain)" ]
   [ "$(git show --name-only --format= HEAD | sort | tr '\n' ' ')" = ".anfs/store.yml items/acme-k3q7-build-the-one.research.md notes/old.md " ]
-  run dsm validate
-  [ "$status" -eq 0 ]
+  old_validate
   [[ "$output" != *"Quire 2"* ]]
   run dsm migrate --to 3.2
   [ "$status" -eq 0 ]

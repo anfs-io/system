@@ -3,7 +3,7 @@
 # dsm doc list and decision list (the ADRs; the units' D<n> are wim list --kind decision's: wim's
 # decisions.bats), show <path> with both directions of every relation, a record's documents, the
 # 2.1 validate rules (opt-in), doc create, doc create --attach, migrate --to 2.1, and
-# .anfs/store.yml's docs: (adr: its alias). The fixture is project acme's (prefix acme).
+# store.yml's docs: (adr: its alias). The fixture is project acme's (prefix acme).
 # Run: bats packages/dsm/tests/docs.bats </dev/null
 
 load helper
@@ -16,7 +16,7 @@ setup() {
   dsm_setup
   git init -q -b main "$HOME/docs"
   file docs/README.md "# Docs\n"
-  file docs/.anfs/store.yml "format: \"3.1\"\n"
+  file docs/store.yml "format: \"3.1\"\n"
   file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\nWhat alpha is.\n\n## Decisions\n\n### D1. Files, not a database\n\n*Decided 2026-12-01 by human:person.*\n\n### D2. Plain files\n\n*Decided 2026-12-10 by human:person; supersedes D1.*\n"
   file docs/units/beta.md "---\ntype: unit\nid: beta\nobjective: The second\nstate: idea\n---\n\n# Beta\n\n## Decisions (with the person, 2026-11-20)\n\n1. **Beta waits.** Not before alpha.\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\n" "# One\n\nThe rules: [the standard](../standards/files.md).\n"
@@ -130,7 +130,7 @@ setup() {
   [[ "$output" == *$'notes/plain.md\tuntyped\twarn'* ]]
   [[ "$output" == *$'adr/acme-001-files.md\tsuperseded\twarn\tstatus: superseded, and no document'* ]]
   # a store's own type and its words (store.yml docs:)
-  printf 'docs:\n  types: [canon]\n  status: {canon: [ground-truth, draft]}\n' >> .anfs/store.yml
+  printf 'docs:\n  types: [canon]\n  status: {canon: [ground-truth, draft]}\n' >> store.yml
   run dsm validate
   [[ "$output" != *"kind: canon is not one of"* ]]
 }
@@ -169,7 +169,7 @@ setup() {
   run dsm doc create --kind standard --unit nope "y"
   [ "$status" -eq 1 ]
   # a project whose ADRs are published under their own names (docs.adr, adr: its alias)
-  printf 'docs:\n  adr: {dir: adrs, pattern: "[0-9][0-9][0-9][0-9]-*.md"}\n' >> .anfs/store.yml
+  printf 'docs:\n  adr: {dir: adrs, pattern: "[0-9][0-9][0-9][0-9]-*.md"}\n' >> store.yml
   mkdir adrs && printf '# 8\n' > adrs/0008-sessions.md
   run dsm doc create --kind adr "Next one"
   [ "${lines[0]}" = "~/docs/adrs/0009-next-one.md" ]

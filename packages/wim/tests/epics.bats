@@ -21,7 +21,7 @@ setup() {
   export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   repo code
   git init -q -b main "$HOME/docs"
-  file docs/.anfs/store.yml 'prefix: acme\nformat: "3.1"\n'
+  file docs/store.yml 'prefix: acme\nformat: "3.1"\n'
   file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-e001-launch "id: acme-e001\ntitle: Launch\nkind: epic\nstate: draft\nname: summit\ncreated_at: \"2026-12-01T09:00:00+00:00\"\n" "# Launch\n"
   item acme-e002-beta "id: acme-e002\ntitle: Beta\nkind: epic\nstate: draft\nname: ridge\nparent_id: acme-e001\ncreated_at: \"2026-12-01T10:00:00+00:00\"\n" "# Beta\n"
@@ -202,7 +202,7 @@ setup() {
   printf 'item:\n  validates:\n    owner: {presence: true}\n    epic_id: {presence: yes please, if: later, needed: true}\n    title: {length: {most: 3}}\n    tags: {}\n' > quire.yml
   run wim validate
   [ "$status" -eq 1 ]
-  [[ "$output" == *"quire.yml: item.validates.owner: no field of Quire's item schema (a store validates the fields Quire has, never one of its own)"* ]]
+  [[ "$output" == *"quire.yml: item.validates.owner: no field of Quire's item schema nor of the store's item.fields"* ]]
   [[ "$output" == *"item.validates.epic_id: needed: not a rule"* ]]
   [[ "$output" == *"item.validates.epic_id: presence: true or false"* ]]
   [[ "$output" == *"item.validates.epic_id: if: a category, one of open, active, done, dropped"* ]]

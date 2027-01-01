@@ -81,14 +81,15 @@ _doc_home() {
 
 # --- The format a source declares ------------------------------------------------------------
 
-# The version the store declares (format: 2.1 in its .anfs/store.yml; a store not migrated yet,
-# the old tool's line in its README, "<tool>-format: 2.1") into FMT_DECLARED ("" none: format 3);
+# The version the store declares (format: in its store.yml; a store before format 4, in its
+# .anfs/store.yml; one older still, the old tool's line in its README, "<tool>-format: 2.1") into
+# FMT_DECLARED ("" none: format 3);
 # FMT_V21 true when it has documents (2.1 or later, or none declared)
 _doc_declared() {
   local v=""
   FMT_DECLARED="" FMT_V21=false
-  if [[ -f "$FMT_SRC/$DSM_STORE_FILE" ]]; then
-    v=$(awk '/^format:[ \t]*["'"'"']?[0-9]/ { sub(/^format:[ \t]*["'"'"']?/, ""); sub(/["'"'"']?([ \t].*)?$/, ""); print; exit }' "$FMT_SRC/$DSM_STORE_FILE")
+  if _fmt_store_file; then
+    v=$(awk '/^format:[ \t]*["'"'"']?[0-9]/ { sub(/^format:[ \t]*["'"'"']?/, ""); sub(/["'"'"']?([ \t].*)?$/, ""); print; exit }' "$FMT_SRC/$REPLY")
   elif [[ -f "$FMT_SRC/README.md" ]]; then
     v=$(awk -v P="^$DSM_OLD_TOOL-format:" '$0 ~ P "[ \t]*[0-9]" { sub(P "[ \t]*", ""); sub(/[ \t].*$/, ""); print; exit }' "$FMT_SRC/README.md")
   fi
