@@ -85,11 +85,11 @@ module WimUi
 
     # An item's page's reads: the item (its unit, blocked_by and blocks preloaded), its record (its
     # body and what dsm says of it), its graph and its questions at once; then its
-    # external_blocked_by from the record's front matter, located in each store reachable here.
+    # external_blocked_by (the view's row's), located in each store reachable here.
     # [item (nil: none of that id), record, graph, questions], each but the item an Anfs::Result
     def page(scope, plugin, project, id)
-      item, (record, fields), graph, questions = WimUi.concurrently(*reads(scope, plugin, project.repo, id))
-      [located(item, fields), record, graph, questions]
+      item, (record, _fields), graph, questions = WimUi.concurrently(*reads(scope, plugin, project.repo, id))
+      [located(item), record, graph, questions]
     end
 
     def reads(scope, plugin, repo, id)
@@ -100,10 +100,10 @@ module WimUi
     end
 
     # The item read (its external_blocked_by located), nil (none of that id) or the failed read
-    def located(result, fields)
+    def located(result)
       return result unless result.ok?
 
-      result.rows&.tap { external!(it, fields) }
+      result.rows&.tap { external!(it) }
     end
 
     def item(scope, repo, id)
@@ -127,10 +127,8 @@ module WimUi
       [failure(e), nil]
     end
 
-    # The record's front matter is the item's (what its view lacks: external_blocked_by), so its
-    # preload reads no front matter of its own; then the stores it names, one call each
-    def external!(item, fields)
-      item.stored!(item.class.reader.decode(fields)) if fields.is_a?(Hash)
+    # The stores its external_blocked_by names (in the view's row, trinket), one call each
+    def external!(item)
       Anfs::Model::Quire::Preloader.run(item.class, [item], ["external_blocked_by"], strict: true)
     end
 

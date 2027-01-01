@@ -193,7 +193,7 @@ module WimUi
   # are done (✓ or their item done), scheduled (an item) and deferred
   def catalog_counts(rows)
     { "features" => rows.size, "done" => rows.count { it.state == "done" },
-      "scheduled" => rows.count(&:item), "deferred" => rows.count { it.state == "deferred" } }
+      "scheduled" => rows.count(&:item_id), "deferred" => rows.count { it.state == "deferred" } }
   end
 
   # A row's look: done and dropped rows are history, deferred ones put off; both are quieter

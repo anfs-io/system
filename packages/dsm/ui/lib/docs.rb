@@ -134,7 +134,7 @@ module DsmUi
             Filter.new("unit", "Unit", "unit_id"), Filter.new("tags", "Tag", "tags"),
             Filter.new("month", "Date", "date")].freeze
     DECISIONS = [Filter.new("kind", "Kind", "kind"), Filter.new("status", "Status", "status"),
-                 Filter.new("unit", "Unit", "unit"), Filter.new("month", "Date", "date")].freeze
+                 Filter.new("unit", "Unit", "unit_id"), Filter.new("month", "Date", "date")].freeze
     QUERY_MAX = 200
 
     attr_reader :rows, :declared, :selected, :query

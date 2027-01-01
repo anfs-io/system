@@ -248,7 +248,7 @@ class WimItemsListTest < WimItemsBase
     units = fixture("list.json").map { it["unit_id"] }.uniq
     assert_has(reads, ["dsm.record.list", { "store" => "tkj76y3abc", "view" => "wim" }],
                ["dsm.record.list", { "store" => "tkj76y3abc", "view" => "wim.units",
-                                     "where" => ["unit=#{units.join(",")}"] }])
+                                     "where" => ["id=#{units.join(",")}"] }])
   end
 
   test "gives the title the free width, the other columns their content's (anfs-9oniv)" do
@@ -1519,7 +1519,7 @@ class WimModelsTest < WimItemsBase
     units = fixture("list.json").map { it["unit_id"] }.uniq
     assert_equal([["dsm.record.list", { "store" => store_id, "view" => "wim" }],
                   ["dsm.record.list", { "store" => store_id, "view" => "wim.units",
-                                        "where" => ["unit=#{units.join(",")}"] }]], calls)
+                                        "where" => ["id=#{units.join(",")}"] }]], calls)
     assert_equal(0, rail) # kept COUNT_TTL seconds
     assert_has(body, "9 of 12 items")
   end
@@ -1532,7 +1532,7 @@ class WimModelsTest < WimItemsBase
     assert_equal(7, calls.size, calls.inspect)
     assert_has(calls, ["dsm.record.list", { "store" => store_id, "view" => "wim", "where" => ["id=anfs-skck"] }],
                ["dsm.record.list", { "store" => store_id, "view" => "rsm", "where" => ["item_ids=anfs-skck"] }],
-               ["dsm.record.list", { "store" => store_id, "view" => "wim.units", "where" => ["unit=toolkit-api"] }],
+               ["dsm.record.list", { "store" => store_id, "view" => "wim.units", "where" => ["id=toolkit-api"] }],
                ["dsm.record.list", { "store" => store_id, "view" => "wim", "where" => ["blocked_by_ids=anfs-skck"] }],
                ["dsm.record.show", { "ref" => "anfs-skck", "store" => repo }],
                ["wim.graph.show", { "id_arg" => "anfs-skck", "store" => repo }],
@@ -1571,10 +1571,10 @@ class WimModelsTest < WimItemsBase
     skck["blocked_by_ids"] = %w[anfs-2erw anfs-gone]
     rws_project
     # rws's first item (rws-anfs-skck), and one of a store this machine has not
-    skck["fields"] = skck["fields"].merge(
-      "external_blocked_by" => [{ "store_id" => "rws-#{store_id}", "record_id" => "rws-anfs-skck" },
-                                { "store_id" => "nowhere000", "record_id" => "far-a1b2" }]
-    )
+    # its external_blocked_by in the view's row (wim list's, its front matter whole: trinket)
+    fixtures[["wim.item.list", { "store" => repo }]].find { it["id"] == "anfs-skck" }["external_blocked_by"] =
+      [{ "store_id" => "rws-#{store_id}", "record_id" => "rws-anfs-skck" },
+       { "store_id" => "nowhere000", "record_id" => "far-a1b2" }]
     fixtures[["wim.item.list", { "store" => rws }]][0]["id"] = "rws-anfs-skck"
     get "/admin/items/anfs-skck"
     calls, = visit("/admin/items/anfs-skck")

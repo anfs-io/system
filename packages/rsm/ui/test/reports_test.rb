@@ -32,12 +32,11 @@ class RsmReportsTest < PluginTest
     }
   end
 
-  # The store engine's reads (dsm.record.list): rsm's view's rows, the reports' front matter, wim's
-  # view's rows, those the where's KEY=V[,V...] match
+  # The store engine's reads (dsm.record.list): rsm's view's rows (each report's front matter and
+  # what rsm derives), wim's view's rows, those the where's KEY=V[,V...] match
   def records(params)
     rows = case [params["view"], params["type"]]
            in ["rsm", _] then fixture("report-list.json")
-           in [_, "reports"] then fixture("report-records.json")
            in ["wim", _] then fixture("item-list.json")
            else return { "exit" => 1, "error" => "no fixture for dsm.record.list #{params}" }
            end
