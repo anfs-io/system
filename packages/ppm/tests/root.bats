@@ -170,6 +170,24 @@ links: [.local/lib/tool.d/ext/]'
   [ "${lines[1]}" = "$HOME/.config/anfs/tools/tool/data.yml" ]
 }
 
+@test "anfs_home_path: a ~/ path is the home's, else the root's when it has it, else the home's and 1 (anfs-walj8)" {
+  mkdir -p "$ROOT/.local/lib/x.d/p" "$HOME/.local/lib/y.d/p" "$ROOT/.local/lib/y.d/p"
+  : > "$ROOT/.local/lib/x.d/p/migrate"; : > "$HOME/.local/lib/y.d/p/migrate"; : > "$ROOT/.local/lib/y.d/p/migrate"
+  look() {
+    env -i HOME="$HOME" PATH="$T/bin:/usr/bin:/bin" "$@" bash -c '
+      source "'"$ANFS_LIB"'/bash.sh"; source "'"$ANFS_LIB"'/paths.sh"
+      for p in x y z; do anfs_home_path ".local/lib/$p.d/p/migrate" && rc=0 || rc=$?; echo "$p $rc $REPLY"; done'
+  }
+  run look ANFS_PACKAGE_ROOT="$ROOT/"
+  [ "$status" -eq 0 ]
+  [ "${lines[0]}" = "x 0 $ROOT/.local/lib/x.d/p/migrate" ]
+  [ "${lines[1]}" = "y 0 $HOME/.local/lib/y.d/p/migrate" ]
+  [ "${lines[2]}" = "z 1 $HOME/.local/lib/z.d/p/migrate" ]
+  run look
+  [ "${lines[0]}" = "x 1 $HOME/.local/lib/x.d/p/migrate" ]
+  [ "${lines[1]}" = "y 0 $HOME/.local/lib/y.d/p/migrate" ]
+}
+
 @test "under a root the software a package brings is shown and asked for; -y installs it, recorded" {
   has_brew || skip "no Homebrew prefix to own"
   ROOTED=1

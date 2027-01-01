@@ -135,6 +135,26 @@ ups() { sed -n 's|^launchctl bootstrap gui/[0-9]* .*/io\.anfs\.\(.*\)\.plist$|\1
   [[ "$output" == *"anfs service up --saved"* ]]
 }
 
+@test "down --save: a hook's ~/ path is the home's, else the package root's (anfs-walj8)" {
+  local root="$HOME/.local/share/anfs/extensions"
+  mkdir -p "$root/.local/lib/x.d/p"
+  ln -s "$T/bin/fakehook" "$root/.local/lib/x.d/p/save"
+  export _ANFS_SERVICE_HOOKS='[{"package":"t/p","status":"installed","value":{"order":10,"run":["~/.local/lib/x.d/p/save","p"]}}]'
+  # this checkout's library, not the one ANFS_LIB may name (the fix is in it)
+  export ANFS_LIB="$REPO/distro/lib/anfs"
+  run env ANFS_PACKAGE_ROOT="$root" "$REPO/distro/bin/anfs" service down --all --save </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  grep -q '^hook p save --json -y' "$STUB/calls"
+  [ "$(jq -r '[.packages[].package] | join(" ")' "$SAVED")" = "t/p" ]
+  # without the root it is not here: nothing brought down
+  rm -f "$SAVED" "$STUB/calls"
+  for s in ui anfsd nats agm-watch; do echo 100 > "$STUB/up/io.anfs.$s"; done
+  run anfs service down --all --save </dev/null
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"its save hook is not here"* ]] || { echo "$output"; false; }
+  not grep -q '^hook' "$STUB/calls"
+}
+
 @test "down --save: a second one is refused while the first is not brought back" {
   run anfs service down --all --save </dev/null
   [ "$status" -eq 0 ]

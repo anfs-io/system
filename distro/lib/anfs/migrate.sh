@@ -245,13 +245,13 @@ _anfs_migrate_steps() {
     | [(($v.order // 50) | tostring), .package, ($v.run | tojson)] | @tsv' 2>/dev/null | sort -n -k1,1 -s
 }
 
-# A step's argv (JSON) into the array _ANFS_MIGRATE_ARGV: ~/ the home; 1 when its first word is no
-# executable here
+# A step's argv (JSON) into the array _ANFS_MIGRATE_ARGV: ~/ the home's, else the package root's
+# (anfs_home_path); 1 when its first word is no executable here
 _anfs_migrate_argv() {
   local w
   _ANFS_MIGRATE_ARGV=()
   while IFS= read -r w; do
-    case "$w" in "~/"*) w="$HOME/${w#\~/}" ;; esac
+    if [[ "$w" == "~/"* ]]; then anfs_home_path "${w#\~/}" || true; w="$REPLY"; fi
     _ANFS_MIGRATE_ARGV+=("$w")
   done < <(printf '%s' "$1" | jq -r '.[]')
   (( ${#_ANFS_MIGRATE_ARGV[@]} )) || return 1

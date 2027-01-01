@@ -170,6 +170,30 @@ old_host() {
   [ "$(readlink "$O/o1/spaces/tech/kernel")" = "../../../../sources/o1/kernel" ]
 }
 
+@test "migrate: a step's ~/ path is the home's, else the package root's; in neither it is skipped (anfs-walj8)" {
+  local root="$HOME/.local/share/anfs/extensions"
+  mkdir -p "$root/.local/lib/x.d/p"
+  ln -s "$STEP" "$root/.local/lib/x.d/p/migrate"
+  export _ANFS_MIGRATE_DECLARED='[{"package":"t/p","status":"installed","value":{"order":10,"run":["~/.local/lib/x.d/p/migrate","spaces"]}}]'
+  # under the root: the root's copy runs
+  run --separate-stderr env ANFS_PACKAGE_ROOT="$root" "$ANFS" migrate -y </dev/null
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
+  [[ "$stderr" != *skipped* ]] || { echo "$stderr"; false; }
+  [ "$(cat "$HOME/steps.log")" = "spaces " ]
+  # the home's wins over the root's
+  mkdir -p "$HOME/.local/lib/x.d/p"
+  printf '#!/bin/sh\ncase " $* " in *" --check "*) exit 0 ;; esac\necho home >> "$HOME/steps.log"\n' > "$HOME/.local/lib/x.d/p/migrate"
+  chmod +x "$HOME/.local/lib/x.d/p/migrate"
+  run --separate-stderr env ANFS_PACKAGE_ROOT="$root" "$ANFS" migrate -y </dev/null
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
+  [ "$(tail -n 1 "$HOME/steps.log")" = home ]
+  # without the root, a step only the root has is not here
+  rm -r "$HOME/.local/lib/x.d"
+  run --separate-stderr "$ANFS" migrate -y </dev/null
+  [ "$status" -eq 0 ]
+  [[ "$stderr" == *"t/p's migrate step"*"is not here: skipped"* ]] || { echo "$stderr"; false; }
+}
+
 @test "migrate refuses while something runs: every stop said, nothing moved (75)" {
   old_host
   echo jobs > "$HOME/up"

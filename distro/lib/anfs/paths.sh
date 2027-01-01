@@ -169,6 +169,29 @@ anfs_tool_bin() {
   esac
 }
 
+# The package root when it is another than the home, into REPLY (ANFS_PACKAGE_ROOT as it is now:
+# the environment's, or anfs.local.env's once that is read; a trailing / dropped); 1 when it is the
+# home or none is set. The one place that knows it: every lookup below of what a package places
+# (its library, its adapters, its shipped settings, a ~/ path) asks it.
+_anfs_package_root() {
+  local root="${ANFS_PACKAGE_ROOT:-$HOME}"
+  [[ "$root" == / ]] || root="${root%/}"
+  [[ "$root" != "$HOME" ]] || return 1
+  REPLY="$root"
+}
+
+# A path a package places in the home, as a manifest names it (~/<rest>: a migrate step's, a
+# service's save hook), into REPLY: $HOME/<rest> when it is there (the person's, or a package's
+# linked into the home), else the package root's <root>/<rest> when that has it (the packages'
+# files placed there); else $HOME/<rest>, and 1. <rest>: the path after ~/.
+# Usage: anfs_home_path <rest>
+anfs_home_path() {
+  if [[ -e "$HOME/$1" || -L "$HOME/$1" ]]; then REPLY="$HOME/$1"; return 0; fi
+  if _anfs_package_root && [[ -e "$REPLY/$1" ]]; then REPLY="$REPLY/$1"; return 0; fi
+  REPLY="$HOME/$1"
+  return 1
+}
+
 # PATH as a service's unit writes it (service.sh, rpc.sh), into REPLY (anfs-k61py): never this
 # run's PATH, which is whatever shell installed the unit (mise's installs, an agent session's own
 # directories). The base is the setting ANFS_SERVICE_PATH (anfs.env) when set, else the fixed one:
@@ -317,13 +340,13 @@ anfs_tool_paths() {
 # root's when the home has none. <name> is a tool (its library) or <tool>.d[/<package>] (adapters).
 # Usage: anfs_lib_dir <name>
 anfs_lib_dir() {
-  local d rel root="${ANFS_PACKAGE_ROOT:-$HOME}"
+  local d rel
   case "$1" in
     *.d|*.d/*) d="$_ANFS_LIB_LOCAL/$1" rel=".local/lib/$1" ;;
     *) anfs_path_reply tool lib "tool=$1" || return 70
        d="$REPLY" rel=".local/lib/anfs/tools/$1" ;;
   esac
-  [[ -e "$d" || "$root" == "$HOME" || ! -e "$root/$rel" ]] || d="$root/$rel"
+  [[ -e "$d" ]] || ! _anfs_package_root || [[ ! -e "$REPLY/$rel" ]] || d="$REPLY/$rel"
   if [[ -n "$_ANFS_JOB_DIR" ]] && anfs_job_map "$d" && [[ -d "$REPLY" ]]; then
     printf '%s\n' "$REPLY"
   else
@@ -336,9 +359,9 @@ anfs_lib_dir() {
 # has it; the home's where both have a name).
 # Usage: anfs_lib_ext <name>   (ppm)
 anfs_lib_ext() {
-  local d root="${ANFS_PACKAGE_ROOT:-$HOME}"
+  local d
   local -a dirs=("$_ANFS_LIB_LOCAL/$1.d"/*)
-  [[ "$root" == "$HOME" ]] || dirs+=("$root/.local/lib/$1.d"/*)
+  ! _anfs_package_root || dirs+=("$REPLY/.local/lib/$1.d"/*)
   for d in $(for d in "${dirs[@]}"; do [[ -d "$d" ]] && printf '%s\n' "${d##*/}"; done | sort -u); do
     anfs_lib_dir "$1.d/$d"
   done
@@ -385,13 +408,10 @@ _anfs_conf_dir() {
 # The package root's config directory of a tool, into REPLY: <root>/.config/anfs/tools/<tool>
 # (anfs's: <root>/.config/anfs), where ppm places what a package ships in its
 # home/.config/anfs/tools/<tool>/; 1 when the root is the home (the config directory is the only
-# one). ANFS_PACKAGE_ROOT as it is now: the environment's, or anfs.local.env's once that is read.
-# The one place that knows it: _anfs_conf_shipped, anfs_conf_file and anfs_conf_dirs ask it.
+# one; _anfs_package_root). _anfs_conf_shipped, anfs_conf_file and anfs_conf_dirs ask it.
 _anfs_conf_root_dir() {
-  local root="${ANFS_PACKAGE_ROOT:-$HOME}"
-  [[ "${root%/}" != "$HOME" ]] || return 1
-  REPLY="${root%/}/.config/anfs/tools/$1"
-  [[ "$1" != anfs ]] || REPLY="${root%/}/.config/anfs"
+  _anfs_package_root || return 1
+  if [[ "$1" == anfs ]]; then REPLY="$REPLY/.config/anfs"; else REPLY="$REPLY/.config/anfs/tools/$1"; fi
 }
 
 # A file shipped into the config directory <dir> of a tool, into REPLY: <dir>/<file> when it is

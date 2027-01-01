@@ -65,13 +65,13 @@ anfs_service_hooks() {
     | [((\$v.order // 50) | tostring), .package, (\$v.run | tojson)] | @tsv" 2>/dev/null | sort -n -k1,1 -s
 }
 
-# A hook's argv (JSON) into the array _ANFS_SVS_ARGV: ~/ the home; 1 when its first word is no
-# executable here
+# A hook's argv (JSON) into the array _ANFS_SVS_ARGV: ~/ the home's, else the package root's
+# (anfs_home_path); 1 when its first word is no executable here
 _anfs_svs_argv() {
   local w
   _ANFS_SVS_ARGV=()
   while IFS= read -r w; do
-    case "$w" in "~/"*) w="$HOME/${w#\~/}" ;; esac
+    if [[ "$w" == "~/"* ]]; then anfs_home_path "${w#\~/}" || true; w="$REPLY"; fi
     _ANFS_SVS_ARGV+=("$w")
   done < <(printf '%s' "$1" | jq -r '.[]')
   (( ${#_ANFS_SVS_ARGV[@]} )) || return 1

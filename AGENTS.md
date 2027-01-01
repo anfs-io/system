@@ -5652,7 +5652,8 @@ way; the root is ppm's parameter.
   (`<tool>.env`: `_anfs_conf_shipped`; your `<tool>.local.env` stays in `~/.config/anfs/tools/<tool>`),
   a file a package ships in a tool's config directory (`anfs_conf_file <tool> <file>`: agm's
   `hooks.yml`) and a directory of them (`anfs_conf_dirs <tool> <sub>`: pmm's `installers/` and
-  `provisioners/`, pcm's `edges/`; the home's first, so yours wins), the
+  `provisioners/`, pcm's `edges/`; the home's first, so yours wins), a `~/` path a package.yml
+  names (a `migrate:` step's, a `save:` hook's: `anfs_home_path <rest>`, anfs-walj8), the
   shell snippets (`anfs shell init` loads `<root>/.config` then `~/.config`, band
   by band), the git hook pieces, and anfs's commands from packages (`anfs-<name>`). A tool or a
   package's file never names `~/.local/...` or its config directory for what a package ships: it
