@@ -133,22 +133,64 @@ service_mounts() {
 
 # Host ports published by service $1, one per line
 service_ports() {
-  local svc="$1" key entry port file
+  service_binds "$1" | awk '{ print $2 }'
+}
+
+# Host ports published by service $1, "<address> <port> <protocol>" a line: the address as written
+# ("*" when none is), the port a number or a range (lo-hi), the protocol tcp, udp or sctp. Short
+# syntax ([ip:]host:container[/protocol], an IPv6 address bracketed or not) and long (host_ip,
+# published, protocol)
+service_binds() {
+  local svc="$1" key ip entry addr port proto rest file
   while IFS= read -r file; do
-    while IFS='|' read -r key entry; do
+    while IFS='|' read -r key ip entry; do
       entry=$(expand_vars "$svc" "$entry")
-      entry="${entry%/*}"
-      case "$entry" in
-        *:*:*) port="${entry#*:}"; port="${port%%:*}" ;;
-        *:*)   port="${entry%%:*}" ;;
-        *)     continue ;;
-      esac
-      [[ -n "$port" ]] && echo "$port"
+      ip=$(expand_vars "$svc" "$ip")
+      if [[ -n "$ip" ]]; then
+        if [[ "$ip" == *:* && "$ip" != \[* ]]; then entry="[$ip]:$entry"; else entry="$ip:$entry"; fi
+      fi
+      proto=tcp
+      if [[ "$entry" == */* ]]; then proto="${entry##*/}" entry="${entry%/*}"; fi
+      addr=""
+      if [[ "$entry" == \[* ]]; then
+        addr="${entry%%]*}" addr="${addr#\[}" rest="${entry#*]}" rest="${rest#:}"
+        [[ "$rest" == *:* ]] || continue
+        port="${rest%%:*}"
+      else
+        case "$entry" in
+          *:*:*) addr="${entry%:*:*}"; port="${entry%:*}"; port="${port##*:}" ;;
+          *:*)   port="${entry%%:*}" ;;
+          *)     continue ;;
+        esac
+      fi
+      [[ -n "$port" ]] && echo "${addr:-*} $port ${proto,,}"
     done < <(yq eval '.services // {} | to_entries | .[] | .key as $k | (.value.ports // [])[] |
-      ((select(tag != "!!map") | $k + "|" + tostring),
-       (select(tag == "!!map" and .published != null) | $k + "|" + (.published | tostring) + ":" + (.target | tostring)))' "$file")
+      ((select(tag != "!!map") | $k + "||" + tostring),
+       (select(tag == "!!map" and .published != null) | $k + "|" + ((.host_ip // "") | tostring) + "|" + (.published | tostring) + ":" + (.target | tostring) + "/" + ((.protocol // "tcp") | tostring)))' "$file")
   done < <(compose_files "$svc")
   return 0
+}
+
+# A host address as compared: no brackets, zone or IPv4-mapped prefix, lower case; "*" for a
+# wildcard (none, *, 0.0.0.0, ::)
+pcm_host_addr() {
+  local a="${1#\[}"
+  a="${a%]}" a="${a%%\%*}" a="${a,,}"
+  [[ "$a" != ::ffff:*.* ]] || a="${a#::ffff:}"
+  case "$a" in ""|"*"|0.0.0.0|::) a="*" ;; esac
+  echo "$a"
+}
+
+# Two host addresses clash on one port when either is a wildcard or both are the same
+pcm_addrs_clash() {
+  local a b
+  a=$(pcm_host_addr "$1") b=$(pcm_host_addr "$2")
+  [[ "$a" == "*" || "$b" == "*" || "$a" == "$b" ]]
+}
+
+# A port as messages name it: 53 (tcp), 53/udp
+pcm_port_label() {
+  if [[ "${2:-tcp}" == tcp ]]; then echo "$1"; else echo "$1/$2"; fi
 }
 
 # --- the rows (core's anfs_finding) -------------------------------------------------------------
@@ -515,57 +557,113 @@ check_deps() {
   return 0
 }
 
-# Host ports shouldn't clash with other pcm services
+# Host ports shouldn't clash with other pcm services: the same port and protocol, on addresses
+# that clash (pcm_addrs_clash)
 check_ports() {
-  local svc="$1" other port
+  local svc="$1" other bind addr port proto oaddr oport oproto label
   local -a mine=()
-  while IFS= read -r port; do
-    [[ -n "$port" ]] && mine+=("$port")
-  done < <(service_ports "$svc")
+  local -A said=()
+  while IFS= read -r bind; do
+    [[ -n "$bind" ]] && mine+=("$bind")
+  done < <(service_binds "$svc")
   [[ ${#mine[@]} -gt 0 ]] || return 0
 
   while IFS= read -r other; do
     [[ -n "$other" && "$(svc_name "$other")" != "$(svc_name "$svc")" ]] || continue
     if [[ -z "${_pcm_v_ports[$other]+x}" ]]; then
       load_env "$other" || true
-      _pcm_v_ports[$other]=" $(service_ports "$other" | paste -sd ' ' -) "
+      _pcm_v_ports[$other]=$(service_binds "$other")
     fi
-    for port in "${mine[@]}"; do
-      [[ "${_pcm_v_ports[$other]}" != *" $port "* ]] || v_warn "$svc" "host port $port is also published by $other"
+    for bind in "${mine[@]}"; do
+      read -r addr port proto <<<"$bind"
+      while read -r oaddr oport oproto; do
+        [[ -n "$oport" && "$oport" == "$port" && "$oproto" == "$proto" ]] || continue
+        pcm_addrs_clash "$addr" "$oaddr" || continue
+        label=$(pcm_port_label "$port" "$proto")
+        [[ -z "${said[$other $label]+x}" ]] || break
+        said[$other $label]=1
+        v_warn "$svc" "host port $label is also published by $other"
+        break
+      done <<<"${_pcm_v_ports[$other]}"
     done
   done < <(effective_ids)
   return 0
 }
 
-# What listens on host TCP port $1, "<name> <pid>" a line; nothing when it is free. "? -" for a
-# listener ss cannot name (another user's)
+# What listens on host port $1 (a number or lo-hi) for protocol $2 (tcp, the default, or udp;
+# nothing for another), "<pid> <address> <name>" a line, the address as the system says it
+# (*, 0.0.0.0, [::], 127.0.0.1, [::1], 127.0.0.53%lo); nothing when it is free. "- <address> ?" for
+# a listener ss cannot name (another user's)
 port_holders() {
+  local port="$1" proto="${2:-tcp}"
+  case "$proto" in tcp|udp) ;; *) return 0 ;; esac
   if command -v lsof >/dev/null 2>&1; then
-    lsof -nP -iTCP:"$1" -sTCP:LISTEN -Fpc 2>/dev/null |
-      awk '/^p/ { pid = substr($0, 2) } /^c/ { print substr($0, 2), pid }' | sort -u
+    pcm_holders_lsof "$port" "$proto"
   elif command -v ss >/dev/null 2>&1; then
-    ss -Hltnp "sport = :$1" 2>/dev/null |
-      sed -n 's/.*users:(("\([^"]*\)",pid=\([0-9]*\).*/\1 \2/p; t; s/.*/? -/p' | sort -u
+    pcm_holders_ss "$port" "$proto"
   fi
 }
 
-# up: every host port the services publish is free. Something holding one on one address family
-# while podman takes the other gives no error, and half the clients reach the wrong program. A
-# service already running holds its own ports, and podman's forwarders are podman's to report.
+# port_holders from lsof (macOS; Linux without ss). -iUDP also matches a socket whose remote port
+# it is (a client's), so only a local port in the range counts
+pcm_holders_lsof() {
+  local port="$1" proto="$2"
+  local -a sel=(-iTCP:"$port" -sTCP:LISTEN)
+  [[ "$proto" == tcp ]] || sel=(-iUDP:"$port")
+  lsof -nP "${sel[@]}" -Fpcn 2>/dev/null |
+    awk -v lo="${port%-*}" -v hi="${port#*-}" '
+      /^p/ { pid = substr($0, 2) }
+      /^c/ { cmd = substr($0, 2) }
+      /^n/ {
+        n = substr($0, 2); sub(/->.*/, "", n)
+        p = n; sub(/.*:/, "", p); a = n; sub(/:[^:]*$/, "", a)
+        if (p ~ /^[0-9]+$/ && p + 0 >= lo + 0 && p + 0 <= hi + 0) print pid, a, cmd
+      }' | sort -u
+}
+
+# port_holders from ss (Linux): the local address is the field that ends in :<port>
+pcm_holders_ss() {
+  local port="$1" proto="$2" filter="sport = :$1" kind=t
+  [[ "$port" != *-* ]] || filter="sport >= :${port%-*} and sport <= :${port#*-}"
+  [[ "$proto" == tcp ]] || kind=u
+  ss -Hl${kind}np "$filter" 2>/dev/null |
+    awk '{
+      a = ""
+      for (i = 1; i <= NF; i++) if ($i ~ /:[0-9]+$/) { a = $i; sub(/:[0-9]+$/, "", a); break }
+      name = "?"; pid = "-"
+      if (match($0, /users:\(\("[^"]*",pid=[0-9]+/)) {
+        u = substr($0, RSTART + 9, RLENGTH - 9)
+        name = u; sub(/".*/, "", name); pid = u; sub(/.*pid=/, "", pid)
+      }
+      if (a != "") print pid, a, name
+    }' | sort -u
+}
+
+# up: every host port the services publish is free on its address (pcm_addrs_clash: a wildcard
+# on either side, or the same address), for its protocol. Something holding one on one address
+# family while podman takes the other gives no error, and half the clients reach the wrong
+# program. A service already running holds its own ports, and podman's forwarders are podman's to
+# report.
 check_ports_free() {
-  local svc port name pid rc=0
+  local svc addr port proto pid where name label rc=0
+  local -A said=()
   for svc in "$@"; do
     [[ -z "$(project_containers "$svc")" ]] || continue
     load_env "$svc" || true
-    while IFS= read -r port; do
-      while read -r name pid; do
+    while read -r addr port proto; do
+      [[ -n "$port" ]] || continue
+      while read -r pid where name; do
         case "$name" in
           ""|gvproxy|rootlessport*|pasta*|slirp4netns|conmon|podman|krunkit|vfkit) continue ;;
         esac
-        anfs_warn "not starting $(svc_name "$svc"): host port $port is in use by $name (pid $pid)"
+        pcm_addrs_clash "$addr" "$where" || continue
+        label=$(pcm_port_label "$port" "$proto")
+        [[ -z "${said[$svc $label $pid $name]+x}" ]] || continue
+        said[$svc $label $pid $name]=1
+        anfs_warn "not starting $(svc_name "$svc"): host port $label is in use by $name (pid $pid)"
         rc=1
-      done < <(port_holders "$port")
-    done < <(service_ports "$svc" | sort -u)
+      done < <(port_holders "$port" "$proto")
+    done < <(service_binds "$svc" | sort -u)
   done
   return $rc
 }

@@ -135,7 +135,10 @@ role, password and database.
 A service is reached in one of two ways.
 
 - **A host port**: `ports:` in its compose file, as with postgres's 5432. Simple, and each port
-  is one service's.
+  is one service's on an address, for a protocol: `172.31.1.14:53:53/udp` and another program's
+  `172.31.1.11:53` do not clash; a port published on no address (or `0.0.0.0`, `::`) clashes
+  with the same port on any. `pcm up` refuses a service whose port something else holds, and
+  `pcm validate` warns when another service publishes it.
 - **A hostname, through the proxy**: `x-pcm.ingress:` names the compose service and its
   container port; `hosts:` defaults to `<name>.localhost`, and `healthcheck:` to `/up`. The
   service never names the proxy. pcm starts the proxy first (anfs's `traefik` container) and
