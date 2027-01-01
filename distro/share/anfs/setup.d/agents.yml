@@ -12,6 +12,9 @@
 #              declares its layer's collection, so it is installed whichever door came first;
 #              its own hook skips itself and finds the rest there), then the dashboard,
 #              anfs/ui (anfs-9hqnm: install.sh opens it at the end, where a new person is
-#              onboarded; setup restarts it after the packages, its menu read at its start)
+#              onboarded; setup restarts it after the packages, its menu read at its start),
+#              then the fleet tool, anfs/fleet: every installation is a fleet from its first
+#              setup (badger anfs-gu7u9; its setup step makes the fleet of one or joins,
+#              anfs-zc92a), whichever door came first
 stacks: [anfs/system]
-packages: [anfs/herdr, anfs/agents, anfs/ui]
+packages: [anfs/herdr, anfs/agents, anfs/ui, anfs/fleet]

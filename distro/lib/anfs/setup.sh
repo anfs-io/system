@@ -212,7 +212,11 @@ _setup_layers() {
     out=$(yq -r '((.stacks // [])[] | "stack " + .), ((.packages // [])[] | "package " + .)' "$f" 2>/dev/null) ||
       anfs_die "$(anfs_display "$f"): not a layer's setup file (stacks: [...], packages: [...])"
     while read -r kind name; do
-      case "$kind" in stack) SETUP_STACKS+=("$name") ;; package) SETUP_PACKAGES+=("$name") ;; esac
+      # each once: two layers may name one (the agents door and the fleet door both the fleet tool)
+      case "$kind" in
+        stack) [[ " ${SETUP_STACKS[*]} " == *" $name "* ]] || SETUP_STACKS+=("$name") ;;
+        package) [[ " ${SETUP_PACKAGES[*]} " == *" $name "* ]] || SETUP_PACKAGES+=("$name") ;;
+      esac
     done <<< "$out"
   done
 }

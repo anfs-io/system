@@ -358,7 +358,7 @@ layers_only() {
   for l in "$@"; do cp "$REPO/distro/share/anfs/setup.d/$l.yml" "$d/"; done
 }
 
-@test "_setup_layers: the fleet door alone (fleet.yml): no stack, the fleet tool; the agents door alone (agents.yml): anfs/system, herdr, its door package and the dashboard" {
+@test "_setup_layers: the fleet door alone (fleet.yml): no stack, the fleet tool; the agents door alone (agents.yml): anfs/system, herdr, its door package, the dashboard and the fleet tool" {
   setup_fns
   layers_only fleet
   _setup_layers
@@ -367,10 +367,10 @@ layers_only() {
   layers_only agents
   _setup_layers
   [ "${SETUP_STACKS[*]}" = "anfs/system" ]
-  [ "${SETUP_PACKAGES[*]}" = "anfs/herdr anfs/agents anfs/ui" ]
+  [ "${SETUP_PACKAGES[*]}" = "anfs/herdr anfs/agents anfs/ui anfs/fleet" ]
 }
 
-@test "_setup_layers: both doors (agents.yml and fleet.yml, either order installed): one machine, agents' then fleet's, both door packages" {
+@test "_setup_layers: both doors (agents.yml and fleet.yml, either order installed): one machine, agents' then fleet's, each package once" {
   setup_fns
   layers_only fleet agents
   _setup_layers
@@ -421,7 +421,7 @@ layers_only() {
   setup_fns
   _ANFS_SETUP_DOOR=agents _setup_layers
   [ "${SETUP_STACKS[*]}" = "anfs/system" ]
-  [ "${SETUP_PACKAGES[*]}" = "anfs/herdr anfs/agents anfs/ui" ]
+  [ "${SETUP_PACKAGES[*]}" = "anfs/herdr anfs/agents anfs/ui anfs/fleet" ]
   _ANFS_SETUP_DOOR=fleet _setup_layers
   [ "${#SETUP_STACKS[@]}" -eq 0 ]
   [ "${SETUP_PACKAGES[*]}" = "anfs/fleet" ]
@@ -430,12 +430,12 @@ layers_only() {
   _ANFS_SETUP_DOOR=nope run _setup_layers
   [ "$status" -ne 0 ]
   [[ "$output" == *"--door nope: no such layer here"*"has: agents fleet core)"* ]] || { echo "$output"; false; }
-  # the toolkit with the agents door alone: no fleet
+  # the toolkit with the agents door alone: the fleet tool too (every installation a fleet, anfs-zc92a)
   stub stm "echo \"stm \$*\" >> '$BATS_TEST_TMPDIR/calls'"
   stub ppm "echo \"ppm \$*\" >> '$BATS_TEST_TMPDIR/calls'"
   _ANFS_SETUP_DOOR=agents run _setup_toolkit
   [ "$status" -eq 0 ]
-  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "$(printf '%s\n' 'stm install anfs/system -y' 'ppm __tidy' 'ppm install -y anfs/herdr' 'ppm install -y anfs/agents' 'ppm install -y anfs/ui')" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "$(printf '%s\n' 'stm install anfs/system -y' 'ppm __tidy' 'ppm install -y anfs/herdr' 'ppm install -y anfs/agents' 'ppm install -y anfs/ui' 'ppm install -y anfs/fleet')" ]
 }
 
 @test "--door: a door no layer names stops the install before anything; not with the steps only" {
