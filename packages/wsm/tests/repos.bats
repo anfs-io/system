@@ -66,6 +66,19 @@ YML
   [ "$(jq -r '.[0].status + " " + .[0].id' <<< "$output")" = "ok $id" ]
 }
 
+@test "repo create writes no id into the clone it makes (its identity is its entry, 43zj1tmiuo Q3): repo show says none" {
+  wsm install acme/other >/dev/null
+  local url; url=$(mkbare fresh)
+  run wsm repo create acme/other fresh --url "$url"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  local d="$ORGS/acme/spaces/other/fresh"
+  [ -d "$d/.git" ] && [ ! -e "$d/.anfs" ]
+  [ -z "$(git -C "$d" status --porcelain)" ]
+  [ "$(yq -r '.repositories[0].url' "$SD/other/space.yml")" = "$url" ]
+  run wsm repo show acme/other/fresh
+  [ "$status" -eq 0 ] && [[ "$output" == "acme/other/fresh"$'\t'"no id"* ]] || { echo "$output"; false; }
+}
+
 @test "repo path: a space and a repo's path in it, its id, or a path in the active space; cd's line; both complete (anfs-glxb9)" {
   run wsm repo path acme/docs
   [ "$status" -eq 69 ] && [[ "$output" == *"its space acme is not installed here"* ]]

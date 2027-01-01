@@ -193,10 +193,12 @@ YML
   [ "$(yq -r '.repositories[0].instances' "$srcf")" = true ]
   # committed in the source
   [ -z "$(git -C "$BATS_TEST_TMPDIR/srcs/acme" status --porcelain -- spaces/hr/space.yml)" ]
-  # the clone: main, origin the url, its id committed, nothing pushed (no upstream)
+  # the clone: main, origin the url, empty (its identity is its entry: no .anfs/id, no commit,
+  # 43zj1tmiuo Q3), nothing pushed (no upstream)
   [ "$(git -C "$R/hr/acme-fleet" remote get-url origin)" = "$url" ]
   [ "$(git -C "$R/hr/acme-fleet" branch --show-current)" = main ]
-  [[ "$(git -C "$R/hr/acme-fleet" show HEAD:.anfs/id)" =~ ^[a-z2-7]{10}$ ]]
+  [ ! -e "$R/hr/acme-fleet/.anfs" ]
+  ! git -C "$R/hr/acme-fleet" rev-parse -q --verify HEAD >/dev/null
   ! git -C "$R/hr/acme-fleet" rev-parse -q --verify '@{upstream}' >/dev/null 2>&1
   # wsm lists it as flagged, and a write of fleet/ finds it once it has fleet/
   run wsm repo list --instances --space acme/hr --json

@@ -212,6 +212,19 @@ them, for a form) and the default in force, with the layer it comes from
 own. A package with no command (its schema alone) is not listed. Nothing
 is written" --arg "space" \
   --table "KEY:key TOOL:tool FROM:from DEFAULT:default QUESTIONS:questions# :package :space :section{}"
+cli_cmd "section update" "Set a package's block in a space's space.yml, whole
+
+Set SPACE's BLOCK (a package's part of its space.yml, keyed by the
+package's name) to --value, a JSON map, whole; null takes it out. A
+caller that changes one key reads the block, changes it and sets it. The
+value is checked against the block's schema as wsm validate checks it; a
+block no installed package declares is refused. The rest of the file
+stays as written, its comments too; a new block goes where wsm create
+writes it, under its package's one-line comment. --commit commits
+space.yml in its source. --json: {space, block, value, file, commit}" \
+  --arg "space" --arg "block: The block: its package's name" --writes-source --result records \
+  --opt "--value JSON: The block, a JSON map (null: take it out)" \
+  --example "wsm section set acme/ops dsm --value '{\"stores\":{\"docs\":\"docs\"}}' --commit"
 cli_group file "A space's files: in its source, linked into the spaces tree"
 cli_cmd "file adopt" "Move files from the spaces tree into the source and link them back" --arg "file..." --writes-source \
   --opt "-n --dry-run: Say each file it would move into the source; change nothing" --changes
@@ -284,15 +297,16 @@ cli_cmd "repo create" "Add a new repository to a space: its entry, and its clone
 Declare a new repository in SPACE's space.yml (its url, NAME its path
 when the url's name is another; --instances: instances: true, a holder
 of the organisation's instances), and, when SPACE is installed, make its
-clone: an empty repository on main, origin the url, its id (.anfs/id)
-committed. The remote is yours to make (private, as you choose): nothing
-is sent to it; its first push is git push -u origin main in the clone.
---commit commits space.yml in its source" \
+clone: an empty repository on main, origin the url (its identity is its
+entry in space.yml: nothing is written into it). The remote is yours to
+make (private, as you choose): nothing is sent to it; its first push, after
+its first commit, is git push -u origin main in the clone. --commit
+commits space.yml in its source" \
   --arg "space" --arg "name: The repository's directory in the space" \
   --opt "--url URL: The repository's remote (its address; made by you)" \
   --opt "--instances: It holds instances: instances: true on its entry" \
   --opt "-n --dry-run: Say what would be done" --writes-source --changes \
-  --example "wsm repo create acme/operations acme-operations --url git@github.com:acme/acme-operations.git --instances --commit"
+  --example "wsm repo create acme fleet --url git@github.com:acme/fleet.git --instances"
 cli_cmd "repo push" "Push the current branch of each clone to its upstream
 
 Push the current branch of each clone to its upstream (plain git
@@ -6367,8 +6381,9 @@ cmd_repo_install() {
 
 # `wsm repo create SPACE NAME --url URL [--instances] [-n]` (anfs-zc92a: a fleet's first repository,
 # made at a machine's first setup): the entry in SPACE's space.yml (its source's), and, SPACE
-# installed, the clone made here (git init on main, origin URL, its id committed), never pushed;
-# the remote is the person's to make. 73 when SPACE declares NAME or URL, or the clone's place is taken
+# installed, the clone made here (git init on main, origin URL, empty: a repository's identity is
+# its entry, 43zj1tmiuo Q3), never pushed; the remote is the person's to make. 73 when SPACE
+# declares NAME or URL, or the clone's place is taken
 cmd_repo_create() {
   local id="$1" name="$2" url="${CLI_OPT[url]:-}" inst=${CLI_OPT[instances]:-false} dry=${CLI_OPT[dry-run]:-false}
   local f d="" e_url e_path e_ref e_src have flag=""
@@ -6395,7 +6410,7 @@ cmd_repo_create() {
   ! $inst || flag=", instances: true"
   if $dry; then
     anfs_info "declare $id/$name in $(_display "$f"): url $url$flag"
-    if [[ -n "$d" ]]; then anfs_info "make its clone $(_display "$d"): an empty repository on main, origin $url, its id committed"
+    if [[ -n "$d" ]]; then anfs_info "make its clone $(_display "$d"): an empty repository on main, origin $url"
     else anfs_info "its clone: made by wsm install $id (its remote there by then)"; fi
     return 0
   fi
@@ -6408,11 +6423,7 @@ cmd_repo_create() {
   if [[ -n "$d" ]]; then
     git init -q -b main "$d" </dev/null && git -C "$d" remote add origin "$url" </dev/null ||
       fail 1 "could not make $(_display "$d")"
-    anfs_repo_id_new
-    anfs_repo_id_write "$d" "$REPLY" || fail 1 "could not write $(_display "$d/$ANFS_REPO_ID_FILE")"
-    git -C "$d" add -- "$ANFS_REPO_ID_FILE" </dev/null && git -C "$d" commit -q -m "$id/$name: its id" </dev/null >/dev/null ||
-      warn "$id/$name: its id is not committed (git commit in $(_display "$d"))"
-    anfs_info "made $id/$name at $(_display "$d"): make its remote ($url), then git push -u origin main there"
+    anfs_info "made $id/$name at $(_display "$d"): make its remote ($url), then, after its first commit, git push -u origin main there"
   else
     anfs_info "declared $id/$name: wsm install $id makes its clone once its remote is there"
   fi
@@ -7147,6 +7158,147 @@ cmd_section_list() {
   done | anfs_table
 }
 
+# The text of space.yml <file> with its block <block> set to <yaml> (the block's own lines, its key
+# first; empty: taken out), on stdout; every other line as written. The block's lines are its key's
+# to the next top-level key, less the comments at the left margin and blank lines before that (the
+# next block's comment). A block taken out takes its one-line comment (`# <block>: ...`) with it; a
+# new one goes, under <comment> and after a blank line, before the first block wsm's order puts
+# after it (_blocks_yaml's: x-wsm-blocks, then the others by name), else at the end
+_block_splice() {
+  local file="$1" block="$2" yaml="$3" comment="$4"
+  _blocks_order
+  B="$block" Y="$yaml" C="$comment" O="$SCH_ORDER" OWN="$WSM_SECTIONS_OWN" awk '
+    function top(l) { return l ~ /^[A-Za-z0-9_][A-Za-z0-9_.-]*:([ \t]|$)/ }
+    function key(l) { sub(/:.*/, "", l); return l }
+    function later(k) {
+      if (k in own) return 0
+      if (B in pos) return (k in pos) ? pos[k] > pos[B] : 1
+      return (k in pos) ? 0 : k > B
+    }
+    function out(a, b,   i) { for (i = a; i <= b; i++) print L[i] }
+    BEGIN {
+      nb = split(ENVIRON["O"], o, " "); for (i = 1; i <= nb; i++) pos[o[i]] = i
+      split(ENVIRON["OWN"], w, " "); for (i in w) own[w[i]] = 1
+      B = ENVIRON["B"]; Y = ENVIRON["Y"]; C = ENVIRON["C"]
+    }
+    { L[++n] = $0 }
+    END {
+      for (i = 1; i <= n; i++) if (top(L[i]) && key(L[i]) == B) { k = i; break }
+      if (k) {
+        for (nx = k + 1; nx <= n && !top(L[nx]); nx++) ;
+        e = nx - 1
+        while (e > k && (L[e] ~ /^[ \t]*$/ || L[e] ~ /^#/)) e--
+        s = k
+        if (Y == "") {
+          if (s > 1 && index(L[s - 1], "# " B ":") == 1) s--
+          if (s > 1 && L[s - 1] ~ /^[ \t]*$/ && (e == n || L[e + 1] ~ /^[ \t]*$/)) s--
+          out(1, s - 1); out(e + 1, n)
+        } else {
+          out(1, s - 1); print Y; out(e + 1, n)
+        }
+        exit
+      }
+      if (Y == "") { out(1, n); exit }
+      for (i = 1; i <= n; i++) if (top(L[i]) && later(key(L[i]))) { at = i; break }
+      if (at) {
+        while (at > 1 && L[at - 1] ~ /^#/) at--
+        out(1, at - 1); print C; print Y; print ""; out(at, n)
+      } else {
+        out(1, n)
+        if (n && L[n] !~ /^[ \t]*$/) print ""
+        print C; print Y
+      }
+    }' "$file"
+}
+
+# `wsm section set SPACE BLOCK --value JSON`: SPACE's block BLOCK set to the value, whole (null takes
+# it out), in the space.yml of its source (where a link leads), checked against the block's schema
+# as wsm validate checks it (the composed schema's properties.<block>); only the block's lines
+# change (_block_splice). The caller merges (it reads the block, changes it, sets it). --commit
+# commits the file, the one path, in the repository it is in; --json: {space, block, value, file,
+# commit} (commit: the new commit, null when none was made)
+cmd_section_update() {
+  local spec="$1" block="$2" val="${CLI_OPT[value]:-}" f real l n cur yaml comment rc=0 status
+  local top="" before="" after="" sha="" row lvl fld msg errs="" chk
+  [[ -n "$val" ]] || cli_usage_err "--value: the block, a JSON map (null takes it out)"
+  case "$(yq -p json -r 'tag' <<< "$val" 2>/dev/null)" in
+    '!!map') val=$(yq -p json -o json -I=0 '.' <<< "$val") ;;
+    '!!null') val=null ;;
+    *) cli_field_err value invalid "--value is a JSON map (null takes the block out), not: $val" ;;
+  esac
+  [[ "$block" =~ ^[a-z][a-z0-9-]*$ ]] || cli_field_err block invalid "'$block' is not a block: a package's name (dsm)"
+  [[ " $WSM_SECTIONS_OWN " != *" $block "* ]] ||
+    cli_field_err block invalid "$block: is wsm's own key of space.yml, not a package's block"
+  _require_yq
+  _spec_named "$spec"; spec="$REPLY"
+  _spec_ok "$spec"
+  [[ "$spec" != */ ]] || cli_usage_err "section set takes one space, not a prefix: $spec"
+  [[ -n "${SPACE_DIR[$spec]:-}" ]] || anfs_fail_next "$EX_NOTFOUND" "wsm ls" "no space $spec"
+  anfs_sections_load || fail 1 "$ANFS_SECTIONS_ERR; nothing done"
+  [[ -n "${ANFS_SECTION_PKG[$block]:-}" && -f "${ANFS_SECTION_SCHEMA[$block]:-}" ]] ||
+    fail "$EX_UNAVAIL" "no package installed here declares the block $block: (the $block package is not installed), so its value cannot be checked; nothing done"
+  # the file itself, where a link leads (a space.yml linked from a source)
+  f="${SPACE_DIR[$spec]}/space.yml" real="$f"
+  for ((n = 0; n < 40; n++)); do
+    [[ -L "$real" ]] || break
+    l=$(readlink -- "$real")
+    if [[ "$l" == /* ]]; then real="$l"; else real="${real%/*}/$l"; fi
+  done
+  real="$(anfs_canon "${real%/*}")/${real##*/}"
+  [[ -f "$real" ]] || fail "$EX_NOTFOUND" "$spec: its space.yml is not there ($(_display "$f"))"
+  grep -Eq '^[A-Za-z0-9_][A-Za-z0-9_.-]*:([[:space:]]|$)' "$real" ||
+    fail 1 "$(_display "$real") is not written a key a line (block style): set $block: in it by hand; nothing done"
+  cur=$(K="$block" yq -o json -I=0 '.[strenv(K)]' "$real" 2>/dev/null) ||
+    fail 1 "$(_display "$real") is not YAML wsm can read (wsm validate $spec); nothing done"
+  if [[ "$(jq -S -c . <<< "$cur")" == "$(jq -S -c . <<< "$val")" ]]; then
+    status=kept
+  else
+    yaml="" comment=""
+    if [[ "$val" != null ]]; then
+      yaml=$(K="$block" yq -p json -o yaml -P '{strenv(K): .}' <<< "$val")
+      anfs_section_comment "$block"; comment="# $block${REPLY:+: $REPLY}"
+    fi
+    _wsm_tmp
+    mkdir -p "$WSM_TMP/set"
+    _block_splice "$real" "$block" "$yaml" "$comment" > "$WSM_TMP/set/space.yml" ||
+      fail 1 "could not set $block: in $(_display "$real"); nothing done"
+    # only the block changed, and to the value: else the file is not one wsm can edit in place
+    chk=$({ K="$block" yq -o json -I=0 'del(.[strenv(K)])' "$real" &&
+      K="$block" yq -o json -I=0 'del(.[strenv(K)])' "$WSM_TMP/set/space.yml" &&
+      K="$block" yq -o json -I=0 '.[strenv(K)]' "$WSM_TMP/set/space.yml"; } 2>/dev/null | jq -sc .) || chk=""
+    [[ -n "$chk" && "$(V="$val" jq -c 'length == 3 and .[0] == .[1] and .[2] == (env.V | fromjson)' <<< "$chk")" == true ]] ||
+      fail 1 "$(_display "$real"): $block: could not be set in place (its layout is not one wsm writes): set it by hand; nothing done"
+    # the block against its schema, as wsm validate checks it
+    SPACE_DIR[__set]="$WSM_TMP/set" VAL_ROWS[__set]=""
+    _schema_check __set
+    while IFS= read -r row; do
+      [[ -n "$row" ]] || continue
+      IFS="$ANFS_US" read -r _ lvl fld msg _ <<< "$row"
+      [[ "$lvl" == error && ( "$fld" == "$block" || "$fld" == "$block".* || "$fld" == "$block"\[* ) ]] || continue
+      errs+="  $fld: $msg"$'\n'
+    done <<< "${VAL_ROWS[__set]:-}"
+    unset 'SPACE_DIR[__set]' 'VAL_ROWS[__set]'
+    [[ -z "$errs" ]] || fail 1 "$spec: $block: does not validate against its schema (${ANFS_SECTION_PKG[$block]}'s); nothing done:"$'\n'"${errs%$'\n'}"
+    cp -- "$WSM_TMP/set/space.yml" "$real.wsm.$$" && mv -f -- "$real.wsm.$$" "$real" ||
+      { rm -f -- "$real.wsm.$$"; fail 1 "could not write $(_display "$real")"; }
+    if [[ "$val" == null ]]; then status=removed; else status=updated; fi
+    anfs_wrote "$real"
+    anfs_commit_message "wsm: $spec: $block set"
+  fi
+  anfs_json_on || anfs_item "$spec: $block" "$status"
+  # committed here, not at the command's end, so --json says the commit
+  top=$(git -C "${real%/*}" rev-parse --show-toplevel 2>/dev/null) || top=""
+  [[ -z "$top" ]] || before=$(git -C "$top" rev-parse -q --verify HEAD 2>/dev/null) || before=""
+  if anfs_json_on; then anfs_commit_end >/dev/null || rc=$?; else anfs_commit_end || rc=$?; fi
+  [[ -z "$top" ]] || after=$(git -C "$top" rev-parse -q --verify HEAD 2>/dev/null) || after=""
+  [[ -z "$after" || "$after" == "$before" ]] || sha="$after"
+  if anfs_json_on; then
+    S="$spec" B="$block" V="$val" F="$real" C="$sha" jq -cn \
+      '{space: env.S, block: env.B, value: (env.V | fromjson), file: env.F, commit: (if env.C == "" then null else env.C end)}'
+  fi
+  return "$rc"
+}
+
 # Where `wsm create SPACE` makes it, into NEW_SRC, NEW_PATH, NEW_DIR, NEW_ID, NEW_SRCDIR (refused when
 # it is a space already, or a reserved name)
 _new_resolve() {
@@ -7767,11 +7919,16 @@ _complete_installed() {
 }
 # What one SPACE takes (remove, new; install's and cd's below): the installed ones by id, and by
 # the bare name a command resolves against the directory (resolve.sh's anfs_complete_scoped).
-# show reads any space the sources define, installed or not: every one (no prefix)
+# show and section set read any space the sources define, installed or not: every one (no prefix)
 complete_space() {
-  if [[ "${_CLI_NAME:-}" == show ]]; then _complete_defined | grep -v '/$'
+  if [[ "${_CLI_NAME:-}" == show || "${_CLI_NAME:-}" == "section update" ]]; then _complete_defined | grep -v '/$'
   else _complete_installed
   fi | anfs_complete_scoped
+}
+# What section set takes after a SPACE: the blocks the installed packages declare
+complete_block() {
+  ( anfs_sections_load && printf '%s\n' "${ANFS_SECTION_KEYS[@]}" ) 2>/dev/null </dev/null
+  return 0
 }
 # The clones in the installed spaces (repo push), as <space id>/<path>: a <path>/.git up to three
 # levels below the space's directory, no part of <path> a link (a links: entry out of the tree is
