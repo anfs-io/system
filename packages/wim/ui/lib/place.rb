@@ -56,12 +56,12 @@ module WimUi
     nil
   end
 
-  # A record's page in Admin (scope the app answering it): the store it is in (its id's prefix's,
-  # else the only store), whose page is Admin's only when that store has no space (none here to be
+  # A record's page in Admin (scope the app answering it): the store it is in (the one that has its
+  # id, else the only store), whose page is Admin's only when that store has no space (none here to be
   # at); one that has one is redirected to its space's page, the request's query kept. nil: no store
   # (a 404)
   def self.admin_store(scope, projects, id = nil)
-    repo = store_of_id(id)
+    repo = store_of_id(id, scope)
     store = repo ? projects.find { it.repo == repo } : (projects.first if projects.one?)
     space = store && addressable_space(scope, store.repo)
     scope.request.env[PLACE_STORE] = store&.repo

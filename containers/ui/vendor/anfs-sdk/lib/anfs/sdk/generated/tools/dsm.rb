@@ -1351,7 +1351,7 @@ module Anfs
           # @param from [String, Numeric] Its text whole, front matter too (- is stdin) (file)
           # @param body_from [String, Numeric] Its body (- is stdin) (file)
           # @param slug [String, Numeric] Its file's slug (default: its title's) (slug)
-          # @param name [String, Numeric] A named type's id (name)
+          # @param name [String, Numeric] Its name (a named type's: its id) (name)
           # @param words [String, Numeric] The words its name is given from (default: core's) (file)
           # @param commit [Boolean] Commit it
           # @param message [String, Numeric] The commit's subject (--commit) (text)

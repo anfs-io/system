@@ -44,7 +44,8 @@ module StoreEngine
     end,
     "dsm.record.show" => lambda do |params, fixtures|
       fixtures[["wim.item.show", { "ref" => params["ref"], "store" => params["store"] }]]
-    end
+    end,
+    "dsm.record.resolve" => ->(params, fixtures) { Array(params["ref_arg"]).map { ResolveEngine.row(it, fixtures) } }
   }.freeze
 
   # dsm store show's object for a store (the test's own fixture, else one made from dsm store list's
@@ -209,5 +210,23 @@ module ReportEngine
 
     kind = { "type" => "document", "kind" => "report" }
     reports.map { { "id" => it["id"], "type" => "reports", "fields" => kind.merge(it.slice(*fields)) } }
+  end
+end
+
+# dsm record resolve's row for a bare id (thistle, anfs-mdzl4: the store that has it, from every
+# store's, as each store's index is asked): found in the store whose list or show has it
+module ResolveEngine
+  module_function
+
+  def row(id, fixtures)
+    row = Array(fixtures["dsm.store.list"]).find do |store|
+      repo = StoreEngine.repo_of(store)
+      Array(fixtures[["wim.item.list", { "store" => repo }]]).any? { it["id"] == id } ||
+        fixtures.key?(["wim.item.show", { "ref" => id, "store" => repo }])
+    end
+    return { "ref" => id, "status" => "missing" } unless row
+
+    { "ref" => id, "status" => "found", "store" => row["store"], "id" => id,
+      "store_id" => StoreEngine.store_id(row, fixtures) }
   end
 end

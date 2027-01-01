@@ -238,7 +238,7 @@ module Views
           return span(class: "text-muted-foreground", title: "Store #{gid.app} is not reachable here") { id }
         end
 
-        repo = WimUi.store_of_id(id)
+        repo = WimUi.store_of_id(id, paths)
         repo ? a(href: item_href(id, repo), title: record.state.to_s) { id } : plain(id)
         plain " #{record.title}"
       end

@@ -7,9 +7,9 @@ module WimUi
   # request's place when repo is none (nil, false) or the store that place reads, else the store's
   # space's (/anfs/items/x, /anfs/technical/items/x), from Admin too; a store whose space is in no
   # organisation the ui has (none to be at) at the request's place. Outside a request (scope nil)
-  # as declared. In Admin an item's or a notice's id names its store by its prefix (store_of_id)
+  # as declared. In Admin an item's or a notice's store is the one that has its id (store_of_id)
   def self.carry(scope, path, repo = nil, id: nil)
-    repo = store_of_id(id) if !repo && id && org(scope).nil?
+    repo = store_of_id(id, scope) if !repo && id && org(scope).nil?
     return at(scope, path) if !repo || repo == place_default(scope)
 
     space = addressable_space(scope, repo)
@@ -45,8 +45,44 @@ module WimUi
   # store in the path, which is not built
   def self.store_space(repo) = (@store_spaces || {})[repo]
 
-  # The store whose items' ids start <prefix>-: nil when none does, or more than one
-  def self.store_of_id(id) = (@store_prefixes || {})[id.to_s[/\A([a-z][a-z0-9]*)-/, 1]]
+  # What may be an item's id, read before its name (an id the store engine's, 10 of 0-9a-z, or one
+  # given before, <prefix>-<hash>; a name of the same shape is found after it: wim show's order)
+  def self.id_like?(ref) = ref.include?("-") || ref.length == 10
+
+  # An item's page's reads (WimUi::Models.page) when ref may be its id; none (a name) when not
+  def self.page_of(scope, plugin, project, ref) = (Models.page(scope, plugin, project, ref) if project && id_like?(ref))
+
+  # The store that has record id (thistle, anfs-mdzl4: an id says nothing of its store): the one
+  # dsm finds it in through the stores' indexes (found_store), asked once a request (a record may
+  # move to another store between two); nil when no store has it, or outside a request. One store:
+  # that one, nothing asked; what is no id (a link's template, __ID__): none
+  def self.store_of_id(id, scope = nil)
+    id = id.to_s
+    return if id.empty?
+    return store_repos.values.first if store_repos.size == 1
+    return unless id.match?(/\A[0-9a-z]+(-[0-9a-z]+)*\z/) && asks?(scope)
+
+    found = (scope.env["anfs.store_of_id"] ||= {})
+    found.fetch(id) { found[id] = store_found(scope, id) }
+  end
+
+  def self.store_found(scope, id) = store_repos[found_store(scope.opts[:rpc], id)]
+
+  # A request's scope, whose client asks the tools
+  def self.asks?(scope) = scope.respond_to?(:env) && scope.respond_to?(:opts) && !scope.opts[:rpc].nil?
+
+  # The store that has record id (its name, as store_repos keys them): dsm record resolve from any
+  # store (a bare id is looked for in every store on the machine); "" when none has it
+  def self.found_store(rpc, id)
+    from = store_repos.values.first
+    return "" unless from
+
+    rows = rpc.models.call_raw("dsm.record.resolve", { "ref_arg" => [id], "store" => from })
+    row = Array(rows).first
+    row.is_a?(Hash) && row["status"] == "found" ? row["store"].to_s : ""
+  rescue Anfs::SDK::Error
+    ""
+  end
 
   # Every store's repo by its name (dsm's rows name their store so), the organisation's or not
   def self.store_repos = @store_repos || {}
@@ -54,13 +90,6 @@ module WimUi
   def self.store_spaces=(projects)
     @store_repos = projects.to_h { [it.name, it.repo] }.freeze
     @store_spaces = projects.select(&:space).to_h { [it.repo, it.space] }.freeze
-    @store_prefixes = by_prefix(projects)
-  end
-
-  # {prefix => repo} of the stores whose prefix no other store has
-  def self.by_prefix(projects)
-    projects.select(&:prefix).group_by(&:prefix)
-            .filter_map { |prefix, stores| [prefix, stores.first.repo] if stores.one? }.to_h.freeze
   end
 
   # The organisation the request is in (anfs/ui's App#organization, anfs-ky0g6: /<org>/items), nil

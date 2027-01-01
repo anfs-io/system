@@ -149,6 +149,20 @@ class DsmDocumentTest < DsmDocsBase
     refute_has(body, "<h1>Roda apps: conventions</h1>") # its # line: the page's heading
   end
 
+  test "an address, /admin/document/<name>, is the document's page at its path; a name it has not, a 404" do
+    # thistle (anfs-mdzl4): found by its name as dsm record show finds it, its path in the store's directory
+    fixtures[["dsm.record.show", { "ref" => "roda-apps", "store" => repo }]] = fixture("show-roda-apps.json")
+    fixtures[["dsm.store.show", { "store" => repo }]] =
+      fixture("store-show.json").merge("source" => { "id" => repo, "path" => "/home/me/spaces/anfs-dev/docs" })
+    get "/admin/document/roda-apps"
+
+    assert_equal(302, last_response.status)
+    assert_equal("/admin/docs/standards/roda-apps.md", last_response.headers["Location"])
+    get "/admin/document/nosuch"
+
+    assert_equal(404, last_response.status)
+  end
+
   test "refuses a path that leaves the source, and says what dsm said for one it does not know" do
     get "/admin/docs/../dsm.yml"
     assert_equal(404, last_response.status)

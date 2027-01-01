@@ -182,6 +182,20 @@ Anfs::Plugin.define("docs", label: "Docs store") do
     end
   end
 
+  # An address (thistle, anfs-mdzl4): /<org>/<space path>/document/<name>, a document by its name (or
+  # its id) in the space's store, is its page (doc_path): its path as dsm record show finds it, in
+  # the store's directory dsm store show names; none: a 404
+  branch "document" do |r|
+    projects, _failed, project = DsmUi.context(plugin, r, self)
+    r.get :record_id do |name|
+      project = DsmUi.admin_store(self, projects) if DsmUi.org(self).nil?
+      rel = project && DsmUi.document_path(plugin, project.repo, name)
+      next unless rel
+
+      r.redirect(doc_path(rel))
+    end
+  end
+
   # The inbox: every project's questions, open ones unless a state filter asks (lib/questions.rb),
   # each at its form on its item's page (wim's plugin's)
   branch "questions" do |r|
@@ -237,5 +251,5 @@ Anfs::Plugin.define("docs", label: "Docs store") do
   # stores only, the space's store (DsmUi.context), every path at the space's (DsmUi.carry); each a
   # record type dsm declares in the kinds register (package.yml meta: kinds), so no space can be
   # named as one
-  organization_pages "docs", "register", "questions" if respond_to?(:organization_pages)
+  organization_pages "docs", "register", "questions", "document" if respond_to?(:organization_pages)
 end

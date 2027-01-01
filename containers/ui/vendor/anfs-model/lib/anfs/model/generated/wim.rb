@@ -20,7 +20,7 @@ module Anfs
                   branches commits done_tasks_count tasks_count url blocked depth unblocks_count
                   version effective_epic_id rollup_count rollup_done_count items open done
                   description item_id n area item_ids slug what ref deferred p line date by
-                  supersedes superseded_by
+                  supersedes superseded_by part_id
                 ],
                 options: %w[
                   unblocked blocked_by up at store space sort columns limit after offset dir
@@ -57,7 +57,7 @@ module Anfs
           :created_at, :date, :deferred, :depth, :description, :done, :done_tasks_count,
           :effective_epic_id, :epic_id, :external_blocked_by, :generated, :id, :item_id,
           :item_ids, :items, :kind, :line, :merged, :n, :name, :needs, :needs_at, :needs_line,
-          :objective, :open, :p, :parent_id, :path, :priority, :progress, :ref, :refs,
+          :objective, :open, :p, :parent_id, :part_id, :path, :priority, :progress, :ref, :refs,
           :repo_names, :rollup_count, :rollup_done_count, :slug, :state, :status, :store,
           :superseded_by, :supersedes, :tags, :tasks_count, :title, :type, :unblocks_count,
           :unit_id, :unmerged, :url, :verified, :version, :what, :attached_to, :backlinks, :body,

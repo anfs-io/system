@@ -531,6 +531,22 @@ class WimItemsCrumbsTest < WimItemsBase
     assert_equal(404, last_response.status)
   end
 
+  test "an address, /<org>/item/<name>, is the item's page; an id of the engine's, 10 of 0-9a-z, its own page" do
+    organizations!("anfs-dev")
+    get "/anfs-dev/item/falcon"
+
+    assert_equal(302, last_response.status)
+    assert_equal("/anfs-dev/items/falcon", last_response.headers["Location"])
+    # thistle (anfs-mdzl4): an id with no prefix is read as an id first, not sent on as a name
+    fixtures[["wim.item.list", { "store" => repo }]] << fixture("list.json")[0].merge("id" => "k3j5x9q2ab")
+    fixtures[["wim.item.show", { "ref" => "k3j5x9q2ab", "store" => repo }]] =
+      fixture("show-anfs-skck.json").merge("id" => "k3j5x9q2ab")
+    get "/anfs-dev/items/k3j5x9q2ab"
+
+    assert_predicate(last_response, :ok?)
+    assert_has(body, ">k3j5x9q2ab</code>")
+  end
+
   test "puts Work › Items › the id on an item, Items going back to the list as it was" do
     get "/admin/items/anfs-skck", back: "/admin/items?state=ready&sort=title&page=2"
 
@@ -1238,7 +1254,7 @@ class WimOtherProjectTest < WimItemsBase
     rws_project
   end
 
-  test "opens an item of a store no organisation has in Admin, its store by its id's prefix" do
+  test "opens an item of a store no organisation has in Admin, its store the one that has its id" do
     # what it blocks: an item of its store that waits on it
     fixtures[["wim.item.list", { "store" => rws }]] << fixture("list.json")[3].merge(
       "id" => "rws-c3d4", "unit_id" => "sites", "store" => "rws", "blocked_by_ids" => ["rws-udlp"]

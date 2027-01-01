@@ -37,5 +37,9 @@ repos       resource  core
 # a space's agent sessions (agm's state kind, which the ui gives no page of its own): its Agents,
 # /<org>/<space path>/sessions/<name> (agm's ui plugin; rugby, anfs-0pksx)
 sessions    resource  agm
+# an address's type (thistle, anfs-mdzl4): /<org>/<space path>/item/<name> and /document/<name>, a
+# record of the space's store by its name (FORMAT.md 2.4), the ui's pages of wim's and dsm's plugins
+item        resource  wim
+document    resource  dsm
 
 all         name      wsm

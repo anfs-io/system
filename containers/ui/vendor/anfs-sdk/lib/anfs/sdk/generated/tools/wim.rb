@@ -283,10 +283,10 @@ module Anfs
           # nil), item_ids (Array<String>), items (String, nil), kind (String, nil), line (Numeric, nil), merged
           # (Numeric, nil), n (Numeric, nil), name (String, nil), needs (String, nil), needs_at (Numeric, nil),
           # needs_line (String, nil), objective (String, nil), open (String, nil), p (String, nil), parent_id
-          # (String, nil), path (String, nil), priority (Numeric, nil), progress (String, nil), ref (String,
-          # nil), refs (Array<Object>, nil), repo_names (Array<String>), rollup_count (Numeric, nil),
-          # rollup_done_count (Numeric, nil), slug (String, nil), state (String, nil), status (String, nil),
-          # store (String, nil), superseded_by (Array<String>), supersedes (Array<String>), tags
+          # (String, nil), part_id (String, nil), path (String, nil), priority (Numeric, nil), progress (String,
+          # nil), ref (String, nil), refs (Array<Object>, nil), repo_names (Array<String>), rollup_count
+          # (Numeric, nil), rollup_done_count (Numeric, nil), slug (String, nil), state (String, nil), status
+          # (String, nil), store (String, nil), superseded_by (Array<String>), supersedes (Array<String>), tags
           # (Array<String>), tasks_count (Numeric, nil), title (String, nil), type (String, nil), unblocks_count
           # (Numeric, nil), unit_id (String, nil), unmerged (Numeric, nil), url (String, nil), verified
           # (Array<Object>, nil), version (String, nil), what (String, nil).
@@ -326,6 +326,7 @@ module Anfs
             open: nil,
             p: nil,
             parent_id: nil,
+            part_id: nil,
             path: nil,
             priority: nil,
             progress: nil,
@@ -693,6 +694,7 @@ module Anfs
           #   (--supersedes=GLOBS)
           # @param superseded_by [String, Array<String>] Only the rows whose superseded_by matches: globs
           #   (--superseded_by=GLOBS)
+          # @param part_id [String, Array<String>] Only the rows whose part_id matches: globs (--part_id=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -772,6 +774,7 @@ module Anfs
             by: nil,
             supersedes: nil,
             superseded_by: nil,
+            part_id: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -847,6 +850,7 @@ module Anfs
               "by" => by,
               "supersedes" => supersedes,
               "superseded_by" => superseded_by,
+              "part_id" => part_id,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,

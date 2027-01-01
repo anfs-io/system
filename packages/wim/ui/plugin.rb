@@ -63,8 +63,8 @@ Anfs::Plugin.define("items", label: "Items") do
   matcher :message_id, /(#{WimUi::Messages::ID_PATTERN})/
   # Every link is at its store's place (WimUi.carry, anfs-r569a): no link names a store, the path
   # does. repo: the record's store when it is not the page's (an item of a store above; in Admin,
-  # every row's: its space's page), none (nil, false) the page's own place; in Admin an item's id
-  # names its store by its prefix
+  # every row's: its space's page), none (nil, false) the page's own place; in Admin an item's store
+  # is the one that has its id (WimUi.store_of_id)
   path(:items) { |repo: nil, **query| WimUi.carry(self, WimUi.with_query("/items", query), repo) }
   path(:board) { |repo: nil, **query| WimUi.carry(self, WimUi.with_query("/items/board", query), repo) }
   # the graph (?unit=) and the statistics (?since=, ?unit=): the page's store's, at its place
@@ -188,7 +188,7 @@ Anfs::Plugin.define("items", label: "Items") do
         # the item on the models (its unit, blocked_by, blocks and external_blocked_by preloaded), its
         # record (dsm record show: its body, commits, documents, refs), its questions (dsm's records)
         # and its dependency graph both ways (anfs-rbv2c; wim graph show), at once (WimUi::Models.page)
-        item, record, graph, questions = (WimUi::Models.page(self, plugin, project, id) if project && id.include?("-"))
+        item, record, graph, questions = WimUi.page_of(self, plugin, project, id)
         # none of that id: a name (FORMAT.md 2.4: falcon, one word, never an id; walnut's quiet-otter,
         # which can look like one), its page at its id as wim show resolves it, in the page's store
         named = WimUi.named(plugin, project.repo, id) if project && !admin && item.nil?
@@ -214,6 +214,12 @@ Anfs::Plugin.define("items", label: "Items") do
   # A unit's page: its objective and text (wim show <unit>), its items (the list read, filtered to
   # it, as the list filters), its feature catalog (wim list --kind feature --unit <unit>; what each priority
   # means: dsm store show) and its documents
+  # An address (thistle, anfs-mdzl4): /<org>/<space path>/item/<name>, an item by its name in the
+  # space's store, is the item's page, which finds it by its name (or its id)
+  branch "item" do |r|
+    r.get(:item_ref) { |name| r.redirect(item_path(name)) }
+  end
+
   branch "units" do |r|
     projects, failed, project = WimUi.context(plugin, r, self)
     r.get :unit do |unit|
@@ -273,5 +279,5 @@ Anfs::Plugin.define("items", label: "Items") do
   # over its own stores only, the space's store (WimUi.context), every path at the space's
   # (WimUi.carry); each a record type wim declares in the kinds register (package.yml meta: kinds),
   # so no space can be named as one
-  organization_pages "items", "units" if respond_to?(:organization_pages)
+  organization_pages "items", "units", "item" if respond_to?(:organization_pages)
 end
