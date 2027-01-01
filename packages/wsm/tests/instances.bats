@@ -175,3 +175,43 @@ YML
   run wsm validate acme/hr
   [ "$status" -eq 0 ]
 }
+
+@test "repo create: a new repository's entry (--instances flagged), its clone made here, never pushed" {
+  local url="git@github.com:acme/acme-fleet.git" srcf="$BATS_TEST_TMPDIR/srcs/acme/spaces/hr/space.yml"
+  export GIT_AUTHOR_NAME=tester GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=tester GIT_COMMITTER_EMAIL=t@t
+  # -n: the plan, nothing written
+  run wsm repo create acme/hr acme-fleet --url "$url" --instances -n
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"declare acme/hr/acme-fleet"*"instances: true"* ]]
+  [ "$(yq -r '.repositories | length' "$srcf")" = 0 ]
+  [ ! -e "$R/hr/acme-fleet" ]
+  run wsm repo create acme/hr acme-fleet --url "$url" --instances --commit
+  [ "$status" -eq 0 ]
+  # the entry: its url, no path (the url's name), flagged
+  [ "$(yq -r '.repositories[0].url' "$srcf")" = "$url" ]
+  [ "$(yq -r '.repositories[0].path // "none"' "$srcf")" = none ]
+  [ "$(yq -r '.repositories[0].instances' "$srcf")" = true ]
+  # committed in the source
+  [ -z "$(git -C "$BATS_TEST_TMPDIR/srcs/acme" status --porcelain -- spaces/hr/space.yml)" ]
+  # the clone: main, origin the url, its id committed, nothing pushed (no upstream)
+  [ "$(git -C "$R/hr/acme-fleet" remote get-url origin)" = "$url" ]
+  [ "$(git -C "$R/hr/acme-fleet" branch --show-current)" = main ]
+  [[ "$(git -C "$R/hr/acme-fleet" show HEAD:.anfs/id)" =~ ^[a-z2-7]{10}$ ]]
+  ! git -C "$R/hr/acme-fleet" rev-parse -q --verify '@{upstream}' >/dev/null 2>&1
+  # wsm lists it as flagged, and a write of fleet/ finds it once it has fleet/
+  run wsm repo list --instances --space acme/hr --json
+  [ "$(jq -r '.[].repository' <<< "$output")" = acme/hr/acme-fleet ]
+  mkdir -p "$R/hr/acme-fleet/fleet"
+  run found fleet --write --space acme/hr
+  [ "$output" = "acme/hr/acme-fleet nearest" ]
+  # again: refused (73), the entry and the place taken
+  run wsm repo create acme/hr acme-fleet --url "$url"
+  [ "$status" -eq 73 ]
+  run wsm repo create acme/hr other --url "$url"
+  [ "$status" -eq 73 ]
+  # no --url, no such space: usage, not found
+  run wsm repo create acme/hr x
+  [ "$status" -eq 64 ]
+  run wsm repo create acme/nope x --url "$url"
+  [ "$status" -eq 1 ]
+}

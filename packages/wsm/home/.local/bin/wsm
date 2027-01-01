@@ -279,6 +279,20 @@ the active space and the spaces below it), or the one REPOSITORY (as repo list
 names it); nothing is pulled. A source: entry's source is cloned where
 anfs keeps it, and linked" \
   --opt "-n --dry-run: Say what would be done" --opt "$WSM_SPACE_OPT" --arg "[spec-or-repository]" --changes
+cli_cmd "repo create" "Add a new repository to a space: its entry, and its clone here
+
+Declare a new repository in SPACE's space.yml (its url, NAME its path
+when the url's name is another; --instances: instances: true, a holder
+of the organisation's instances), and, when SPACE is installed, make its
+clone: an empty repository on main, origin the url, its id (.anfs/id)
+committed. The remote is yours to make (private, as you choose): nothing
+is sent to it; its first push is git push -u origin main in the clone.
+--commit commits space.yml in its source" \
+  --arg "space" --arg "name: The repository's directory in the space" \
+  --opt "--url URL: The repository's remote (its address; made by you)" \
+  --opt "--instances: It holds instances: instances: true on its entry" \
+  --opt "-n --dry-run: Say what would be done" --writes-source --changes \
+  --example "wsm repo create acme/operations acme-operations --url git@github.com:acme/acme-operations.git --instances --commit"
 cli_cmd "repo push" "Push the current branch of each clone to its upstream
 
 Push the current branch of each clone to its upstream (plain git
@@ -6349,6 +6363,59 @@ cmd_repo_install() {
     _space_links "$id" "$dry" || failed=$((failed + 1))
   done
   [[ $failed -eq 0 ]]
+}
+
+# `wsm repo create SPACE NAME --url URL [--instances] [-n]` (anfs-zc92a: a fleet's first repository,
+# made at a machine's first setup): the entry in SPACE's space.yml (its source's), and, SPACE
+# installed, the clone made here (git init on main, origin URL, its id committed), never pushed;
+# the remote is the person's to make. 73 when SPACE declares NAME or URL, or the clone's place is taken
+cmd_repo_create() {
+  local id="$1" name="$2" url="${CLI_OPT[url]:-}" inst=${CLI_OPT[instances]:-false} dry=${CLI_OPT[dry-run]:-false}
+  local f d="" e_url e_path e_ref e_src have flag=""
+  [[ -n "$url" ]] || cli_usage_err "--url: the repository's remote, its address (you make it; nothing is sent to it)"
+  [[ "$name" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]] || cli_usage_err "'$name' is not a repository's name (letters, digits, . _ -)"
+  _spec_ok "$id"
+  _require_yq
+  _spaces_load
+  _root_load
+  _state_load false
+  [[ -n "${SPACE_DIR[$id]:-}" ]] || anfs_fail_next "$EX_NOTFOUND" "wsm create $id" "no space $id"
+  f="${SPACE_DIR[$id]}/space.yml"
+  while IFS= read -r e_url && IFS= read -r e_path && IFS= read -r e_ref && IFS= read -r e_src; do
+    [[ "$e_path" != "$name" ]] || fail "$EX_EXISTS" "$id declares $name already ($e_url)"
+    [[ -z "$e_url" || "$e_url" != "$url" ]] || fail "$EX_EXISTS" "$id declares $url already ($id/$e_path)"
+  done < <(_repo_entries "$f")
+  if [[ -n "${INSTALLED[$id]:-}" ]]; then
+    _home_of "$id"
+    d="$REPLY/$name"
+    [[ ! -e "$d" && ! -L "$d" ]] || fail "$EX_EXISTS" "$(_display "$d") is there already: $id/$name's clone would be made there"
+  fi
+  anfs_repo_name_reply "$url"
+  have="$REPLY"
+  ! $inst || flag=", instances: true"
+  if $dry; then
+    anfs_info "declare $id/$name in $(_display "$f"): url $url$flag"
+    if [[ -n "$d" ]]; then anfs_info "make its clone $(_display "$d"): an empty repository on main, origin $url, its id committed"
+    else anfs_info "its clone: made by wsm install $id (its remote there by then)"; fi
+    return 0
+  fi
+  U="$url" P="$name" I="$inst" N="$have" yq -i '.repositories = ((.repositories // []) + [{"url": strenv(U)}
+    + (if strenv(P) != strenv(N) then {"path": strenv(P)} else {} end)
+    + (if strenv(I) == "true" then {"instances": true} else {} end)])' "$f" ||
+    fail 1 "could not write $(_display "$f")"
+  anfs_wrote "$f"
+  anfs_commit_message "wsm repo create $id/$name"
+  if [[ -n "$d" ]]; then
+    git init -q -b main "$d" </dev/null && git -C "$d" remote add origin "$url" </dev/null ||
+      fail 1 "could not make $(_display "$d")"
+    anfs_repo_id_new
+    anfs_repo_id_write "$d" "$REPLY" || fail 1 "could not write $(_display "$d/$ANFS_REPO_ID_FILE")"
+    git -C "$d" add -- "$ANFS_REPO_ID_FILE" </dev/null && git -C "$d" commit -q -m "$id/$name: its id" </dev/null >/dev/null ||
+      warn "$id/$name: its id is not committed (git commit in $(_display "$d"))"
+    anfs_info "made $id/$name at $(_display "$d"): make its remote ($url), then git push -u origin main there"
+  else
+    anfs_info "declared $id/$name: wsm install $id makes its clone once its remote is there"
+  fi
 }
 
 # `wsm repo push [SPEC|REPOSITORY...] [--all] [-n]`: every repository the spaces declare (a valid
