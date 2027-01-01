@@ -122,11 +122,7 @@ module Anfs
         # The Store the record is in (a Store holds only its id)
         def store = self.class.registry.store_class.new(@store_id)
 
-        def [](name)
-          name = name.to_s
-          read_stored! if unread?(name)
-          @attributes.fetch_value(name)
-        end
+        def [](name) = @attributes.fetch_value(name.to_s)
 
         def []=(name, value)
           @attributes.write_from_user(name.to_s, value)
@@ -143,10 +139,6 @@ module Anfs
           name = name.to_s
           return public_send(name) unless self.class.field_names.include?(name)
 
-          # a field not read is not changed: nothing to validate, and no call; but one the store's
-          # model validates (its quire.yml's validates: presence of a field never read) is read
-          return nil if unread?(name) && !self.class.kind.validates.key?(name)
-
           # a field that inherits (x-quire-inherit), none of its own: the value it inherits (a
           # subtask's epic is present)
           return inherited_value(name) if self[name].blank? && self.class.kind.field(name)&.inherit
@@ -161,9 +153,14 @@ module Anfs
         def new_record? = @new_record
         def persisted? = !@new_record
 
-        # What the tool derives, by the row's keys (blocked, blocks, depth, progress, url, version,
-        # path, store: its label): read only, never written
-        def derived = (@row&.attrs || {}).except(*self.class.field_names)
+        # What the tool derives, the row's keys the view declares beside the schema's fields
+        # (blocked, blocks, depth, progress, url, version, path, store: its label): read only,
+        # never written
+        def derived = (@row&.attrs || {}).slice(*self.class.derived_names)
+
+        # The front matter's keys the schema does not declare (the row's keys neither a field nor
+        # derived)
+        def extras = (@row&.attrs || {}).except(*self.class.field_names, *self.class.derived_names)
 
         # The version it was read at (the row's): what a write checks (if:)
         def version = derived["version"]
@@ -171,38 +168,6 @@ module Anfs
         # gid://<store_id>/<Kind>/<id>: the store's id is the app
         def to_global_id(options = {}) = super({ app: @store_id }.merge(options))
         alias to_gid to_global_id
-
-        # Whether a field of the schema was not read with the record (its view lacks it): reading
-        # it reads the record's front matter, one call
-        def unread?(name)
-          return false if @new_record || @stored_read || !self.class.reader.stored_only.include?(name)
-
-          !@row.attrs.key?(name) && !attribute_changed?(name)
-        end
-
-        # The fields the view lacks, from the record's front matter (one call; a preload's for many)
-        def read_stored!
-          stored!(self.class.reader.front_matter(@store_id, [key])[key] || {})
-        end
-
-        # The front matter read for it: the fields not read yet and not changed, merged; the keys
-        # the schema does not declare are extras
-        def stored!(fields)
-          @stored_read = true
-          @extras = fields.except(*self.class.field_names)
-          (fields.keys & self.class.field_names).each do |name|
-            next if changed.include?(name) || @row.attrs.key?(name)
-
-            @attributes.write_from_database(name, fields[name])
-            clear_attribute_changes([name])
-          end
-          self
-        end
-
-        def stored_read? = @stored_read == true
-
-        # The front matter keys it has that the schema does not declare (once its front matter is read)
-        def extras = @extras || {}
 
         def to_h = self.class.field_names.to_h { [it, self[it]] }.compact
 
@@ -265,7 +230,6 @@ module Anfs
           if row
             @row = row
             @attributes = self.class.attributes_builder.build_from_database(row.attrs.slice(*self.class.field_names))
-            @stored_read = false
             clear_changes_information
           else
             changes_applied

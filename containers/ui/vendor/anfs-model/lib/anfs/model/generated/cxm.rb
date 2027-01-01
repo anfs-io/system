@@ -55,20 +55,26 @@ module Anfs
         end
       end
 
-      # A space's records: RECORD DATE SUMMARY (cxm record: its key record)
+      # A space's records: RECORD DATE SUMMARY (cxm record: its key id)
       class Record < ::Anfs::Model::Base
         model "cxm.record",
-              key: :record,
+              key: :id,
               list: {
                 method: "cxm.record.list",
-                filters: %w[record date summary digest file],
-                options: %w[sort columns limit after offset space]
+                filters: %w[
+                  id date summary_by type kind title description created_at item_ids generated
+                  verified tags refs space_id window space store definition digest summary facts
+                  file
+                ],
+                options: %w[sort columns limit after offset space_arg]
               },
               scope: [],
               version: nil
 
         attributes(
-          :date, :digest, :file, :record, :summary
+          :created_at, :date, :definition, :description, :digest, :facts, :file, :generated, :id,
+          :item_ids, :kind, :refs, :space, :space_id, :store, :summary, :summary_by, :tags,
+          :title, :type, :verified, :window
         )
 
         # Spaces' records against Quire's rules for their kind (cxm.record.validate)

@@ -55,7 +55,6 @@ module Anfs
             if type.is_a?(Types::External)
               line += " # GlobalIDs gid://<store_id>/#{type.model_name}/<record_id>; stored {store_id, record_id}"
             end
-            line += " # not in the view's rows: read from the front matter" if klass.reader.stored_only.include?(name)
             line
           end
         end

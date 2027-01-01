@@ -145,20 +145,10 @@ module Anfs
 
         def owned(record, relation) = relation.owned_by(record, self)
 
-        # The records' GlobalIDs (their front matter read for those whose rows lack the field: one
-        # call), then located with one call per store reachable here; the locator keeps what it
-        # found, so gid.find makes no call. A store not reachable here is skipped: its gids read nil
-        # The front matter of the records whose rows lack the field: one call
-        def read_stored(records)
-          unread = records.select { it.unread?(field) }
-          return if unread.empty?
-
-          found = active_record.reader.front_matter(unread.first.store_id, unread.map(&:key))
-          unread.each { it.stored!(found[it.key] || {}) }
-        end
-
+        # The records' GlobalIDs (their rows', no call), located with one call per store reachable
+        # here; the locator keeps what it found, so gid.find makes no call. A store not reachable
+        # here is skipped: its gids read nil
         def preload_external(records)
-          read_stored(records)
           gids = records.flat_map { Array(it[field]) }.grep(GlobalID).uniq
           gids.group_by(&:app).each do |store_id, list|
             next unless registry.reachable?(store_id)

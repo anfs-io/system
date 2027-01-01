@@ -456,14 +456,35 @@ module Anfs
 
         # cxm record: 2 methods
         class Record < ::Anfs::SDK::Tool
-          # The result of cxm.record.list: a row with the fields date (String, nil), digest (String, nil), file
-          # (String, nil), record (String, nil), summary (String, nil).
+          # The result of cxm.record.list: a row with the fields created_at (String, nil), date (String, nil),
+          # definition (Hash, nil), description (String, nil), digest (String, nil), facts (Hash, nil), file
+          # (String, nil), generated (Hash, nil), id (String, nil), item_ids (Array<String>), kind (String,
+          # nil), refs (Array<Object>, nil), space (String, nil), space_id (String, nil), store (String, nil),
+          # summary (Hash, nil), summary_by (String, nil), tags (Array<String>), title (String, nil), type
+          # (String, nil), verified (Array<Object>, nil), window (Hash, nil).
           ListResult = ::Anfs::SDK::Result.define(
+            created_at: nil,
             date: nil,
+            definition: nil,
+            description: nil,
             digest: nil,
+            facts: nil,
             file: nil,
-            record: nil,
-            summary: nil
+            generated: nil,
+            id: nil,
+            item_ids: :array,
+            kind: nil,
+            refs: nil,
+            space: nil,
+            space_id: nil,
+            store: nil,
+            summary: nil,
+            summary_by: nil,
+            tags: :array,
+            title: nil,
+            type: nil,
+            verified: nil,
+            window: nil
           )
 
           # The result of cxm.record.validate: a row with the fields detail (String, nil), field (String, nil),
@@ -485,16 +506,42 @@ module Anfs
           #
           # Oldest first: each is context/<record>.md in its document store, written when
           # the facts changed. SUMMARY: who wrote its summary (cxm: AGENTS.md's first
-          # paragraph).
+          # paragraph). --json: its fields as Quire has them (summary the map as written,
+          # summary_by who wrote it), its file.
           #
           # Method cxm.record.list (cxm record list; aliases: ls). Grant: read. Package: anfs/cxm.
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param record [String, Array<String>] Only the rows whose record matches: globs (--record=GLOBS)
+          # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
           # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
-          # @param summary [String, Array<String>] Only the rows whose summary matches: globs (--summary=GLOBS)
+          # @param summary_by [String, Array<String>] Only the rows whose summary_by matches: globs
+          #   (--summary_by=GLOBS)
+          # @param type [String, Array<String>] Only the rows whose type matches: globs (--type=GLOBS)
+          # @param kind [String, Array<String>] Only the rows whose kind matches: globs (--kind=GLOBS)
+          # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
+          # @param description [String, Array<String>] Only the rows whose description matches: globs
+          #   (--description=GLOBS)
+          # @param created_at [String, Array<String>] Only the rows whose created_at matches: globs
+          #   (--created_at=GLOBS)
+          # @param item_ids [String, Array<String>] Only the rows whose item_ids matches: globs
+          #   (--item_ids=GLOBS)
+          # @param generated [String, Array<String>] Only the rows whose generated matches: globs
+          #   (--generated=GLOBS)
+          # @param verified [String, Array<String>] Only the rows whose verified matches: globs
+          #   (--verified=GLOBS)
+          # @param tags [String, Array<String>] Only the rows whose tags matches: globs (--tags=GLOBS)
+          # @param refs [String, Array<String>] Only the rows whose refs matches: globs (--refs=GLOBS)
+          # @param space_id [String, Array<String>] Only the rows whose space_id matches: globs
+          #   (--space_id=GLOBS)
+          # @param window [String, Array<String>] Only the rows whose window matches: globs (--window=GLOBS)
+          # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
+          # @param store [String, Array<String>] Only the rows whose store matches: globs (--store=GLOBS)
+          # @param definition [String, Array<String>] Only the rows whose definition matches: globs
+          #   (--definition=GLOBS)
           # @param digest [String, Array<String>] Only the rows whose digest matches: globs (--digest=GLOBS)
+          # @param summary [String, Array<String>] Only the rows whose summary matches: globs (--summary=GLOBS)
+          # @param facts [String, Array<String>] Only the rows whose facts matches: globs (--facts=GLOBS)
           # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
@@ -503,39 +550,73 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param space [String, Numeric] (the argument [space]; space)
+          # @param space_arg [String, Numeric] (the argument [space]; space)
           # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
           # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def list(
             yes: nil,
-            record: nil,
+            id: nil,
             date: nil,
-            summary: nil,
+            summary_by: nil,
+            type: nil,
+            kind: nil,
+            title: nil,
+            description: nil,
+            created_at: nil,
+            item_ids: nil,
+            generated: nil,
+            verified: nil,
+            tags: nil,
+            refs: nil,
+            space_id: nil,
+            window: nil,
+            space: nil,
+            store: nil,
+            definition: nil,
             digest: nil,
+            summary: nil,
+            facts: nil,
             file: nil,
             sort: nil,
             columns: nil,
             limit: nil,
             after: nil,
             offset: nil,
-            space: nil,
+            space_arg: nil,
             &
           )
             params = {
               "yes" => yes,
-              "record" => record,
+              "id" => id,
               "date" => date,
-              "summary" => summary,
+              "summary_by" => summary_by,
+              "type" => type,
+              "kind" => kind,
+              "title" => title,
+              "description" => description,
+              "created_at" => created_at,
+              "item_ids" => item_ids,
+              "generated" => generated,
+              "verified" => verified,
+              "tags" => tags,
+              "refs" => refs,
+              "space_id" => space_id,
+              "window" => window,
+              "space" => space,
+              "store" => store,
+              "definition" => definition,
               "digest" => digest,
+              "summary" => summary,
+              "facts" => facts,
               "file" => file,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
               "after" => after,
               "offset" => offset,
-              "space" => space
+              "space_arg" => space_arg
             }
             _call("cxm.record.list", params, &)
           end

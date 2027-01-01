@@ -101,8 +101,7 @@ module Anfs
       def view_fields(kind)
         method = VIEW_ROWS.fetch(kind.to_s)
         result = ::Anfs::SDK::RESULTS.fetch(method).first
-        keys = result.kinds&.fetch(kind.to_s, nil) || result.specs.keys.map { ::Anfs::SDK::Result.wire_key(it) }
-        @gateway.view_keys(kind, keys)
+        result.kinds&.fetch(kind.to_s, nil) || result.specs.keys.map { ::Anfs::SDK::Result.wire_key(it) }
       end
 
       # --- a request ---

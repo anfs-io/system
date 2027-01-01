@@ -18,18 +18,13 @@ module Anfs
 
         def line(relation)
           klass = relation.klass
-          reader = klass.reader
           key = klass.kind.key
-          view_conds, stored_conds = relation.conditions.partition do |f, _|
-            !reader.stored_only.include?(f)
-          end.map(&:to_h)
-          return stored_line(relation, view_conds, stored_conds) unless stored_conds.empty?
-
-          wheres = Reader.wheres(key, view_conds)
-          return "# no call: #{ruby_where(relation.conditions)} names no #{key}, nothing matches" unless wheres
+          conds = relation.conditions
+          wheres = Reader.wheres(key, conds)
+          return "# no call: #{ruby_where(conds)} names no #{key}, nothing matches" unless wheres
 
           params = klass.registry.gateway.rows_params(klass.kind.name, store: relation.store_id, where: wheres)
-          with_rest(command("dsm.record.list", params), relation, view_conds)
+          with_rest(command("dsm.record.list", params), relation, conds)
         end
 
         # The relation's line, then each preload's (the records the first line reads name their ids)
@@ -47,17 +42,22 @@ module Anfs
         end
 
         def preload_lines(reflection, records)
-          if reflection.external?
-            unread = records.select { it.unread?(reflection.field) }.map(&:key)
-            return [] if unread.empty?
+          return external_lines(reflection, records) if reflection.external?
 
-            params = records.first.class.registry.gateway.records_params(
-              records.first.class.kind.name, store: records.first.store_id, where: ["id=#{unread.join(",")}"]
-            )
-            return ["#{command("dsm.record.list", params)} # then one read a store, the ids its GlobalIDs name"]
-          end
           reflection.preload_queries(records).map do |q|
             q.is_a?(Relation) ? line(q) : command(q.to_request.method, q.to_request.params)
+          end
+        end
+
+        # An external preload's: the rows' GlobalIDs, a read of each store they name (when it is
+        # reachable here)
+        def external_lines(reflection, records)
+          klass = reflection.klass
+          gids = records.flat_map { Array(it[reflection.field]) }.grep(GlobalID).uniq
+          gids.group_by(&:app).map do |store_id, list|
+            where = Reader.wheres(klass.kind.key, { klass.kind.key => list.map(&:model_id).uniq })
+            params = klass.registry.gateway.rows_params(klass.kind.name, store: store_id, where: where)
+            "#{command("dsm.record.list", params)} # if the store is reachable here"
           end
         end
 
@@ -81,16 +81,6 @@ module Anfs
 
         # A word as a shell reads it: bare when it is safe (state=ready, id=a,b), else quoted
         def shell(word) = word.match?(%r{\A[\w@%+=:,./-]+\z}) ? word : "'#{word.gsub("'") { %q('\'') }}'"
-
-        def stored_line(relation, view_conds, stored_conds)
-          klass = relation.klass
-          key = klass.kind.key
-          wheres = Reader.wheres(key, view_conds.key?(key) ? stored_conds.merge(key => view_conds[key]) : stored_conds)
-          params = klass.registry.gateway.records_params(klass.kind.name, store: relation.store_id, where: wheres || [])
-          after = in_ruby(relation, stored_conds.reject { |_, c| Reader.pushable?(c) }.merge(rest(view_conds)))
-          "#{command("dsm.record.list", params)} # then the view's rows of the ids it gives (--view wim " \
-            "--where id=...)#{"; in Ruby: #{after}" if after}"
-        end
 
         def with_rest(text, relation, conds)
           after = in_ruby(relation, rest(conds))

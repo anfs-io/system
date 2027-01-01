@@ -881,7 +881,7 @@ module Anfs
           # The result of dsm.decision.list: a row with the fields by (String, nil), date (String, nil), id
           # (String, nil), justifies (Array<String>), kind (String, nil), line (Numeric, nil), path (String,
           # nil), ref (String, nil), status (String, nil), superseded_by (Array<String>), supersedes
-          # (Array<String>), title (String, nil), unit (String, nil).
+          # (Array<String>), title (String, nil), unit_id (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             by: nil,
             date: nil,
@@ -895,7 +895,7 @@ module Anfs
             superseded_by: :array,
             supersedes: :array,
             title: nil,
-            unit: nil
+            unit_id: nil
           )
 
           # The ADRs, newest first: DECISION DATE STATUS UNIT TITLE
@@ -914,7 +914,7 @@ module Anfs
           # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
           # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
           # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
-          # @param unit [String, Array<String>] Only the rows whose unit matches: globs (--unit=GLOBS)
+          # @param unit_id [String, Array<String>] Only the rows whose unit_id matches: globs (--unit_id=GLOBS)
           # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
           # @param ref [String, Array<String>] Only the rows whose ref matches: globs (--ref=GLOBS)
           # @param kind [String, Array<String>] Only the rows whose kind matches: globs (--kind=GLOBS)
@@ -946,7 +946,7 @@ module Anfs
             id: nil,
             date: nil,
             status: nil,
-            unit: nil,
+            unit_id: nil,
             title: nil,
             ref: nil,
             kind: nil,
@@ -971,7 +971,7 @@ module Anfs
               "id" => id,
               "date" => date,
               "status" => status,
-              "unit" => unit,
+              "unit_id" => unit_id,
               "title" => title,
               "ref" => ref,
               "kind" => kind,

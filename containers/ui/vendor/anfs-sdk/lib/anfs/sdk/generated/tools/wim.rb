@@ -277,17 +277,19 @@ module Anfs
           # The result of wim.item.list: a row with the fields area (String, nil), blocked (Boolean, nil),
           # blocked_by_ids (Array<String>), blocks (Array<String>), branches (Array<String>), by (String, nil),
           # closed_at (String, nil), commits (Array<String>), created_at (String, nil), date (String, nil),
-          # deferred (Boolean, nil), depth (Numeric, nil), done (String, nil), done_tasks_count (Numeric, nil),
-          # effective_epic_id (String, nil), epic_id (String, nil), feature (String, nil), id (String, nil),
-          # item (String, nil), items (String, nil), kind (String, nil), line (Numeric, nil), merged (Numeric,
-          # nil), n (Numeric, nil), name (String, nil), needs (String, nil), needs_at (Numeric, nil), needs_line
-          # (String, nil), objective (String, nil), open (String, nil), p (String, nil), parent_id (String,
-          # nil), path (String, nil), priority (Numeric, nil), progress (String, nil), ref (String, nil),
-          # repo_names (Array<String>), rollup_count (Numeric, nil), rollup_done_count (Numeric, nil), slug
-          # (String, nil), state (String, nil), status (String, nil), store (String, nil), superseded_by
-          # (Array<String>), supersedes (Array<String>), tags (Array<String>), tasks_count (Numeric, nil), title
-          # (String, nil), unblocks_count (Numeric, nil), unit (String, nil), unit_id (String, nil), unmerged
-          # (Numeric, nil), url (String, nil), version (String, nil), what (String, nil).
+          # deferred (Boolean, nil), depth (Numeric, nil), description (String, nil), done (String, nil),
+          # done_tasks_count (Numeric, nil), effective_epic_id (String, nil), epic_id (String, nil),
+          # external_blocked_by (Array<Object>, nil), generated (Hash, nil), id (String, nil), item_id (String,
+          # nil), item_ids (Array<String>), items (String, nil), kind (String, nil), line (Numeric, nil), merged
+          # (Numeric, nil), n (Numeric, nil), name (String, nil), needs (String, nil), needs_at (Numeric, nil),
+          # needs_line (String, nil), objective (String, nil), open (String, nil), p (String, nil), parent_id
+          # (String, nil), path (String, nil), priority (Numeric, nil), progress (String, nil), ref (String,
+          # nil), refs (Array<Object>, nil), repo_names (Array<String>), rollup_count (Numeric, nil),
+          # rollup_done_count (Numeric, nil), slug (String, nil), state (String, nil), status (String, nil),
+          # store (String, nil), superseded_by (Array<String>), supersedes (Array<String>), tags
+          # (Array<String>), tasks_count (Numeric, nil), title (String, nil), type (String, nil), unblocks_count
+          # (Numeric, nil), unit_id (String, nil), unmerged (Numeric, nil), url (String, nil), verified
+          # (Array<Object>, nil), version (String, nil), what (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             area: nil,
             blocked: nil,
@@ -301,13 +303,16 @@ module Anfs
             date: nil,
             deferred: nil,
             depth: nil,
+            description: nil,
             done: nil,
             done_tasks_count: nil,
             effective_epic_id: nil,
             epic_id: nil,
-            feature: nil,
+            external_blocked_by: nil,
+            generated: nil,
             id: nil,
-            item: nil,
+            item_id: nil,
+            item_ids: :array,
             items: nil,
             kind: nil,
             line: nil,
@@ -325,6 +330,7 @@ module Anfs
             priority: nil,
             progress: nil,
             ref: nil,
+            refs: nil,
             repo_names: :array,
             rollup_count: nil,
             rollup_done_count: nil,
@@ -337,31 +343,35 @@ module Anfs
             tags: :array,
             tasks_count: nil,
             title: nil,
+            type: nil,
             unblocks_count: nil,
-            unit: nil,
             unit_id: nil,
             unmerged: nil,
             url: nil,
+            verified: nil,
             version: nil,
             what: nil
           )
           ListResult.kinds = {
             "decision" => %w[
-              id date status unit title ref kind path line by supersedes superseded_by
+              id date status unit_id title type kind description created_at item_ids generated
+              verified tags refs ref by supersedes path line superseded_by
             ].freeze,
             "feature" => %w[
-              item unit n priority state progress feature area kind slug what ref deferred p
+              item_id unit_id n priority state progress title area type kind id description
+              created_at item_ids generated verified tags refs slug what ref deferred done p
               path line
             ].freeze,
             "item" => %w[
-              id name kind state progress unit_id title path needs needs_line needs_at
-              blocked_by_ids blocks created_at closed_at priority tags repo_names merged
+              id name kind state progress unit_id title type epic_id parent_id blocked_by_ids
+              external_blocked_by needs created_at closed_at repo_names objective priority
+              refs generated verified tags status path needs_line needs_at blocks merged
               unmerged branches commits done_tasks_count tasks_count url store blocked depth
-              unblocks_count version epic_id parent_id effective_epic_id rollup_count
-              rollup_done_count
+              unblocks_count version effective_epic_id rollup_count rollup_done_count
             ].freeze,
             "unit" => %w[
-              unit state items open done objective kind path url
+              id state items open done objective type kind title description created_at
+              generated verified tags refs path url
             ].freeze
           }.freeze
 
@@ -606,24 +616,38 @@ module Anfs
           #   (--progress=GLOBS)
           # @param unit_id [String, Array<String>] Only the rows whose unit_id matches: globs (--unit_id=GLOBS)
           # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
-          # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
-          # @param needs [String, Array<String>] Only the rows whose needs matches: globs (--needs=GLOBS)
-          # @param needs_line [String, Array<String>] Only the rows whose needs_line matches: globs
-          #   (--needs_line=GLOBS)
-          # @param needs_at [String, Array<String>] Only the rows whose needs_at matches: globs
-          #   (--needs_at=GLOBS)
+          # @param type [String, Array<String>] Only the rows whose type matches: globs (--type=GLOBS)
+          # @param epic_id [String, Array<String>] Only the rows whose epic_id matches: globs (--epic_id=GLOBS)
+          # @param parent_id [String, Array<String>] Only the rows whose parent_id matches: globs
+          #   (--parent_id=GLOBS)
           # @param blocked_by_ids [String, Array<String>] Only the rows whose blocked_by_ids matches: globs
           #   (--blocked_by_ids=GLOBS)
-          # @param blocks [String, Array<String>] Only the rows whose blocks matches: globs (--blocks=GLOBS)
+          # @param external_blocked_by [String, Array<String>] Only the rows whose external_blocked_by matches:
+          #   globs (--external_blocked_by=GLOBS)
+          # @param needs [String, Array<String>] Only the rows whose needs matches: globs (--needs=GLOBS)
           # @param created_at [String, Array<String>] Only the rows whose created_at matches: globs
           #   (--created_at=GLOBS)
           # @param closed_at [String, Array<String>] Only the rows whose closed_at matches: globs
           #   (--closed_at=GLOBS)
-          # @param priority [String, Array<String>] Only the rows whose priority matches: globs
-          #   (--priority=GLOBS)
-          # @param tags [String, Array<String>] Only the rows whose tags matches: globs (--tags=GLOBS)
           # @param repo_names [String, Array<String>] Only the rows whose repo_names matches: globs
           #   (--repo_names=GLOBS)
+          # @param objective [String, Array<String>] Only the rows whose objective matches: globs
+          #   (--objective=GLOBS)
+          # @param priority [String, Array<String>] Only the rows whose priority matches: globs
+          #   (--priority=GLOBS)
+          # @param refs [String, Array<String>] Only the rows whose refs matches: globs (--refs=GLOBS)
+          # @param generated [String, Array<String>] Only the rows whose generated matches: globs
+          #   (--generated=GLOBS)
+          # @param verified [String, Array<String>] Only the rows whose verified matches: globs
+          #   (--verified=GLOBS)
+          # @param tags [String, Array<String>] Only the rows whose tags matches: globs (--tags=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
+          # @param needs_line [String, Array<String>] Only the rows whose needs_line matches: globs
+          #   (--needs_line=GLOBS)
+          # @param needs_at [String, Array<String>] Only the rows whose needs_at matches: globs
+          #   (--needs_at=GLOBS)
+          # @param blocks [String, Array<String>] Only the rows whose blocks matches: globs (--blocks=GLOBS)
           # @param merged [String, Array<String>] Only the rows whose merged matches: globs (--merged=GLOBS)
           # @param unmerged [String, Array<String>] Only the rows whose unmerged matches: globs
           #   (--unmerged=GLOBS)
@@ -640,25 +664,22 @@ module Anfs
           # @param unblocks_count [String, Array<String>] Only the rows whose unblocks_count matches: globs
           #   (--unblocks_count=GLOBS)
           # @param version [String, Array<String>] Only the rows whose version matches: globs (--version=GLOBS)
-          # @param epic_id [String, Array<String>] Only the rows whose epic_id matches: globs (--epic_id=GLOBS)
-          # @param parent_id [String, Array<String>] Only the rows whose parent_id matches: globs
-          #   (--parent_id=GLOBS)
           # @param effective_epic_id [String, Array<String>] Only the rows whose effective_epic_id matches:
           #   globs (--effective_epic_id=GLOBS)
           # @param rollup_count [String, Array<String>] Only the rows whose rollup_count matches: globs
           #   (--rollup_count=GLOBS)
           # @param rollup_done_count [String, Array<String>] Only the rows whose rollup_done_count matches:
           #   globs (--rollup_done_count=GLOBS)
-          # @param unit [String, Array<String>] Only the rows whose unit matches: globs (--unit=GLOBS)
           # @param items [String, Array<String>] Only the rows whose items matches: globs (--items=GLOBS)
           # @param open [String, Array<String>] Only the rows whose open matches: globs (--open=GLOBS)
           # @param done [String, Array<String>] Only the rows whose done matches: globs (--done=GLOBS)
-          # @param objective [String, Array<String>] Only the rows whose objective matches: globs
-          #   (--objective=GLOBS)
-          # @param item [String, Array<String>] Only the rows whose item matches: globs (--item=GLOBS)
+          # @param description [String, Array<String>] Only the rows whose description matches: globs
+          #   (--description=GLOBS)
+          # @param item_id [String, Array<String>] Only the rows whose item_id matches: globs (--item_id=GLOBS)
           # @param n [String, Array<String>] Only the rows whose n matches: globs (--n=GLOBS)
-          # @param feature [String, Array<String>] Only the rows whose feature matches: globs (--feature=GLOBS)
           # @param area [String, Array<String>] Only the rows whose area matches: globs (--area=GLOBS)
+          # @param item_ids [String, Array<String>] Only the rows whose item_ids matches: globs
+          #   (--item_ids=GLOBS)
           # @param slug [String, Array<String>] Only the rows whose slug matches: globs (--slug=GLOBS)
           # @param what [String, Array<String>] Only the rows whose what matches: globs (--what=GLOBS)
           # @param ref [String, Array<String>] Only the rows whose ref matches: globs (--ref=GLOBS)
@@ -667,7 +688,6 @@ module Anfs
           # @param p [String, Array<String>] Only the rows whose p matches: globs (--p=GLOBS)
           # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
           # @param date [String, Array<String>] Only the rows whose date matches: globs (--date=GLOBS)
-          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
           # @param by [String, Array<String>] Only the rows whose by matches: globs (--by=GLOBS)
           # @param supersedes [String, Array<String>] Only the rows whose supersedes matches: globs
           #   (--supersedes=GLOBS)
@@ -700,17 +720,26 @@ module Anfs
             progress: nil,
             unit_id: nil,
             title: nil,
-            path: nil,
-            needs: nil,
-            needs_line: nil,
-            needs_at: nil,
+            type: nil,
+            epic_id: nil,
+            parent_id: nil,
             blocked_by_ids: nil,
-            blocks: nil,
+            external_blocked_by: nil,
+            needs: nil,
             created_at: nil,
             closed_at: nil,
-            priority: nil,
-            tags: nil,
             repo_names: nil,
+            objective: nil,
+            priority: nil,
+            refs: nil,
+            generated: nil,
+            verified: nil,
+            tags: nil,
+            status: nil,
+            path: nil,
+            needs_line: nil,
+            needs_at: nil,
+            blocks: nil,
             merged: nil,
             unmerged: nil,
             branches: nil,
@@ -722,20 +751,17 @@ module Anfs
             depth: nil,
             unblocks_count: nil,
             version: nil,
-            epic_id: nil,
-            parent_id: nil,
             effective_epic_id: nil,
             rollup_count: nil,
             rollup_done_count: nil,
-            unit: nil,
             items: nil,
             open: nil,
             done: nil,
-            objective: nil,
-            item: nil,
+            description: nil,
+            item_id: nil,
             n: nil,
-            feature: nil,
             area: nil,
+            item_ids: nil,
             slug: nil,
             what: nil,
             ref: nil,
@@ -743,7 +769,6 @@ module Anfs
             p: nil,
             line: nil,
             date: nil,
-            status: nil,
             by: nil,
             supersedes: nil,
             superseded_by: nil,
@@ -770,17 +795,26 @@ module Anfs
               "progress" => progress,
               "unit_id" => unit_id,
               "title" => title,
-              "path" => path,
-              "needs" => needs,
-              "needs_line" => needs_line,
-              "needs_at" => needs_at,
+              "type" => type,
+              "epic_id" => epic_id,
+              "parent_id" => parent_id,
               "blocked_by_ids" => blocked_by_ids,
-              "blocks" => blocks,
+              "external_blocked_by" => external_blocked_by,
+              "needs" => needs,
               "created_at" => created_at,
               "closed_at" => closed_at,
-              "priority" => priority,
-              "tags" => tags,
               "repo_names" => repo_names,
+              "objective" => objective,
+              "priority" => priority,
+              "refs" => refs,
+              "generated" => generated,
+              "verified" => verified,
+              "tags" => tags,
+              "status" => status,
+              "path" => path,
+              "needs_line" => needs_line,
+              "needs_at" => needs_at,
+              "blocks" => blocks,
               "merged" => merged,
               "unmerged" => unmerged,
               "branches" => branches,
@@ -792,20 +826,17 @@ module Anfs
               "depth" => depth,
               "unblocks_count" => unblocks_count,
               "version" => version,
-              "epic_id" => epic_id,
-              "parent_id" => parent_id,
               "effective_epic_id" => effective_epic_id,
               "rollup_count" => rollup_count,
               "rollup_done_count" => rollup_done_count,
-              "unit" => unit,
               "items" => items,
               "open" => open,
               "done" => done,
-              "objective" => objective,
-              "item" => item,
+              "description" => description,
+              "item_id" => item_id,
               "n" => n,
-              "feature" => feature,
               "area" => area,
+              "item_ids" => item_ids,
               "slug" => slug,
               "what" => what,
               "ref" => ref,
@@ -813,7 +844,6 @@ module Anfs
               "p" => p,
               "line" => line,
               "date" => date,
-              "status" => status,
               "by" => by,
               "supersedes" => supersedes,
               "superseded_by" => superseded_by,

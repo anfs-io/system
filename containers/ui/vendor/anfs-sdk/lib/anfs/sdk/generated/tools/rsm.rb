@@ -49,39 +49,63 @@ module Anfs
         # rsm report: 5 methods
         class Report < ::Anfs::SDK::Tool
           # The result of rsm.report.list: a row with the fields added_item_ids (Array<String>), audience
-          # (String, nil), blocking_count (Numeric, nil), claim_accuracy (Numeric, nil), coverage (Numeric,
-          # nil), docs_accuracy (Numeric, nil), done_item_ids (Array<String>), dropped_item_ids (Array<String>),
-          # entry (String, nil), findings_count (Numeric, nil), generated_at (String, nil), id (String, nil),
-          # item_ids (Array<String>), minor_count (Numeric, nil), misses_count (Numeric, nil), name (String,
-          # nil), path (String, nil), report_definition (String, nil), space_id (String, nil), store_id (String,
-          # nil), title (String, nil), url (String, nil), version (String, nil), window_from_at (String, nil),
-          # window_to_at (String, nil).
+          # (String, nil), backed_count (Numeric, nil), blocking_count (Numeric, nil), child_report_ids
+          # (Array<Object>, nil), claim_accuracy (Numeric, nil), claims_count (Numeric, nil), commits_count
+          # (Numeric, nil), coverage (Numeric, nil), created_at (String, nil), decisions_count (Numeric, nil),
+          # description (String, nil), docs_accuracy (Numeric, nil), docs_checked (Array<String>), done_item_ids
+          # (Array<String>), dropped_item_ids (Array<String>), entry (String, nil), findings (Array<Object>,
+          # nil), findings_count (Numeric, nil), generated (Hash, nil), generated_at (String, nil), id (String,
+          # nil), item_ids (Array<String>), kind (String, nil), minor_count (Numeric, nil), missed_findings
+          # (Array<String>), misses_count (Numeric, nil), name (String, nil), path (String, nil), refs
+          # (Array<Object>, nil), report_definition (String, nil), space_id (String, nil), store_id (String,
+          # nil), tags (Array<String>), title (String, nil), trailered_count (Numeric, nil), type (String, nil),
+          # url (String, nil), verified (Array<Object>, nil), version (String, nil), window_from_at (String,
+          # nil), window_from_commits (Hash, nil), window_to_at (String, nil), window_to_commits (Hash, nil).
           ListResult = ::Anfs::SDK::Result.define(
             added_item_ids: :array,
             audience: nil,
+            backed_count: nil,
             blocking_count: nil,
+            child_report_ids: nil,
             claim_accuracy: nil,
+            claims_count: nil,
+            commits_count: nil,
             coverage: nil,
+            created_at: nil,
+            decisions_count: nil,
+            description: nil,
             docs_accuracy: nil,
+            docs_checked: :array,
             done_item_ids: :array,
             dropped_item_ids: :array,
             entry: nil,
+            findings: nil,
             findings_count: nil,
+            generated: nil,
             generated_at: nil,
             id: nil,
             item_ids: :array,
+            kind: nil,
             minor_count: nil,
+            missed_findings: :array,
             misses_count: nil,
             name: nil,
             path: nil,
+            refs: nil,
             report_definition: nil,
             space_id: nil,
             store_id: nil,
+            tags: :array,
             title: nil,
+            trailered_count: nil,
+            type: nil,
             url: nil,
+            verified: nil,
             version: nil,
             window_from_at: nil,
-            window_to_at: nil
+            window_from_commits: nil,
+            window_to_at: nil,
+            window_to_commits: nil
           )
 
           # The result of rsm.report.show: the object with the fields added_item_ids (Array<String>), audience
@@ -161,9 +185,10 @@ module Anfs
           # Oldest first, by their window's end: REPORT its id (the store's), NAME its
           # definition's title and the day it was written, ENTRY the space.yml entry it
           # ran for, which narrows them, FINDINGS how many. --json has each one's
-          # window, when it was written (generated_at), counts, scores and items (done,
-          # dropped and added too): the rows of its view over the store's index (dsm
-          # record list --view rsm), as dsmd answers them.
+          # report's fields as Quire has them (its window, counts, scores, findings and
+          # items), when it was written (generated_at), path, url and version: the rows
+          # of its view over the store's index (dsm record list --view rsm), as dsmd
+          # answers them.
           #
           # Method rsm.report.list (rsm list; aliases: ls). Grant: read. Package: anfs/rsm.
           # Experimental: it may change or go in any release.
@@ -178,7 +203,21 @@ module Anfs
           #   (--findings_count=GLOBS)
           # @param coverage [String, Array<String>] Only the rows whose coverage matches: globs
           #   (--coverage=GLOBS)
+          # @param type [String, Array<String>] Only the rows whose type matches: globs (--type=GLOBS)
+          # @param kind [String, Array<String>] Only the rows whose kind matches: globs (--kind=GLOBS)
           # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
+          # @param description [String, Array<String>] Only the rows whose description matches: globs
+          #   (--description=GLOBS)
+          # @param created_at [String, Array<String>] Only the rows whose created_at matches: globs
+          #   (--created_at=GLOBS)
+          # @param item_ids [String, Array<String>] Only the rows whose item_ids matches: globs
+          #   (--item_ids=GLOBS)
+          # @param generated [String, Array<String>] Only the rows whose generated matches: globs
+          #   (--generated=GLOBS)
+          # @param verified [String, Array<String>] Only the rows whose verified matches: globs
+          #   (--verified=GLOBS)
+          # @param tags [String, Array<String>] Only the rows whose tags matches: globs (--tags=GLOBS)
+          # @param refs [String, Array<String>] Only the rows whose refs matches: globs (--refs=GLOBS)
           # @param report_definition [String, Array<String>] Only the rows whose report_definition matches:
           #   globs (--report_definition=GLOBS)
           # @param space_id [String, Array<String>] Only the rows whose space_id matches: globs
@@ -189,28 +228,48 @@ module Anfs
           #   (--audience=GLOBS)
           # @param window_from_at [String, Array<String>] Only the rows whose window_from_at matches: globs
           #   (--window_from_at=GLOBS)
+          # @param window_from_commits [String, Array<String>] Only the rows whose window_from_commits matches:
+          #   globs (--window_from_commits=GLOBS)
           # @param window_to_at [String, Array<String>] Only the rows whose window_to_at matches: globs
           #   (--window_to_at=GLOBS)
-          # @param generated_at [String, Array<String>] Only the rows whose generated_at matches: globs
-          #   (--generated_at=GLOBS)
-          # @param blocking_count [String, Array<String>] Only the rows whose blocking_count matches: globs
-          #   (--blocking_count=GLOBS)
-          # @param minor_count [String, Array<String>] Only the rows whose minor_count matches: globs
-          #   (--minor_count=GLOBS)
-          # @param claim_accuracy [String, Array<String>] Only the rows whose claim_accuracy matches: globs
-          #   (--claim_accuracy=GLOBS)
-          # @param docs_accuracy [String, Array<String>] Only the rows whose docs_accuracy matches: globs
-          #   (--docs_accuracy=GLOBS)
-          # @param misses_count [String, Array<String>] Only the rows whose misses_count matches: globs
-          #   (--misses_count=GLOBS)
-          # @param item_ids [String, Array<String>] Only the rows whose item_ids matches: globs
-          #   (--item_ids=GLOBS)
+          # @param window_to_commits [String, Array<String>] Only the rows whose window_to_commits matches:
+          #   globs (--window_to_commits=GLOBS)
           # @param done_item_ids [String, Array<String>] Only the rows whose done_item_ids matches: globs
           #   (--done_item_ids=GLOBS)
           # @param dropped_item_ids [String, Array<String>] Only the rows whose dropped_item_ids matches: globs
           #   (--dropped_item_ids=GLOBS)
           # @param added_item_ids [String, Array<String>] Only the rows whose added_item_ids matches: globs
           #   (--added_item_ids=GLOBS)
+          # @param decisions_count [String, Array<String>] Only the rows whose decisions_count matches: globs
+          #   (--decisions_count=GLOBS)
+          # @param claims_count [String, Array<String>] Only the rows whose claims_count matches: globs
+          #   (--claims_count=GLOBS)
+          # @param backed_count [String, Array<String>] Only the rows whose backed_count matches: globs
+          #   (--backed_count=GLOBS)
+          # @param commits_count [String, Array<String>] Only the rows whose commits_count matches: globs
+          #   (--commits_count=GLOBS)
+          # @param trailered_count [String, Array<String>] Only the rows whose trailered_count matches: globs
+          #   (--trailered_count=GLOBS)
+          # @param blocking_count [String, Array<String>] Only the rows whose blocking_count matches: globs
+          #   (--blocking_count=GLOBS)
+          # @param minor_count [String, Array<String>] Only the rows whose minor_count matches: globs
+          #   (--minor_count=GLOBS)
+          # @param findings [String, Array<String>] Only the rows whose findings matches: globs
+          #   (--findings=GLOBS)
+          # @param missed_findings [String, Array<String>] Only the rows whose missed_findings matches: globs
+          #   (--missed_findings=GLOBS)
+          # @param claim_accuracy [String, Array<String>] Only the rows whose claim_accuracy matches: globs
+          #   (--claim_accuracy=GLOBS)
+          # @param docs_accuracy [String, Array<String>] Only the rows whose docs_accuracy matches: globs
+          #   (--docs_accuracy=GLOBS)
+          # @param misses_count [String, Array<String>] Only the rows whose misses_count matches: globs
+          #   (--misses_count=GLOBS)
+          # @param docs_checked [String, Array<String>] Only the rows whose docs_checked matches: globs
+          #   (--docs_checked=GLOBS)
+          # @param child_report_ids [String, Array<String>] Only the rows whose child_report_ids matches: globs
+          #   (--child_report_ids=GLOBS)
+          # @param generated_at [String, Array<String>] Only the rows whose generated_at matches: globs
+          #   (--generated_at=GLOBS)
           # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
           # @param url [String, Array<String>] Only the rows whose url matches: globs (--url=GLOBS)
           # @param version [String, Array<String>] Only the rows whose version matches: globs (--version=GLOBS)
@@ -235,23 +294,42 @@ module Anfs
             entry: nil,
             findings_count: nil,
             coverage: nil,
+            type: nil,
+            kind: nil,
             title: nil,
+            description: nil,
+            created_at: nil,
+            item_ids: nil,
+            generated: nil,
+            verified: nil,
+            tags: nil,
+            refs: nil,
             report_definition: nil,
             space_id: nil,
             store_id: nil,
             audience: nil,
             window_from_at: nil,
+            window_from_commits: nil,
             window_to_at: nil,
-            generated_at: nil,
-            blocking_count: nil,
-            minor_count: nil,
-            claim_accuracy: nil,
-            docs_accuracy: nil,
-            misses_count: nil,
-            item_ids: nil,
+            window_to_commits: nil,
             done_item_ids: nil,
             dropped_item_ids: nil,
             added_item_ids: nil,
+            decisions_count: nil,
+            claims_count: nil,
+            backed_count: nil,
+            commits_count: nil,
+            trailered_count: nil,
+            blocking_count: nil,
+            minor_count: nil,
+            findings: nil,
+            missed_findings: nil,
+            claim_accuracy: nil,
+            docs_accuracy: nil,
+            misses_count: nil,
+            docs_checked: nil,
+            child_report_ids: nil,
+            generated_at: nil,
             path: nil,
             url: nil,
             version: nil,
@@ -272,23 +350,42 @@ module Anfs
               "entry" => entry,
               "findings_count" => findings_count,
               "coverage" => coverage,
+              "type" => type,
+              "kind" => kind,
               "title" => title,
+              "description" => description,
+              "created_at" => created_at,
+              "item_ids" => item_ids,
+              "generated" => generated,
+              "verified" => verified,
+              "tags" => tags,
+              "refs" => refs,
               "report_definition" => report_definition,
               "space_id" => space_id,
               "store_id" => store_id,
               "audience" => audience,
               "window_from_at" => window_from_at,
+              "window_from_commits" => window_from_commits,
               "window_to_at" => window_to_at,
-              "generated_at" => generated_at,
-              "blocking_count" => blocking_count,
-              "minor_count" => minor_count,
-              "claim_accuracy" => claim_accuracy,
-              "docs_accuracy" => docs_accuracy,
-              "misses_count" => misses_count,
-              "item_ids" => item_ids,
+              "window_to_commits" => window_to_commits,
               "done_item_ids" => done_item_ids,
               "dropped_item_ids" => dropped_item_ids,
               "added_item_ids" => added_item_ids,
+              "decisions_count" => decisions_count,
+              "claims_count" => claims_count,
+              "backed_count" => backed_count,
+              "commits_count" => commits_count,
+              "trailered_count" => trailered_count,
+              "blocking_count" => blocking_count,
+              "minor_count" => minor_count,
+              "findings" => findings,
+              "missed_findings" => missed_findings,
+              "claim_accuracy" => claim_accuracy,
+              "docs_accuracy" => docs_accuracy,
+              "misses_count" => misses_count,
+              "docs_checked" => docs_checked,
+              "child_report_ids" => child_report_ids,
+              "generated_at" => generated_at,
               "path" => path,
               "url" => url,
               "version" => version,

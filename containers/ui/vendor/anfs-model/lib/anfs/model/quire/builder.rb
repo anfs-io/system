@@ -43,7 +43,7 @@ module Anfs
             klass.field_names = kind.fields.keys.freeze
             klass.field_aliases = {}
             klass.derived_names = (view_fields - kind.fields.keys).freeze
-            klass.reader = Reader.new(kind, @registry.gateway, view_fields: view_fields)
+            klass.reader = Reader.new(kind, @registry.gateway)
           end
         end
 
@@ -52,8 +52,6 @@ module Anfs
             opts = field.const ? { default: field.const } : {}
             klass.attribute field.name, Types.for(field), **opts
           end
-          # a field the view lacks is read through [] (its front matter, when not read yet)
-          klass.reader.stored_only.each { |name| klass.define_method(name) { self[name] } }
           # a field named store_id (a report's: the store it names, none when written by hand) is read
           # through []; store_id stays the store the record is read from (what its reads and gid use)
           klass.define_method(:store_id) { @store_id } if kind.field("store_id")
@@ -234,8 +232,6 @@ module Anfs
 
         def types(record)
           record.class.kind.fields.each_value do |f|
-            next if record.unread?(f.name)
-
             raw = f.association&.external? ? record.disk_value(f.name) : record.raw(f.name)
             next if raw.nil?
 

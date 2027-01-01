@@ -14,7 +14,8 @@ module Anfs
               list: {
                 method: "dsm.decision.list",
                 filters: %w[
-                  id date status unit title ref kind path line by supersedes superseded_by justifies
+                  id date status unit_id title ref kind path line by supersedes superseded_by
+                  justifies
                 ],
                 options: %w[store space sort columns limit after offset dir]
               },
@@ -23,7 +24,7 @@ module Anfs
 
         attributes(
           :by, :date, :id, :justifies, :kind, :line, :path, :ref, :status, :superseded_by,
-          :supersedes, :title, :unit
+          :supersedes, :title, :unit_id
         )
       end
 
