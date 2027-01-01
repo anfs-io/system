@@ -71,22 +71,17 @@ apt or dnf), then anfs itself through its agents door, the `anfs-agents` formula
 anfs-io/tap/anfs-agents`), which brings `anfs-core` (the anfs command, ppm, stm and their library)
 and what they run on (yq, jq, git, and bash on macOS) as its dependencies, then runs `anfs setup`,
 which clones the sources and installs the base and the agents layer: the stack `anfs/system` (the
-tools and what they run on, and nothing that keeps running in the background), herdr-core and
-`anfs/agents`. Two other doors: `install.sh --fleet` (`anfs-io/tap/anfs-fleet`, a fleet's
+tools and what they run on, and nothing that keeps running in the background), herdr-core,
+`anfs/agents` and the dashboard (`anfs/ui`, a user service on http://127.0.0.1:9292), which the
+installer then opens in your browser, where you start (headless, it only says its URL:
+[Developers](#developers)). Two other doors: `install.sh --fleet` (`anfs-io/tap/anfs-fleet`, a fleet's
 machines) and `install.sh --core` (`anfs-io/tap/anfs-core` alone: [just the package manager, for
 your own machines](docs/guides/core-alone.md)); from any door, another is a package later (`ppm
 install anfs/agents`, `ppm install anfs/fleet`). Open a new shell when it
 finishes, then `anfs source list` to see the sources, `ppm list` to see what packages are available,
 and `anfs` on its own for the commands.
 
-**Developers and testers: main, not a release.** `--dev` installs none of anfs's formulas: Homebrew
-only for what the door's formulas depend on, the kernel cloned at main into its source path, its
-tools run from the clone (`anfs source pull` brings what is pushed; `anfs --version` says `dev, on
-main at <sha>`); `--fleet` and `--core` as above:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh | bash -s -- --dev
-```
+**Developers and testers: main, not a release**: [Developers](#developers), below.
 
 anfs is released as one version (core, anfsd and the event spec together): the formula is the
 release, and `anfs setup` makes the source `anfs/kernel` follow its tag (`ref: v<version>`), so
@@ -100,9 +95,42 @@ package that needs a newer anfs says so (`meta.anfs.min`): `ppm install` offers 
 
 **Scaling up** (several machines, agents working for you): `stm install bus` adds the bus (NATS
 and anfsd, as services of yours) and agm, which runs your agents and the hooks each space declares
-(its context at a session's start, the guard on its main branches); `stm install ui` adds the
-dashboard running at http://localhost:9292. `stm remove ui bus` takes them away again. Nothing in the base
-needs it: your events stay in the log files, and the bus picks up their history when it starts.
+(its context at a session's start, the guard on its main branches). `stm remove bus` takes them
+away again. Nothing in the base needs it: your events stay in the log files, and the bus picks up their history when it starts.
+
+## Developers
+
+A developer's or tester's machine runs anfs from main, not a release. On a new Mac (or Debian,
+Fedora), this is the line to copy-paste into a terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh | bash -s -- --dev
+```
+
+It does three things, in one run:
+
+1. **Installs**: Homebrew when missing, and only what the door's formulas depend on (none of anfs's
+   formulas, no tap); the kernel cloned at main into its source path, its tools run from the clone
+   (`anfs source pull` brings what is pushed; `anfs --version` says `dev, on main at <sha>`).
+2. **Sets up**: the clone's `anfs setup --dev`: the sources, the stack `anfs/system`, herdr-core,
+   `anfs/agents` and the dashboard (`anfs/ui`), and anfs's line in your shell's rc. A step that
+   fails stops it: it says "Installation not complete", the step, and the command that finishes
+   it, never "complete".
+3. **Opens the dashboard** in your browser at its first page, where a new person is onboarded,
+   once it answers (at most a minute; if it never does, it says so and how to start it: `anfs ui
+   up`). Its URL, http://127.0.0.1:9292, is printed either way.
+
+`--fleet` and `--core` pick another door, as above.
+
+**Headless** (a server, a VM, CI): the same line with `--no-ui` (or `_ANFS_INSTALL_NO_UI=1`) never
+opens a browser and prints the URL only:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh | bash -s -- --dev --no-ui
+```
+
+It is skipped by itself over SSH (`SSH_CONNECTION`, `SSH_TTY`), in CI (`CI`), and on Linux with no
+display (neither `DISPLAY` nor `WAYLAND_DISPLAY`), so `--no-ui` is only needed to be explicit.
 
 ## Getting Started
 

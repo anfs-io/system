@@ -23,6 +23,10 @@ setup() {
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
   export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
   export PPM_BREW_PREFIXES="$T/no-brew"
+  # the dashboard (anfs/ui, the agents layer's) finds no Ruby: never Homebrew's, nor a bundle
+  # install from the network
+  export _ANFS_UI_BREW_PREFIXES="$T/no-brew"
+  unset ANFS_UI_RUBY
   DIR="$T/src" TOOLS="$T/tools"
   # DIR laid out as the sources: the organisation anfs's default source (DIR/anfs/anfs, empty), its
   # sources kernel (this checkout) and extensions (empty); all linked, so nothing is cloned

@@ -321,7 +321,34 @@ stub() {  # stub <cmd> <body>
   stub ppm "echo \"ppm \$*\" >> '$BATS_TEST_TMPDIR/calls'"
   run _setup_toolkit acme/extra
   [ "$status" -eq 0 ] || { echo "$status: $output"; return 1; }
-  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "$(printf '%s\n' 'stm install anfs/system -y' 'ppm __tidy' 'ppm install -y anfs/herdr' 'ppm install -y anfs/agents' 'ppm install -y anfs/fleet' 'ppm install -y acme/extra')" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "$(printf '%s\n' 'stm install anfs/system -y' 'ppm __tidy' 'ppm install -y anfs/herdr' 'ppm install -y anfs/agents' 'ppm install -y anfs/ui' 'ppm install -y anfs/fleet' 'ppm install -y acme/extra')" ]
+}
+
+@test "_setup_toolkit: the dashboard, when installed, restarted after the packages (its menu read at its start); a restart that fails only warns (anfs-9hqnm)" {
+  setup_fns
+  stub stm 'exit 0'
+  stub ppm 'exit 0'
+  stub anfs "echo \"anfs \$*\" >> '$BATS_TEST_TMPDIR/calls'"
+  # no anfs-ui: nothing asked of it
+  run _setup_toolkit
+  [ "$status" -eq 0 ]
+  [ ! -e "$BATS_TEST_TMPDIR/calls" ]
+  mkdir -p "$_ANFS_BIN_DIR"
+  printf '#!/bin/sh\nexit 0\n' > "$_ANFS_BIN_DIR/anfs-ui" && chmod +x "$_ANFS_BIN_DIR/anfs-ui"
+  run _setup_toolkit
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "anfs ui restart" ]
+  # a new host's package root, chosen by this run (_setup_root): its bin, not this run's
+  rm "$_ANFS_BIN_DIR/anfs-ui" "$BATS_TEST_TMPDIR/calls"
+  mkdir -p "$BATS_TEST_TMPDIR/root/.local/bin"
+  printf '#!/bin/sh\nexit 0\n' > "$BATS_TEST_TMPDIR/root/.local/bin/anfs-ui" && chmod +x "$BATS_TEST_TMPDIR/root/.local/bin/anfs-ui"
+  ANFS_PACKAGE_ROOT="$BATS_TEST_TMPDIR/root" run _setup_toolkit
+  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "anfs ui restart" ]
+  printf '#!/bin/sh\nexit 0\n' > "$_ANFS_BIN_DIR/anfs-ui" && chmod +x "$_ANFS_BIN_DIR/anfs-ui"
+  stub anfs 'exit 1'
+  run _setup_toolkit
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"the dashboard could not be restarted"*"anfs ui restart"* ]]
 }
 
 # The prefix's setup.d with only the named layers' files (core's), as the formulas installed leave it
@@ -331,7 +358,7 @@ layers_only() {
   for l in "$@"; do cp "$REPO/distro/share/anfs/setup.d/$l.yml" "$d/"; done
 }
 
-@test "_setup_layers: the fleet door alone (fleet.yml): no stack, the fleet tool; the agents door alone (agents.yml): anfs/system, herdr and its door package" {
+@test "_setup_layers: the fleet door alone (fleet.yml): no stack, the fleet tool; the agents door alone (agents.yml): anfs/system, herdr, its door package and the dashboard" {
   setup_fns
   layers_only fleet
   _setup_layers
@@ -340,7 +367,7 @@ layers_only() {
   layers_only agents
   _setup_layers
   [ "${SETUP_STACKS[*]}" = "anfs/system" ]
-  [ "${SETUP_PACKAGES[*]}" = "anfs/herdr anfs/agents" ]
+  [ "${SETUP_PACKAGES[*]}" = "anfs/herdr anfs/agents anfs/ui" ]
 }
 
 @test "_setup_layers: both doors (agents.yml and fleet.yml, either order installed): one machine, agents' then fleet's, both door packages" {
@@ -348,11 +375,11 @@ layers_only() {
   layers_only fleet agents
   _setup_layers
   [ "${SETUP_STACKS[*]}" = "anfs/system" ]
-  [ "${SETUP_PACKAGES[*]}" = "anfs/herdr anfs/agents anfs/fleet" ]
+  [ "${SETUP_PACKAGES[*]}" = "anfs/herdr anfs/agents anfs/ui anfs/fleet" ]
   layers_only agents fleet
   _setup_layers
   [ "${SETUP_STACKS[*]}" = "anfs/system" ]
-  [ "${SETUP_PACKAGES[*]}" = "anfs/herdr anfs/agents anfs/fleet" ]
+  [ "${SETUP_PACKAGES[*]}" = "anfs/herdr anfs/agents anfs/ui anfs/fleet" ]
 }
 
 @test "_setup_toolkit: the fleet door alone: no stack, ppm install anfs/fleet, then the ones named" {
@@ -394,7 +421,7 @@ layers_only() {
   setup_fns
   _ANFS_SETUP_DOOR=agents _setup_layers
   [ "${SETUP_STACKS[*]}" = "anfs/system" ]
-  [ "${SETUP_PACKAGES[*]}" = "anfs/herdr anfs/agents" ]
+  [ "${SETUP_PACKAGES[*]}" = "anfs/herdr anfs/agents anfs/ui" ]
   _ANFS_SETUP_DOOR=fleet _setup_layers
   [ "${#SETUP_STACKS[@]}" -eq 0 ]
   [ "${SETUP_PACKAGES[*]}" = "anfs/fleet" ]
@@ -408,7 +435,7 @@ layers_only() {
   stub ppm "echo \"ppm \$*\" >> '$BATS_TEST_TMPDIR/calls'"
   _ANFS_SETUP_DOOR=agents run _setup_toolkit
   [ "$status" -eq 0 ]
-  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "$(printf '%s\n' 'stm install anfs/system -y' 'ppm __tidy' 'ppm install -y anfs/herdr' 'ppm install -y anfs/agents')" ]
+  [ "$(cat "$BATS_TEST_TMPDIR/calls")" = "$(printf '%s\n' 'stm install anfs/system -y' 'ppm __tidy' 'ppm install -y anfs/herdr' 'ppm install -y anfs/agents' 'ppm install -y anfs/ui')" ]
 }
 
 @test "--door: a door no layer names stops the install before anything; not with the steps only" {

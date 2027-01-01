@@ -55,6 +55,13 @@
 #      implode --all removes what the record says this added, as for a formula's install
 #   7. The rc's line as above (6), naming ~/.local/bin/anfs
 #
+# LAST (anfs-9hqnm): the dashboard (anfs/ui, the agents door's) in the browser at its first page,
+#   where a new person is onboarded, once it answers (anfs ui status, at most
+#   _ANFS_INSTALL_UI_WAIT seconds, 60; never a dead page: it says how to start it instead); its
+#   URL is said always. Only where there is a desktop (macOS's GUI session, Linux's DISPLAY or
+#   WAYLAND_DISPLAY), never headless: over SSH (SSH_CONNECTION, SSH_TTY), CI, no display, or
+#   --no-ui. An install whose setup failed opens nothing (anfs-8fwow)
+#
 # FILES CREATED: Homebrew's (the door's formula and its dependencies; --dev: the prerequisites it
 # installed), ~/.local/state/anfs/bootstrap (what this found and added, for anfs implode --all);
 # the rc's block (and the rc, when there was none); --dev: the kernel's clone; the rest is anfs
@@ -93,6 +100,8 @@
 #                   runs on too)
 #   --no-modify-rc  write nothing into your shell's rc: the line is said instead (or set
 #                   _ANFS_INSTALL_NO_MODIFY_RC=1)
+#   --no-ui         never open the dashboard in a browser, its URL said only (or set
+#                   _ANFS_INSTALL_NO_UI=1); headless (SSH, CI, no display) is the same by itself
 #   <package...>    packages to install too (or set _ANFS_INSTALL_PACKAGES; none by default):
 #                   anfs setup --install a,b
 #
@@ -499,10 +508,16 @@ setup_failed() {
 
 usage() {
   cat << "USAGE"
-Usage: install.sh [--fleet | --core] [--dev] [--tap <path>] [--repo <url> [--as <name>]] [--sources DIR] [--skip-deps] [--no-modify-rc] [package...]
+Usage: install.sh [--fleet | --core] [--dev] [--tap <path>] [--repo <url> [--as <name>]] [--sources DIR] [--skip-deps] [--no-modify-rc] [--no-ui] [package...]
 
-Installs Homebrew (when missing), a front door's formula, runs `anfs setup`, then
-puts anfs's line into your login shell's rc.
+Installs Homebrew (when missing), a front door's formula, runs `anfs setup`,
+puts anfs's line into your login shell's rc, then opens the dashboard (anfs
+ui) in your browser, where a new person starts, once it answers. Its URL is
+said always; it is opened only where there is a desktop (never over SSH, in
+CI or with no display).
+
+  A developer's machine, on main (the line to copy-paste):
+    curl -fsSL https://raw.githubusercontent.com/anfs-io/system/refs/heads/main/install.sh | bash -s -- --dev
 
   (default)       the agents door: anfs-io/tap/anfs-agents (spaces, document stores, agents)
   --fleet         the fleet door: anfs-io/tap/anfs-fleet (a fleet's machines; or _ANFS_INSTALL_FLEET=1)
@@ -523,6 +538,9 @@ puts anfs's line into your login shell's rc.
   --no-modify-rc  write nothing into your shell's rc (anfs's line, a marked
                   block at its end; anfs implode --all takes it out): the line
                   is said instead (or _ANFS_INSTALL_NO_MODIFY_RC=1)
+  --no-ui         never open the dashboard in a browser: its URL is said only
+                  (or _ANFS_INSTALL_NO_UI=1); over SSH, in CI or with no
+                  display it is not opened anyway
   <package...>    packages to install too (anfs setup --install; or
                   _ANFS_INSTALL_PACKAGES)
   -h, --help      this help
@@ -532,8 +550,9 @@ USAGE
 
 main() {
   local skip_deps=false dev=false tap="${_ANFS_INSTALL_TAP:-}" anfs formula="$ANFS_FORMULA" sources="${_ANFS_INSTALL_SOURCES:-}"
-  local modify_rc=true rc
+  local modify_rc=true rc open_ui=true
   [[ -z "${_ANFS_INSTALL_NO_MODIFY_RC:-}" || "${_ANFS_INSTALL_NO_MODIFY_RC}" == 0 ]] || modify_rc=false
+  [[ -z "${_ANFS_INSTALL_NO_UI:-}" || "${_ANFS_INSTALL_NO_UI}" == 0 ]] || open_ui=false
   [[ -z "${_ANFS_INSTALL_FLEET:-}" || "${_ANFS_INSTALL_FLEET}" == 0 ]] || formula="$ANFS_FLEET_FORMULA"
   [[ -z "${_ANFS_INSTALL_CORE:-}" || "${_ANFS_INSTALL_CORE}" == 0 ]] || formula="$ANFS_CORE_FORMULA"
   [[ -z "${_ANFS_INSTALL_DEV:-}" || "${_ANFS_INSTALL_DEV}" == 0 ]] || dev=true
@@ -545,6 +564,7 @@ main() {
     case "$1" in
       --skip-deps) skip_deps=true ;;
       --no-modify-rc) modify_rc=false ;;
+      --no-ui) open_ui=false ;;
       --dev) dev=true ;;
       --fleet) formula="$ANFS_FLEET_FORMULA" ;;
       --core) formula="$ANFS_CORE_FORMULA" ;;
@@ -614,6 +634,7 @@ BANNER
     (( rc == 0 )) || setup_failed "$rc" "$REPLY/distro/bin/anfs" setup --dev --door "${formula##*/anfs-}" ${setup[@]+"${setup[@]}"}
     # (setup --dev linked it there; a new shell has no ~/.local/bin on PATH before the line)
     rc_setup "$HOME/.local/bin/anfs" "$modify_rc"
+    ui_open "$HOME/.local/bin/anfs" "$open_ui"
     echo -e "\n${GREEN}Installation complete (dev: the kernel at main)!${NC} Open a new shell to use it."
     return 0
   fi
@@ -626,7 +647,66 @@ BANNER
   _ANFS_SETUP_RC_LINE=off "$anfs" setup ${setup[@]+"${setup[@]}"} </dev/null || rc=$?
   (( rc == 0 )) || setup_failed "$rc" "$anfs" setup ${setup[@]+"${setup[@]}"}
   rc_setup "$anfs" "$modify_rc"
+  ui_open "$anfs" "$open_ui"
   echo -e "\n${GREEN}Installation complete!${NC} Open a new shell to use it."
+}
+
+# --- the dashboard in the browser (anfs-9hqnm) ----------------------------------------------------
+#
+# Once the install is complete (setup failed: nothing opened, setup_failed), the dashboard (anfs/ui,
+# which the agents door's setup installs and starts) opens at its first page, where a new person is
+# onboarded (an organisation, a space, an agent). Its URL is said always; it is opened only where a
+# browser can be (ui_desktop), once it answers, never a dead page.
+
+# True when this machine has a desktop to open a browser on: macOS's GUI session (launchd's Aqua
+# manager), Linux's DISPLAY or WAYLAND_DISPLAY; never over SSH (SSH_CONNECTION, SSH_TTY) or in CI.
+# Otherwise REPLY says why not
+ui_desktop() {
+  REPLY=""
+  if [[ -n "${CI:-}" ]]; then REPLY="CI"
+  elif [[ -n "${SSH_CONNECTION:-}" || -n "${SSH_TTY:-}" ]]; then REPLY="over SSH"
+  elif [[ "$(os)" == macos ]]; then
+    [[ "$(launchctl managername 2>/dev/null)" == Aqua ]] || REPLY="no GUI session"
+  elif [[ -z "${DISPLAY:-}" && -z "${WAYLAND_DISPLAY:-}" ]]; then REPLY="no display"
+  fi
+  [[ -z "$REPLY" ]]
+}
+
+# ui_open <anfs> <true|false: open>: the dashboard's URL said (anfs ui status's, when it is here);
+# with true, on a desktop, it is opened in the browser once it answers (anfs ui status is 0: running
+# and answering), waiting at most _ANFS_INSTALL_UI_WAIT seconds (60); never answering, that is said
+# with how to start it, and nothing is opened. Never fails the install
+ui_open() {
+  local anfs="$1" want="$2" out url wait="${_ANFS_INSTALL_UI_WAIT:-60}" start opener
+  out=$("$anfs" ui status --json </dev/null 2>/dev/null) || true
+  url=$(printf '%s' "$out" | sed -n 's/.*"url":"\([^"]*\)".*/\1/p')
+  if [[ -z "$url" ]]; then
+    info "No dashboard on this machine (ppm install anfs/ui brings it)"
+    return 0
+  fi
+  if ! $want; then
+    info "The dashboard: $url (not opened: --no-ui)"
+    return 0
+  fi
+  if ! ui_desktop; then
+    info "The dashboard: $url (not opened: $REPLY)"
+    return 0
+  fi
+  if [[ "$(os)" == macos ]]; then opener=open; else opener=xdg-open; fi
+  if ! command -v "$opener" >/dev/null 2>&1; then
+    info "The dashboard: $url (not opened: no $opener here)"
+    return 0
+  fi
+  info "The dashboard: $url (opening it in your browser once it answers)"
+  start=$SECONDS
+  until "$anfs" ui status </dev/null >/dev/null 2>&1; do
+    if (( SECONDS - start >= wait )); then
+      warn "the dashboard is not answering after ${wait}s, so it was not opened: start it with anfs ui up (anfs ui status says its state, anfs ui logs why), then open $url"
+      return 0
+    fi
+    sleep "${_ANFS_INSTALL_UI_TICK:-2}"
+  done
+  "$opener" "$url" </dev/null >/dev/null 2>&1 || warn "$opener could not open $url: open it in your browser"
 }
 
 # --- the shell's rc (anfs-ly8tf) ------------------------------------------------------------------

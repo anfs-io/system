@@ -219,7 +219,9 @@ _setup_layers() {
 
 # 6. the toolkit: the installed layers' stacks, then their packages and the packages named. 77 (a
 # step needs sudo nobody here can give) is setup's 77, said; any other failure is setup's failure,
-# the step named (anfs-8fwow: never "set up" after one)
+# the step named (anfs-8fwow: never "set up" after one). The dashboard (anfs/ui, the agents
+# layer's), when here, is restarted last: its menu is read at its start, and the packages after it
+# bring their plugins and collections (anfs-9hqnm: install.sh opens it next)
 _setup_toolkit() {
   local rc=0 pkg stack
   _setup_layers
@@ -236,6 +238,11 @@ _setup_toolkit() {
     "$_ANFS_DISTRO_BIN/ppm" install -y "$pkg" </dev/null ||
       { rc=1; anfs_warn "setup's toolkit step failed: ppm install $pkg (said above)"; }
   done
+  # (the package root's bin as _setup_root chose it: this run's _ANFS_PACKAGE_BIN predates it)
+  if [[ -x "$_ANFS_BIN_DIR/anfs-ui" || -x "$ANFS_PACKAGE_ROOT/.local/bin/anfs-ui" ]]; then
+    "$_ANFS_DISTRO_BIN/anfs" ui restart </dev/null >/dev/null ||
+      anfs_warn "the dashboard could not be restarted with what was installed: anfs ui restart"
+  fi
   return "$rc"
 }
 

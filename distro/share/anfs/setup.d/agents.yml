@@ -10,6 +10,8 @@
 #              anfs-mku3m; no brew formula has it, its package runs its vendor installer),
 #              then the layer's door package, anfs/agents (anfs-0ha10: each door's package
 #              declares its layer's collection, so it is installed whichever door came first;
-#              its own hook skips itself and finds the rest there)
+#              its own hook skips itself and finds the rest there), then the dashboard,
+#              anfs/ui (anfs-9hqnm: install.sh opens it at the end, where a new person is
+#              onboarded; setup restarts it after the packages, its menu read at its start)
 stacks: [anfs/system]
-packages: [anfs/herdr, anfs/agents]
+packages: [anfs/herdr, anfs/agents, anfs/ui]

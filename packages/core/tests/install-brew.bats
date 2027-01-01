@@ -187,7 +187,8 @@ main_fns() {
   source_libs() { :; }
   record_existing_homes() { :; }
   install_anfs() { echo "install_anfs [$1] $2" >> "$BATS_TEST_TMPDIR/calls"; }
-  printf '#!/bin/sh\necho "anfs $*" >> "%s/calls"\n' "$BATS_TEST_TMPDIR" > "$TOOLS/anfs"
+  # (no dashboard: anfs ui is an unknown command, as on a machine without anfs/ui; install-ui.bats has it)
+  printf '#!/bin/sh\n[ "$1" != ui ] || exit 64\necho "anfs $*" >> "%s/calls"\n' "$BATS_TEST_TMPDIR" > "$TOOLS/anfs"
   chmod +x "$TOOLS/anfs"
 }
 main_door() { main --skip-deps "$@"; }
@@ -228,7 +229,7 @@ main_door() { main --skip-deps "$@"; }
 @test "main: setup leaves the rc to install.sh, which puts anfs's line in the login shell's rc, naming anfs where it found it; --no-modify-rc says it instead (anfs-ly8tf)" {
   [ "$(id -u)" -ne 0 ] || skip "main refuses root"
   main_fns
-  printf '#!/bin/sh\necho "anfs $* rc_line=$_ANFS_SETUP_RC_LINE" >> "%s/calls"\n' "$BATS_TEST_TMPDIR" > "$TOOLS/anfs"
+  printf '#!/bin/sh\n[ "$1" != ui ] || exit 64\necho "anfs $* rc_line=$_ANFS_SETUP_RC_LINE" >> "%s/calls"\n' "$BATS_TEST_TMPDIR" > "$TOOLS/anfs"
   run main_door
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
   grep -qx 'anfs setup rc_line=off' "$BATS_TEST_TMPDIR/calls"
