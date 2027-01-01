@@ -7,7 +7,9 @@
 #   depends: [nats, anfsd]      bare (every layer, as ppm's depends:) or source/name
 #
 # The dependency rule ("Source Precedence"): a name resolves in the service's own source or a
-# lower-priority one; a local resource (or a project's) may depend on anything.
+# lower-priority one; a local resource (or a project's) may depend on anything. A checkout's
+# container (pcm validate DIR, the pre-commit hook) finds one in its own checkout first, so a
+# package new on the same branch is no second merge (report f2034728).
 #
 # Who asked is ppm's claim `container:<id>` (lib/anfs/record.sh: an opaque label): `ppm install -y
 # --if-missing --by container:<id>` installs what is missing and claims what is there; `pcm remove`
@@ -26,6 +28,24 @@ manifest_depends() {
 
 # The claim pcm records in ppm for service $1
 pkg_claim() { echo "container:$1"; }
+
+# True when service $1 is a checkout's container (<root>/containers/<name>: pcm validate DIR,
+# pcm_v_dirs) and that checkout has package $2 (<root>/packages/$2/package.yml): the repository or
+# worktree holding the container, so a package new on its branch is found before it is merged.
+# In a staged tree (--staged, the pre-commit hook) the repository's index holds it, with --at that
+# commit: what the commit will have, not the work tree. A source's resource: false (its source's
+# packages are the sources' own). Usage: pkg_in_checkout <id> <name>
+pkg_in_checkout() {
+  local dir="${_pcm_v_dir[$1]:-}" root rel
+  [[ -n "$dir" && "${dir%/*}" == */containers ]] || return 1
+  root="${dir%/*/*}"
+  if [[ -n "${_ANFS_VALIDATE_TREE:-}" && ( "$root" == "$_ANFS_VALIDATE_TREE" || "$root" == "$_ANFS_VALIDATE_TREE"/* ) ]]; then
+    rel="${root#"$_ANFS_VALIDATE_TREE"}" rel="${rel#/}"
+    git -C "$ANFS_VALIDATE_REAL" cat-file -e "${CLI_OPT[at]:-}:${rel:+$rel/}packages/$2/package.yml" 2>/dev/null
+    return
+  fi
+  [[ -f "$root/packages/$2/package.yml" ]]
+}
 
 # Why depends: entry $2 of service $1 does not name a package it may depend on; nothing when it
 # does. Usage: err=$(pkg_dep_error <id> <spec>)
@@ -50,6 +70,13 @@ pkg_dep_error() {
     (( min != 9999 )) || min=0
   fi
   name="${spec##*/}"
+  # a checkout's container (pcm validate DIR, the pre-commit hook's staged tree) finds a package in
+  # its own checkout first, as its services resolve there (pcm_v_dirs): one new on its branch is
+  # its own. source/name too, when the organisation is one (else: no organisation, below)
+  if pkg_in_checkout "$id" "$name"; then
+    [[ "$spec" == */* ]] || return 0
+    for org in "${GITSRC_ORGS[@]}"; do [[ "$org" != "${spec%%/*}" ]] || return 0; done
+  fi
   for i in "${!GITSRC_NAMES[@]}"; do
     org="${GITSRC_ORGS[$i]}"
     [[ "$spec" != */* || "$org" == "${spec%%/*}" ]] || continue

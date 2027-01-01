@@ -148,6 +148,9 @@ the host ports and hosts it shares with others from the schema's plain defaults 
 this host's: the `.env` load through varlock, the allowed mounts, the pulled images' VOLUMEs, the
 edges' providers' checks. `pcm up`, `install`, `build` and `run` run the container rules in-process
 first (up and run the installed ones too) and refuse on a fail, naming the command as next:.
+A checkout's container (by its directory, and the pre-commit check's staged one) finds what it
+`depends:` on in its own checkout first (`packages/<name>/`; the index's at pre-commit), before
+the merged sources, so a container and a package new on the same branch land in one merge.
 
 ## What a range changed
 

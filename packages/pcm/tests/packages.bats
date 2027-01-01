@@ -70,6 +70,46 @@ validate_host() {
   [ "$status" -eq 0 ]
 }
 
+# A checkout of b with a package new on its branch (doors) and a container that depends on it:
+# $T/co, a git repository, nothing committed
+checkout() {
+  mkdir -p "$T/co/packages/doors"
+  echo "version: 0.1.0" > "$T/co/packages/doors/package.yml"
+  define "$T/co/containers" door
+  printf 'version: 0.1.0\ndepends: [%s]\n' "$1" > "$T/co/containers/door/container.yml"
+  GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$T/co" init -q
+}
+
+@test "validate: a checkout's container finds a package new in its own checkout; one nowhere is still refused (report f2034728)" {
+  checkout "nats, doors, b/doors"
+  load_sources
+  run pcm_validate container "$T/co/containers/door"
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [[ "$output" == *"$T/co/containers/door"$'\t'"depends"$'\t'"ok"* ]]
+
+  checkout "doors, ghost, zz/doors"
+  run pcm_validate container "$T/co/containers/door"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"depends: unknown package 'ghost'"* ]]
+  [[ "$output" == *"depends: 'zz/doors': no organisation 'zz' (anfs source list)"* ]]
+  [[ "$output" != *"'doors'"* ]]
+}
+
+@test "check pre-commit: a staged container finds a package the index holds beside it; one only in the work tree is refused (report f2034728)" {
+  checkout "nats, b/doors"
+  load_sources
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  cd "$T/co"
+  git add -A
+  run cli_run "git check" pre-commit
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ -z "$output" ]
+  git reset -q -- packages/doors
+  run cli_run "git check" pre-commit
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"depends: unknown package 'b/doors'"* ]] || { echo "$output"; return 1; }
+}
+
 # --- ensure_packages ----------------------------------------------------------
 
 @test "ensure: ppm installs what is missing, claimed by the container" {
