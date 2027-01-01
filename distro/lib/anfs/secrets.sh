@@ -9,6 +9,7 @@
 #                                                  the organisation's secrets of these names,
 #                                                  NAME=value and a NUL each, for a program
 #   anfs secret set <org>/<name>|<name> [--commit] the value from stdin or a hidden prompt, never argv
+#   anfs secret setup <org> [--commit]            this host's key and the organisation's store, each when missing
 #   anfs secret reader add <org> [host|key] [--name NAME] [--commit]
 #   anfs secret reader remove <org> <name|key> [--commit]
 #   anfs secret reader list <org>                  who can read an organisation's secrets
@@ -21,8 +22,9 @@
 # THE COMMAND that answers: ANFS_SECRETS_CMD when set (this machine's override: a command and its
 # options, words split, no shell), else the one adapter a package ships at
 # ~/.local/lib/anfs.d/<package>/secret (an executable); two and no setting is an error naming
-# both. It is run as `<cmd> get|set|reader <args>`, the same words as anfs secret's, and `<cmd>
-# export <org> <name>...`; exec is core's own, through get, so the timeout bounds the reads and
+# both. It is run as `<cmd> get|set|reader <args>`, the same words as anfs secret's, `<cmd>
+# export <org> <name>...`, and `<cmd> init <org>` (anfs secret setup's: a host's first setup and its
+# join to a fleet, anfs-zc92a, anfs-3jn85); exec is core's own, through get, so the timeout bounds the reads and
 # never the command.
 #
 # EXPORT, one call for several names (a command's wrapper, before the command starts): for each
@@ -215,6 +217,17 @@ commits it there. Exits as get does" \
     --opt "--commit: Commit the organisation's secrets file in its source" \
     --grant terminal \
     --example "printf %s \"\$TOKEN\" | anfs secret set rws/push-token --commit"
+  cli_cmd "secret setup" "This host's key and an organisation's secrets file, each when missing
+
+What a host needs once for an organisation's secrets: its own key (the
+private half stays on this host), and the organisation's secrets file in
+its source, this host its first reader. Either there already: kept.
+Run by a machine's first setup and its join to a fleet; --commit commits
+the file in the organisation's source" \
+    --arg "org" \
+    --opt "--commit: Commit the organisation's secrets file in its source" \
+    --grant terminal \
+    --example "anfs secret setup acme --commit"
   cli_group "secret reader" "Who reads an organisation's secrets: the hosts' keys"
   cli_cmd "secret reader list" "The hosts that can read an organisation's secrets" \
     --arg "org" --table "HOST:host KEY:key CURRENT:current" --grant terminal \
@@ -336,6 +349,13 @@ cmd_secret_update() {
     local ANFS_SECRETS_TIMEOUT=0
   fi
   _anfs_secret_call - "${a[@]}"
+}
+
+cmd_secret_setup() {
+  _anfs_secret_org_ok "$1"
+  local -a a=(init "$1")
+  ! ${CLI_OPT[commit]:-false} || a+=(--commit)
+  _anfs_secret_call /dev/null "${a[@]}"
 }
 
 cmd_secret_reader_list() {

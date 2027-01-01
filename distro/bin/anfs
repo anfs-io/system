@@ -38,7 +38,8 @@
 #                                      subscribed (lib/anfs/notify.sh, webpush.sh; ANFS_NOTIFY,
 #                                      ANFS_NOTIFY_CMD); notification show; subscription
 #                                      list|create|remove
-#   secret get|exec|set <org>/<name>|<name>; secret export <name>...; secret reader list|add|remove <org>
+#   secret get|exec|set <org>/<name>|<name>; secret export <name>...; secret setup <org>;
+#   secret reader list|add|remove <org>
 #                                      the secrets contract: a secret by name, from the secrets
 #                                      manager a package's adapter is (anfs.d/<package>/secret) or
 #                                      ANFS_SECRETS_CMD; exits 0, 1, 64, 69, 77 (lib/anfs/secrets.sh)

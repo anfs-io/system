@@ -23,11 +23,12 @@ ppm install anfs/age anfs/vsm
 ## The first host: make its key and the organisation's file
 
 ```sh
-vsm secret init anfs --commit   # this host's key, the file, this host its first reader
+anfs secret setup anfs --commit   # this host's key, the file, this host its first reader
 ```
 
-`vsm secret init <org>` does both at once (`vsm key create`, then `anfs secret reader add <org>`)
-and does nothing when both are there. `--commit`
+`anfs secret setup <org>` (vsm's `vsm secret init <org>`) does both at once (`vsm key create`,
+then `anfs secret reader add <org>`) and does nothing when both are there. A machine's first setup
+runs it for the organisation whose fleet it starts, and `fleet join` for the one it joins. `--commit`
 commits the new file in the organisation's repository; push it as you push any change there.
 
 ## Set a secret

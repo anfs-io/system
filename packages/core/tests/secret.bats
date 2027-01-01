@@ -69,6 +69,7 @@ case "\$1" in
     (( n )) && exit 0
     exit 1 ;;
   reader) printf 'reader: %s\n' "\$*"; exit 0 ;;
+  init) printf 'init: %s\n' "\$*"; exit 0 ;;
 esac
 exit 64
 EOF
@@ -268,13 +269,30 @@ line two|" ]
   (( SECONDS < 10 ))
 }
 
+@test "setup: the adapter's init, for a host's first setup and its join; --commit passed on" {
+  adapter
+  t secret setup acme --commit </dev/null
+  [ "$status" -eq 0 ]
+  grep -qx 'argv: init acme --commit' "$CALLS"
+  t secret setup acme </dev/null
+  [ "$status" -eq 0 ]
+  grep -qx 'argv: init acme' "$CALLS"
+  t secret setup 'Not An Org' </dev/null
+  [ "$status" -eq 64 ]
+  [ "$(grep -c '^argv: init' "$CALLS")" -eq 2 ]
+  # no secrets manager: 69, as every command of the contract
+  rm -rf "$HOME/.local/lib/anfs.d/fake"
+  t secret setup acme </dev/null
+  [ "$status" -eq 69 ]
+}
+
 @test "the toolkit API never runs them: each is --grant terminal" {
   run env -i HOME="$HOME" PATH="$HOME/.local/bin:$SYS" ANFS_LIB="$ANFS_LIB" XDG_CONFIG_HOME="$HOME/.config" \
     XDG_STATE_HOME="$HOME/.local/state" XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache" \
     ANFS_EVENT_LOG=off anfs __schema
   [ "$status" -eq 0 ]
   local c g
-  for c in "secret get" "secret exec" "secret export" "secret update" "secret reader list" "secret reader add" "secret reader remove"; do
+  for c in "secret get" "secret exec" "secret export" "secret update" "secret setup" "secret reader list" "secret reader add" "secret reader remove"; do
     g=$(C="$c" yq -p json -r '.methods[] | select(.["x-anfs-command"] == strenv(C)) | .["x-anfs-grant"]' <<< "$output")
     [ "$g" = terminal ] || { echo "$c: grant '$g'"; return 1; }
   done
