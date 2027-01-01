@@ -281,8 +281,9 @@ act on a state's category, never on its name.
 
 ### name
 
-One plain word an item is called by (`falcon`), easy to say out loud: you can use it wherever you
-would use the item's id, and it stays that item's, closed too, never given to another.
+What a person calls a record in a document store, one no other record there has: a plain word for
+an item (`falcon`), easy to say out loud, or a unit's or a document's words (`catalog`). You can use
+it wherever you would use the record's id; an item's stays that item's, closed too, never given to another.
 
 - Avoid: alias, nickname, aka; a command's other name (that is its short form)
 - See: [Keep your work in a document store](../guides/dsm.md)
