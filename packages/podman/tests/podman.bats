@@ -151,3 +151,96 @@ ppm_hook() {
   [ "$status" -eq 0 ]
   not grep -q "disable" "$STUB/log"
 }
+
+# --- after a boot: podman-restart.service waits for the host's network (report 970f7839) ---------
+
+DROPIN=.config/systemd/user/podman-restart.service.d/50-anfs.conf
+
+@test "Linux only: the drop-in has the user's podman-restart.service want and wait for podman-user-wait-network-online.service (report 970f7839)" {
+  local pkg="$BATS_TEST_DIRNAME/.."
+  [ "$(yq -r '.links[] | select(.path == "'"$DROPIN"'") | .platforms | join(",")' "$pkg/package.yml")" = linux ]
+  [ "$(grep -v '^#' "$pkg/home/$DROPIN" | sed '/^$/d')" = "$(printf '%s\n' '[Unit]' \
+    Wants=podman-user-wait-network-online.service After=podman-user-wait-network-online.service)" ]
+}
+
+# ppm's libraries from this clone, as dirs.bats sources them, in this test's shell; the package is
+# a copy of this one in an organisation anfs whose source is in the temp dir. config: links only
+# (the install's hooks read /etc/subuid); the remove runs remove_linux, with the stubs.
+ppm_env() {
+  local lib="$BATS_TEST_DIRNAME/../../../distro/lib/ppm" anfs="$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
+  export _ANFS_SOURCES_DIR="$XDG_DATA_HOME/anfs/sources"
+  GITSRC_LIST="$T/machine.yml" GITSRC_DEFAULT_LIST="" GITSRC_REPOS_DIR="$_ANFS_SOURCES_DIR" GITSRC_LINK_LOCAL=false
+  printf 'organizations:\n  anfs: {resolve: auto, sources: {kernel: {origin: "file:///x/kernel.git"}}}\n' > "$GITSRC_LIST"
+  ANFS_PPM_STATE_HOME="$XDG_STATE_HOME/anfs/tools/ppm"
+  _PPM_INSTALLED_DIR="$ANFS_PPM_STATE_HOME/installed"
+  export ANFS_STATE_HOME="$XDG_STATE_HOME/anfs" ANFS_LOG=off
+  mkdir -p "$_PPM_INSTALLED_DIR" "$_ANFS_SOURCES_DIR/anfs/kernel/packages"
+  cp -R "$BATS_TEST_DIRNAME/.." "$_ANFS_SOURCES_DIR/anfs/kernel/packages/podman"
+  CLI_TOOL=ppm
+  local f
+  for f in sources resolve cli log callbacks link manifest files; do source "$anfs/$f.sh"; done
+  source "$lib/core.sh"
+  source "$anfs/platform.sh"
+  for f in platform packages file installer; do source "$lib/$f.sh"; done
+  collect_repos() {
+    anfs_sources packages
+    REPO_NAMES=("${ANFS_SRC_NAMES[@]}")
+    REPO_URLS=("${ANFS_SRC_DIRS[@]}")
+  }
+  is_repo_name() { _ppm_repos_loaded; anfs_is_source "$1"; }
+  update_ppm_if_needed() { :; }
+  update_brew_if_needed() { :; }
+  brew_missing() { :; }
+  cask_missing() { :; }
+  system_pkg_missing() { :; }
+  platform() { echo "$PLATFORM"; }
+  os() { if [[ "$PLATFORM" == macos ]]; then echo macos; else echo linux; fi; }  # the hook run: remove_<os>
+  force=false reinstall=false skip_deps=true yes=true dry_run=false
+  CLI_OPT[yes]=true  # ppm remove -y
+}
+
+@test "ppm install on Linux links the drop-in into the package; ppm remove takes it and the directories it made away (report 970f7839)" {
+  echo active > "$STUB/dbus"
+  [ "$(command -v systemctl)" = "$T/bin/systemctl" ]
+  ppm_env
+  PLATFORM=debian config=true
+  cmd_install anfs/podman >/dev/null
+  [ -L "$HOME/$DROPIN" ]
+  [[ "$(readlink "$HOME/$DROPIN")" == *"anfs/kernel/packages/podman/home/$DROPIN" ]] || { readlink "$HOME/$DROPIN"; return 1; }
+  grep -q Wants=podman-user-wait-network-online.service "$HOME/$DROPIN"
+  config=false
+  cmd_remove anfs/podman >/dev/null
+  grep -qx "systemctl --user disable --now podman.socket" "$STUB/log"
+  [ ! -e "$HOME/$DROPIN" ] && [ ! -L "$HOME/$DROPIN" ]
+  [ ! -e "$XDG_CONFIG_HOME/systemd" ] || { find "$XDG_CONFIG_HOME/systemd"; return 1; }
+}
+
+@test "ppm install on macOS: no drop-in, no systemd directory (report 970f7839)" {
+  ppm_env
+  PLATFORM=macos config=true
+  cmd_install anfs/podman >/dev/null
+  [ ! -e "$HOME/$DROPIN" ] && [ ! -L "$HOME/$DROPIN" ]
+  [ ! -e "$XDG_CONFIG_HOME/systemd" ]
+}
+
+@test "remove: the drop-in's directory goes when linking made it, and the unit dir anfs made before with it (report 970f7839)" {
+  echo active > "$STUB/dbus"
+  # anfs's socket units made the unit dir; linking the drop-in made podman-restart.service.d (ppm's
+  # record), and the remove unlinked the drop-in before remove_linux
+  mkdir -p "$XDG_CONFIG_HOME/systemd/user/podman-restart.service.d" "$HOME/.local/state/anfs/tools/ppm"
+  echo .config/systemd/user/podman-restart.service.d > "$HOME/.local/state/anfs/tools/ppm/dirs"
+  ppm_hook install_linux >/dev/null
+  run ppm_hook remove_linux
+  [ "$status" -eq 0 ] || { echo "$output"; return 1; }
+  [ ! -e "$XDG_CONFIG_HOME/systemd" ] || { find "$XDG_CONFIG_HOME/systemd"; return 1; }
+  not grep -q podman-restart "$HOME/.local/state/anfs/tools/ppm/dirs"
+}
+
+@test "remove: a drop-in directory the person had stays, with what is in it" {
+  echo active > "$STUB/dbus"
+  mkdir -p "$XDG_CONFIG_HOME/systemd/user/podman-restart.service.d"
+  touch "$XDG_CONFIG_HOME/systemd/user/podman-restart.service.d/10-mine.conf"
+  ppm_hook install_linux >/dev/null
+  ppm_hook remove_linux >/dev/null
+  [ -f "$XDG_CONFIG_HOME/systemd/user/podman-restart.service.d/10-mine.conf" ]
+}

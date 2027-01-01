@@ -1,4 +1,15 @@
 
+### After a boot (Linux)
+
+The user's `podman-restart.service` starts the containers whose restart policy says so (Podman
+5.4: `always` only). This package links a drop-in for it,
+`~/.config/systemd/user/podman-restart.service.d/50-anfs.conf` (Linux only; `ppm remove
+anfs/podman` takes it away): it wants and waits for `podman-user-wait-network-online.service`
+(Podman 5.3 and later), so a container published on a host address that comes up late starts
+instead of failing once (pasta: "Cannot assign requested address"; report 970f7839). The unit's
+own `network-online.target` does nothing in a user manager. On an older Podman the drop-in
+changes nothing. It runs at a boot only with the user's manager running then (anfs/linger).
+
 ### Podman vs Docker
 
 2. Networking between containers

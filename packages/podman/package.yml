@@ -7,6 +7,9 @@ depends:
 # does it already, and the podman client there must not read it
 links:
   - {path: .config/containers/containers.conf.d/50-anfs.conf, platforms: [linux]}
+  # after a boot, the user's podman-restart.service waits for the host's network, so a container
+  # published on an address that comes up late starts (report 970f7839; the drop-in says why)
+  - {path: .config/systemd/user/podman-restart.service.d/50-anfs.conf, platforms: [linux]}
 # Linux takes podman from the distro: rootless setup and the systemd socket are wired up there
 brew:
   macos: [podman, podman-compose]

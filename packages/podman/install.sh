@@ -19,10 +19,12 @@ install_linux() {
 }
 
 # What install_linux enabled: the API socket, disabled and stopped; the wants directory the install
-# made, when nothing else is in it (anfs-ii85); then the unit dir and ~/.config/systemd when empty,
-# whoever made them (anfs's socket units did, before this install: anfs-khyn's run 5). Nothing without a
-# user manager (nothing was enabled).
+# made, and podman-restart.service.d when linking made it (its drop-in is unlinked before this
+# runs), when nothing else is in them (anfs-ii85); then the unit dir and ~/.config/systemd when
+# empty, whoever made them (anfs's socket units did, before this install: anfs-khyn's run 5).
+# Without a user manager, only the drop-in's directory (nothing was enabled).
 remove_linux() {
+  ! declare -F ppm_prune_dirs >/dev/null || ppm_prune_dirs "$(_podman_unit_rel podman-restart.service.d)"
   command -v systemctl >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1 || return 0
   systemctl --user disable --now podman.socket >/dev/null 2>&1 || true
   ! declare -F ppm_prune_dirs >/dev/null || ppm_prune_dirs "$(_podman_wants_rel)"
@@ -30,11 +32,14 @@ remove_linux() {
     anfs_unit_dir_prune "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 }
 
-# The user's sockets.target.wants, relative to $HOME (where ppm records the directories it made)
-_podman_wants_rel() {
-  local d="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/sockets.target.wants"
+# A directory of the user's unit dir, relative to $HOME (where ppm records the directories it made)
+_podman_unit_rel() {
+  local d="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$1"
   echo "${d#"$HOME"/}"
 }
+
+# The user's sockets.target.wants, relative to $HOME
+_podman_wants_rel() { _podman_unit_rel sockets.target.wants; }
 
 # The user's D-Bus (anfs-fn05). apt installs dbus-user-session (this package's) while the user's
 # systemd manager is already running, which then never gets dbus.socket: no /run/user/<uid>/bus,
