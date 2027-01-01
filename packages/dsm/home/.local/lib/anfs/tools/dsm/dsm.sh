@@ -26,15 +26,20 @@
 # file, as anfs_lib_dir gives it (a job's copy under ANFS_JOB)
 anfs_tool_paths dsm
 ANFS_DSM_LIB_HOME="${ANFS_DSM_LIB_HOME:-$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)}"
-# The id grammar (FORMAT.md 2.4), its one definition, the store engine's (anfs-akuyt; padlock Q3:
-# ids stay as they are): <prefix>-<hash>, the prefix a lowercase letter and up to 11 letters or
-# digits, the hash 4 to 8 of lowercase base36. dsm store show --json gives it out (id_pattern); dsm's
-# readers take it from here (an awk its parts: DSM_ID_PREFIX_MAX, DSM_ID_HASH_MIN, DSM_ID_HASH_MAX)
-DSM_ID_PREFIX_MAX=12 DSM_ID_HASH_MIN=4 DSM_ID_HASH_MAX=8
-DSM_PREFIX_PAT="[a-z][a-z0-9]{0,$(( DSM_ID_PREFIX_MAX - 1 ))}"
-DSM_ID_PAT="$DSM_PREFIX_PAT-[0-9a-z]{$DSM_ID_HASH_MIN,$DSM_ID_HASH_MAX}"
-# its shape for an awk with no intervals ({m,n}: mawk's): the lengths checked apart (the parts above)
-DSM_ID_SHAPE="[a-z][a-z0-9]*-[0-9a-z]+"
+# The id grammar (FORMAT.md 2.4), its one definition, the store engine's (anfs-akuyt; thistle,
+# anfs-mdzl4): an id is a key and says nothing. A new record's is DSM_ID_LEN random characters of
+# lowercase base36, the grammar of a store's id. One given before it, <prefix>-<hash> (a lowercase
+# letter and up to 11 letters or digits, never 9 of them, then 4 to 8 of base36), stays valid as
+# it is, an opaque string: nothing reads its parts (the store holding an id is found through the
+# stores' indexes, never from the id). A prefix of 10 would make <prefix>-<hash> at a file name's
+# start read as a new id (<id>-<slug>), so no store has one. dsm store show --json gives it out
+# (id_pattern: the whole, one group); dsm's readers take it from here (an awk its parts:
+# DSM_ID_LEN, DSM_ID_PREFIX_MAX, DSM_ID_HASH_MIN, DSM_ID_HASH_MAX)
+DSM_ID_LEN=10 DSM_ID_PREFIX_MAX=12 DSM_ID_HASH_MIN=4 DSM_ID_HASH_MAX=8
+DSM_PREFIX_PAT="([a-z][a-z0-9]{0,$(( DSM_ID_LEN - 2 ))}|[a-z][a-z0-9]{$DSM_ID_LEN,$(( DSM_ID_PREFIX_MAX - 1 ))})"
+DSM_ID_PAT="($DSM_PREFIX_PAT-[0-9a-z]{$DSM_ID_HASH_MIN,$DSM_ID_HASH_MAX}|[0-9a-z]{$DSM_ID_LEN})"
+# its shapes for an awk with no intervals ({m,n}: mawk's): the lengths checked apart (the parts above)
+DSM_ID_SHAPE="[a-z][a-z0-9]*-[0-9a-z]+|[0-9a-z]+"
 # An item's name (FORMAT.md 2.4, the word alias: gives it): a word of a-z, or two or three joined
 # by -; given out beside the id grammar (the store's rules: records.sh's _rec_rules)
 DSM_NAME_PAT="[a-z]+(-[a-z]+){0,2}"
@@ -376,19 +381,21 @@ _store_of_space() {
   return 1
 }
 
-# The store a record id's prefix names (anfs-0zvi6 Q9: an id finds its store from anywhere), into
-# REPLY (its index): the first of dsm store list's with that prefix; 1 when <ref> is no id or no
-# store has its prefix
+# The store that holds record id <ref> (anfs-0zvi6 Q9: an id finds its store from anywhere), into
+# REPLY (its index): the first of dsm store list's whose index (or items' files) has it, found
+# through the stores, never from the id (thistle, anfs-mdzl4: an id says nothing of its store); 1
+# when <ref> is no id or no store here has it
 _store_of_id() {
-  local ref="$1" i p
+  local ref="$1" c src0="${FMT_SRC:-}" pi0="${FMT_PI:-}"
   REPLY=""
   [[ "$ref" =~ ^$DSM_ID_PAT$ ]] || return 1
-  p="${ref%-*}"
-  _stores_load
-  for i in "${!P_NAME[@]}"; do
-    [[ "${P_STATUS[$i]}" == ok && "${P_PREFIX[$i]:-${P_NAME[$i]}}" == "$p" ]] || continue
-    REPLY="$i"; return 0
+  _format_lib
+  _ref_stores
+  for c in "${REF_ORDER[@]}"; do
+    FMT_SRC="${P_SCANON[$c]}" FMT_PI="$c"
+    if _ref_exists "$c" "$ref"; then FMT_SRC="$src0" FMT_PI="$pi0" REPLY="$c"; return 0; fi
   done
+  FMT_SRC="$src0" FMT_PI="$pi0" REPLY=""
   return 1
 }
 

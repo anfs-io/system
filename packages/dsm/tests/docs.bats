@@ -154,11 +154,16 @@ setup() {
   run dsm doc create --kind adr "Sessions are leases"
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "~/docs/adr/acme-003-sessions-are-leases.md" ]
-  [ "$(sed -n 1,7p adr/acme-003-sessions-are-leases.md)" = "$(printf -- '---\ntype: document\nkind: adr\ntitle: "Sessions are leases"\ncreated_at: "2026-12-14T16:00:00+00:00"\nstatus: proposed\n---')" ]
+  # its id the store engine's, its name its title's words (thistle, anfs-mdzl4); an ADR keeps its
+  # number's file name
+  grep -Eq '^id: [0-9a-z]{10}$' adr/acme-003-sessions-are-leases.md
+  [ "$(sed -n 1,9p adr/acme-003-sessions-are-leases.md | grep -v '^id: ')" = "$(printf -- '---\ntype: document\nkind: adr\nname: sessions-are-leases\ntitle: "Sessions are leases"\ncreated_at: "2026-12-14T16:00:00+00:00"\nstatus: proposed\n---')" ]
   grep -q '^## Decision Outcome$' adr/acme-003-sessions-are-leases.md
   run dsm doc create --kind standard --unit alpha --items acme-k3q7 --description "How ids are made." "Ids"
-  [ "${lines[0]}" = "~/docs/standards/ids.md" ]
-  grep -q '^status: draft$' standards/ids.md && grep -q '^unit: alpha$' standards/ids.md && grep -q '^items: \[acme-k3q7\]$' standards/ids.md
+  # a standard's file is {id}-{slug}
+  [[ "${lines[0]}" =~ ^~/docs/standards/[0-9a-z]{10}-ids\.md$ ]]
+  f="${lines[0]#\~/docs/}"
+  grep -q '^status: draft$' "$f" && grep -q '^unit_id: alpha$' "$f" && grep -q '^item_ids: \[acme-k3q7\]$' "$f"
   run dsm doc create --kind context "x"
   [ "$status" -eq 64 ]
   run dsm doc create --kind standard --unit nope "y"
@@ -277,9 +282,9 @@ setup() {
   [ "$(jf "$output" '.[] | select(.id == "beta") | .url')" = "https://ui.example.ts.net/acme/units/beta$q" ]
   # doc create, --attach: the path, then the link; --json: url
   run dsm doc create --kind note "A linked note"
-  [ "${lines[0]}" = "~/docs/notes/a-linked-note.md" ] && [ "${lines[1]}" = "https://ui.example.ts.net/acme/docs/notes/a-linked-note.md$q" ]
+  [[ "${lines[0]}" =~ ^~/docs/notes/([0-9a-z]{10})-a-linked-note\.md$ ]] && [ "${lines[1]}" = "https://ui.example.ts.net/acme/docs/notes/${BASH_REMATCH[1]}-a-linked-note.md$q" ]
   run dsm doc create --kind guide "A guide" --json
-  [ "$(jf "$output" .result.url)" = "https://ui.example.ts.net/acme/docs/guides/a-guide.md$q" ]
+  [[ "$(jf "$output" .result.url)" =~ ^https://ui\.example\.ts\.net/acme/docs/guides/[0-9a-z]{10}-a-guide\.md ]]
   run dsm doc create --attach review acme-x9z2 "Holds up."
   [ "${lines[1]}" = "https://ui.example.ts.net/acme/docs/items/acme-x9z2-two.review.md$q" ]
   # the environment wins; empty: no link

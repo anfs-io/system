@@ -301,7 +301,7 @@ path, then its link in the anfs ui; --json: id, type, name, path, url, commit." 
   --opt "--from file: Its text whole, front matter too (- is stdin)" \
   --opt "--body-from file: Its body (- is stdin)" \
   --opt "--slug slug: Its file's slug (default: its title's)" \
-  --opt "--name name: A named type's id" \
+  --opt "--name name: Its name (a named type's: its id)" \
   --opt "--words file: The words its name is given from (default: core's)" \
   --opt "--commit: Commit it" \
   --opt "-m --message text: The commit's subject (--commit)" \

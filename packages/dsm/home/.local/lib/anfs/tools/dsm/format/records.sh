@@ -45,11 +45,12 @@ _rec_types() {
   anfs_kinds_load
   declare -gA REC_NOUN=() REC_DIR=() REC_GLOB=() REC_PLACE=() REC_IDRULE=() REC_AFIELDS=()
   declare -gA REC_LINKS=() REC_OF_NOUN=() REC_ROLE=()
-  # the items' directory, as declared: the type of id: prefix whose kind gives a type of it (type:,
-  # its meaning: wim's items; a report's ids are the store's too), else the first of id: prefix
-  # (REC_ITYPE the type); the units': the type of id: name (REC_UTYPE)
-  REC_IDIR="" REC_ITYPE="" REC_UDIR="" REC_UTYPE=""
-  local first="" firstt="" ro
+  # the items' directory, as declared: the type of id: engine whose kind gives a type of it (type:,
+  # its meaning: wim's items; a report's ids are the store's too), else the first of id: engine
+  # (REC_ITYPE the type); the units': the type whose kind has parts (decisions: or rows:, the
+  # units' tool's catalog and decisions), else the first of id: name (REC_UTYPE)
+  REC_IDIR="" REC_ITYPE="" REC_UDIR="" REC_UTYPE="" _REC_UPARTS=""
+  local first="" firstt="" ro parts
   while IFS= read -r t; do
     [[ -n "$t" && -n "${ANFS_KIND_PLACE[$t]:-}" ]] || continue
     # its records' files: the first glob of files: (the others are its attachments' and
@@ -61,7 +62,10 @@ _rec_types() {
     REC_DIR[$t]="${g%/*}" REC_GLOB[$t]="${g##*/}"
     REC_PLACE[$t]="${ANFS_KIND_PLACE[$t]}" REC_IDRULE[$t]="${ANFS_KIND_ID[$t]:-name}"
     REC_LINKS[$t]="${ANFS_KIND_LINKS[$t]:-}"
-    if [[ "${REC_IDRULE[$t]}" == prefix ]]; then
+    parts="${ANFS_KIND_DECISIONS[$t]:-}${ANFS_KIND_ROWS[$t]:-}"
+    if [[ -n "$parts" ]]; then
+      [[ -n "$REC_UDIR" && -n "${_REC_UPARTS:-}" ]] || REC_UDIR="${REC_DIR[$t]}" REC_UTYPE="$t" _REC_UPARTS=1
+    elif [[ "${REC_IDRULE[$t]}" == engine ]]; then
       [[ -n "$first" ]] || first="${REC_DIR[$t]}" firstt="$t"
       [[ -n "$REC_IDIR" || -z "${ANFS_KIND_TYPE[$t]:-}" ]] || REC_IDIR="${REC_DIR[$t]}" REC_ITYPE="$t"
     elif [[ -z "$REC_UDIR" ]]; then
@@ -142,7 +146,8 @@ _rec_place_re() {
   _rec_types
   p="${REC_PLACE[$t]:-}"
   if [[ -n "$p" ]]; then
-    if [[ "${REC_IDRULE[$t]}" == prefix ]]; then id="($DSM_ID_PAT)"; else id='([^/.]+)'; fi
+    if [[ "$t" == "$REC_UTYPE" && "${REC_IDRULE[$t]}" == engine ]]; then id="([0-9a-z]{$DSM_ID_LEN})"
+    elif [[ "${REC_IDRULE[$t]}" == engine ]]; then id="($DSM_ID_PAT)"; else id='([^/.]+)'; fi
     p="${p//./\\.}"
     p="${p//-\{slug\}/(-[^/.]+)?}"
     p="${p//\{slug\}/[^/.]+}"
@@ -207,13 +212,16 @@ _rec_type_of() {
   return 1
 }
 
-# A record's id from its file's name, into REPLY: by its type's id: rule (prefix: the leading
-# <prefix>-<hash> of the stem, else the stem; name: the stem)
+# A record's id from its file's name, into REPLY: by its type's id: rule (engine: the leading id
+# of the stem, else the stem; name: the stem). A unit's stem gives only an id of the engine's new
+# shape: a unit named before units had ids is units/<name>.md, its name its id whatever it looks
+# like (docs-cleanup)
 _rec_stem_id() {
-  local t="$1" stem="${2##*/}"
+  local t="$1" stem="${2##*/}" pat="$FMT_ID_PAT"
   stem="${stem%.*}"
   REPLY="$stem"
-  [[ "${REC_IDRULE[$t]}" == prefix && "$stem" =~ ^($FMT_ID_PAT)(-|$) ]] && REPLY="${BASH_REMATCH[1]}"
+  [[ "$t" != "$REC_UTYPE" ]] || pat="[0-9a-z]{$DSM_ID_LEN}"
+  [[ "${REC_IDRULE[$t]}" == engine && "$stem" =~ ^($pat)(-|$) ]] && REPLY="${BASH_REMATCH[1]}"
   return 0
 }
 
@@ -324,7 +332,9 @@ _idx_records_script() {
 # The record <ref> names in the source's index (brought current), of type <type> when given: an
 # id; a path (relative to the store, or absolute in it; an attachment's: its record); a name
 # (FORMAT.md 2.4: the one record that has it, never reused); <id>#<anchor> (a place in it: its
-# record). Into RF_TYPE RF_ID RF_PATH (relative) RF_TITLE RF_BLOB; 1 when none. --no-refresh
+# record); an address (<org>/<space>/.../<type>/<name>: _fmt_address; its name, or its id, in
+# the records of its Quire type, the caller's source the address's store: _fmt_source <dir> <ref>).
+# Into RF_TYPE RF_ID RF_PATH (relative) RF_TITLE RF_BLOB; 1 when none. --no-refresh
 # (record update's and commit's: a batch of writes, flannel): the index as it is, when there is
 # one; brought current only when the record is not in it
 _rec_find() {
@@ -339,6 +349,15 @@ _rec_find() {
     _idx_ready
   fi
   if [[ -n "$want" ]]; then _idx_q "$want"; tsel="type = $REPLY"; fi
+  # an address: its name (or id) among the records of its type (item: the items' kind; document:
+  # every other kind dsm keeps)
+  if [[ "$ref" == */*/* ]] && _fmt_address "$ref"; then
+    # (the address's store is the one read: another's name is never taken for it)
+    [[ "${P_SCANON[$ADDR_PI]}" == "$FMT_SRC" || "$ADDR_PI" == "${FMT_PI:-}" ]] || return 1
+    ref="$ADDR_NAME"
+    _idx_q "$REC_ITYPE"
+    if [[ "$ADDR_TYPE" == item ]]; then tsel+=" AND type = $REPLY"; else tsel+=" AND type <> $REPLY"; fi
+  fi
   # a path: the store's (relative), or absolute in it
   if [[ "$ref" == */* ]]; then
     rel="$ref"
@@ -355,7 +374,7 @@ _rec_find() {
   if [[ -n "$rel" ]]; then
     for t in "${REC_TYPES[@]}"; do
       [[ "$ad" == "${REC_DIR[$t]}" ]] || continue
-      if [[ "${REC_IDRULE[$t]}" == prefix && "$ab" =~ ^($FMT_ID_PAT)([-.]|$) ]]; then att="${BASH_REMATCH[1]}"
+      if [[ "${REC_IDRULE[$t]}" == engine && "$ab" =~ ^($FMT_ID_PAT)([-.]|$) ]]; then att="${BASH_REMATCH[1]}"
       elif [[ "$ab" == *.* ]]; then att="${ab%%.*}"
       fi
     done
@@ -384,17 +403,19 @@ _rec_find() {
   return 0
 }
 
-# Whether <word> is had by a record of type <type> other than <id>, open or closed (a name is never
-# reused), or names a record (an id), into REPLY (what has it); 1 when it is free
+# Whether <word> is had by a record other than <id>, of any type, open or closed (a name is never
+# reused, and unique in its store across types: thistle, anfs-mdzl4), or by a document (its
+# name:), or names a record (an id), into REPLY (what has it); 1 when it is free. <type> is the
+# asker's (kept for the callers: every type's names are one space)
 _rec_alias_taken() {
-  local w="$1" t="$2" id="${3:-}" q qi
+  local w="$1" id="${3:-}" q qi
   REPLY=""
   _idx_q "$w"; q="$REPLY"
   _idx_q "$id"; qi="$REPLY"
-  _idx_q "$t"
   REPLY=$(_idx_sql -noheader -list "
     SELECT id FROM records WHERE id = $q AND id <> $qi
-    UNION ALL SELECT r.id FROM records r WHERE r.type = $REPLY AND r.name = $q AND r.id <> $qi
+    UNION ALL SELECT r.id FROM records r WHERE r.name = $q AND r.id <> $qi
+    UNION ALL SELECT coalesce(doc_id, path) FROM docs WHERE (name = $q OR doc_id = $q) AND coalesce(doc_id, '') <> $qi
     LIMIT 1;" 2>/dev/null) || REPLY=""
   [[ -n "$REPLY" ]]
 }
@@ -557,8 +578,9 @@ _rec_quire_of() {
 # _rec_values; the engine writes the front matter, type: first and Quire's (kind: next when its noun
 # is a kind of the document type: a unit's type: document, kind: unit), the keys in the order given) and
 # its body, or its text whole (--from: front matter and body, the values set on it), placed by the
-# type's place:, its id given by its id: rule (the store's prefix and a hash; or --name, else its
-# front matter's id), its name by its alias: rule, generated: written for an agent. Its front
+# type's place:, its id given by its id: rule (engine: the store engine's, a fresh one; name: --name,
+# else its front matter's id), its name by its alias: rule (--name gives an engine kind's record
+# its name, and its file's slug), generated: written for an agent. Its front
 # matter must be YAML; its type: and kind: Quire's for the type (_rec_quire_of; written when
 # missing). 73 when its file is there, or a given name is held. --json: {id, type, name, path, url,
 # commit}
@@ -616,16 +638,20 @@ _rec_cmd_create() {
   [[ -z "$RQ_KIND" || -z "$ki" || "$ki" == "$RQ_KIND" ]] || anfs_fail 65 "--from: kind: $ki, not $RQ_KIND"
   _index_lib
   _idx_ready
-  # its id: the store's prefix and a hash, or its name
+  # its id: the store engine's (a fresh one), or its name (a kind of id: name)
   id=$(jq -r '.id // "" | tostring' <<< "$REC_FM")
   name="${CLI_OPT[name]:-}"
+  local nf=""
   case "${REC_IDRULE[$t]}" in
-    prefix)
-      [[ -z "$name" ]] || cli_usage_err "--name: a ${REC_NOUN[$t]}'s id is given by the store"
+    engine)
+      if [[ -n "$name" ]]; then
+        # --name: the record's name (its kind's name field), never its id
+        nf="${REC_AFIELDS[$t]%% *}"
+        [[ -n "$nf" ]] || cli_usage_err "--name: a ${REC_NOUN[$t]}'s id is given by the store, and it has no name field"
+        [[ "$name" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || cli_usage_err "--name $name: lowercase letters, digits and . _ -"
+        ! _rec_alias_taken "$name" "$t" || anfs_fail_next "$EX_EXISTS" "dsm show $name" "$name: $REPLY has that name already (a name is unique in its store)"
+      fi
       if [[ -z "$id" ]]; then
-        # the records the index has, so the length follows the store's count
-        FMT_NEW_COUNT=$(_idx_sql -noheader -list "SELECT count(*) FROM records;" 2>/dev/null) || FMT_NEW_COUNT=0
-        declare -p ITEMS &>/dev/null || ITEMS=()
         _rec_new_id; id="$REPLY"
       fi ;;
     *)
@@ -636,6 +662,7 @@ _rec_cmd_create() {
   ! _rec_find "$id" "$t" 2>/dev/null || [[ "$RF_ID" != "$id" ]] ||
     anfs_fail_next "$EX_EXISTS" "dsm show $id" "$id: a ${REC_NOUN[$t]} has that id already"
   slug="${CLI_OPT[slug]:-}"
+  [[ -n "$slug" || -z "$nf" ]] || { _fmt_slug "$name"; slug="$REPLY"; }
   if [[ -z "$slug" ]]; then _fmt_slug "$(jq -r '.title // "" | tostring' <<< "$REC_FM")"; slug="$REPLY"; fi
   rel="${REC_PLACE[$t]//\{id\}/$id}" rel="${rel//\{slug\}/$slug}" rel="${rel//\{name\}/$id}"
   file="$FMT_SRC/$rel"
@@ -650,7 +677,8 @@ _rec_cmd_create() {
   if [[ -z "$ty" ]]; then FL=("${FL[0]}" "type: $RQ_TYPE" "${FL[@]:1}"); FL_END=$(( FL_END + 1 )); fi
   [[ -z "$RQ_KIND" || -n "$ki" ]] || _rec_fm_set kind "$RQ_KIND" type
   # its id after its kind (a document's), else its type: Quire's order (type, kind, id)
-  [[ "${REC_IDRULE[$t]}" != prefix ]] || _rec_fm_set id "$id" "$([[ -n "$RQ_KIND" ]] && echo kind || echo type)"
+  [[ "${REC_IDRULE[$t]}" != engine ]] || _rec_fm_set id "$id" "$([[ -n "$RQ_KIND" ]] && echo kind || echo type)"
+  [[ -z "$nf" ]] || _rec_fm_set "$nf" "$name" id
   _rec_fm_aliases "$t"; given="$REPLY"
   _rec_aliases_fix "$t" "$id" "$given"
   _dsm_generated
@@ -675,31 +703,27 @@ _rec_cmd_create() {
   [[ -z "$sha" ]] || anfs_info "committed $sha"
 }
 
-# A fresh id of the store's (_fmt_new_id: its prefix, a hash, none a record's or a notice's)
+# A fresh id (FORMAT.md 2.4; thistle, anfs-mdzl4): DSM_ID_LEN random characters of base36, no
+# prefix, none a record's, a document's or a notice's of the store (its index, its files). Ten of
+# 36 make a clash between stores as good as never: none is coordinated. _DSM_ID_TRY (tests): the
+# ids to try first
 _rec_new_id() {
-  local p tries=0 c n id len=4 count="${FMT_NEW_COUNT:-0}"
+  local tries=0 c n id t2 hit
   local -a tried=()
-  _fmt_prefix; p="$FMT_PREFIX"
-  shopt -s nullglob
-  local -a nf=("$FMT_SRC"/notices/*.yml)
-  shopt -u nullglob
-  count=$(( count + ${#nf[@]} ))
-  (( count <= 500 )) || len=5
-  (( count <= 1500 )) || len=6
   read -ra tried <<< "${_DSM_ID_TRY:-}"
   while :; do
-    if (( tries < ${#tried[@]} )); then id="$p-${tried[$tries]}"
-    else id="$p-"; for (( n = 0; n < len; n++ )); do c=$(( SRANDOM % 36 )); id+="${FMT_ALPHABET:$c:1}"; done
+    if (( tries < ${#tried[@]} )); then id="${tried[$tries]}"
+    else id=""; for (( n = 0; n < DSM_ID_LEN; n++ )); do c=$(( SRANDOM % 36 )); id+="${FMT_ALPHABET:$c:1}"; done
     fi
-    if ! _idx_sql -noheader -list "SELECT 1 FROM records WHERE id = '$id' LIMIT 1;" 2>/dev/null | grep -q 1 &&
+    if ! _idx_sql -noheader -list "SELECT 1 FROM records WHERE id = '$id' UNION ALL SELECT 1 FROM docs WHERE doc_id = '$id' LIMIT 1;" 2>/dev/null | grep -q 1 &&
        ! compgen -G "$FMT_SRC/notices/$id.*" >/dev/null &&
        ! { [[ -f "$FMT_SRC/MIGRATION.md" ]] && grep -q -- "$id" "$FMT_SRC/MIGRATION.md"; }; then
-      local t2 hit=false
+      hit=false
       for t2 in "${REC_TYPES[@]}"; do compgen -G "$FMT_SRC/${REC_DIR[$t2]}/$id[-.]*" >/dev/null && hit=true; done
       $hit || { REPLY="$id"; return 0; }
     fi
     tries=$(( tries + 1 ))
-    (( tries < 100 + ${#tried[@]} )) || anfs_fail 1 "no free id after 100 tries: the store holds too many records for $len characters"
+    (( tries < 100 + ${#tried[@]} )) || anfs_fail 1 "no free id after 100 tries"
   done
 }
 
@@ -1377,8 +1401,8 @@ _rec_cmd_show() {
   _fmt_require_v2
   src0="$FMT_SRC" pi0="${FMT_PI:-}"
   # a qualified ref, <store>:<id> (anfs-ivt4w: the store's id, or its wsm repository id), is read
-  # from that store; a bare id from this store, else from each store on the machine with its
-  # prefix (_rec_chain: those above this one first)
+  # from that store; a bare id from this store, else from each store on the machine that has it
+  # (_rec_chain: those above this one first)
   if [[ "$ref" == *:* && "$ref" != *#* ]] && _ref_entry "$ref" && [[ -n "$RE_Q" ]]; then
     _ref_stores
     k="${REF_BYID[$RE_Q]:-}"
@@ -1397,13 +1421,13 @@ _rec_cmd_show() {
       if _rec_find "$ref"; then found=true; break; fi
     done
   fi
-  $found || anfs_fail_next "$EX_NOTFOUND" "dsm list" "$ref: no record of $(anfs_display "$src0")$( [[ ${#chain[@]} -eq 0 ]] || echo " or elsewhere with its prefix") has that id, name or path"
-  # a bare id whose prefix is several stores' (anfs-ivt4w): found in more than one, say so
+  $found || anfs_fail_next "$EX_NOTFOUND" "dsm list" "$ref: no record of $(anfs_display "$src0")$( [[ ${#chain[@]} -eq 0 ]] || echo " or of another store here") has that id, name or path"
+  # a bare id two stores have (anfs-ivt4w: one given before ids were the engine's alone): say so
   if [[ ${#chain[@]} -gt 0 && "$ref" == "$RF_ID" && "${CLI_OPT[up]:-false}" != true ]]; then
     local fpi="${FMT_PI:-}" fsrc="$FMT_SRC"
     if _ref_resolve "" "$RF_ID" "$pi0" && [[ -n "$RR_ALSO" ]]; then
       for c in $RR_ALSO; do also+="${also:+, }${P_NAME[$c]} (${P_STORE[$c]:-${P_SID[$c]}})"; done
-      anfs_warn "$RF_ID: its prefix is several stores'; shown from ${P_NAME[$fpi]}, it is also in $also: qualify it, <store id>:$RF_ID"
+      anfs_warn "$RF_ID: several stores have it; shown from ${P_NAME[$fpi]}, it is also in $also: qualify it, <store id>:$RF_ID"
     fi
     FMT_PI="$fpi" FMT_SRC="$fsrc"
   fi
@@ -1411,20 +1435,18 @@ _rec_cmd_show() {
 }
 
 # The stores a bare id is looked for in (anfs-ivt4w), into CHAIN: this store first (the caller's),
-# then every store on the machine with its prefix, those above this one first (nearest first),
-# then the others; 1 when there is none but this one, or <ref> is no id
+# then every other store on the machine, those above this one first (nearest first), then the
+# others: an id says nothing of its store (thistle, anfs-mdzl4), each store's index is asked; 1
+# when there is none but this one, or <ref> is no id
 _rec_chain() {
-  local ref="$1" c p
+  local ref="$1" c
   local -a near=()
   CHAIN=()
   [[ "$ref" =~ $FMT_ID_RE ]] || return 1
   _ref_stores
-  p="${ref%-*}"
-  [[ -n "${REF_PFX[$p]:-}" ]] || return 1
   if [[ -n "${FMT_PI:-}" ]]; then _store_chain "$FMT_PI"; near=("${CHAIN[@]}"); fi
   CHAIN=("${FMT_PI:-}")
-  for c in "${near[@]:1}"; do [[ " ${REF_PFX[$p]} " != *" $c "* ]] || CHAIN+=("$c"); done
-  for c in ${REF_PFX[$p]}; do
+  for c in "${near[@]:1}" "${REF_ORDER[@]}"; do
     [[ "$c" == "${FMT_PI:-}" || " ${CHAIN[*]:1} " == *" $c "* ]] || CHAIN+=("$c")
   done
   [[ ${#CHAIN[@]} -gt 1 ]]

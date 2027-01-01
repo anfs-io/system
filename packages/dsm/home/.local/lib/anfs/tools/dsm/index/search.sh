@@ -547,7 +547,7 @@ BEGIN {
     # a record: its id (from the front matter, else from its name: a prefix id is two words, or the
     # stem), its title (else its heading), the kind and created_at (its day) of its fields, its
     # state and unit the fields its kind names as roles
-    ref = (M["id"] != "") ? M["id"] : ((RID[RI] == "prefix") ? fid : stem)
+    ref = (M["id"] != "") ? M["id"] : ((RID[RI] == "engine") ? fid : stem)
     title = (M["title"] != "") ? M["title"] : H; kind = M["kind"]; state = (RSF[RI] != "") ? M[RSF[RI]] : ""
     unit = (RUF[RI] != "") ? M[RUF[RI]] : ""; date = substr(M["created_at"], 1, 10); if (BASE != "") url = BASE "/" RK[RI] "/" ref Q
   }

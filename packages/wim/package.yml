@@ -32,8 +32,8 @@ meta:
   # each kind", lib/anfs/ownership.sh), each a word of the ui's URLs (/<org>/<space path>/items);
   # and the state kinds, the nouns its commands name that have no files of their own: an item's
   # log, the units' features and decisions (D<n>), the blocked-by graph.
-  # place: where a new one goes; id: prefix (the store's prefix and a hash) or name (the name
-  # given); alias: (the kinds register's key, a named exception: anfs-gzh5w) fields (the field its
+  # place: where a new one goes; id: engine (the store engine's: random, no meaning in it; thistle,
+  # anfs-mdzl4) or name (the name given); alias: (the kinds register's key, a named exception: anfs-gzh5w) fields (the field its
   # name is in: a word, or two or three joined by - once the words are spent), with no unless: or
   # latest:, so an item holds its name for ever, closed too (never reused: anfs-wzp7s); links: the
   # fields that hold ids (the index's links): every non-external association Quire's schema declares
@@ -51,7 +51,7 @@ meta:
       fields: [state, needs, closed_at]
       store: dsm
       place: "items/{id}-{slug}.md"
-      id: prefix
+      id: engine
       alias: {fields: [name]}
       links: [unit_id, epic_id, parent_id, blocked_by_ids]
       type: [type, show, --json]
@@ -63,7 +63,8 @@ meta:
     # <unit>#<slug>, and its item), the store engine's route to what a row's ref names (dsm asks it,
     # never parses a catalog: anfs-1vgw0); decisions: the units' decisions (each one's ref,
     # units/<unit>.md#d<n>), what dsm checks a decision's ref by (anfs-l2a6f)
-    - {name: units, class: record, noun: unit, files: ["units/*.md", "units/*/*.md"], store: dsm, place: "units/{name}.md", id: name,
+    - {name: units, class: record, noun: unit, files: ["units/*.md", "units/*/*.md"], store: dsm, place: "units/{id}-{slug}.md", id: engine,
+       alias: {fields: [name]},
        list: [list, --kind, unit, --json], rows: [list, --kind, feature, --json], decisions: [list, --kind, decision, --json],
        roles: {state: state}}
     - {name: logs, class: state, noun: log}

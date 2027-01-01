@@ -3,13 +3,14 @@
 # References across stores (anfs-ivt4w; anfs-ici0c "References across stores"; FORMAT.md 2.11): a
 # reference is a store and an id, `{store_id: <store id>, record_id: <item id or doc path>}`, as a foreign
 # key across databases. Front matter names them in `refs:` (or any key, in that shape); prose names
-# an item by its id alone (`lgat-x1y2`), resolved by its prefix through every store on the machine
-# (the docs stores wsm's roles give: dsm store list), or qualified (`<store id>:<id>`) when the
-# prefix is several stores'; a Markdown link to an item's file is a reference too. Nothing is
-# written on the other side: backlinks are computed from the index (index.sh's links table), each
-# store's own, ATTACHed. Sourced by format.sh.
+# a record by its id alone (`vl3fvukzbv`, `lgat-x1y2`), found through the stores' indexes (the
+# docs stores wsm's roles give: dsm store list; thistle, anfs-mdzl4: an id says nothing of its
+# store), or qualified (`<store id>:<id>`); a Markdown link to an item's file is a reference too.
+# Nothing is written on the other side: backlinks are computed from the index (index.sh's links
+# table), each store's own, ATTACHed. Sourced by format.sh.
 #
-#   _ref_stores                 REF_PFX[prefix] (the stores with it), REF_BYID[store id or wsm id]
+#   _ref_stores                 REF_BYID[store id or wsm id] (its index)
+#   _ref_ids <i>                the ids store <i> holds, once: REF_AT[<i> US <id>]
 #   _ref_entry <text>           one written reference into RE_Q (its store, "" bare) and RE_T
 #   _ref_resolve <q> <t> [home] where it is: RR_I (the store), RR_PATH, RR_TYPE, RR_STATUS, RR_AMBIG
 #   _ref_scan <home> <file>...  every reference the files make (front matter and bodies), as records
@@ -17,18 +18,19 @@
 #   _ref_show <id> <file>       dsm show's refs (out) and backlinks (in)
 
 # What a body's references are, one record a line: <kind>, <file>, <line>, <store>,
-# <target>, US-separated. kind B a bare id (its prefix one of PFX's), Q a qualified one (<store
-# id>:<id>), L a relative link to what may be an item's file (_ref_scan checks it is one; store "b"
+# <target>, US-separated. kind B a bare id (a word of the id grammar: a reference when a store
+# has it), Q a qualified one (<store id>:<id>), L a relative link to what may be an item's file (_ref_scan checks it is one; store "b"
 # when it is backticked from the source's root, as lint's link check reads it). Front matter and
 # fenced code are skipped
 # shellcheck disable=SC2016
 _REFS_AWK='
-BEGIN { n = split(PFX, a, " "); for (i = 1; i <= n; i++) pfx[a[i]] = 1
-        IDRE = "^" IDS "$"; TOKRE = "[a-z0-9]+:" IDS "|" IDS }
+BEGIN { IDRE = "^(" IDS ")$"; TOKRE = "[a-z0-9]+:(" IDS ")|" IDS }
+# the id grammar (dsm.sh, its lengths apart): LEN of base36, or <prefix>-<hash> (a prefix never LEN)
 function idok(t,   p, h) {
   if (t !~ IDRE) return 0
+  if (t !~ /-/) return length(t) == LEN
   p = t; sub(/-.*$/, "", p); h = t; sub(/^[^-]*-/, "", h)
-  return length(p) <= PMAX && length(h) >= HMIN && length(h) <= HMAX
+  return length(p) <= PMAX && length(p) != LEN && length(h) >= HMIN && length(h) <= HMAX
 }
 function out(k, s, t) { printf "%s%s%s%s%s%s%s%s%s\n", k, US, FILENAME, US, FNR, US, s, US, t }
 function link(target, b,   base, id) {
@@ -69,39 +71,60 @@ fence { next }
     if (post == "." && post2 ~ /[A-Za-z0-9]/) continue
     if (tok ~ /:/) {
       q = tok; sub(/:.*$/, "", q); id = tok; sub(/^[^:]*:/, "", id)
-      if (idok(id) && length(q) == 10) out("Q", q, id)
-      else if (idok(id)) { p = id; sub(/-.*$/, "", p); if (p in pfx) out("B", "", id) }
+      if (idok(id) && length(q) == LEN) out("Q", q, id)
+      else if (idok(id)) out("B", "", id)
       continue
     }
-    if (!idok(tok)) continue
-    p = tok; sub(/-.*$/, "", p)
-    if (p in pfx) out("B", "", tok)
+    if (idok(tok)) out("B", "", tok)
   }
 }
 '
 
-# Every store on the machine by prefix and by id, once: REF_PFX[<prefix>] (their indices, in
-# dsm store list's order), REF_BYID[<store id>] and REF_BYID[<wsm repository id>] (its index)
+# Every store on the machine by id, once: REF_BYID[<store id>] and REF_BYID[<wsm repository id>]
+# (its index), REF_ORDER (every store's index, in dsm store list's order)
 _ref_stores() {
-  local i p
+  local i
   [[ -z "${_REF_STORES_DONE:-}" ]] || return 0
   _stores_load
-  declare -gA REF_PFX=() REF_BYID=()
+  declare -gA REF_BYID=()
+  REF_ORDER=()
   for i in "${!P_NAME[@]}"; do
     [[ "${P_STATUS[$i]}" == ok ]] || continue
-    p="${P_PREFIX[$i]:-${P_NAME[$i]}}"
-    REF_PFX[$p]+="${REF_PFX[$p]:+ }$i"
+    REF_ORDER+=("$i")
     [[ -z "${P_STORE[$i]}" ]] || REF_BYID[${P_STORE[$i]}]="$i"
     [[ -z "${P_SID[$i]}" ]] || REF_BYID[${P_SID[$i]}]="$i"
   done
   _REF_STORES_DONE=1
 }
 
-# The prefixes known here, sorted, one line (the index's links depend on them: meta's prefixes)
-_ref_prefixes() {
-  _ref_stores
-  REPLY=$(printf '%s\n' "${!REF_PFX[@]}" | LC_ALL=C sort | tr '\n' ' ')
-  REPLY="${REPLY% }"
+# The ids store <i> holds, from its index (brought current once a run; the one dsm show read from
+# a moment ago as it is): every record's of every kind, every document's own (docs.doc_id),
+# every notice's, into REF_AT[<i> US <id>]=<path> US <noun> (item, unit, report, ..., doc,
+# notice); and its names, REF_NM[<i> US <name>]=<id> (a record's, a document's: what validate
+# says a reference holding a name should hold). A store whose index cannot be read holds none here
+# (its items' files are still found: _ref_exists). FMT_SRC, FMT_PI and IDX_DB are put back
+declare -gA REF_AT=() REF_IDS_READ=() REF_NM=()
+_ref_ids() {
+  local i="$1" src0="${FMT_SRC:-}" pi0="${FMT_PI:-}" db0="${IDX_DB:-}" rows id path ty nsql
+  [[ -z "${REF_IDS_READ[$i]:-}" ]] || return 0
+  REF_IDS_READ[$i]=1
+  [[ -n "$i" && -n "${P_SCANON[$i]:-}" ]] || return 0
+  _index_lib
+  FMT_SRC="${P_SCANON[$i]}" FMT_PI="$i"
+  if _idx_usable && { [[ "$IDX_DB" == "${_IDX_SHOW_DB:-}" || "$IDX_DB" == "$db0" ]] || _idx_refresh 2>/dev/null; }; then
+    _rec_noun_sql type; nsql="$REPLY"
+    rows=$(_idx_sql -noheader -list -separator "$US" -nullvalue '' "
+      SELECT id, path, $nsql, coalesce(name, '') FROM records WHERE id <> ''
+      UNION ALL SELECT doc_id, path, 'doc', coalesce(name, '') FROM docs WHERE coalesce(doc_id, '') <> ''
+      UNION ALL SELECT id, path, 'notice', '' FROM notices WHERE coalesce(id, '') <> '';" 2>/dev/null) || rows=""
+    local nm
+    while IFS="$US" read -r id path ty nm; do
+      [[ -n "$id" ]] || continue
+      [[ -n "${REF_AT[$i$US$id]+x}" ]] || REF_AT[$i$US$id]="$path$US${ty:-doc}"
+      [[ -z "$nm" || "$nm" == "$id" || -n "${REF_NM[$i$US$nm]+x}" ]] || REF_NM[$i$US$nm]="$id"
+    done <<< "$rows"
+  fi
+  FMT_SRC="$src0" FMT_PI="$pi0" IDX_DB="$db0"
 }
 
 # A store's label (its prefix, as dsm store list names it) and its key (its id, else its space's id)
@@ -144,10 +167,11 @@ _ref_entry() {
   RE_T="$s"
 }
 
-# Whether store <i> has <target>: an item (its own file, <dir>/<id>[-<slug>].md, its type's declared
-# directory: REC_IDIR), a notice of
-# its register (notices/<id>.yml, FORMAT.md 2.12), a unit (units/<id>.md) or a document's path.
-# REPLY its path (relative), RR_TYPE item, notice, unit or doc
+# Whether store <i> has <target>: a record by its id (an item's own file, <dir>/<id>[-<slug>].md,
+# its type's declared directory, REC_IDIR; a notice of its register, notices/<id>.yml, FORMAT.md
+# 2.12; else any record or document its index holds by that id: _ref_ids), a unit (units/<id>.md,
+# a unit named before it had an id) or a document's path. REPLY its path (relative), RR_TYPE
+# item, notice, unit, doc, or another record kind's noun
 _ref_exists() {
   local src="${P_SCANON[$1]}" t="$2" f b
   REPLY="" RR_TYPE=""
@@ -162,7 +186,21 @@ _ref_exists() {
       return 0
     done
     if [[ -f "$src/notices/$t.yml" ]]; then REPLY="notices/$t.yml" RR_TYPE=notice; return 0; fi
-    return 1
+    _ref_ids "$1"
+    if [[ -n "${REF_AT[$1$US$t]+x}" ]]; then
+      REPLY="${REF_AT[$1$US$t]%%"$US"*}" RR_TYPE="${REF_AT[$1$US$t]#*"$US"}"
+      [[ -f "$src/$REPLY" ]] && return 0
+      REPLY="" RR_TYPE=""
+    fi
+    # a unit's part (a decision) by its id: the units' tool's answer, the store read's
+    if [[ "$src" == "${FMT_SRC:-}" && "$t" =~ ^[0-9a-z]{$DSM_ID_LEN}$ ]]; then
+      _doc_unit_decisions
+      if [[ -n "${UNIT_DEC_ID[$t]:-}" ]]; then REPLY="${UNIT_DEC_ID[$t]}" RR_TYPE=decision; return 0; fi
+    fi
+    # a unit named before units had ids (its name its id): units/<name>.md
+    [[ -n "$REC_UDIR" && -f "$src/$REC_UDIR/$t.md" ]] || return 1
+    REPLY="$REC_UDIR/$t.md" RR_TYPE=unit
+    return 0
   fi
   if [[ "$t" == */* || "$t" == *.md ]]; then
     [[ "$t" != *..* && -f "$src/$t" ]] || return 1
@@ -172,6 +210,8 @@ _ref_exists() {
     [[ -z "$REPLY" || ! "$t" =~ $REPLY ]] || RR_TYPE=item
     _rec_place_re "$REC_UTYPE"
     [[ -z "$REPLY" || ! "$t" =~ $REPLY ]] || RR_TYPE=unit
+    # a unit named before units had ids: units/<name>.md (dsm migrate gives it one)
+    [[ -z "$REC_UDIR" || "$t" != "$REC_UDIR"/* || "${t#"$REC_UDIR"/}" == */* || "${t#"$REC_UDIR"/}" == *.*.md ]] || RR_TYPE=unit
     REPLY="$t"
     return 0
   fi
@@ -180,13 +220,14 @@ _ref_exists() {
 }
 
 # Where reference <q> <t> is, from store <home> ("" none): RR_I (the store's index), RR_PATH,
-# RR_TYPE, RR_STATUS (ok; missing: the store has no such id; nostore: <q> names no store here;
-# noprefix: no store has the bare id's prefix), RR_AMBIG (true: the bare id's prefix is several
-# stores'), RR_ALSO (the other stores that have it). A bare id: the home store first when it has
-# the prefix, then each store with it; a bare path or unit: the home store's. <q> "." is the home
-# store. 1 when it is not ok
+# RR_TYPE, RR_STATUS (ok; missing: the store has no such id, RR_I "" when no store here has a bare
+# id; nostore: <q> names no store here), RR_AMBIG (true: a bare id two stores have, one given
+# before ids were the engine's alone), RR_ALSO (the other stores that have it). A bare id is
+# found through the stores' indexes, never from the id (thistle, anfs-mdzl4): the home store
+# first, then those above it, nearest first, then every other; a bare path or unit: the home
+# store's. <q> "." is the home store. 1 when it is not ok
 _ref_resolve() {
-  local q="$1" t="$2" home="${3:-}" p c ty=""
+  local q="$1" t="$2" home="${3:-}" c ty=""
   local -a order=()
   RR_I="" RR_PATH="" RR_TYPE="" RR_STATUS="" RR_AMBIG=false RR_ALSO=""
   _ref_stores
@@ -204,22 +245,16 @@ _ref_resolve() {
     RR_STATUS=missing
     return 1
   fi
-  p="${t%-*}"
-  [[ -n "${REF_PFX[$p]:-}" ]] || { RR_STATUS=noprefix; return 1; }
-  [[ "${REF_PFX[$p]}" != *" "* ]] || RR_AMBIG=true
-  [[ -z "$home" || " ${REF_PFX[$p]} " != *" $home "* ]] || order=("$home")
-  for c in ${REF_PFX[$p]}; do [[ "$c" == "$home" ]] || order+=("$c"); done
+  if [[ -n "$home" ]]; then _store_chain "$home"; order=("${CHAIN[@]}"); fi
+  for c in "${REF_ORDER[@]}"; do _fmt_in "$c" "${order[*]:-}" || order+=("$c"); done
   for c in "${order[@]}"; do
     _ref_exists "$c" "$t" || continue
-    if [[ -z "$RR_I" ]]; then
-      RR_I="$c" RR_PATH="$REPLY" ty="$RR_TYPE"
-      $RR_AMBIG || break
-    else
-      RR_ALSO+="${RR_ALSO:+ }$c"
+    if [[ -z "$RR_I" ]]; then RR_I="$c" RR_PATH="$REPLY" ty="$RR_TYPE"
+    else RR_ALSO+="${RR_ALSO:+ }$c" RR_AMBIG=true
     fi
   done
   if [[ -n "$RR_I" ]]; then RR_TYPE="${ty:-item}" RR_STATUS=ok; return 0; fi
-  RR_I="${order[0]}" RR_STATUS=missing
+  RR_STATUS=missing
   return 1
 }
 
@@ -276,14 +311,11 @@ _ref_scan() {
     done
   done < <(_frontmatter "$@" | grep -F -- "${US}refs$US" || true)
   _rec_types
-  _ref_prefixes
-  # REF_SCAN_PFX: the prefixes whose bare ids are wanted, when not all of them (lint: the ambiguous)
-  [[ -z "${REF_SCAN_PFX+x}" ]] || REPLY="$REF_SCAN_PFX"
-  exec {fd}< <(printf '%s\0' "$@" | xargs -0 awk -v PFX="$REPLY" -v US="$US" -v IDIR="$REC_IDIR" -v IDS="$DSM_ID_SHAPE" -v PMAX="$DSM_ID_PREFIX_MAX" -v HMIN="$DSM_ID_HASH_MIN" -v HMAX="$DSM_ID_HASH_MAX" "$_REFS_AWK")
+  exec {fd}< <(printf '%s\0' "$@" | xargs -0 awk -v US="$US" -v IDIR="$REC_IDIR" -v IDS="$DSM_ID_SHAPE" -v LEN="$DSM_ID_LEN" -v PMAX="$DSM_ID_PREFIX_MAX" -v HMIN="$DSM_ID_HASH_MIN" -v HMAX="$DSM_ID_HASH_MAX" "$_REFS_AWK")
   pid=$!
   while IFS="$US" read -r -u "$fd" k file ln s t rest; do
     case "$k" in
-      B) printf '%s\n' "$file$US$ln${US}prose$US$US$t" ;;
+      B) [[ -n "${_REF_SCAN_NOBARE:-}" ]] || printf '%s\n' "$file$US$ln${US}prose$US$US$t" ;;
       Q) printf '%s\n' "$file$US$ln${US}prose$US$s$US$t" ;;
       L)
         [[ -z "${_REF_SCAN_NOLINKS:-}" ]] || continue
@@ -308,8 +340,10 @@ _ref_scan() {
 }
 
 # [lint: xref] (FORMAT.md 2.11): every `refs:` entry is a reference and resolves (a store not on
-# this machine: a warning); a qualified id in prose resolves; a bare id whose prefix is several
-# stores' is a warning (qualify it). References that could not be read stop it
+# this machine: a warning); a qualified id in prose resolves; a bare id in prose is a reference
+# when a store has it, a word when none does: nothing to say of it. An entry two stores have (an
+# id given before ids were the engine's alone) is a warning (qualify it). References that could
+# not be read stop it
 _ref_lint() {
   local file ln via q t rel key home="${FMT_PI:-}" what fd pid
   local -A seen=() said=()
@@ -323,29 +357,40 @@ _ref_lint() {
       _lint "$rel" "$ln" xref error "refs: $t is no reference: {store_id: <store id>, record_id: <item id or path>}, <store id>:<id>, or an id"
       continue
     fi
-    # a bare id in prose whose prefix is one store's: nothing to say of it (a word, or an id)
-    [[ "$via" != prose || -n "$q" || "${REF_PFX[${t%-*}]:-}" == *" "* ]] || continue
+    # a bare id in prose: a reference when a store has it, else a word (nothing to say of it)
+    [[ "$via" != prose || -n "$q" ]] || continue
     key="$q$US$t"
     if [[ -z "${seen[$key]+x}" ]]; then
       _ref_resolve "$q" "$t" "$home" || true
-      seen[$key]="$RR_STATUS $RR_AMBIG $RR_I"
+      seen[$key]="$RR_STATUS|$RR_AMBIG|$RR_I|$RR_ALSO"
     fi
-    RR_STATUS="${seen[$key]%% *}" RR_I="${seen[$key]##* }" RR_AMBIG="${seen[$key]#* }" RR_AMBIG="${RR_AMBIG%% *}"
+    IFS='|' read -r RR_STATUS RR_AMBIG RR_I RR_ALSO <<< "${seen[$key]}"
     what="$via"; [[ "$via" != refs ]] || what="refs:"
     case "$RR_STATUS" in
       nostore) _lint "$rel" "$ln" xref warning "$what $q:$t: store $q is not on this machine (dsm store list)" ;;
       missing)
         if [[ "$via" == refs || -n "$q" ]]; then
-          _ref_label "$RR_I"
-          _lint "$rel" "$ln" xref error "$what $t is no item, unit or document of store $REPLY"
+          if [[ -n "$RR_I" ]]; then
+            _ref_label "$RR_I"
+            _ref_ids "$RR_I"
+            # a reference holds an id (thistle, anfs-mdzl4): never a name, never an address
+            if [[ -n "${REF_NM[$RR_I$US$t]:-}" ]]; then
+              _lint "$rel" "$ln" xref error "$what $t is a name: a reference holds the id (${REF_NM[$RR_I$US$t]})"
+            elif _fmt_address "$t"; then
+              _lint "$rel" "$ln" xref error "$what $t is an address: a reference holds the record's id (dsm show $t)"
+            else
+              _lint "$rel" "$ln" xref error "$what $t is no item, unit or document of store $REPLY"
+            fi
+          else
+            _lint "$rel" "$ln" xref error "$what $t: no store on this machine has a record with that id"
+          fi
         fi ;;
-      noprefix) [[ "$via" != refs ]] || _lint "$rel" "$ln" xref error "refs: $t: no store on this machine has the prefix ${t%-*}" ;;
     esac
     if [[ -z "$q" && "$RR_AMBIG" == true && -z "${said[$rel$US$t]:-}" ]]; then
       said[$rel$US$t]=1
       local c names=""
-      for c in ${REF_PFX[${t%-*}]}; do names+="${names:+, }${P_NAME[$c]} (${P_STORE[$c]:-${P_SID[$c]}})"; done
-      _lint "$rel" "$ln" xref warning "$t: the prefix ${t%-*} is several stores' ($names): qualify it, <store id>:$t or {store_id: <store id>, record_id: $t}"
+      for c in $RR_I $RR_ALSO; do names+="${names:+, }${P_NAME[$c]} (${P_STORE[$c]:-${P_SID[$c]}})"; done
+      _lint "$rel" "$ln" xref warning "$t: several stores have it ($names): qualify it, <store id>:$t or {store_id: <store id>, record_id: $t}"
     fi
   done
   exec {fd}<&-
@@ -354,23 +399,22 @@ _ref_lint() {
 
 # The references _ref_lint reads, _ref_scan's records (<file> US <line> US <via> US <store> US
 # <target>): every .md file's of the source (none in a dot directory, node_modules, reports/, nor
-# MIGRATION.md), their links to items' files left out, and of the bare ids only those that can be
-# said anything of: of a prefix several stores have. A file the index read (an item's, a unit's, a
+# MIGRATION.md), their links to items' files and their bare ids left out (a bare id in prose is
+# said nothing of: a reference, or a word). A file the index read (an item's, a unit's, a
 # document's) from its links, each file's in the order _ref_scan made them (a refs: entry that is
 # no reference: bad_refs', after them); the others (an attachment, a file the index does not
 # hold) from the files
 _ref_lint_records() {
-  local home="$1" t amb="" f rel out
+  local home="$1" f rel out
   local -a files=() rest=()
   local -A held=()
-  local REF_SCAN_PFX="" _REF_SCAN_NOLINKS=1 d notin=""
+  local _REF_SCAN_NOBARE=1 _REF_SCAN_NOLINKS=1 d notin=""
   # the record kinds' directories whose files are no documents (a report's): pruned, as declared
   _fmt_prune_args
   for d in "${FMT_PRUNE[@]}"; do
     [[ "$d" == "$FMT_SRC"/* ]] || continue
     d="${d#"$FMT_SRC"/}/*"; notin+="path NOT GLOB '${d//\'/\'\'}' AND "
   done
-  for t in "${!REF_PFX[@]}"; do [[ "${REF_PFX[$t]}" != *" "* ]] || REF_SCAN_PFX+="${REF_SCAN_PFX:+ }$t"; done
   while IFS= read -r -d '' f; do files+=("$f"); done < <(
     find "$FMT_SRC" \( -name '.*' -o -name node_modules "${FMT_PRUNE[@]}" \) -prune -o \
       -type f -name '*.md' ! -path "$FMT_SRC/MIGRATION.md" -print0 2>/dev/null)
@@ -381,12 +425,11 @@ _ref_lint_records() {
     _idx_sql -noheader -list <<< "SELECT path FROM records UNION SELECT path FROM docs;" 2>/dev/null)
   if [[ ${#held[@]} -gt 0 ]]; then
     for f in "${files[@]}"; do [[ -n "${held[${f#"$FMT_SRC"/}]:-}" ]] || rest+=("$f"); done
-    for t in $REF_SCAN_PFX; do _idx_q "$t"; amb+="${amb:+, }$REPLY"; done
     _idx_q "$FMT_SRC/"
     out=$(_idx_sql -noheader -list -separator "$US" -nullvalue '' <<SQL
 SELECT $REPLY || path, line, via, store_id, target_id FROM (
   SELECT path, line, via, store_id, target_id, 0 AS bad, rowid AS r FROM links
-    WHERE via <> 'link' AND (via = 'refs' OR store_id <> ''${amb:+ OR substr(target_id, 1, instr(target_id, '-') - 1) IN ($amb)})
+    WHERE via <> 'link' AND (via = 'refs' OR store_id <> '')
   UNION ALL SELECT path, line, 'refs', '!', text, 1, rowid FROM bad_refs)
 WHERE ${notin}path <> 'MIGRATION.md' AND '/' || path NOT GLOB '*/.*' AND '/' || path || '/' NOT GLOB '*/node_modules/*'
 ORDER BY path, bad, r;
@@ -469,7 +512,7 @@ _ref_show() {
     if [[ "$RR_STATUS" != ok ]]; then
       # a bare id in prose that names nothing is a word, not a reference
       [[ "$via" == refs || -n "$q" ]] || continue
-      [[ "$RR_STATUS" != noprefix && "$RR_STATUS" != nostore ]] || RR_I=""
+      [[ "$RR_STATUS" != nostore ]] || RR_I=""
     fi
     key="${RR_I}$US$t"
     [[ -z "${seen[$key]:-}" ]] || continue
@@ -490,11 +533,11 @@ _ref_show() {
 # target: one record a line, <target> US _ref_record's. <exclude> is a path of <home> left out
 # ("" none: a record does not name itself). Sets FMT_SRC and FMT_PI as it goes, and puts them back
 _ref_backlinks() {
-  local home="$1" rel0="$2" d dp n=0 sql="" out cond tc t p s ts tk tsid tq
+  local home="$1" rel0="$2" d n=0 sql="" out cond tc t s ts tk tsid tq
   shift 2
   [[ -n "$home" && $# -gt 0 ]] || return 0
   _index_lib
-  local tp="${P_PREFIX[$home]:-${P_NAME[$home]}}" src0="$FMT_SRC" pi0="${FMT_PI:-}"
+  local src0="$FMT_SRC" pi0="${FMT_PI:-}"
   local -a dbs=() ord=() targets=("$@")
   ord=("$home")
   for d in "${!P_NAME[@]}"; do [[ "$d" == "$home" || "${P_STATUS[$d]}" != ok ]] || ord+=("$d"); done
@@ -508,17 +551,15 @@ _ref_backlinks() {
     _idx_usable || continue
     # the index dsm show read its item from was brought current a moment ago (_IDX_SHOW_DB)
     [[ "$IDX_DB" == "${_IDX_SHOW_DB:-}" ]] || _idx_refresh 2>/dev/null || continue
-    dp="${P_PREFIX[$d]:-${P_NAME[$d]}}"
-    # each target: written with <home>'s id, or its own store's way (".", bare) in <home>, or bare
-    # elsewhere when its prefix is <home>'s and not the reading store's
+    # each target: written with <home>'s id, or its own store's way (".", bare) in <home>, or an
+    # id bare elsewhere (an id names one record wherever it is written: thistle, anfs-mdzl4; a unit
+    # by its name, or a path, is <home>'s only in <home>)
     cond=""
     for t in "${targets[@]}"; do
-      p="${t%-*}"
       tc="l.store_id IN ($tk, $tsid)"
       if [[ "$d" == "$home" ]]; then
-        tc+=" OR l.store_id = '.'"
-        [[ "$t" =~ $FMT_ID_RE && "$p" != "$tp" ]] || tc+=" OR l.store_id = ''"
-      elif [[ "$t" =~ $FMT_ID_RE && "$dp" != "$p" && "$tp" == "$p" ]]; then
+        tc+=" OR l.store_id = '.' OR l.store_id = ''"
+      elif [[ "$t" =~ $FMT_ID_RE ]]; then
         tc+=" OR l.store_id = ''"
       fi
       _idx_q "$t"; tq="$REPLY"

@@ -55,20 +55,20 @@ acts() {
 @test "ids: a store that is a docs store and the register both gives an item no notice's id, a notice no item's (anfs-2qwi5)" {
   tree
   cd spaces/org/docs
-  _DSM_ID_TRY=aaaa run dsm notice post --json 'A notice' --summary 'Its summary.' --responsible org/tech
+  _DSM_ID_TRY=aaaaaaaaaa run dsm notice post --json 'A notice' --summary 'Its summary.' --responsible org/tech
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" .result.id)" = org-aaaa ]
-  [ -f notices/org-aaaa.yml ]
+  [ "$(jf "$output" .result.id)" = aaaaaaaaaa ]
+  [ -f notices/aaaaaaaaaa.yml ]
   # the item's id skips the notice's
   printf -- '---\ntype: item\ntitle: An item\nkind: task\nstate: draft\n---\n\n# An item\n' > "$BATS_TEST_TMPDIR/item.md"
-  _DSM_ID_TRY="aaaa bbbb" run dsm create --type items --from "$BATS_TEST_TMPDIR/item.md" --json
+  _DSM_ID_TRY="aaaaaaaaaa bbbbbbbbbb" run dsm create --type items --from "$BATS_TEST_TMPDIR/item.md" --json
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" .result.id)" = org-bbbb ]
+  [ "$(jf "$output" .result.id)" = bbbbbbbbbb ]
   git add -A && git commit -qm item
   # and the notice's the item's
-  _DSM_ID_TRY="bbbb cccc" run dsm notice post --json 'Another' --summary 'Its summary.' --responsible org/tech
+  _DSM_ID_TRY="bbbbbbbbbb cccccccccc" run dsm notice post --json 'Another' --summary 'Its summary.' --responsible org/tech
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" .result.id)" = org-cccc ]
+  [ "$(jf "$output" .result.id)" = cccccccccc ]
 }
 
 @test "post: a child's notice with Responsible and Consulted peers, in the top's register, one commit" {
@@ -78,7 +78,7 @@ acts() {
     --document mkt-br4n --responsible org/tech --consulted org/product
   [ "$status" -eq 0 ]
   local id; id=$(jf "$output" .result.id)
-  [[ "$id" =~ ^org-[0-9a-z]{4}$ ]]
+  [[ "$id" =~ ^[0-9a-z]{10}$ ]]
   [ "$(jf "$output" '.result | .state + "|" + .poster_id + "|" + .register')" = "final|org/marketing|org" ]
   # in the register (org's docs), the notice and its responses' sidecar, one commit with the trailer
   local reg="$HOME/spaces/org/docs"

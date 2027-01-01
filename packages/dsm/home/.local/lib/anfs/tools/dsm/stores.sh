@@ -393,7 +393,7 @@ _pj_line() {
   if [[ -z "$status" ]]; then
     if [[ "$name" == "!" ]] || [[ -n "$name" ]] && ! _name_ok "$name"; then status="name: not a plain name (letters, digits, . _ -)"
     elif [[ "$prefix" == "!" ]] || [[ -n "$prefix" && ! "$prefix" =~ ^$DSM_PREFIX_PAT$ ]]; then
-      status="prefix: not an id prefix (lowercase letters and digits, a letter first, at most $DSM_ID_PREFIX_MAX)"
+      status="prefix: not a store prefix (lowercase letters and digits, a letter first, at most $DSM_ID_PREFIX_MAX, never $DSM_ID_LEN: a new id's length)"
     fi
   fi
   # the label: the prefix, else the old name, else the space's

@@ -188,7 +188,7 @@ setup() {
 }
 
 @test "record create: placed by the type, its id and name given, generated: for an agent; a held name 73" {
-  _DSM_ID_TRY=n3w1 _DSM_ALIAS_TRY="falcon otter" ANFS_ACTOR=agent-x run dsm record create --type items --from - --json <<'DOC'
+  _DSM_ID_TRY=n3w1n3w1n3 _DSM_ALIAS_TRY="falcon otter" ANFS_ACTOR=agent-x run dsm record create --type items --from - --json <<'DOC'
 ---
 type: item
 title: "A new: one"
@@ -201,10 +201,10 @@ created_at: 2026-12-26
 # A new: one
 DOC
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" '.result | "\(.id) \(.name) \(.path | sub(".*/docs/"; ""))"')" = "acme-n3w1 otter items/acme-n3w1-a-new-one.md" ]
-  run cat items/acme-n3w1-a-new-one.md
+  [ "$(jf "$output" '.result | "\(.id) \(.name) \(.path | sub(".*/docs/"; ""))"')" = "n3w1n3w1n3 otter items/n3w1n3w1n3-a-new-one.md" ]
+  run cat items/n3w1n3w1n3-a-new-one.md
   [ "${lines[1]}" = "type: item" ]
-  [ "${lines[2]}" = "id: acme-n3w1" ]
+  [ "${lines[2]}" = "id: n3w1n3w1n3" ]
   [ "${lines[6]}" = "name: otter" ]
   [[ "${lines[8]}" == "generated: {by: agent-x, at: "* ]]
   # a word a holding record has, given: refused
@@ -217,20 +217,22 @@ name: falcon
 ---
 DOC
   [ "$status" -eq 73 ]
-  # a named type: --name its id
+  # a unit: the engine's id, --name its name, its file units/<id>-<name>.md (thistle, anfs-mdzl4)
   run dsm record create --type unit --name beta --from - --commit -m "beta: new" --json <<'DOC'
 ---
 objective: The second
 ---
 DOC
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" '.result.path | sub(".*/docs/"; "")')" = units/beta.md ]
-  [ "$(git log -1 --format="%(trailers:key=Dsm-Item,valueonly)" | head -1)" = beta ]
+  uid=$(jf "$output" '.result.id')
+  [[ "$uid" =~ ^[0-9a-z]{10}$ ]]
+  [ "$(jf "$output" '.result.path | sub(".*/docs/"; "")')" = "units/$uid-beta.md" ]
+  [ "$(git log -1 --format="%(trailers:key=Dsm-Item,valueonly)" | head -1)" = "$uid" ]
   # a kind of Quire's document type: its type and kind as Quire has them (cove, anfs-cfjg3)
-  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind, .objective]' units/beta.md)" = '["document","unit","The second"]' ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind, .name, .objective]' "units/$uid-beta.md")" = '["document","unit","beta","The second"]' ]
   run dsm record create --type units --name gamma objective=Third --json
   [ "$status" -eq 0 ]
-  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind]' units/gamma.md)" = '["document","unit"]' ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind]' units/*-gamma.md)" = '["document","unit"]' ]
   run dsm record create --type units --name delta --from - --json <<'DOC'
 ---
 type: document
@@ -239,7 +241,7 @@ objective: The fourth
 ---
 DOC
   [ "$status" -eq 0 ]
-  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind]' units/delta.md)" = '["document","unit"]' ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind]' units/*-delta.md)" = '["document","unit"]' ]
   run dsm record create --type units --name eps --from - <<'DOC'
 ---
 type: document
@@ -305,7 +307,7 @@ DOC
 }
 
 @test "record create KEY=VALUE --body-from: the engine writes the front matter (type: first, the order given) and the body (zinc)" {
-  _DSM_ID_TRY=v4lu _DSM_ALIAS_TRY=otter run dsm record create --type items title='"A new: one"' kind=idea state=draft \
+  _DSM_ID_TRY=v4luv4luv4 _DSM_ALIAS_TRY=otter run dsm record create --type items title='"A new: one"' kind=idea state=draft \
     'blocked_by_ids=["acme-k3q7"]' 'name=""' created_at=2026-12-26T10:00:00+00:00 --body-from - --json <<'DOC'
 
 # A new: one
@@ -313,11 +315,11 @@ DOC
 Its text.
 DOC
   [ "$status" -eq 0 ]
-  f=items/acme-v4lu-a-new-one.md
-  [ "$(jf "$output" '.result | "\(.id) \(.name) \(.path | sub(".*/docs/"; ""))"')" = "acme-v4lu otter $f" ]
+  f=items/v4luv4luv4-a-new-one.md
+  [ "$(jf "$output" '.result | "\(.id) \(.name) \(.path | sub(".*/docs/"; ""))"')" = "v4luv4luv4 otter $f" ]
   [ "$(sed -n '1,10p' "$f")" = '---
 type: item
-id: acme-v4lu
+id: v4luv4luv4
 title: "A new: one"
 kind: idea
 state: draft

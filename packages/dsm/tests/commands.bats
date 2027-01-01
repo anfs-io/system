@@ -169,8 +169,8 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ ! -e context/weekly.md ]
   run dsm doc create -n --kind note 'A note'
   [ "$status" -eq 0 ]
-  [ "${lines[0]}" = "~/docs/notes/a-note.md" ]
-  [ ! -e notes/a-note.md ]
+  [[ "${lines[0]}" =~ ^~/docs/notes/[0-9a-z]{10}-a-note\.md$ ]]
+  [ -z "$(ls notes 2>/dev/null)" ]
   dsm doc create --kind context --name weekly.md --from - <<< $'# W\n' >/dev/null
   # there: 73 as the write is, unless --replace (exists true); with --from the document is checked
   run dsm doc create -n --kind context --name weekly.md

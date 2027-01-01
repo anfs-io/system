@@ -55,7 +55,7 @@ meta:
       fields: [report_definition, entry, window_to_at]
       store: dsm
       place: "reports/{id}-{slug}.md"
-      id: prefix
+      id: engine
       links: [item_ids]
       summary: "Reports: a space's, from its records and repos"
     - {name: report-definitions, noun: definition, manifest: report.md}

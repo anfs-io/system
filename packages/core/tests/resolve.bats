@@ -489,9 +489,9 @@ kres() {
 @test "kinds register: a record kind kept in a store says where, its id, its alias rule, its fields and links" {
   declared
   anfs_kinds_declare_json anfs/zw '[{"name": "zwork", "class": "record", "noun": "zw", "files": ["zwork/*.md"],
-    "fields": ["state", "after"], "store": "zstore", "place": "zwork/{id}-{slug}.md", "id": "prefix",
+    "fields": ["state", "after"], "store": "zstore", "place": "zwork/{id}-{slug}.md", "id": "engine",
     "alias": {"while": {"state": ["draft", "ready"]}}, "links": ["after"]}, {"name": "zlogs", "class": "state"}]'
-  [ "${ANFS_KIND_STORE[zwork]} ${ANFS_KIND_PLACE[zwork]} ${ANFS_KIND_ID[zwork]}" = "zstore zwork/{id}-{slug}.md prefix" ]
+  [ "${ANFS_KIND_STORE[zwork]} ${ANFS_KIND_PLACE[zwork]} ${ANFS_KIND_ID[zwork]}" = "zstore zwork/{id}-{slug}.md engine" ]
   [ "${ANFS_KIND_FIELDS[zwork]}|${ANFS_KIND_LINKS[zwork]}|${ANFS_KIND_FILES[zwork]}" = "state after|after|zwork/*.md" ]
   [ "$(printf '%s' "${ANFS_KIND_ALIAS[zwork]}" | base64 -d)" = '{"while":{"state":["draft","ready"]}}' ]
   [ "$(anfs_kinds_stored zstore)" = zwork ]

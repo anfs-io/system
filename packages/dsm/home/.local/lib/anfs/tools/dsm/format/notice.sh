@@ -8,7 +8,7 @@
 # WHERE. A space posts to, and reads from, the register its space.yml's `register` role
 # resolves to (its space.yml's dsm.stores.register: a space without one asks its parent, up to the top; the top's, when
 # not declared, is its docs store). The register is a docs store dsm reads (dsm store list);
-# its notices are notices/<id>.yml, ids with its prefix, written only by dsm notice. A notice is
+# its notices are notices/<id>.yml, ids the store engine's, written only by dsm notice. A notice is
 # self-contained (what, a summary, who owes what, by when), plus a pointer to the canonical
 # document ({store, id}, FORMAT.md 2.11) for those who can read that store.
 #
@@ -327,7 +327,7 @@ _nt_open() {
 # Notice <id> of the register into NT_ROW (its row) and NT_DOC (as written); a failure when none
 _nt_find() {
   local id="$1"
-  [[ "$id" =~ $FMT_ID_RE ]] || cli_usage_err "$id: a notice's id is <prefix>-<hash> (dsm notice list)"
+  [[ "$id" =~ $FMT_ID_RE ]] || cli_usage_err "$id: a notice's id is the store's: 10 of a-z and 0-9, or <prefix>-<hash> given before (dsm notice list)"
   NT_ROW=$(jq -c --arg id "$id" 'map(select(.id == $id)) | first // empty' <<< "$NT_ROWS")
   NT_DOC=$(jq -c --arg id "$id" 'map(select(.id == $id)) | first // empty' <<< "$NT_ALL")
   [[ -n "$NT_ROW" ]] || anfs_fail_next "$EX_NOTFOUND" "dsm notice list" "$id: no notice of the register ${P_NAME[$NT_RI]} (of $NT_AS) has that id"
@@ -443,7 +443,7 @@ _nt_cmd_post() {
   fi
   _nt_by; by="$REPLY"
   _now; _rp_iso_now "$REPLY"; at="$REPLY"
-  _fmt_new_id "${P_PREFIX[$NT_RI]:-${P_NAME[$NT_RI]}}"; id="$REPLY"
+  _fmt_new_id; id="$REPLY"
   file="$FMT_SRC/notices/$id.yml" qafile="$FMT_SRC/notices/$id.qa.yml"
   local jr jc ji ja
   _nt_jarr "$resp"; jr="$REPLY"
@@ -671,11 +671,11 @@ _nt_cmd_withdraw() {
 # --- lint ------------------------------------------------------------------------------------------
 
 # Every notices/*.yml checked (FORMAT.md 2.12), as LINT rows [notice]: YAML, type notice, its id
-# its file's and with the store's prefix, the fields and their shapes, superseded_id a notice here,
+# its file's and of the id grammar (FORMAT.md 2.4), the fields and their shapes, superseded_id a notice here,
 # the document a reference that resolves; each notices/<id>.qa.yml a sidecar of a notice, in
 # Q&A's shape, each question naming its space and role
 _fmt_lint_notices() {
-  local f rel id json errs line p="${FMT_PREFIX:-}" ids
+  local f rel id json errs line ids
   local -a files=() qas=()
   shopt -s nullglob
   for f in "$FMT_SRC"/notices/*; do
@@ -695,12 +695,11 @@ _fmt_lint_notices() {
       continue
     fi
     # shellcheck disable=SC2016
-    errs=$(jq -r --arg id "$id" --arg p "$p" --arg ids "$ids" --arg dre "$NT_DATE_RE" --arg sre "$NT_SPACE_RE" '
+    errs=$(jq -r --arg id "$id" --arg ids "$ids" --arg dre "$NT_DATE_RE" --arg sre "$NT_SPACE_RE" '
       def str($k): (.[$k] | type) == "string" and (.[$k] | length) > 0;
       def spaces: type == "array" and all(.[]; type == "string" and test($sre));
       (if .type != "notice" then "type: \(.type // "none" | tostring): a notice has type: notice" else empty end),
       (if .id != $id then "id: \(.id // "none" | tostring): the file is \($id).yml" else empty end),
-      (if $p != "" and ($id | startswith($p + "-") | not) then "id \($id): not of the store'"'"'s prefix \($p)" else empty end),
       (["title", "summary", "poster_id", "posted_at", "state"][] as $k | if str($k) then empty else "\($k): missing" end),
       (if (.state | IN("proposed", "final", "withdrawn")) or .state == null then empty else "state: \(.state | tostring): one of proposed, final, withdrawn (superseded and expired are read, not written)" end),
       (if (.poster_id | type) == "string" and (.poster_id | test($sre) | not) then "poster_id: not a space id" else empty end),

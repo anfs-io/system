@@ -1,11 +1,12 @@
 #!/usr/bin/env bats
 # References across stores (anfs-ivt4w; anfs-ici0c "References across stores"; FORMAT.md 2.11): a
 # reference is {store_id: <store id>, record_id: <item id or doc path>} in front matter (refs:), an id in
-# prose resolved by its prefix through every store on the machine (qualified, <store id>:<id>,
-# when the prefix is several stores'), or a link to an item's file. dsm show lists what an item
-# names (refs) and what names it (backlinks, from each store's index ATTACHed); validate checks them.
-# A temp machine of four top-level spaces, none above another: alpha and beta reference each
-# other; gamma and delta share the prefix dup.
+# prose found through every store's index on the machine, never from the id (thistle, anfs-mdzl4;
+# qualified, <store id>:<id>, when two stores have it: ids given before the engine's alone), or a
+# link to an item's file. dsm show lists what an item names (refs) and what names it (backlinks,
+# from each store's index ATTACHed); validate checks them. A temp machine of four top-level
+# spaces, none above another: alpha and beta reference each other; gamma and delta share the
+# prefix dup, and both have dup-0003.
 # Run: bats packages/dsm/tests/refs.bats </dev/null
 
 load helper
@@ -51,7 +52,7 @@ machine() {
   # out: the front matter's (a flow list of maps), then the body's; a word that only looks like an
   # id, a path and a fence are not references
   [ "$(jf "$output" '[.refs[] | .id + "@" + .store + ":" + .via + ":" + (.resolved | tostring) + ":" + (.ambiguous | tostring)] | join(",")')" = \
-    "bet-b1b1@bet:refs:true:false,notes/guide.md@bet:refs:true:false,bet-b2b2@bet:prose:true:false,dup-0001@dup:prose:true:true" ]
+    "bet-b1b1@bet:refs:true:false,notes/guide.md@bet:refs:true:false,bet-b2b2@bet:prose:true:false,dup-0001@dup:prose:true:false" ]
   [ "$(jf "$output" '.refs[0] | .title + "|" + .type + "|" + .store_id + "|" + .repo + "|" + .path + "|" + .state')" = \
     "Beta plan|item|bbbbbbbbb1|beta/docs|$HOME/spaces/beta/docs/items/bet-b1b1-beta-plan.md|ready" ]
   [ "$(jf "$output" '.refs[1] | .type + "|" + .title')" = "doc|The guide" ]
@@ -67,13 +68,13 @@ machine() {
   # the text, and each link to the ui names its store
   ANFS_DSM_UI_URL=http://ui.test run dsm show alp-a1a1 --store alpha/docs
   [[ "$output" == *$'References:\n  - bet-b1b1  (bet, refs: Beta plan)'* ]]
-  [[ "$output" == *"  - dup-0001  (dup, prose, ambiguous prefix: Gamma one)"* ]]
+  [[ "$output" == *"  - dup-0001  (dup, prose: Gamma one)"* ]]
   [[ "$output" == *$'Backlinks:\n  - alp-a2a2  (alp, link: Alpha follow-up)'* ]]
   ANFS_DSM_UI_URL=http://ui.test run dsm show alp-a1a1 --store alpha/docs --json
   [ "$(jf "$output" '[.refs[0].url, .backlinks[1].url] | join(",")')" = "http://ui.test/beta/items/bet-b1b1,http://ui.test/beta/items/bet-b1b1" ]
 }
 
-@test "show: any store's id on the machine, by its prefix; qualified; an ambiguous one warns" {
+@test "show: any store's id on the machine, found through the stores (never its prefix); qualified; one two stores have warns" {
   machine
   cd spaces/alpha/docs
   run dsm show bet-b1b1 --json
@@ -88,7 +89,16 @@ machine() {
   [ "$(jf "$output" .title)" = "Delta three" ]
   run --separate-stderr dsm show dup-0003 --json
   [ "$status" -eq 0 ] && [ "$(jf "$output" .title)" = "Gamma three" ]
-  [[ "$stderr" == *"dup-0003: its prefix is several stores'; shown from dup, it is also in dup.delta (ddddddddd1)"* ]]
+  [[ "$stderr" == *"dup-0003: several stores have it; shown from dup, it is also in dup.delta (ddddddddd1)"* ]]
+  # an id says nothing of its store: one of the new shape is found wherever it is, and an old
+  # one in a store whose prefix is another's is found too
+  file spaces/beta/docs/items/vl3fvukzbv-beta-new.md "$(item vl3fvukzbv 'Beta new' 'New.')"
+  file spaces/beta/docs/items/alp-f0f0-beta-old.md "$(item alp-f0f0 'Beta old' 'Old.')"
+  git -C "$HOME/spaces/beta/docs" add -A && git -C "$HOME/spaces/beta/docs" commit -q -m new
+  run dsm show vl3fvukzbv --json
+  [ "$status" -eq 0 ] && [ "$(jf "$output" .title)" = "Beta new" ]
+  run dsm show alp-f0f0 --json
+  [ "$status" -eq 0 ] && [ "$(jf "$output" .title)" = "Beta old" ]
   run dsm show zzzzzzzzz1:bet-b2b2
   [ "$status" -eq 1 ] && [[ "$output" == *"no store zzzzzzzzz1 on this machine"* ]]
   run dsm show bet-zzzz
@@ -109,27 +119,31 @@ machine() {
   [[ "$output" == *$'Backlinks:\n  - alp-a1a1  (alp, refs: Alpha plan)'* ]]
 }
 
-@test "validate: references resolve; an ambiguous bare id warns; a store not here warns" {
+@test "validate: references resolve; one two stores have warns; a store not here warns" {
   machine
   run dsm validate spaces/alpha/docs
   [ "$status" -eq 0 ]
+  [ "$(grep -c xref <<< "$output")" = 0 ]
+  file spaces/alpha/docs/items/alp-a3a3-alpha-dup.md "$(item alp-a3a3 'Alpha dup' 'D.' 'refs: [dup-0003]
+')"
+  run dsm validate spaces/alpha/docs
   [ "$(grep -c xref <<< "$output")" = 1 ]
-  [[ "$output" == *"items/alp-a1a1-alpha-plan.md"*"xref"*"warn"*"dup-0001: the prefix dup is several stores' (dup (ccccccccc1), dup.delta (ddddddddd1)): qualify it"* ]]
+  [[ "$output" == *"items/alp-a3a3-alpha-dup.md"*"xref"*"warn"*"dup-0003: several stores have it (dup (ccccccccc1), dup.delta (ddddddddd1)): qualify it"* ]]
   run dsm validate spaces/beta/docs
   [ "$status" -eq 0 ]
   file spaces/beta/docs/items/bet-b3b3-beta-bad.md "$(item bet-b3b3 'Beta bad' 'Qualified: aaaaaaaaa1:alp-nope and zzzzzzzzz1:alp-a1a1; bare alp-nope is a word.' 'refs:\n  - alp-nope\n  - {store_id: aaaaaaaaa1, record_id: notes/none.md}\n  - nope-0000\n  - {store_id: aaaaaaaaa1}\n  - ccccccccc1:dup-0001\n')"
   run dsm validate --json spaces/beta/docs
   [ "$status" -eq 1 ]
   [ "$(jf "$output" '[.[] | select(.rule == "xref") | .status + ":" + .detail] | join("\n")')" = "$(printf '%s\n' \
-    "fail:refs: alp-nope is no item, unit or document of store alp" \
+    "fail:refs: alp-nope: no store on this machine has a record with that id" \
     "fail:refs: notes/none.md is no item, unit or document of store alp" \
-    "fail:refs: nope-0000: no store on this machine has the prefix nope" \
+    "fail:refs: nope-0000: no store on this machine has a record with that id" \
     "fail:refs: {store_id: aaaaaaaaa1} is no reference: {store_id: <store id>, record_id: <item id or path>}, <store id>:<id>, or an id" \
     "fail:prose alp-nope is no item, unit or document of store alp" \
     "warn:prose zzzzzzzzz1:alp-a1a1: store zzzzzzzzz1 is not on this machine (dsm store list)")" ]
 }
 
-@test "index: links recorded per store, read again when a file changes or the stores' prefixes do" {
+@test "index: links recorded per store, read again when a file changes; a bare id is one whichever store has it" {
   machine
   dsm index spaces/beta/docs >/dev/null
   local db="$HOME/.cache/anfs/tools/dsm/bbbbbbbbb1.sqlite3"
@@ -146,11 +160,12 @@ machine() {
   local before="$(sqlite3 "$db" 'SELECT * FROM links ORDER BY path, line, target_id')"
   dsm index --rebuild spaces/beta/docs >/dev/null
   [ "$(sqlite3 "$db" 'SELECT * FROM links ORDER BY path, line, target_id')" = "$before" ]
-  # a new store's prefix: the bare ids of it are links from then on
+  # a word of the id grammar is kept as a link whoever has it (no prefix is read): a store that
+  # comes later finds its backlinks
   file spaces/beta/docs/notes/new.md '---\ntype: document\nkind: note\ntitle: New\n---\n\nAbout eps-e1e1.\n'
   git -C spaces/beta/docs add -A && git -C spaces/beta/docs commit -q -m new
   dsm index spaces/beta/docs >/dev/null
-  [ "$(sqlite3 "$db" "SELECT count(*) FROM links WHERE target_id = 'eps-e1e1'")" = 0 ]
+  [ "$(sqlite3 "$db" "SELECT count(*) FROM links WHERE target_id = 'eps-e1e1'")" = 1 ]
   store epsilon eps eeeeeeeee1 items/eps-e1e1-eps.md "$(item eps-e1e1 'Eps' 'E.')"
   rm -f .cache/anfs/tools/dsm/projects.tsv .cache/anfs/tools/dsm/stores.tsv
   run dsm show eps-e1e1 --store epsilon/docs --json

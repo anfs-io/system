@@ -14,7 +14,7 @@
 #   _idx_cmd              dsm index
 #
 # WHAT IS IN IT. Its names are the naming standard's (Rails conventions: the docs store's
-# standards/naming.md; schema 18). Each row is stamped with what it came from: a file's row with
+# standards/naming.md; schema 19). Each row is stamped with what it came from: a file's row with
 # its blob_sha (git's hash of the file as read) and commit_sha, the last commit that changed the
 # file (NULL when it was read from a working tree that differs: a file not yet committed).
 #
@@ -73,7 +73,7 @@
 # build is made aside and copied in through SQLite's backup API (.restore), moved in only when
 # that fails.
 
-IDX_SCHEMA=18
+IDX_SCHEMA=19
 # What a row's field may not hold: a newline, a list's separator
 IDX_NLRS=$'\n'$'\x1e'
 # A cursor that reads the scopes from their start (lib/anfs/events.sh: no file named, "at" before
@@ -154,7 +154,9 @@ IDX_SCHEMA_SQL='
 PRAGMA journal_mode=DELETE;
 CREATE TABLE internal_metadata(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE docs(id INTEGER PRIMARY KEY, path TEXT UNIQUE, record_id TEXT, type TEXT, title TEXT,
-  description TEXT, body TEXT, blob_sha TEXT, commit_sha TEXT, unit_id TEXT, item_ids TEXT);
+  description TEXT, body TEXT, blob_sha TEXT, commit_sha TEXT, unit_id TEXT, item_ids TEXT, doc_id TEXT, name TEXT);
+CREATE INDEX index_docs_on_doc_id ON docs(doc_id);
+CREATE INDEX index_docs_on_name ON docs(name);
 CREATE TABLE attachments(path TEXT PRIMARY KEY, record_id TEXT, part TEXT, type TEXT, blob_sha TEXT, commit_sha TEXT);
 CREATE INDEX index_attachments_on_record_id ON attachments(record_id);
 CREATE TABLE questions(id INTEGER PRIMARY KEY, path TEXT, position INTEGER, record_id TEXT, round INTEGER, label TEXT,
@@ -233,10 +235,6 @@ _idx_state() {
   while IFS="$US" read -r k v; do printf -v "IDX_M[$k]" '%b' "$v"; done < <(
     _idx_sql -separator "$US" "SELECT key, $(_idx_nl value) FROM internal_metadata UNION ALL SELECT 'journal_mode', journal_mode FROM pragma_journal_mode;" 2>/dev/null)
   [[ "${IDX_M[schema_version]:-}" == "$IDX_SCHEMA" ]] || return 0
-  # the links (a bare id is one when its prefix is a store's here): read again when the stores'
-  # prefixes changed
-  _ref_prefixes
-  [[ "${IDX_M[prefixes]:-}" == "$REPLY" ]] || { anfs_debug "index: the stores' prefixes changed"; return 0; }
   # the commits' items: read again when the map of those from before dsm changed
   _idx_map_key
   [[ "${IDX_M[map]:-}" == "$REPLY" ]] || { anfs_debug "index: the commits' map changed"; return 0; }
@@ -511,9 +509,8 @@ _idx_apply() {
     _idx_changes_script
     _idx_events_script
     local k v
-    for k in source_head source_dirty repos_key repo_paths repo_list scopes event_cursor prefixes map types changes_head built_at generation; do
+    for k in source_head source_dirty repos_key repo_paths repo_list scopes event_cursor map types changes_head built_at generation; do
       case "$k" in
-        prefixes) _ref_prefixes; v="$REPLY" ;;
         map) _idx_map_key; v="$REPLY" ;;
         types) _idx_types_key; v="$REPLY" ;;
         source_head) v="$IDX_NOW_HEAD" ;;
@@ -781,8 +778,9 @@ _idx_bodies() {
 }
 
 # The documents <path>...: type (their kind: the front matter's, else the one an attachment's part
-# name gives it), title (the front matter's, else the first # heading), description, body; an attachment
-# names its item
+# name gives it), title (the front matter's, else the first # heading), description, body, their
+# own id and name (the front matter's: doc_id, name; thistle, anfs-mdzl4); an attachment names its
+# item
 _idx_docs_script() {
   local i rel base type title desc item
   local -a abs=()
@@ -790,13 +788,15 @@ _idx_docs_script() {
   DOC_FILES=() DOC_KEYS=() OPEN_FILES=() DOC_VAL=() DOC_KIND=()
   unset _READ_APPEND
   _read_docs "${abs[@]}"
-  local -A ftype=() ftitle=() fdesc=() funit=() fitems=()
+  local -A ftype=() ftitle=() fdesc=() funit=() fitems=() fid=() fname=()
   for i in "${!DOC_FILES[@]}"; do
     rel="${DOC_FILES[$i]#"$FMT_SRC"/}"
     _val_doc_type "$i"; ftype[$rel]="$REPLY"
     _val "$i" title; ftitle[$rel]="${REPLY//$'\n'/ }"
     _val "$i" description; fdesc[$rel]="${REPLY//$'\n'/ }"
     _val "$i" unit_id; funit[$rel]="${REPLY//$'\n'/ }"
+    _val "$i" id; fid[$rel]="${REPLY//$'\n'/ }"
+    _val "$i" name; fname[$rel]="${REPLY//$'\n'/ }"
     # as docs.sh's D_ITEMS: the quotes dropped, a word an entry
     v="${DOC_VAL["$i$US"item_ids]:-}"; v="${v//\"/}"; fitems[$rel]="${v//$RS/ }"
   done
@@ -806,18 +806,18 @@ _idx_docs_script() {
       type="${ftype[$rel]:-}"
       [[ -n "$type" ]] || type="$IDX_ATT_TYPE"
       title="${ftitle[$rel]:-}" desc="${fdesc[$rel]:-}"
-      v="$rel$US$item$US$type$US$title$US$desc$US${IDX_BLOB[$rel]:-}$US${IDX_COMMIT[$rel]:-}$US${funit[$rel]:-}$US${fitems[$rel]:-}"
+      v="$rel$US$item$US$type$US$title$US$desc$US${IDX_BLOB[$rel]:-}$US${IDX_COMMIT[$rel]:-}$US${funit[$rel]:-}$US${fitems[$rel]:-}$US${fid[$rel]:-}$US${fname[$rel]:-}"
       printf '%s\n' "${v//[$IDX_NLRS]/ }"
     done
   } > "$IDX_TMP/docs"
   _idx_bodies "${abs[@]}" > "$IDX_TMP/doc_texts"
   {
-    printf 'CREATE TEMP TABLE dc_in(path, record_id, type, title, description, blob_sha, commit_sha, unit_id, item_ids);\nCREATE TEMP TABLE dc_txt(file, heading, body);\n'
+    printf 'CREATE TEMP TABLE dc_in(path, record_id, type, title, description, blob_sha, commit_sha, unit_id, item_ids, doc_id, name);\nCREATE TEMP TABLE dc_txt(file, heading, body);\n'
     printf ".import --ascii '%s' dc_in\n" "$IDX_TMP/docs"
   } | _idx_ascii_rs $'\n'
   printf ".import --ascii '%s' dc_txt\n" "$IDX_TMP/doc_texts" | _idx_ascii_rs "$RS"
   _idx_q "$FMT_SRC/"
-  printf "INSERT INTO docs(path, record_id, type, title, description, body, blob_sha, commit_sha, unit_id, item_ids) SELECT d.path, NULLIF(d.record_id, ''), NULLIF(d.type, ''), COALESCE(NULLIF(d.title, ''), NULLIF(t.heading, '')), NULLIF(d.description, ''), t.body, d.blob_sha, NULLIF(d.commit_sha, ''), d.unit_id, d.item_ids FROM dc_in d LEFT JOIN dc_txt t ON t.file = %s || d.path;\n" "$REPLY"
+  printf "INSERT INTO docs(path, record_id, type, title, description, body, blob_sha, commit_sha, unit_id, item_ids, doc_id, name) SELECT d.path, NULLIF(d.record_id, ''), NULLIF(d.type, ''), COALESCE(NULLIF(d.title, ''), NULLIF(t.heading, '')), NULLIF(d.description, ''), t.body, d.blob_sha, NULLIF(d.commit_sha, ''), d.unit_id, d.item_ids, NULLIF(d.doc_id, ''), NULLIF(d.name, '') FROM dc_in d LEFT JOIN dc_txt t ON t.file = %s || d.path;\n" "$REPLY"
   printf 'DROP TABLE dc_in; DROP TABLE dc_txt;\n'
 }
 
@@ -1160,7 +1160,7 @@ function typeof(p,   i, d, b) {
 }
 function stem(p, t,   b) {
   b = p; sub(/.*\//, "", b); sub(/\.[^.]*$/, "", b)
-  if (trule[t] == "prefix" && match(b, "^" ID "(-|$)")) { b = substr(b, 1, RLENGTH); sub(/-$/, "", b) }
+  if (trule[t] == "engine" && match(b, "^" ID "(-|$)")) { b = substr(b, 1, RLENGTH); sub(/-$/, "", b) }
   return b
 }
 # a key as named now: format 3 (m3), then 3.1 (m31); "-" a key dropped

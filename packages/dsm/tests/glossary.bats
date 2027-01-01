@@ -100,7 +100,8 @@ setup() {
   [[ "$output" == *$'vocabulary\tok\tresource hub'* ]]
   # on a terminal: the rows not ok (none), the counts; -a every row
   run env _ANFS_TABLE=aligned "$DSM" validate
-  [[ "$output" != *"resource hub"* && "$output" == *"dsm validate: 2 ok"* ]]
+  # (the third ok: the unit named before units had ids, said: dsm migrate --to 3.3)
+  [[ "$output" != *"resource hub"* && "$output" == *"dsm validate: 3 ok"* ]]
   run env _ANFS_TABLE=aligned "$DSM" validate -a
   [[ "$output" == *"resource hub"* ]]
   sed -i.bak 's/vocabulary: info/vocabulary: off/' .anfs/store.yml && rm -f .anfs/store.yml.bak
@@ -141,7 +142,8 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"/docs/GLOSSARY.md"* ]]
   run cat GLOSSARY.md
-  [[ "$output" == *$'type: document\nkind: glossary\ntitle: "Glossary"'* ]]
+  # its id the store engine's, its name glossary (thistle, anfs-mdzl4)
+  [[ "$output" =~ $'type: document\nkind: glossary\nid: '[0-9a-z]{10}$'\nname: glossary\ntitle: "Glossary"' ]]
   [[ "$output" == *"### <term>"* && "$output" == *"- Avoid:"* ]]
   run dsm doc create --kind glossary "Glossary"
   [ "$status" -eq 73 ]

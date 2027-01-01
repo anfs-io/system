@@ -30,14 +30,14 @@ show_agrees() {
 validate_rows() { dsm validate 2>&1 || true; }
 
 # An awk on PATH before the real one: it says each call that reads references (_ref_scan's, its
-# -v PFX=) on ~/awk.log, one line a call, and fails that call when ~/awk.fail is there
+# -v LEN=) on ~/awk.log, one line a call, and fails that call when ~/awk.fail is there
 fake_awk() {
   local real
   real=$(command -v awk)
   cat > "$BATS_TEST_TMPDIR/bin/awk" <<AWK
 #!/usr/bin/env bash
 for a in "\$@"; do
-  if [[ "\$a" == PFX=* ]]; then
+  if [[ "\$a" == LEN=* ]]; then
     echo refs >> "$HOME/awk.log"
     [[ ! -e "$HOME/awk.fail" ]] || exit 2
     break

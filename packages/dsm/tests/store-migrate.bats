@@ -60,5 +60,7 @@ setup() {
   [ "$status" -eq 0 ]
   run dsm notice post --json "A rule" --summary "Everyone reads it." --space acme
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" '.result.id' | cut -d- -f1)" = reg ]
+  # in the register's store (its file there: an id says nothing of its store)
+  id=$(jf "$output" '.result.id')
+  [ -f "$HOME/reg/notices/$id.yml" ]
 }

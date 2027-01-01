@@ -48,7 +48,7 @@ matter, 2.9):
   README.md                       what the project is
   index.md                        OKF's bundle fields (okf_version, title, description) and a short body (1)
   .anfs/id                        the store's id (2.6)
-  .anfs/store.yml                 the store's own settings: its prefix, its format, its documents (2.6)
+  .anfs/store.yml                 the store's own settings: its name (prefix), its format, its documents (2.6)
   .anfs/commits-map.tsv           written once by `dsm migrate`: commits from before dsm, to their items (7)
   units/<unit>.md                 a unit (2.2)
   units/<unit>.<part>.<ext>       a unit's attachment (a README, an old log): MAY
@@ -80,8 +80,9 @@ matter, 2.9):
   as documents when they have a type (2.9).
 - **The places and fields are declared** (sagebrush, anfs-89xei): `units/` and `items/` above are
   wim's declarations, not dsm's. dsm finds every record directory in the kinds register (a kind's
-  `files:` and `place:`, its `id:` rule: the items the kind of `id: prefix` that declares `type:`,
-  the units the kind of `id: name`), a store by its `.anfs/store.yml`, and reads a record's
+  `files:` and `place:`, its `id:` rule (`engine`, the store engine's ids, or `name`): the items the
+  kind of `id: engine` that declares `type:`, the units the kind that has parts (`decisions:`,
+  `rows:`)), a store by its `.anfs/store.yml`, and reads a record's
   fields for what they are by the kind's `roles:` (`state`, `closed`, `unit`: wim's items
   `{state: state, closed: closed_at, unit: unit_id}`, its units `{state: state}`, dsm's notices
   `{state: state}`) and its name by `alias:`; it names no field or place of another's kind (core's
@@ -118,13 +119,14 @@ a document is).
 | `status` | `draft`, `stable`, `deprecated` | MAY: OKF's meaning (settledness), never work state |
 | `x-<name>` | any | MAY: OKF's extension prefix, never checked; a key another tool shares is `x-anfs-<name>` |
 
-### 2.2 Units: `units/<unit>.md`
+### 2.2 Units: `units/<id>-<slug>.md`
 
 | Field | Type | Req | Rule |
 |---|---|---|---|
 | `type` | `document` | yes | Quire 3 (cove, anfs-cfjg3): a unit is a document of Quire's, of kind `unit`; one written `type: unit` before it is a warning, `wim migrate` moves a store's |
 | `kind` | `unit` | yes | |
-| `id` | the file's stem | yes | **[lint: id]** equal to the stem |
+| `id` | the store engine's (2.4) | yes | **[lint: id]** the file starts with it; a unit named before units had ids (`units/<name>.md`, its name its id) is read as it is, said (an ok row, `-a`; an error at 3.3): `dsm migrate --to 3.3` gives it one |
+| `name` | its words | yes | what it is called, unique in the store across types (2.4); its file's slug |
 | `objective` | one sentence | yes | **[lint: required]** |
 | `state` | `idea`, `active`, `paused`, `dropped` | yes | intent only **[lint: enum]**; a unit is *done* when every item of it is `done` or `dropped` (derived) |
 | `tags` | list | no | its product areas, `area/<x>` (2.8), when it has some |
@@ -160,14 +162,14 @@ Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `##
 | Field | Type | Req | Rule |
 |---|---|---|---|
 | `type` | `item` | yes | |
-| `id` | `<prefix>-<hash>` (2.4) | yes | **[lint: id]** the file starts with it; unique; the project's prefix; never changed (**[lint: renamed]**, from git's renames under `items/`) |
+| `id` | ten of `0-9a-z`, or one given before, `<prefix>-<hash>` (2.4) | yes | **[lint: id]** the file starts with it; unique across the stores; never changed (**[lint: renamed]**, from git's renames under `items/`) |
 | `title` | one line, ≤ 100 characters | yes | **[lint: required]**, **[lint: title]** |
 | `kind` | one of Quire's kinds (QUIRE.md): `plan`, `bug`, `idea`, `task`, `epic` | yes | **[lint: enum]**. Promoting an idea to a plan changes `kind`, never the file or the id |
 | `state` | one of the store's workflow states (QUIRE.md: Quire's `draft`, `ready`, `done`, `dropped`, or its `quire.yml`'s) | yes | **[lint: enum]**: the only status written by hand |
 | `unit_id` | a unit's id | no | **[lint: ref]** resolves |
 | `epic_id` | an item id, of kind `epic` | no | the epic it is in, the narrowest (a child epic, when its epic has them); on a plan, bug, idea or task, never an epic (its group is `parent_id`) **[lint: ref]**; its inverse an epic's `items` |
 | `parent_id` | an item id, of the item's own kind | no | the item it is part of (a child epic's epic); another kind's is refused **[lint: ref]**, a chain back to itself **[lint: cycle]**; its inverse `children` |
-| `blocked_by_ids` | list of item ids: the store's own, or another store's (`<store id>:<id>`, or an id whose prefix is another store's: 2.11) | no | the items it is blocked by, done first **[lint: ref]**; its inverse `blocks` and what it derives (blocked, depth, unblocks) and its checks (**[lint: cycle]**, **[lint: blocked-by]**): 7.1 |
+| `blocked_by_ids` | list of item ids: the store's own, or another store's (an id another store has, or `<store id>:<id>`: 2.11) | no | the items it is blocked by, done first **[lint: ref]**; its inverse `blocks` and what it derives (blocked, depth, unblocks) and its checks (**[lint: cycle]**, **[lint: blocked-by]**): 7.1 |
 | `external_blocked_by` | list of `{store_id, record_id}` (2.11's canonical map) | no | the items of other stores it is blocked by (seaside, anfs-2ie2u): declared in Quire's schema; until its entries are split from `blocked_by_ids` (`<store id>:<id>` there today), no store holds one (11, 3.1) |
 | `needs` | `person` (or a list holding it) | no | a step only the person can take (4) |
 | `created_at` | datetime, quoted | SHOULD | when it was created (`wim create` writes the instant) |
@@ -210,19 +212,26 @@ not the plan's state.
 What an id and a name mean for an item is Quire's (QUIRE.md: unique in its store, stable, never
 reused); their grammar here is the store engine's encoding.
 
-An id is `<prefix>-<hash>`, the shape beads gives its issues, so an item keeps one id if it is
-ever fed to beads (or carried into Linear as an external id):
+An id is opaque (thistle, anfs-mdzl4): ten characters of lowercase base36 (`0-9a-z`), random, no
+prefix, no meaning (`k3j5x9q2ab`). It is a primary key: unique across every store, stable, never
+reused, and the only thing a reference stores (front matter's `unit_id`, `epic_id`,
+`blocked_by_ids`, `parent_id`, `decision_ids`, `superseded_ids`, `refs`; `**Decided:**`; a
+`Dsm-Item:` trailer; the index).
 
-- **The prefix** is the store's: `prefix:` in the source's `.anfs/store.yml` (2.6), else its
-  deprecated `name:`; lowercase letters and digits, a letter first, at most 12, no `-`. anfs's items
-  are `anfs-7k3q`.
-- **The hash** is lowercase base36 (`0-9a-z`), random, 4 characters while the source holds up to
-  500 items, 5 up to 1500, then 6 (beads' adaptive lengths, at most 8). `wim create`
-  (through `dsm record create`) allocates one and retries on a clash; nothing ever reuses one.
-- One id space for every kind: the kind can change, the id cannot, so the prefix never encodes it.
-  Old names (format 1's `machines/09`, a bug report's id) stay in git only (format 3).
+- **Every record has one**: an item, a unit, a generated record (a report, a release, a context), a
+  notice, a standalone document (2.9: an ADR, a standard, a guide, a note, the glossary, a roadmap,
+  a deliverable) and a part (a unit's decision: its `<!-- id: <id> -->` line under its heading,
+  `D<n>` its label in its unit). `dsm record create`, `wim create`, `dsm doc create` and `dsm notice
+  post` allocate one, retrying on a clash; nothing ever reuses one.
+- **Its store is found, never read from it**: a store is the one whose index has the id (`dsm show
+  <id>` from anywhere: the current store first, then those above it, then every other). An id
+  given before (`<prefix>-<hash>`, anfs's items `anfs-7k3q`) stays valid as an opaque string: never
+  rewritten, never parsed for its store; a store's `prefix:` (2.6) names no id now.
+- One id space for every kind: the kind can change, the id cannot. Old names (format 1's
+  `machines/09`, a bug report's id) stay in git only (format 3).
 - **One definition** (anfs-akuyt): the grammar is the store engine's, given out by `dsm store show
-  --json` and `dsm index --json` as `id_pattern` (`^[a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}$`); a tool
+  --json` and `dsm index --json` as `id_pattern` (`^(([a-z][a-z0-9]{0,8}|[a-z][a-z0-9]{10,11})-[0-9a-z]{4,8}|[0-9a-z]{10})$`:
+  a new id, or one given before; a prefix of ten is never one, so a file's stem reads one way); a tool
   that reads ids reads it there (wim and rsm do, anfs-89xei), never a copy. It is one of the
   store's **rules** (`rules` in `dsm store list|show --json` and `dsm index --json`; `dsm help
   stores`): with it the name's grammar (`name_pattern`) and each record kind's place, the template
@@ -231,7 +240,16 @@ ever fed to beads (or carried into Linear as an external id):
 
 **Names** (2.6, anfs-w6ker; one word since 3, anfs-gzh5w). An id is for files, links, trailers and
 `blocked_by_ids`; a name is for people: one plain English word an item is said by, out loud too ("on
-falcon, question 3, yes").
+falcon, question 3, yes"). A name is unique in its store across types (an item's, a unit's, a
+document's: thistle, anfs-mdzl4); it may change, the id never. A unit's and a document's name is
+its words (`name: catalog`, `name: sources-and-the-catalog`).
+
+**Addresses** (thistle, anfs-mdzl4): a record found by its name from anywhere,
+`<org>/<space>[/<child>...]/<type>/<name>`, the space's id, then Quire's type (`item` or
+`document`, never the kind), then the name (or the id): `anfs/technical/item/trinket`,
+`anfs/technical/document/catalog`. Every command that takes an id takes one (`dsm show`, `wim
+show`, `wim update`, ...), and the ui's URL is one; nothing stores an address (**[lint: xref]**: a
+reference holding a name or an address is a fail).
 
 - `name:` is one word, a string, lowercase letters only (`name: falcon`); once every word of the list
   is had, two of them joined by a dash (`quiet-otter`), then three. An item has one name or none; the names an item had before (format 1's `machines/09`, a catalog's row, a bug report's id)
@@ -304,8 +322,8 @@ anfsd:
 ```yaml
 # the store's .anfs/store.yml
 format: "3"                     # the format it declares (3: the naming standard, 11); below 3: refused, the migration named
-prefix: anfs                    # its items' id prefix (2.4), and its name (its label; a second store
-                                # with the same prefix is named <prefix>.<space>, its ids ambiguous: 2.11)
+prefix: anfs                    # its name (its label; a second store with the same one is named
+                                # <prefix>.<space>); the ids given before 3.3 start with it, no id now (2.4)
 planned: [mail]                 # optional: repos to come, by the name they will have
 priorities:                     # optional: what each priority (0-4) means in this project
   1: a small team misses it in week one
@@ -331,8 +349,8 @@ glossary:                       # optional: its glossaries (2.13)
   repository not cloned on this machine is left out.
 - **Read up the tree** (anfs-hw0r8). A reader in a store reads it, then the store above it (the
   docs its space's parent resolves to), up to the top: `wim list --up`, `dsm list --up`, `dsm
-  search`, and `dsm show` of an id whose prefix is a store's above. So prefixes stay unique along
-  a branch of the tree: an id's prefix says which store it is.
+  search`, and `dsm show` of an id a store above has (found through the stores' indexes, never
+  from the id: 2.4).
 - **Ids, never paths.** An id is a source's (`<org>/<label>`; `<org>` for its default source) or a
   wsm repository's (`<space>/<name>`); each is resolved through anfs (`anfs source ls`, `wsm repo list`), never by guessing a path.
 - **The name** of a store is its prefix (its label in `dsm store list` and `--store`); `dsm store
@@ -342,7 +360,7 @@ glossary:                       # optional: its glossaries (2.13)
   store when it has `.anfs/id`, `.anfs/store.yml` and `notices/`, though it holds no `items/` and
   no space calls it its docs: `dsm store list` lists it, kind `register`. `dsm validate` checks only
   what a register holds: its settings and its notices (2.12).
-- **[lint: project]** `.anfs/store.yml` is YAML, a map; `prefix` an id prefix (2.4); `format` a
+- **[lint: project]** `.anfs/store.yml` is YAML, a map; `prefix` the store's name (a word, 2.4's shape); `format` a
   version of this format. A file that is not right is an error and the store is skipped. A store
   with no `.anfs/id` is a warning.
 - **[lint: migrate]** a store with no `.anfs/store.yml` (its settings still in the old file,
@@ -688,8 +706,8 @@ links.
   the id an item's id, a unit's id, or a document's path from the store's root. It is what a key
   holding a reference to another store takes (a notice's `document`, 2.12).
 - **`refs:`** is the list of an item's, a unit's or a document's references, in front matter. An
-  entry is the map, `<store id>:<id>` (the same, one string), or an id alone (resolved by its
-  prefix, as in prose):
+  entry is the map, `<store id>:<id>` (the same, one string), or an id alone (found through the
+  stores, as in prose):
 
   ```yaml
   refs:
@@ -697,14 +715,15 @@ links.
     - store_id: j5ftceiysh                          # the same map, as a block
       record_id: notes/pricing.md
     - j5ftceiysh:rws-x1y2                   # the same, one string
-    - lgat-x1y2                             # its prefix says which store
+    - k3j5x9q2ab                            # the store that has it
   ```
 
-- **In prose**, an item's id alone (`lgat-x1y2`) is a reference when its prefix is a store's: it
-  resolves through every store on the machine, this store first, then the one store with that
-  prefix. When the prefix is several stores' (a second store named `<prefix>.<space>`, 2.6), the
-  id is qualified, `<store id>:<id>` (`j5ftceiysh:rws-x1y2`), or linked. A word that only looks like
-  an id (no store has it, a path, inside a fenced block) is no reference.
+- **In prose**, an id alone (`k3j5x9q2ab`, `lgat-x1y2`) is a reference when a store has it: it
+  resolves through every store on the machine, this store first, then those above, then the others
+  (the index keeps every word of the id's grammar as a link, so a store cloned later finds its
+  backlinks). When two stores have it (an id given before, a prefix two stores shared), the id is
+  qualified, `<store id>:<id>` (`j5ftceiysh:rws-x1y2`), or linked. A word that only looks like an
+  id (no store has it, a path, inside a fenced block) is no reference.
 - **A Markdown link** to an item's file (`[x](../items/rws-x1y2-slug.md)`, a relative path; into
   another store's clone too) is a reference to that item.
 - **Backlinks are computed, never written**: dsm's index of each store (anfs-adru2) records the
@@ -712,16 +731,16 @@ links.
   `store_id` as written, `target_id`), and a reader ATTACHes every store's index to find what names
   a record. `refs` is a list of references, so it keeps its name: one reference alone would be a
   `<singular>_id` field, a list of them across stores is this array of maps (anfs-gzh5w Q7).
-- `dsm show <id>` reads an id of any store on the machine (by its prefix: the stores above
-  first, then the others) and `<store id>:<id>`; an id found in two stores warns and names the
+- `dsm show <id>` reads an id of any store on the machine (through the stores' indexes: the
+  stores above first, then the others) and `<store id>:<id>`; an id found in two stores warns and names the
   other. Its `refs` (what the record names: `id, type, store, store_id, repo, path, title, state,
   via, resolved, ambiguous, url`) and `backlinks` (what names it, from every store: `id, type,
   store, store_id, repo, path, title, state, via, url`), the ui's item page its References section.
 
 **[lint: xref]** a `refs:` entry is a reference (error) and resolves: its store is here (else a
-warning: it may be cloned elsewhere) and has the id (error); a bare entry's prefix is a store's
-(error); a qualified id in prose resolves (as an entry does); a bare id whose prefix is several
-stores' is a warning (qualify it). `refs` is a field of items, units and documents ([lint: field]).
+warning: it may be cloned elsewhere) and has the id (error); a bare entry is a store's (error);
+an entry holding a name or an address instead of the id (error); a qualified id in prose resolves
+(as an entry does); a bare id two stores have is a warning (qualify it). `refs` is a field of items, units and documents ([lint: field]).
 
 ### 2.12 The register: notices (format 2.3)
 
@@ -732,7 +751,7 @@ is **in force** is what a newcomer reads first (anfs-ici0c, "Announcements inste
 
 - **Where.** A space's register is its space.yml's `dsm.stores.register`, found up the tree
   (none declared anywhere: the top's document store). The register is a document store dsm reads
-  (`dsm store list`); its notices are files of its own, `notices/<id>.yml`, ids with its prefix
+  (`dsm store list`); its notices are files of its own, `notices/<id>.yml`, ids the store engine's
   (2.4), written only by `dsm notice`. A store that is no register has no `notices/`.
 - **Who asks.** Every `dsm notice` command acts for an asking space: `--space`, else the space of
   `--store`'s store, else the space the current directory is in. It is the poster, the responder,
@@ -744,7 +763,7 @@ is **in force** is what a newcomer reads first (anfs-ici0c, "Announcements inste
 ```yaml
 # A notice of the register (FORMAT.md 2.12). Written by dsm notice ...: not by hand.
 type: notice
-id: org-ffud                   # the register's prefix; the file is notices/<id>.yml
+id: q7f2m0x4ka                 # the store engine's (2.4); the file is notices/<id>.yml
 title: Brand guideline v2
 summary: Use the new logo from 1 February.   # markdown
 poster_id: org/marketing       # the posting space (Accountable)
@@ -806,7 +825,7 @@ withdrawn_reason: "..."
   panel, the rail's count and Home's "Notices for you".
 
 **[lint: notice]** `notices/` holds `<id>.yml` and `<id>.qa.yml` only; a notice is YAML, `type:
-notice`, `id:` its file's and of the store's prefix, with `title`, `summary`, `poster_id` (a space
+notice`, `id:` its file's and of the id's grammar (2.4), with `title`, `summary`, `poster_id` (a space
 id), `posted_at` and a written `state`; `audience` all or spaces; the four roles'
 `responsible_ids`, `accountable_ids`, `consulted_ids` and `informed_ids` each a list of spaces,
 `accountable_ids` the poster; `comments_due_on` and `expires_on` dates; `superseded_id` a notice of
@@ -874,7 +893,9 @@ For <who reads it>: one or two lines.
 - In a unit, under `## Decisions`: `### D<n>. <title>`, n allocated as the highest + 1 and never
   reused, then a first line `*Decided YYYY-MM-DD by <actor>[ with <actor>][; supersedes D<m>].*`.
   **[lint: decisions]** the numbers are unique and increase; a superseded D<m> exists. Link one as
-  `units/records.md#d20`. Decisions numbered in a list before format 2 stay as they are.
+  `units/records.md#d20`, or by its id (a part's, under its heading: `<!-- id: <id> -->`, 2.4; the
+  units' tool gives it as `part_id`). Decisions numbered in a list before format 2 stay as they
+  are, their id at their line's end (`1. **Title** ... <!-- id: <id> -->`).
 - An ADR when a decision crosses units, layers or projects: `adr/<prefix>-NNN-<slug>.md`, MADR 4, a
   document of type `adr` (2.9: its front matter, its lifecycle, frozen once accepted). `dsm doc
   create --type adr` numbers it. A project whose ADRs are published under other names
@@ -1045,7 +1066,7 @@ Like progress, what `blocked_by_ids` means for an item is derived at every read 
   **`unblocks_count`** (an open item's): how many open items of its store wait on it, directly or through
   others. A closed item has neither. Nothing is weighed by duration: dsm has no estimates.
 - **Another store's entry** is read from that store's clone (2.11's resolution): `<store id>:<id>`,
-  or an id whose prefix is another store's alone; `wim update <id> blocked_by_ids=...` writes it so, and
+  or an id another store alone has; `wim update <id> blocked_by_ids=...` writes it so, and
   refuses one that names nothing here or is ambiguous.
 - `wim list` and `wim show --json` have `blocked_by_ids`, `blocks`, `blocked`, `depth`,
   `unblocks_count`; `wim list --blocked-by <id>` the items it blocks; `wim list --unblocked` is the
@@ -1109,6 +1130,21 @@ pattern, its file's name), `required`, `title`, `enum` (kind, state), `field`. A
 units is refused on a fail among them (core's pre-commit); the rest are the store's.
 
 ## 11. Changes
+
+- **3.3**, 2027-01-01 (thistle anfs-mdzl4): ids are opaque, the store engine's for every record
+  (2.4): ten of `0-9a-z`, no prefix, unique across the stores, a record's store found through the
+  stores' indexes (the prefix lookup is gone); one given before stays valid, never rewritten. A
+  name is unique in its store across types; an address (`<org>/<space>/<type>/<name>`) is taken
+  wherever an id is. Units, standalone documents and units' decisions get ids for the first time:
+  a new unit is `units/<id>-<slug>.md` (`dsm record create --type units --name <name>`), a new
+  standard, guide or note `<home>/<id>-<slug>.md` with `id:` and `name:` (an ADR, the glossary, a
+  roadmap and a deliverable keep their files' names, and get `id:` and `name:`). `dsm migrate --to
+  3.3` moves a 3.2 store once: each unit `id:` and `name:` (its old id), its file and attachments
+  `units/<id>-<name>...`; each standalone document `id:` and `name:`, a standard's, a guide's and a
+  note's file (and its directory) `<id>-<name>`; each decision its id's line; every reference to
+  them the id (a Markdown link its new path); `format: "3.3"`, one commit. Until then a unit with
+  no id is read by its name, said (an ok row; an error at 3.3). The index's schema is 19 (a document's
+  `doc_id` and `name`); a bare id in prose is a link whichever store has it.
 
 - **3.2**, 2026-12-31 (okra anfs-blxeo; yardstick anfs-6blnc): a document is Quire's document
   (`type: document`, `kind: <its kind>`; Quire 3, cove anfs-cfjg3), its kinds, fields, lifecycles

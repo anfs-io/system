@@ -5,6 +5,7 @@
 #
 #   _fmt_source [dir]     the source to read: FMT_SRC (canonical), FMT_PI (its project's index,
 #                         "" when no project has it as its source)
+#   _fmt_address <ref>    an address (<org>/<space>[/<child>...]/<type>/<name>): ADDR_*
 #   _fmt_load             its units and items, into U_* and I_* (below)
 #   _fmt_find <ref>       an item by id, an alias (falcon, machines/09), or a path; or a unit by its id
 #   _fmt_progress         what git says of each item (FORMAT.md 7), into PG_*
@@ -15,8 +16,7 @@
 # Needs dsm.sh's functions (_read_docs, _val, _stores_load, _locate, ...). The bash floor.
 
 FMT_VERSION=3.1
-# Ids, hash-based (FORMAT.md 2.4): <prefix>-<hash>, the prefix the store's (its
-# .anfs/store.yml's prefix:, else its name), the hash lowercase base36, 4 characters, 5 past 500 items, 6 past 1500
+# Ids (FORMAT.md 2.4): random characters of lowercase base36, DSM_ID_LEN of them, no prefix
 FMT_ALPHABET=0123456789abcdefghijklmnopqrstuvwxyz
 # (the grammar dsm.sh's: DSM_ID_PAT)
 FMT_ID_RE="^$DSM_ID_PAT\$"
@@ -30,6 +30,7 @@ FMT_ID_PAT="$DSM_ID_PAT"
 # source); else, given <ref>, the store its id's prefix names (anfs-0zvi6 Q9: an id finds its
 # store from anywhere); else the current directory. FMT_PI: the project whose source it is ("" none)
 # Usage: _fmt_source [dir] [ref]
+# (a <ref> that is an address names its store whatever the current directory: _fmt_address)
 _fmt_source() {
   local dir="${1:-}" ref="${2:-}" i
   FMT_PI="" FMT_SRC=""
@@ -37,6 +38,8 @@ _fmt_source() {
   if _wsm_source; then
     [[ -z "$dir" ]] || cli_usage_err "give a directory, or --store or --space, not both"
     FMT_SRC=$(cd -P "$REPLY" && pwd -P)
+  elif [[ -z "$dir" && -n "$ref" ]] && _fmt_address "$ref"; then
+    FMT_SRC="${P_SCANON[$ADDR_PI]}"
   elif [[ -n "$dir" ]]; then
     [[ -d "$dir" ]] || fail "$EX_NOSTORE" "$dir: no such directory"
     FMT_SRC=$(cd -P "$dir" && pwd -P)
@@ -56,6 +59,24 @@ _fmt_source() {
     if [[ "$FMT_SRC" == "${P_SCANON[$i]}" ]]; then FMT_PI="$i"; break; fi
     if _common_of "$FMT_SRC" && [[ "$REPLY" == "${P_SCOMMON[$i]}" ]]; then FMT_PI="$i"; break; fi
   done
+}
+
+# An address (FORMAT.md 2.4; thistle, anfs-mdzl4), what a person and the ui's URLs name a record
+# by: <org>/<space>[/<child>...]/<type>/<name>, the space's id, then Quire's type (item or
+# document, never the kind), then the record's name (unique in its store across types; its id is
+# taken there too). Nothing stores one: it is resolved when used. Into ADDR_SPACE, ADDR_TYPE,
+# ADDR_NAME and ADDR_PI (the index of the store the space reads: its own docs, else the nearest
+# up the tree); 1 when <ref> is not of its shape or names no space here
+_fmt_address() {
+  local ref="$1" sp ty nm
+  ADDR_SPACE="" ADDR_TYPE="" ADDR_NAME="" ADDR_PI=""
+  [[ "$ref" == */*/* && "$ref" != /* && "$ref" != */ && "$ref" != *//* && "$ref" != *.md && "$ref" != *#* ]] || return 1
+  nm="${ref##*/}" sp="${ref%/*}" ty="${sp##*/}" sp="${sp%/*}"
+  [[ "$ty" == item || "$ty" == document ]] || return 1
+  [[ "$nm" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || return 1
+  _stores_load
+  _store_of_space "$sp" || return 1
+  ADDR_SPACE="$sp" ADDR_TYPE="$ty" ADDR_NAME="$nm" ADDR_PI="$REPLY"
 }
 
 # 0 when the source has <dir> (a declared record directory: REC_IDIR, REC_UDIR; "" none)
@@ -111,7 +132,8 @@ _fmt_require_3() {
 # Every unit and item of the source (the declared directories, REC_UDIR and REC_IDIR), from their
 # front matter, the fields their kinds' roles: and alias: name (dsm names none of them):
 #   UNITS (ids, by name), U_FILE[id] U_DOC[id] (the document's index) U_OBJ[id]
-#   U_TAGS[id] (space-separated: its areas are its area/ tags)
+#   U_TAGS[id] (space-separated: its areas are its area/ tags) U_NAME[id] (its name:; a unit named
+#   before units had ids has none, its id its name) U_BYNAME[name]=id
 #   ITEMS (ids, by file), I_FILE[id] (relative to the source) I_DOC[id] I_TITLE I_KIND I_STATE
 #   (role state) I_UNIT (role unit) I_NAME (its alias: one word) I_CREATED
 #   I_PRIORITY I_TAGS I_REPOS (space-separated)
@@ -148,7 +170,7 @@ _fmt_load() {
 _fmt_load_reset() {
   UNITS=() ITEMS=() I_DUP=() FMT_MAIN_ITEMS=() FMT_MAIN_UNITS=() FMT_NODOC=() FMT_OPEN=()
   FMT_UBLOCKS_DONE=""
-  declare -gA U_FILE=() U_DOC=() U_OBJ=() U_TAGS=()
+  declare -gA U_FILE=() U_DOC=() U_OBJ=() U_TAGS=() U_NAME=() U_BYNAME=()
   declare -gA I_FILE=() I_DOC=() I_TITLE=() I_KIND=() I_STATE=() I_UNIT=() I_NAME=() I_CREATED=() ALIAS=()
   declare -gA I_PRIORITY=() I_TAGS=() I_REPOS=()
   DOC_FILES=() DOC_KEYS=() OPEN_FILES=() DOC_VAL=() DOC_KIND=()
@@ -161,6 +183,8 @@ _fmt_load_read() {
   _rec_role state; fst="$REPLY"
   _rec_role unit; fun="$REPLY"
   _rec_alias_field; fal="$REPLY"
+  # the units' names' field (their kind's alias:'s first)
+  local ual="${REC_AFIELDS[${REC_UTYPE:-}]:-}"; ual="${ual%% *}"
   _read_docs "$@"
   local -A isdoc=()
   for f in "${OPEN_FILES[@]}"; do FMT_OPEN+=("${f#"$FMT_SRC"/}"); isdoc["${f#"$FMT_SRC"/}"]=open; done
@@ -175,6 +199,8 @@ _fmt_load_read() {
       UNITS+=("$id") U_FILE[$id]="$rel" U_DOC[$id]="$i"
       REPLY="${DOC_VAL["$i${US}objective"]:-}"; REPLY="${REPLY//$RS/, }"; REPLY="${REPLY//$GS/$'\n'}"; U_OBJ[$id]="${REPLY//$'\n'/ }"
       v="${DOC_VAL["$i$US"tags]:-}"; U_TAGS[$id]="${v//$RS/ }"
+      v=""; [[ -z "$ual" ]] || v="${DOC_VAL["$i$US$ual"]:-}"; U_NAME[$id]="${v//$RS/ }"
+      [[ -z "${U_NAME[$id]}" || -n "${U_BYNAME[${U_NAME[$id]}]:-}" ]] || U_BYNAME[${U_NAME[$id]}]="$id"
     else
       if [[ -z "$id" ]]; then [[ "$stem" =~ ^($FMT_ID_PAT)(-|$) ]] && id="${BASH_REMATCH[1]}" || id="$stem"; fi
       if [[ -n "${I_FILE[$id]:-}" ]]; then I_DUP+=("$rel $id"); continue; fi
@@ -287,6 +313,7 @@ _fmt_find() {
   if [[ -n "${I_FILE[$ref]:-}" ]]; then REPLY="$ref" FOUND=item; return 0; fi
   if [[ -n "${ALIAS[$ref]:-}" ]]; then REPLY="${ALIAS[$ref]}" FOUND=item; return 0; fi
   if [[ -n "${U_FILE[$ref]:-}" ]]; then REPLY="$ref" FOUND=unit; return 0; fi
+  if [[ -n "${U_BYNAME[$ref]:-}" ]]; then REPLY="${U_BYNAME[$ref]}" FOUND=unit; return 0; fi
   # a catalog's row, <unit>#<slug> (as its tool gives the rows: _fmt_rows): its item when it
   # names one, else the row (FOUND row, REPLY its slug)
   if [[ "$ref" == *#* && "$ref" != */* ]]; then
@@ -303,7 +330,11 @@ _fmt_find() {
     if [[ -n "${I_FILE[$id]:-}" ]]; then REPLY="$id" FOUND=item; return 0; fi
   fi
   base="${base%.md}"
-  if [[ -n "${U_FILE[$base]:-}" && -n "$REC_UDIR" && ( "$ref" == */"$REC_UDIR"/* || "$ref" == "$REC_UDIR"/* ) ]]; then REPLY="$base" FOUND=unit; return 0; fi
+  # a unit's file: units/<id>-<slug>.md, or units/<name>.md (one named before units had ids)
+  if [[ -n "$REC_UDIR" && ( "$ref" == */"$REC_UDIR"/* || "$ref" == "$REC_UDIR"/* ) ]]; then
+    if [[ "$base" =~ ^($FMT_ID_PAT)(-|$) && -n "${U_FILE[${BASH_REMATCH[1]}]:-}" ]]; then REPLY="${BASH_REMATCH[1]}" FOUND=unit; return 0; fi
+    if [[ -n "${U_FILE[$base]:-}" ]]; then REPLY="$base" FOUND=unit; return 0; fi
+  fi
   return 1
 }
 
@@ -559,11 +590,6 @@ _fmt_prefix() {
   FMT_PREFIX="$p"
 }
 
-# A fresh id into REPLY: <prefix>- (the store's, _fmt_prefix, unless one is given: the register's
-# for a notice) and random characters of FMT_ALPHABET (4; 5 past 500 records, 6 past 1500: items
-# and notices together), none an item's (a file in items/ starting with it), a notice's
-# (notices/<id>.*: a store can be a docs store and the register both) nor an old name in
-# MIGRATION.md. _DSM_ID_TRY (tests): the random parts to try first, space-separated
 # <names...> as a YAML flow list into REPLY ([falcon, machines/09]; a name with a # quoted)
 _fmt_alias_flow() {
   local a out=""
@@ -585,27 +611,21 @@ _fmt_alias_word() {
   return 1
 }
 
+# A fresh id into REPLY (FORMAT.md 2.4; thistle, anfs-mdzl4): DSM_ID_LEN random characters of
+# FMT_ALPHABET, no prefix (it names nothing: not the store, the kind or an order), none an item's
+# (loaded, or a file in its directory starting with it), a notice's (notices/<id>.*: a store can
+# be a docs store and the register both) nor an old name in MIGRATION.md. _DSM_ID_TRY (tests):
+# the ids to try first, space-separated
 _fmt_new_id() {
-  local p="${1:-}" n c id tries=0 len=4 count items=0
-  local -a tried=() files=()
-  if [[ -z "$p" ]]; then _fmt_prefix; p="$FMT_PREFIX"; fi
-  # the items loaded (_fmt_load), else the store's files (a notice's post loads none)
-  if declare -p ITEMS &>/dev/null; then items=${#ITEMS[@]}; fi
-  shopt -s nullglob
-  files=("$FMT_SRC"/notices/*.yml)
+  local n c id tries=0
+  local -a tried=()
   _rec_types
-  (( items > 0 )) || [[ -z "$REC_IDIR" ]] || files+=("$FMT_SRC/$REC_IDIR"/*.md)
-  shopt -u nullglob
-  count=$(( items + ${#files[@]} + ${FMT_NEW_COUNT:-0} ))
-  (( count <= 500 )) || len=5
-  (( count <= 1500 )) || len=6
   read -ra tried <<< "${_DSM_ID_TRY:-}"
   while :; do
-    if (( tries < ${#tried[@]} )); then
-      id="$p-${tried[$tries]}"
+    if (( tries < ${#tried[@]} )); then id="${tried[$tries]}"
     else
-      id="$p-"
-      for (( n = 0; n < len; n++ )); do c=$(( SRANDOM % 36 )); id+="${FMT_ALPHABET:$c:1}"; done
+      id=""
+      for (( n = 0; n < DSM_ID_LEN; n++ )); do c=$(( SRANDOM % 36 )); id+="${FMT_ALPHABET:$c:1}"; done
     fi
     if ! { declare -p I_FILE &>/dev/null && [[ -n "${I_FILE[$id]:-}" ]]; } && ! { [[ -n "$REC_IDIR" ]] && compgen -G "$FMT_SRC/$REC_IDIR/$id[-.]*" >/dev/null; } &&
        ! compgen -G "$FMT_SRC/notices/$id.*" >/dev/null &&
@@ -613,7 +633,7 @@ _fmt_new_id() {
       REPLY="$id"; return 0
     fi
     tries=$(( tries + 1 ))
-    (( tries < 100 + ${#tried[@]} )) || anfs_fail 1 "no free id after 100 tries: the store holds too many records for $len characters"
+    (( tries < 100 + ${#tried[@]} )) || anfs_fail 1 "no free id after 100 tries"
   done
 }
 
@@ -810,6 +830,7 @@ _fmt_url() {
   _rec_types
   if [[ "$kind" == doc ]]; then
     if [[ -n "$REC_IDIR" && "$ref" =~ ^$REC_IDIR/($FMT_ID_PAT)-[^./]+\.md$ ]]; then kind=item ref="${BASH_REMATCH[1]}"
+    elif [[ -n "$REC_UDIR" && "$ref" =~ ^$REC_UDIR/($FMT_ID_PAT)-[^./]+\.md$ ]]; then kind=unit ref="${BASH_REMATCH[1]}"
     elif [[ -n "$REC_UDIR" && "$ref" =~ ^$REC_UDIR/([^/.]+)\.md$ ]]; then kind=unit ref="${BASH_REMATCH[1]}"
     fi
   fi
@@ -905,9 +926,9 @@ _fmt_lint_project() {
 }
 
 # Each record's id, by the rule its type declares (the kinds register's id:, records.sh's
-# REC_IDRULE), into LINT: prefix, <prefix>-<4 to 8 of 0-9a-z> (the store's prefix, a warn when it
-# is another's) that its file's name starts with; name, its file's name. One awk reads every
-# record's front matter id:
+# REC_IDRULE), into LINT: engine, an id of the store engine's grammar (FORMAT.md 2.4: it says
+# nothing, its parts never read) that its file's name starts with; name, its file's name. One awk
+# reads every record's front matter id:
 _fmt_lint_ids() {
   local t f rel stem id rule noun
   local -a files=()
@@ -936,10 +957,17 @@ _fmt_lint_ids() {
     rel="${f#"$FMT_SRC"/}" stem="${f##*/}" stem="${stem%.md}"
     [[ -z "${nofm[$f]:-}" ]] || continue
     id="${fid[$f]:-}" rule="${REC_IDRULE[$t]}" noun="${REC_NOUN[$t]}"
-    if [[ "$rule" == prefix ]]; then
+    if [[ "$rule" == engine && "$t" == "$REC_UTYPE" && ( -z "$id" || "$id" == "$stem" ) ]]; then
+      # a unit named before units had ids (its name its id, units/<name>.md): read as it is below
+      # 3.3, said (info: an ok row, -a lists it); an error at 3.3 (thistle, anfs-mdzl4)
+      local sev=info
+      ! _fmt_at_least "${FMT_DECLARED:-0}" 3.3 || sev=error
+      _lint "$rel" 1 id "$sev" "${id:-$stem}: a unit named before units had ids (its name its id): dsm migrate --to 3.3 gives it the store's"
+      continue
+    fi
+    if [[ "$rule" == engine ]]; then
       if [[ -z "$id" ]]; then _lint "$rel" 1 required error "no id: the id its file starts with"; continue; fi
-      [[ "$id" =~ $FMT_ID_RE ]] || _lint "$rel" 1 id error "id $id is not <prefix>-<4 to 8 of 0-9a-z>"
-      [[ -z "${FMT_PREFIX:-}" || "${id%-*}" == "$FMT_PREFIX" ]] || _lint "$rel" 1 id warning "id $id: the project's prefix is $FMT_PREFIX"
+      [[ "$id" =~ $FMT_ID_RE ]] || _lint "$rel" 1 id error "id $id is not the store's id: 10 of 0-9a-z (or <prefix>-<hash>, one given before)"
       [[ "$stem" == "$id" || "$stem" == "$id"-* ]] || _lint "$rel" 1 id error "id $id: the file does not start with it"
     elif [[ -z "$id" ]]; then _lint "$rel" 1 required error "no id: a $noun's id is its file's name ($stem)"
     elif [[ "$id" != "$stem" ]]; then _lint "$rel" 1 id error "id $id is not the file's name ($stem)"
@@ -978,7 +1006,8 @@ _fmt_lint() {
 
   # files and directories in the units' and the items' directories (as declared)
   _rec_types
-  local ud="$REC_UDIR" idd="$REC_IDIR"
+  local ud="$REC_UDIR" idd="$REC_IDIR" _ustems_done="" u
+  local -A ustems=()
   local -a here=()
   shopt -s nullglob dotglob
   [[ -z "$ud" ]] || here+=("$FMT_SRC/$ud"/*)
@@ -993,13 +1022,19 @@ _fmt_lint() {
       fi
       stem="${base%.md}"
       [[ "$base" == *.md && "$stem" != *.* ]] && continue
-      [[ -n "${U_FILE[${base%%.*}]:-}" ]] ||
-        _lint "$rel" 0 attachment error "not a unit ($ud/<unit>.md) nor an attachment of one ($ud/<unit>.<part>)"
+      # an attachment is named for its unit's file (units/<id>-<slug>.<part>, or a unit named
+      # before units had ids: units/<name>.<part>)
+      if [[ -z "${_ustems_done:-}" ]]; then
+        _ustems_done=1
+        for u in "${UNITS[@]}"; do ustems[${U_FILE[$u]%.md}]=1; done
+      fi
+      [[ -n "${ustems[$ud/${base%%.*}]:-}" ]] ||
+        _lint "$rel" 0 attachment error "not a unit ($ud/<id>-<slug>.md) nor an attachment of one ($ud/<id>-<slug>.<part>)"
     else
       stem="${base%.md}"
       if [[ ! -d "$f" && "$base" == *.md && "$stem" != *.* ]]; then
         [[ "$stem" =~ ^$FMT_ID_PAT(-[a-z0-9-]+)?$ ]] ||
-          _lint "$rel" 0 id error "an item's file is <id>-<slug>.md: <prefix>-<4 to 8 of 0-9a-z>, then lowercase words"
+          _lint "$rel" 0 id error "an item's file is <id>-<slug>.md: its id (10 of 0-9a-z, or <prefix>-<hash> given before), then lowercase words"
         continue
       fi
       if [[ "$base" =~ ^($FMT_ID_PAT)[-.] ]] && [[ -n "${I_FILE[${BASH_REMATCH[1]}]:-}" ]]; then
@@ -1022,8 +1057,8 @@ _fmt_lint() {
   for v in "${I_DUP[@]}"; do
     _lint "${v% *}" 1 id error "id ${v#* } is ${I_FILE[${v#* }]}'s too: ids are unique"
   done
-  # each record's id, as its type declares it (the store layer's: id: prefix, the store's prefix
-  # and a hash its file starts with; name, its file's name)
+  # each record's id, as its type declares it (the store layer's: id: engine, the store engine's id
+  # its file starts with; name, its file's name)
   _fmt_lint_ids
 
   # the records' own rules (their fields, units, items, catalogs, the graph): their tool's
@@ -1222,7 +1257,8 @@ fm { if ($0 ~ /^(---|\.\.\.)[ \t]*$/) fm = 0; next }
 fence { next }
 {
   line = $0
-  if (dnum != "" && line !~ /^[ \t]*$/) {
+  # (the id line under a decision heading, <!-- id: X -->, is not its text)
+  if (dnum != "" && line !~ /^[ \t]*$/ && substr(line, 1, 9) != "<!-- id: ") {
     sup = "-"
     if (match(line, /supersedes D[0-9]+/)) sup = substr(line, RSTART + 12, RLENGTH - 12)
     printf "D\t%s\t%s\t%s %s\n", FILENAME, dline, dnum, sup
@@ -1381,7 +1417,7 @@ _fmt_show_refs() {
   while IFS="$US" read -r k rid rtype rstore rskey rrepo rpath rtitle rstate rvia rok ramb rurl; do
     note="${rstore:-${rskey:-?}}, $rvia"
     [[ "$rok" != false ]] || note+=", not found"
-    [[ "$ramb" != true ]] || note+=", ambiguous prefix"
+    [[ "$ramb" != true ]] || note+=", in several stores"
     [[ -z "$rtitle" ]] || note+=": $rtitle"
     case "$k" in
       O) anfs_entry refs "$rid" "$note" "type=$rtype" "store=$rstore" "store_id=$rskey" "repo=$rrepo" "path=$rpath" \

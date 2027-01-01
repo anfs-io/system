@@ -149,6 +149,12 @@ _doc_homes() {
   DOC_ADR_DIR="${_CFG_ADR_DIR:-adr}" DOC_STD_DIR="${_CFG_STD_DIR:-standards}"
 }
 
+# Key <key>'s value in <text>'s front matter, quotes taken off, into REPLY ("" none)
+_doc_fm_key() {
+  REPLY=$(awk -v K="$1" 'NR == 1 && !/^---/ { exit } NR > 1 && /^(---|\.\.\.)/ { exit }
+    NR > 1 && index($0, K ":") == 1 { sub(/^[^:]*:[ \t]*/, ""); gsub(/["\047]/, ""); print; exit }' <<< "$2")
+}
+
 # What a path's place says of it: REPLY its type ("" none), DC_ATT the item or unit it is attached
 # to, DC_ATTKIND item or unit ("" standalone); 1 when it is no document's
 # place at all (a unit's or an item's own file, a file in an attachment's directory)
@@ -163,7 +169,10 @@ _doc_place() {
     if [[ "$dir" == "$DOC_IDIR" ]]; then
       if [[ "$stem" =~ ^($FMT_ID_PAT)[-.] ]]; then id="${BASH_REMATCH[1]}"; DC_ATT="$id" DC_ATTKIND=item; fi
     else
+      # a unit's: units/<id>-<slug>.<part> its id's (a unit named before units had ids,
+      # units/<name>.<part>: its name's)
       DC_ATT="${stem%%.*}" DC_ATTKIND=unit
+      [[ ! "$DC_ATT" =~ ^([0-9a-z]{$DSM_ID_LEN})- ]] || DC_ATT="${BASH_REMATCH[1]}"
     fi
     _doc_part_type "$part"
     return 0
@@ -204,6 +213,12 @@ _doc_place() {
   return 0
 }
 
+# The kinds of a standalone document (no record's attachment), each given an id of the engine's
+# and a name (thistle, anfs-mdzl4); those whose files are {id}-{slug} (an ADR keeps its number's
+# name, the glossary GLOSSARY.md, a roadmap or a deliverable its own: found by name)
+DOC_ID_KINDS="glossary adr standard guide note roadmap deliverable"
+DOC_ID_RENAMED="standard guide note"
+
 # --- Loading ----------------------------------------------------------------------------------
 
 # Every document of the source (after _fmt_load and _fmt_config), into:
@@ -220,7 +235,7 @@ _doc_load() {
   local -a files=() cand=()
   DOCS=() DOC_UNTYPED=() DOC_ALL=()
   declare -gA D_TYPE=() D_TYPED=() D_OLD=() D_FM=() D_PLACE=() D_DOC=() D_TITLE=() D_DESC=() D_DATE=() D_STATUS=()
-  declare -gA D_UNIT=() D_ATT=() D_ATTKIND=() D_ITEMS=() D_DECISIONS=() D_SUPERSEDES=() D_SUPBY=() D_MAKERS=()
+  declare -gA D_UNIT=() D_ATT=() D_ATTKIND=() D_ITEMS=() D_DECISIONS=() D_SUPERSEDES=() D_SUPBY=() D_MAKERS=() D_BYID=()
   declare -gA D_TAGS=() D_GEN=() D_GENAT=() D_VERIFIED=() D_H1=() D_HEAD=()
   declare -gA _DC_PLACE=() _DC_ATT=() _DC_ATTKIND=()
   _doc_homes
@@ -288,6 +303,7 @@ _doc_load() {
       v="${DOC_VAL["$i$US"superseded_by]:-}"; v="${v//\"/}"; D_SUPBY[$rel]="${v//$RS/ }"
       v="${DOC_VAL["$i$US"decision_makers]:-}"; v="${v//\"/}"; D_MAKERS[$rel]="${v//$RS/, }"
       v="${DOC_VAL["$i$US"tags]:-}"; v="${v//\"/}"; D_TAGS[$rel]="${v//$RS/ }"
+      v="${DOC_VAL["$i$US"id]:-}"; v="${v//\"/}"; [[ -z "$v" ]] || D_BYID[$v]="$rel"
       v="${DOC_VAL["$i$US"generated]:-}"
       [[ ! "$v" =~ by:[[:space:]]*\"?([^,\"}]+) ]] || D_GEN[$rel]="${BASH_REMATCH[1]% }"
       [[ ! "$v" =~ at:[[:space:]]*\"?([^,\"}]+) ]] || D_GENAT[$rel]="${BASH_REMATCH[1]% }"
@@ -377,8 +393,8 @@ _doc_relations() {
     done < <(cd "$FMT_SRC" && awk -v RDIRS="$rdirs" "$_DOC_AWK_LINKS" "${DOC_ALL[@]}")
   fi
   for p in "${DOCS[@]}"; do
-    for a in ${D_SUPBY[$p]}; do _doc_add D_SUPBYD "$p" "$a"; done
-    for a in ${D_SUPERSEDES[$p]}; do _doc_add D_SUPBYD "${a#./}" "$p"; done
+    for a in ${D_SUPBY[$p]}; do _doc_ref_norm "$a"; _doc_add D_SUPBYD "$p" "$REPLY"; done
+    for a in ${D_SUPERSEDES[$p]}; do _doc_ref_norm "$a"; _doc_add D_SUPBYD "$REPLY" "$p"; done
     for r in ${D_DECISIONS[$p]}; do _doc_ref_norm "$r"; _doc_add JUSTIFIES "$REPLY" "$p"; done
     [[ -z "${D_UNIT[$p]}" ]] || _doc_add DOCS_OF "${D_UNIT[$p]}" "$p"
     [[ -z "${D_ATT[$p]}" ]] || _doc_add DOCS_OF "${D_ATT[$p]}" "$p"
@@ -408,6 +424,12 @@ _doc_add() {
 # (units/records.md#D20 is units/records.md#d20)
 _doc_ref_norm() {
   local r="${1#./}"
+  # an id (a document's, a unit decision's: thistle, anfs-mdzl4): the place it names
+  if [[ "$r" != */* && "$r" != *#* && -n "${D_BYID[$r]:-}" ]]; then REPLY="${D_BYID[$r]}"; return 0; fi
+  if [[ "$r" != */* && "$r" != *#* && "$r" =~ ^[0-9a-z]{$DSM_ID_LEN}$ ]]; then
+    _doc_unit_decisions
+    if [[ -n "${UNIT_DEC_ID[$r]:-}" ]]; then REPLY="${UNIT_DEC_ID[$r]}"; return 0; fi
+  fi
   if [[ "$r" == *#* ]]; then REPLY="${r%%#*}#${r#*#}"; REPLY="${REPLY,,}"; REPLY="${r%%#*}#${REPLY#*#}"; else REPLY="$r"; fi
 }
 
@@ -476,15 +498,16 @@ _doc_decisions() {
 }
 
 # The units' decisions, asked of the units' tool by their declaration (decisions:, wim's decision
-# list --json: anfs-l2a6f), once and only when a ref is one's: UNIT_DEC[units/<unit>.md#d<n>]=1.
+# list --json: anfs-l2a6f), once and only when a ref is one's: UNIT_DEC[units/<unit>.md#d<n>]=1;
+# a part's id (its part_id, the store engine's: thistle, anfs-mdzl4) UNIT_DEC_ID[<id>]=<its ref>.
 # FMT_UDECS true when a tool answered; none: a unit decision's ref is its file's. _DSM_DECISIONS
 # (tests): a file of the answer instead (empty: none)
 _doc_unit_decisions() {
   [[ -z "${_DOC_UDECS_DONE:-}" ]] || return 0
   _DOC_UDECS_DONE=1
-  declare -gA UNIT_DEC=()
+  declare -gA UNIT_DEC=() UNIT_DEC_ID=()
   FMT_UDECS=false
-  local json="" ref
+  local json="" ref pid
   if [[ -n "${_DSM_DECISIONS+x}" ]]; then
     [[ -z "$_DSM_DECISIONS" || ! -f "$_DSM_DECISIONS" ]] || json=$(< "$_DSM_DECISIONS")
   else
@@ -496,6 +519,9 @@ _doc_unit_decisions() {
   while IFS= read -r ref; do
     [[ -z "$ref" ]] || UNIT_DEC[$ref]=1
   done < <(jq -r '.[] | .ref // "" | select(contains("#")) | split("#") | .[0] + "#" + (.[1] | ascii_downcase)' <<< "$json" 2>/dev/null)
+  while IFS="$US" read -r pid ref; do
+    [[ -z "$pid" || -z "$ref" ]] || UNIT_DEC_ID[$pid]="$ref"
+  done < <(jq -r --arg us "$US" '.[] | select((.part_id // "") != "" and ((.ref // "") | contains("#"))) | .part_id + $us + (.ref | split("#") | .[0] + "#" + (.[1] | ascii_downcase))' <<< "$json" 2>/dev/null)
 }
 
 # --- Reading one document's place -------------------------------------------------------------
@@ -535,6 +561,7 @@ _doc_frozen() {
 # when none answers)
 _doc_ref_ok() {
   local r="${1#./}" path anchor n
+  _doc_ref_norm "$r"; r="$REPLY"
   path="${r%%#*}"
   [[ -f "$FMT_SRC/$path" ]] || return 1
   [[ "$r" == *#* ]] || return 0
@@ -564,7 +591,7 @@ _doc_lint() {
   local -A named_sup=()
   local -a withfm=()
   for p in "${DOCS[@]}"; do
-    for a in ${D_SUPERSEDES[$p]}; do named_sup[${a#./}]=1; done
+    for a in ${D_SUPERSEDES[$p]}; do _doc_ref_norm "$a"; named_sup[$REPLY]=1; done
     [[ -z "${D_DOC[$p]}" ]] || _fmt_in "${D_TYPE[$p]}" "$FMT_DOC_RAW" || withfm+=("$p")
   done
   # their front matter as JSON, one yq for them all (Quire's rules read it)
@@ -936,9 +963,24 @@ _doc_show() {
 # <ref> is no document's path: dsm show reads it as a record
 _fmt_cmd_show_doc() {
   local ref="${1:-}" dp
-  [[ "$ref" == */* || "$ref" == *.md ]] || return 1
-  _fmt_source "${CLI_OPT[source]:-}"
-  _fmt_require_v2
+  if [[ "$ref" == */*/* ]] && _fmt_address "$ref"; then
+    # an address of a document: its name (or id) in its store's documents, else a record's (a unit)
+    [[ "$ADDR_TYPE" == document ]] || return 1
+    _fmt_source "${CLI_OPT[source]:-}" "$ref"
+    _fmt_require_v2
+    _doc_by_handle "$ADDR_NAME" || return 1
+    ref="$REPLY"
+  elif [[ "$ref" != */* && "$ref" != *.md ]]; then
+    # an id or a name: a document's when the store's index has one by it (thistle, anfs-mdzl4)
+    [[ -n "$ref" && "$ref" != *#* && "$ref" != *:* ]] || return 1
+    _fmt_source "${CLI_OPT[source]:-}" "$ref"
+    _fmt_require_v2
+    _doc_by_handle "$ref" || return 1
+    ref="$REPLY"
+  else
+    _fmt_source "${CLI_OPT[source]:-}"
+    _fmt_require_v2
+  fi
   _fmt_load
   _doc_ready
   _doc_find "$ref" || return 1
@@ -951,6 +993,19 @@ _fmt_cmd_show_doc() {
   _fmt_url doc "$dp"
   if [[ "${CLI_OPT[url]:-false}" == true ]]; then _fmt_url_only "$REPLY"; return 0; fi
   _doc_show "$dp" "$REPLY"
+}
+
+# The document of the store whose id or name is <word> (the index's docs: doc_id, name), its path
+# (relative) into REPLY; 1 when none has it
+_doc_by_handle() {
+  local q
+  REPLY=""
+  _index_lib
+  _idx_usable || return 1
+  _idx_refresh 2>/dev/null || return 1
+  _idx_q "$1"; q="$REPLY"
+  REPLY=$(_idx_sql -noheader -list "SELECT path FROM docs WHERE doc_id = $q UNION ALL SELECT path FROM docs WHERE name = $q LIMIT 1;" 2>/dev/null) || REPLY=""
+  [[ -n "$REPLY" ]]
 }
 
 # --- dsm attachment show ---------------------------------------------------------------------
@@ -1092,7 +1147,8 @@ _fmt_cmd_new_doc() {
   else
     _fmt_in "$type" "$FMT_DOC_NEW ${_CFG_TYPES:-}" || cli_usage_err "--kind: one of $FMT_DOC_NEW${_CFG_TYPES:+ (or of the project: $_CFG_TYPES)} ($FMT_DOC_TOOLS: --from)"
   fi
-  [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next 1 "dsm unit list" "$unit: no such unit"
+  [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || unit="${U_BYNAME[$unit]:-$unit}"
+  [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next 1 "wim list --kind unit" "$unit: no such unit"
   ids="${ids//,/ }"
   for a in $ids; do [[ -n "${I_FILE[$a]:-}" || -n "${ALIAS[$a]:-}" ]] || anfs_fail_next 1 "dsm list" "--items $a: no such item"; done
   _doc_home "$type" || REPLY=notes
@@ -1102,6 +1158,20 @@ _fmt_cmd_new_doc() {
     _doc_from "$text" "$type" "$title"; body="$REPLY"
     [[ -n "$title" ]] || title="$DOC_FROM_TITLE"
   fi
+  # a standalone document's id (the store engine's) and its name (its title's words, unique in the
+  # store across types: thistle, anfs-mdzl4); a --from text's own id kept
+  local did="" dname=""
+  if _fmt_in "$type" "$DOC_ID_KINDS"; then
+    [[ -z "$from" ]] || { _doc_fm_key id "$body"; did="$REPLY"; _doc_fm_key name "$body"; dname="$REPLY"; }
+    _index_lib
+    _idx_ready
+    [[ -n "$did" ]] || { _rec_new_id; did="$REPLY"; }
+    if [[ -z "$dname" ]]; then
+      if [[ "$type" == glossary ]]; then dname=glossary; else _fmt_slug "$title"; dname="$REPLY"; fi
+      local base="$dname" k=2
+      while _rec_alias_taken "$dname" "" "$did"; do dname="$base-$k" k=$(( k + 1 )); done
+    fi
+  fi
   if [[ -n "${CLI_OPT[name]:-}" ]]; then
     name="${CLI_OPT[name]}"
     [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.md$ ]] || cli_usage_err "--name $name: a file name, <name>.md (letters, digits, . _ -)"
@@ -1110,7 +1180,14 @@ _fmt_cmd_new_doc() {
     _fmt_slug "$title"
     if [[ "$type" == adr ]]; then _doc_adr_name "$REPLY" "$dir"; name="$REPLY"
     elif [[ "$type" == glossary ]]; then name=GLOSSARY.md
+    elif [[ -n "$did" ]] && _fmt_in "$type" "$DOC_ID_RENAMED"; then name="$did-$REPLY.md"
     else name="$REPLY.md"; fi
+  fi
+  # its id and name in its front matter, after its kind (a --from text with none)
+  if [[ -n "$did" && -n "$from" ]]; then
+    if ! grep -q '^id:' <<< "$(awk 'NR > 1 && /^(---|\.\.\.)/ { exit } NR > 1' <<< "$body")"; then
+      body=$(awk -v ID="$did" -v NAME="$dname" '{ print } NR > 1 && !put && /^kind[ \t]*:/ { print "id: " ID; print "name: " NAME; put = 1 }' <<< "$body")
+    fi
   fi
   file="$FMT_SRC/$dir/$name"
   [[ "$dir" != . ]] || file="$FMT_SRC/$name"
@@ -1127,7 +1204,9 @@ _fmt_cmd_new_doc() {
   fi
   if [[ -z "$from" ]]; then
     q="${title//\\/\\\\}"; q="${q//\"/\\\"}"
-    body="---"$'\n'"type: document"$'\n'"kind: $type"$'\n'"title: \"$q\""$'\n'
+    body="---"$'\n'"type: document"$'\n'"kind: $type"$'\n'
+    [[ -z "$did" ]] || body+="id: $did"$'\n'"name: $dname"$'\n'
+    body+="title: \"$q\""$'\n'
     if [[ -n "$desc" ]]; then q="${desc//\\/\\\\}"; q="${q//\"/\\\"}"; body+="description: \"$q\""$'\n'; fi
     # a dated kind's created_at; a lifecycle's first value (an ADR's proposed, a standard's or a
     # guide's draft; a note is free: its lifecycle starts unsaid)
