@@ -122,7 +122,7 @@ path), kind (adr), path, line, by, supersedes, superseded_by and justifies
   --arg "[dir]" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
-  --table "DECISION:id DATE:date STATUS:status UNIT:unit TITLE:title :ref :kind :path :line# :by :supersedes[] :superseded_by[] :justifies[]"
+  --table "DECISION:id DATE:date STATUS:status UNIT:unit_id TITLE:title :ref :kind :path :line# :by :supersedes[] :superseded_by[] :justifies[]"
 
 # The index and search, Q&A, the register
 cli_cmd search "Look for words in the stores you see: MATCH TYPE STORE SNIPPET

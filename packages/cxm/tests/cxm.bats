@@ -145,7 +145,9 @@ quire_as() {
   [ "$(records)" = "2026-12-15T0600-acme.md 2026-12-15T0610-acme.md " ]
   [[ "$(CTX)" == *"acme-d0n1: The API (3 commits)"* ]]
   run cxm record list acme --json
-  [ "$(jf "$output" 'map(.record) | join(" ")')" = "2026-12-15T0600-acme 2026-12-15T0610-acme" ]
+  [ "$(jf "$output" 'map(.id) | join(" ")')" = "2026-12-15T0600-acme 2026-12-15T0610-acme" ]
+  # Quire's fields of a context record (trinket, anfs-y3nnh): its summary as written, who wrote it
+  [ "$(jf "$output" '.[0] | [.summary_by, (.summary | type), .kind, (.digest | length > 0)] | @tsv')" = $'cxm\tobject\tcontext\ttrue' ]
 }
 
 @test "gather --commit: CONTEXT.md committed in the source, only it; render is a no-op when unchanged" {

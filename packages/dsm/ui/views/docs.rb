@@ -302,7 +302,7 @@ module Views
           td(class: "#{CELL} text-xs text-muted-foreground tabular-nums") { decision.date.to_s }
           td(class: "#{CELL} truncate font-mono text-xs") { label(decision) }
           td(class: CELL) { status(decision.status) }
-          td(class: "#{CELL} truncate text-xs text-muted-foreground max-md:hidden") { decision.unit.to_s }
+          td(class: "#{CELL} truncate text-xs text-muted-foreground max-md:hidden") { decision.unit_id.to_s }
           td(class: "#{CELL} max-sm:block max-sm:w-full") do
             a(href:, class: "block font-medium hover:no-underline after:absolute after:inset-0") { decision.title }
             superseded(decision)
@@ -310,7 +310,7 @@ module Views
         end
       end
 
-      def label(decision) = decision.kind == "decision" ? "#{decision.unit} #{decision.id}" : "ADR"
+      def label(decision) = decision.kind == "decision" ? "#{decision.unit_id} #{decision.id}" : "ADR"
 
       def superseded(decision)
         by = Array(decision.superseded_by)

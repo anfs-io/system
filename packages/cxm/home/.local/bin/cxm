@@ -140,8 +140,9 @@ cli_cmd "record list" "A space's records: RECORD DATE SUMMARY
 
 Oldest first: each is context/<record>.md in its document store, written when
 the facts changed. SUMMARY: who wrote its summary (cxm: AGENTS.md's first
-paragraph)." --arg "[space]" \
-  --table "RECORD:record DATE:date SUMMARY:summary :digest :file"
+paragraph). --json: its fields as Quire has them (summary the map as written,
+summary_by who wrote it), its file." --arg "[space]" \
+  --quire document:context --table "DATE:date SUMMARY:summary_by :file"
 anfs_config_declare
 cli_standard
 
@@ -392,9 +393,10 @@ cmd_record_list() {
   local rel fm
   while IFS= read -r rel; do
     fm=$(_cx_fm "$CX_STORE_DIR/$rel") || continue
-    anfs_row "$(basename "$rel" .md)" "$(jq -r '.generated.at // ""' <<< "$fm")" "$(jq -r '.summary.by // "cxm"' <<< "$fm")" \
-      "$(jq -r '.digest // ""' <<< "$fm")" "$CX_STORE_DIR/$rel"
-  done < <(_cx_records) | anfs_table
+    # its front matter as written (Quire's fields), then what cxm derives (anfs_rows_json)
+    anfs_row "$(jq -c . <<< "$fm")" "$(basename "$rel" .md)" "$(jq -r '.generated.at // ""' <<< "$fm")" \
+      "$(jq -r '.summary.by // "cxm"' <<< "$fm")" "$CX_STORE_DIR/$rel"
+  done < <(_cx_records) | anfs_rows_json id date summary_by file | anfs_table
 }
 
 # --- Writing ----------------------------------------------------------------------------------------
