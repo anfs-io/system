@@ -402,6 +402,8 @@ sources it declares are cloned in the same run; one whose name: is not
 the organisation's label on this machine is refused. Each source runs
 core's git hooks: one with no core.hooksPath is pointed at the runner,
 one on a runner core left is moved to it, a path of its own is left.
+A source named that no list has is an error (69) before anything is
+pulled, with why (a machine.yml not a list of organisations says so).
 -n prints the plan (behind and ahead as of the last fetch) and fetches,
 clones, pulls and links nothing" --arg "[source...]" \
   --opt "-n --dry-run: Print the plan: each source cloned, pulled, linked or skipped and why, the links and hooks; change nothing" \
@@ -2015,10 +2017,13 @@ cmd_source_pull() {
 }
 # `anfs source push`: every source and where it is, for lib/anfs/repo.sh's push command
 cmd_source_push() {
-  local i
+  local i name
   _need_lib anfs_repo_push_cli repo.sh
   ANFS_PUSH_IDS=() ANFS_PUSH_DIRS=()
   gitsrc_collect
+  # a name no list has: 1 before anything is pushed, with the reason when the machine's list is
+  # not read (gitsrc_no_source)
+  for name in "$@"; do _gitsrc_at "$name" || { gitsrc_no_source "$name"; anfs_fail 1 "$REPLY"; }; done
   for i in "${!GITSRC_NAMES[@]}"; do
     gitsrc_dir_reply "${GITSRC_NAMES[$i]}"
     ANFS_PUSH_IDS+=("${GITSRC_NAMES[$i]}") ANFS_PUSH_DIRS+=("$REPLY")

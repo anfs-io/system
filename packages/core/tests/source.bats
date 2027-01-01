@@ -188,6 +188,34 @@ evdata() { cat "$ANFS_STATE_HOME"/events/machine/*.jsonl | yq -p json -r "select
   [[ "$stderr" == *"no source 'acme/nope'"* ]]
 }
 
+# --- pull, push: a source named that no list has ------------------------------------------------
+
+@test "pull, pull -n, push: a named source no list has is an error, nothing pulled; a machine.yml of the old shape says why (report 056be652)" {
+  acme_cloned
+  run --separate-stderr "$ANFS" source pull acme/nope </dev/null
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == *"no source 'acme/nope' (anfs source list)"* ]]
+  # a clone behind its origin, and the machine's list in the shape before the organisations
+  printf 'packages/t1/package.yml\tversion: 0.1.0\n' | remote rws extensions >/dev/null
+  git clone -q "$ANFS_GITHUB/rws/extensions" "$SOURCES/rws/extensions"
+  upstream_commits rws extensions 1
+  local before
+  before=$(git -C "$SOURCES/rws/extensions" rev-parse HEAD)
+  printf 'sources:\n  rws: {url: %s, priority: 1}\n  extensions: {url: %s}\n' "$ANFS_GITHUB/rws/.anfs" "$ANFS_GITHUB/rws/extensions" > "$LIST"
+  local why="no source 'rws/extensions': ~/.config/anfs/machine.yml is not a list of organizations, so none of its organisations is read (its sources: is the shape before the organisations; anfs organization create <org> [<origin>] writes one in the shape organizations: {<label>: {...}})"
+  run --separate-stderr "$ANFS" source pull rws/extensions </dev/null
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == *"$why"* ]]
+  [ "$(git -C "$SOURCES/rws/extensions" rev-parse HEAD)" = "$before" ]
+  run --separate-stderr "$ANFS" source pull -n rws/extensions </dev/null
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == *"$why"* ]]
+  run --separate-stderr "$ANFS" source push rws/extensions </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"$why"* ]]
+  [ "$(git -C "$SOURCES/rws/extensions" rev-parse HEAD)" = "$before" ]
+}
+
 # --- set --------------------------------------------------------------------------------------
 
 @test "update origin: the clone's origin follows; an empty value takes the key off, back to the declared one" {

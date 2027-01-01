@@ -5460,7 +5460,7 @@ dependency of one of its own resources is still found in it (the dependent's ori
 | `anfs source create <org>/<label> [<origin>]` | a source only this machine has (a directory is linked at `sources/<org>/<label>`, never pulled); a declared one with `clone: false` is cloned again |
 | `anfs source remove <org>/<label>` | a machine-added one goes; a declared one gets `clone: false`; the default source goes with its organisation |
 | `anfs source update <org>/<label> <field>=<value>...` (origin, ref, clone) | in the machine's list (an override entry for a declared source); an empty value (`ref=`) takes the field off; a new origin is the clone's too |
-| `anfs source list`, `show`, `pull [<id>...]`, `push`, `install` | where each stands; clone and pull; push; install what it holds |
+| `anfs source list`, `show`, `pull [<id>...]`, `push`, `install` | where each stands; clone and pull; push; install what it holds. An id named that no list has is an error before anything is pulled (69) or pushed (1), with why: a `machine.yml` not read as a list of organisations (the shape before them, `sources:`) is named, with `anfs organization create` (report 056be652) |
 
 The lists before the organisations (`user.yml`, `system.yml`) are not read (a clean cut); `anfs
 organization migrate` is gone (anfs-3q9b4: the one machine it was for is moved; any other is

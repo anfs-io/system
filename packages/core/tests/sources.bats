@@ -303,6 +303,31 @@ view() {
   [ "$output" = "Not cloning a/tools: clone: false on this machine (tool source create a/tools clones it)" ]
 }
 
+@test "update: a named source no list has is 69, said, before anything is cloned; a machine's list of the old shape says why (report 056be652)" {
+  remote a .anfs </dev/null >/dev/null
+  org a
+  run gitsrc_update a/anfs a/nope b/x
+  [ "$status" -eq 69 ]
+  [[ "$output" == *"no source 'a/nope' (tool source list)"* && "$output" == *"no source 'b/x' (tool source list)"* ]]
+  [ ! -e "$T/repos/a/anfs" ]
+  run gitsrc_dry_run gitsrc_update a/nope
+  [ "$status" -eq 69 ]
+  [[ "$output" == *"no source 'a/nope' (tool source list)"* ]]
+  # the list before the organisations (sources: with url:): not read, and the error says so
+  printf 'sources:\n  a: {url: file:///x/a.git, priority: 1}\n  tools: {url: file:///x/tools.git}\n' > "$GITSRC_LIST"
+  run gitsrc_update a/tools
+  [ "$status" -eq 69 ]
+  [[ "$output" == *"is not a list of organizations"*"ignoring it"* ]]
+  [[ "$output" == *"no source 'a/tools': $GITSRC_LIST is not a list of organizations, so none of its organisations is read (its sources: is the shape before the organisations; tool organization create <org> [<origin>] writes one in the shape organizations: {<label>: {...}})"* ]]
+  run gitsrc_dry_run gitsrc_update a/tools
+  [ "$status" -eq 69 ]
+  [[ "$output" == *"no source 'a/tools': $GITSRC_LIST is not a list of organizations"* ]]
+  # no list at all: pulling everything is nothing to do, not an error
+  rm -f "$GITSRC_LIST"
+  run gitsrc_update
+  [ "$status" -eq 0 ]
+}
+
 @test "update: an organisation's .anfs links its organization.yml, and the sources it declares are cloned in the same run" {
   remote acme-io .anfs <<< $'organization.yml\tname: acme\\nsources:\\n  anfs: {origin: .anfs}\\n  web: {}\\n  docs: {clone: false}' >/dev/null
   remote acme-io web </dev/null >/dev/null

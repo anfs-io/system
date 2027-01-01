@@ -225,6 +225,32 @@ gitsrc_read_list() {
   done <<< "$rows"
 }
 
+# True when the machine's list is there, holds more than comments, and is not read as a list of
+# organisations (gitsrc_read_list warned and read none of it): the shape before the organisations
+# (a top-level sources:, anfs-3q9b4: not read), or no YAML map of them
+_gitsrc_list_unread() {
+  local f="${GITSRC_LIST:-}" text=""
+  [[ -n "$f" && -f "$f" ]] || return 1
+  IFS= read -r -d '' text < "$f" || true
+  grep -qvE '^[[:space:]]*(#|$)' <<< "$text" || return 1
+  _gitsrc_list_parsed organizations "$text" || return 0
+  _gitsrc_list_expr organizations
+  ! yq -p yaml -o yaml -r "$REPLY" "$f" >/dev/null 2>&1
+}
+
+# The error for <name>, which names no source of the view, into REPLY: "no source '<name>'
+# (<hint>)", the hint `<tool> source list` unless given. When the machine's list is not read
+# (_gitsrc_list_unread), its reason instead: every organisation on it is unknown, so a source
+# named on the command line is not one (report 056be652). Usage: gitsrc_no_source <name> [<hint>]
+gitsrc_no_source() {
+  local name="$1" hint="${2:-${GITSRC_TOOL:-anfs} source list}" f old=""
+  if ! _gitsrc_list_unread; then REPLY="no source '$name' ($hint)"; return 0; fi
+  _gitsrc_list_disp; f="$REPLY"
+  ! grep -qE '^sources:' "$GITSRC_LIST" 2>/dev/null || old="its sources: is the shape before the organisations; "
+  REPLY="no source '$name': $f is not a list of organizations, so none of its organisations is read"
+  REPLY+=" (${old}${GITSRC_TOOL:-anfs} organization create <org> [<origin>] writes one in the shape organizations: {<label>: {...}})"
+}
+
 # <url> as identity compares it, into REPLY: a git URL normalised (gitsrc_url_norm), a path with
 # ~ expanded and no trailing slash
 _gitsrc_url_key() {
@@ -1804,6 +1830,8 @@ gitsrc_stale() {
 # clone, a pull that brought commits) is a source.pulled event in the machine scope (subject the
 # id; from, to: the commits), when the tool has events.sh (anfs does).
 # --auto: skipped sources are reported in one line (via debug with GITSRC_QUIET_SKIPPED=true).
+# A named id no list has is 69, each said with its reason (gitsrc_no_source), before anything is
+# cloned or pulled: a source asked for by name is never passed over in silence (report 056be652).
 gitsrc_update() {
   local auto=false
   [[ "${1:-}" == "--auto" ]] && { auto=true; shift; }
@@ -1815,6 +1843,7 @@ gitsrc_update() {
 
   if $GITSRC_DRY; then _gitsrc_update_plan "$auto" "$@"; return; fi
   gitsrc_collect
+  _gitsrc_update_known "$@" || return
   gitsrc_view_sync
   # git's error output, a source at a time: said in one line naming the source when it fails
   local gerr
@@ -2013,6 +2042,19 @@ gitsrc_update() {
   $all_updated
 }
 
+# True when every id named (collected) is a source of the view; else each one that is not said
+# (gitsrc_no_source), 69. Usage: _gitsrc_update_known [id...]
+_gitsrc_update_known() {
+  local id rc=0
+  for id in "$@"; do
+    _gitsrc_at "$id" && continue
+    gitsrc_no_source "$id"
+    _gitsrc_err "$REPLY"
+    rc=69
+  done
+  return "$rc"
+}
+
 # `source pull -n` (gitsrc_update under GITSRC_DRY): what it would do to each source, in its
 # order and by its rules, nothing fetched, cloned, pulled or linked: clone (its URL, its ref),
 # link (a local path), move (a flat checkout of the organisation's .anfs, rename.sh's own -n),
@@ -2024,6 +2066,7 @@ _gitsrc_update_plan() {
   shift
   local wanted=" $* " i url name dir ref flat st
   gitsrc_collect
+  _gitsrc_update_known "$@" || return
   for i in "${!GITSRC_URLS[@]}"; do
     url="${GITSRC_URLS[$i]}" name="${GITSRC_NAMES[$i]}" ref="${GITSRC_REFS[$i]:-}"
     gitsrc_subdir "$name"; dir="$GITSRC_REPOS_DIR/$REPLY"
