@@ -11,7 +11,7 @@ _CXM_RSM="${RSM_TEST_PKG:-$_CXM_PKG/../rsm}"
 source "$_CXM_RSM/tests/helper.bash"
 
 cxm_setup() {
-  rsm_setup
+  rsm_setup || return 1  # stopped: nothing of the caller's written (vjrs9p6vf0)
   # rsm_setup linked rsm from the package the test is in (cxm's): rsm's own, instead
   local rsm
   rsm=$(cd -P "$_CXM_RSM" && pwd -P)

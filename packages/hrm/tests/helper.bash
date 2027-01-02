@@ -15,9 +15,10 @@ hrm_setup() {
   [[ -f "$lib/bash.sh" && -f "$lib/table.sh" ]] || skip "anfs's libraries are not at $lib"
   lib=$(cd -P "$lib" && pwd -P)
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
+  # checked before anything is set or written (vjrs9p6vf0): a setup stopped here leaves the caller's as they were
+  [[ "$T/home" != "$_HRM_REAL_HOME" && "$T/home" != "$_HRM_REAL_HOME"/* ]] || { echo "HOME is not a temp dir" >&2; return 1; }
   mkdir -p "$T/home"
   HOME="$T/home"
-  [[ "$HOME" != "$_HRM_REAL_HOME" && "$HOME" != "$_HRM_REAL_HOME"/* ]] || { echo "HOME is not a temp dir" >&2; return 1; }
   # nothing of the caller's: its settings, its directories, its colour, its containers' settings
   unset "${!ANFS_HRM_@}" "${!ANFS_@}" "${!ANFS_WSM_@}" "${!ANFS_PCM_@}" "${!ANFS_DSM_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR
   unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE

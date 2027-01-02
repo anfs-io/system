@@ -13,7 +13,7 @@ _WIM_QUIRE="${QUIRE_TEST_PKG:-$_WIM_PKG/../quire}"
 source "$_WIM_DSM/tests/helper.bash"
 
 wim_setup() {
-  dsm_setup
+  dsm_setup || return 1  # stopped: nothing of the caller's written (vjrs9p6vf0)
   PKG="$_WIM_PKG"
   # dsm_setup linked dsm from the package the test is in: dsm's own, instead
   local dsm

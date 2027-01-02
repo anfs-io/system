@@ -24,14 +24,19 @@ dsm_setup() {
   [[ -f "$lib/bash.sh" ]] || lib="$HOME/.local/lib/anfs"
   [[ -f "$lib/bash.sh" && -f "$lib/table.sh" ]] || skip "anfs's libraries are not installed at $lib"
   lib=$(cd -P "$lib" && pwd -P)
-  mkdir -p "$BATS_TEST_TMPDIR/home" "$BATS_TEST_TMPDIR/bin"
   # BATS_TEST_TMPDIR sits under /var on macOS, a symlink to /private/var: HOME canonical, so the
-  # paths dsm prints and stores compare equal
-  HOME=$(cd "$BATS_TEST_TMPDIR/home" && pwd -P)
-  [[ "$HOME" != "$_DSM_REAL_HOME" && "$HOME" != "$_DSM_REAL_HOME"/* ]] || { echo "HOME is not a temp dir" >&2; return 1; }
+  # paths dsm prints and stores compare equal. Checked before anything is set or written
+  # (vjrs9p6vf0): a setup stopped here leaves the caller's HOME, XDG_* and PATH as they were
+  local t r
+  r=$(cd -P "$_DSM_REAL_HOME" 2>/dev/null && pwd -P) || r="$_DSM_REAL_HOME"
+  [[ -n "${BATS_TEST_TMPDIR:-}" ]] && t=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P) &&
+    [[ "$t/home" != "$_DSM_REAL_HOME" && "$t/home" != "$_DSM_REAL_HOME"/* && "$t/home" != "$r" && "$t/home" != "$r"/* ]] ||
+    { echo "HOME is not a temp dir" >&2; return 1; }
+  mkdir -p "$t/home" "$BATS_TEST_TMPDIR/bin"
+  HOME="$t/home"
   XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache"
-  unset ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_DEBUG _ANFS_TABLE ANFS_JSON
+  unset XDG_RUNTIME_DIR ANFS_CONFIG_HOME ANFS_DATA_HOME ANFS_CACHE_HOME ANFS_STATE_HOME ANFS_DEBUG _ANFS_TABLE ANFS_JSON
   unset ANFS_DSM_CONFIG_HOME ANFS_DSM_DATA_HOME ANFS_DSM_STATE_HOME ANFS_DSM_CACHE_HOME _DSM_NOW _DSM_ID_TRY _DSM_ALIAS_TRY ANFS_DSM_LIB_HOME ANFS_DSM_UI_URL
   unset ANFS_PPM_STATE_HOME
   unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)

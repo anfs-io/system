@@ -23,7 +23,7 @@ source "$_RSM_DSM/tests/helper.bash"
 T0=1797264000   # 2026-12-15 00:00 +08
 
 rsm_setup() {
-  dsm_setup
+  dsm_setup || return 1  # stopped: nothing of the caller's written (vjrs9p6vf0)
   PKG="$_RSM_PKG"
   CORE=$(cd -P "$PKG/../.." && pwd -P)
   # dsm_setup linked dsm from the package the test is in: dsm's own, instead

@@ -59,8 +59,9 @@ remote() {
 host() {
   local name="$1" org
   shift
+  # checked before HOME is set (vjrs9p6vf0): a switch stopped here leaves the caller's as they were
+  [[ "$T/hosts/$name" != "$_DVM_REAL_HOME" && "$T/hosts/$name" != "$_DVM_REAL_HOME"/* ]] || { echo "HOME is not a temp dir" >&2; return 1; }
   HOME="$T/hosts/$name"
-  [[ "$HOME" != "$_DVM_REAL_HOME" && "$HOME" != "$_DVM_REAL_HOME"/* ]] || { echo "HOME is not a temp dir" >&2; return 1; }
   export HOME XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share"
   export XDG_STATE_HOME="$HOME/.local/state" XDG_CACHE_HOME="$HOME/.cache" XDG_RUNTIME_DIR="$HOME/.run"
   export GIT_CONFIG_GLOBAL="$HOME/.gitconfig" ANFS_HOST="$name"

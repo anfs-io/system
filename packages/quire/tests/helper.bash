@@ -13,9 +13,10 @@ quire_setup() {
   [[ -f "$lib/bash.sh" && -f "$lib/table.sh" ]] || skip "anfs's libraries are not at $lib"
   lib=$(cd -P "$lib" && pwd -P)
   T=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P)
+  # checked before anything is set or written (vjrs9p6vf0): a setup stopped here leaves the caller's as they were
+  [[ "$T/home" != "$_QUIRE_REAL_HOME" && "$T/home" != "$_QUIRE_REAL_HOME"/* ]] || { echo "HOME is not a temp dir" >&2; return 1; }
   mkdir -p "$T/home"
   HOME="$T/home"
-  [[ "$HOME" != "$_QUIRE_REAL_HOME" && "$HOME" != "$_QUIRE_REAL_HOME"/* ]] || { echo "HOME is not a temp dir" >&2; return 1; }
   # nothing of the caller's: its settings, its directories, its colour, a run's, a harness's
   unset "${!ANFS_QUIRE_@}" "${!ANFS_@}" NO_COLOR CLICOLOR CLICOLOR_FORCE FORCE_COLOR
   unset ANFS_JOB _ANFS_JOB_SAID  # a person's ANFS_JOB never reaches a test (lib/anfs/job.sh)
