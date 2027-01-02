@@ -9,8 +9,8 @@ module Anfs
       # the toolkit: stacks of packages, containers, VMs, skills and spaces
       #
       # The tool anfs. anfs: 5 methods, the groups version, call, organization, catalog, kind, path,
-      # source, file, report, url, shell, service, notification, subscription, secret, updates, event,
-      # config, git, installation, bus, callback, tool, ui.
+      # feed, source, file, report, url, shell, service, notification, subscription, secret, updates,
+      # event, config, git, installation, bus, callback, tool, ui.
       class Anfs < ::Anfs::SDK::Tool
         # The anfs version commands
         def version
@@ -40,6 +40,11 @@ module Anfs
         # The anfs path commands
         def path
           @path ||= Path.new(@client)
+        end
+
+        # The anfs feed commands
+        def feed
+          @feed ||= Feed.new(@client)
         end
 
         # The anfs source commands
@@ -1381,6 +1386,418 @@ module Anfs
           end
         end
 
+        # anfs feed: 8 methods
+        class Feed < ::Anfs::SDK::Tool
+          # The result of anfs.feed.list: a row with the fields checked (String, nil), description (String,
+          # nil), error (String, nil), feed (String, nil), loaded (String, nil), rows (String, nil), schema
+          # (String, nil), source (String, nil), status (String, nil), table (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            checked: nil,
+            description: nil,
+            error: nil,
+            feed: nil,
+            loaded: nil,
+            rows: nil,
+            schema: nil,
+            source: nil,
+            status: nil,
+            table: nil
+          )
+
+          # The result of anfs.feed.show: the object with the fields checked (String, nil), description (String,
+          # nil), error (String, nil), etag (String, nil), feed (String, nil), fields (Array<Hash>), loaded
+          # (String, nil), path (String, nil), rows (Numeric, nil), schema (String, nil), schema_version
+          # (String, nil), seconds (Numeric, nil), source (String, nil), status (String, nil), table (String,
+          # nil).
+          #
+          # ShowResult::FieldsItem: name (String, nil), required (Boolean, nil), type (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            checked: nil,
+            description: nil,
+            error: nil,
+            etag: nil,
+            feed: nil,
+            fields: ::Anfs::SDK::Result.many(
+              name: nil,
+              required: nil,
+              type: nil
+            ),
+            loaded: nil,
+            path: nil,
+            rows: nil,
+            schema: nil,
+            schema_version: nil,
+            seconds: nil,
+            source: nil,
+            status: nil,
+            table: nil
+          )
+
+          # The result of anfs.feed.validate: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          ValidateResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # The feeds of the sources and what this machine has loaded of each
+          #
+          # Every feed of the sources (feeds/<name>/ in a source: its feed.yml and a
+          # fetch that prints its rows), STATUS what this machine has of it: loaded
+          # (its rows from the last load; unchanged: the last check found nothing
+          # new), failed (the last refresh was refused: the rows before it stand;
+          # anfs feed show says why), new (never loaded) or shadowed (a feed of the
+          # same name in a higher-priority source). ROWS the table's, UPDATED when,
+          # SCHEMA what each row is (a schema). A feed's rows are a table in one
+          # database on this machine, a cache anfs feed refresh makes again
+          #
+          # Method anfs.feed.list (anfs feed list; aliases: ls). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param feed [String, Array<String>] Only the rows whose feed matches: globs (--feed=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param rows [String, Array<String>] Only the rows whose rows matches: globs (--rows=GLOBS)
+          # @param loaded [String, Array<String>] Only the rows whose loaded matches: globs (--loaded=GLOBS)
+          # @param schema [String, Array<String>] Only the rows whose schema matches: globs (--schema=GLOBS)
+          # @param table [String, Array<String>] Only the rows whose table matches: globs (--table=GLOBS)
+          # @param source [String, Array<String>] Only the rows whose source matches: globs (--source=GLOBS)
+          # @param checked [String, Array<String>] Only the rows whose checked matches: globs (--checked=GLOBS)
+          # @param error [String, Array<String>] Only the rows whose error matches: globs (--error=GLOBS)
+          # @param description [String, Array<String>] Only the rows whose description matches: globs
+          #   (--description=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            yes: nil,
+            feed: nil,
+            status: nil,
+            rows: nil,
+            loaded: nil,
+            schema: nil,
+            table: nil,
+            source: nil,
+            checked: nil,
+            error: nil,
+            description: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "feed" => feed,
+              "status" => status,
+              "rows" => rows,
+              "loaded" => loaded,
+              "schema" => schema,
+              "table" => table,
+              "source" => source,
+              "checked" => checked,
+              "error" => error,
+              "description" => description,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "pattern" => pattern
+            }
+            _call("anfs.feed.list", params, &)
+          end
+
+          # One feed: its schema and fields, its table, its last load and why
+          #
+          # Method anfs.feed.show (anfs feed show). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param feed [String, Numeric] <org>/<name>, or a name (required; the argument feed; feed)
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            feed:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "feed" => feed
+            }
+            _call("anfs.feed.show", params, &)
+          end
+
+          # Fetch feeds again and load their tables: those named, or every one
+          #
+          # Each feed's fetch is run (asking only for what changed since its last
+          # load: a 304 is kept as it is), each row it prints checked against the
+          # feed's schema, and its table made again from the schema's fields and
+          # loaded in one transaction. A fetch that fails (offline), a row that is
+          # not its schema's, two rows of one key or no rows at all: the load is
+          # refused and the rows before it stand. -n prints the plan and fetches
+          # nothing. Exit 1 when a feed's refresh failed
+          #
+          # Method anfs.feed.refresh (anfs feed refresh). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Print the plan: each feed fetched and loaded; fetch nothing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param feed [String, Numeric, Array<String, Numeric>] <org>/<name>, or a name (none: every feed)
+          #   (the argument [feed...]; feed)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def refresh(
+            dry_run: nil,
+            yes: nil,
+            feed: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "yes" => yes,
+              "feed" => feed
+            }
+            _call("anfs.feed.refresh", params, &)
+          end
+
+          # Make a feed in a source: feeds/<name>/feed.yml and a fetch to fill in
+          #
+          # Its feed.yml names --schema, what each row is (a schema of the sources:
+          # <org>/<name>), and its fetch is a start to fill in: the list's URL and
+          # the jq program that makes a row of each thing in it (lib/anfs/feed-fetch.sh
+          # says what it is given). --source: the source to write it in (default:
+          # your own). --commit commits it there
+          #
+          # Method anfs.feed.create (anfs feed create; aliases: new). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param schema [String, Numeric] The schema its rows follow (<org>/<name>) (address)
+          # @param source [String, Numeric] The source to write it in: its id (rjayroach, anfs/kernel; default:
+          #   your own) (source)
+          # @param dry_run [Boolean] Print the plan: the files it writes; write nothing
+          # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+          # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param name [String, Numeric] Its name (a-z, 0-9, ., _ and -) (required; the argument name; name)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def create(
+            name:,
+            schema: nil,
+            source: nil,
+            dry_run: nil,
+            commit: nil,
+            no_commit: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "schema" => schema,
+              "source" => source,
+              "dry_run" => dry_run,
+              "commit" => commit,
+              "no_commit" => no_commit,
+              "yes" => yes,
+              "name" => name
+            }
+            _call("anfs.feed.create", params, &)
+          end
+
+          # Take a feed away: its directory in its source, its table here
+          #
+          # Its feed.yml and fetch are removed from its source (--commit commits
+          # that), and its table and its entry in this machine's feeds database
+          # dropped. It asks first (-y does not); -n prints the plan
+          #
+          # Method anfs.feed.remove (anfs feed remove; aliases: rm). Grant: write.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Print the plan: the directory and the table; change nothing
+          # @param yes [Boolean] Do not ask
+          # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+          # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
+          # @param feed [String, Numeric] <org>/<name>, or a name (required; the argument feed; feed)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def remove(
+            feed:,
+            dry_run: nil,
+            yes: nil,
+            commit: nil,
+            no_commit: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "yes" => yes,
+              "commit" => commit,
+              "no_commit" => no_commit,
+              "feed" => feed
+            }
+            _call("anfs.feed.remove", params, &)
+          end
+
+          # Print a feed's directory in its source
+          #
+          # Method anfs.feed.path (anfs feed path). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param feed [String, Numeric] <org>/<name>, or a name (required; the argument feed; feed)
+          # @return [String] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def path(
+            feed:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "feed" => feed
+            }
+            _call("anfs.feed.path", params, &)
+          end
+
+          # Go to a feed's directory in its source
+          #
+          # Method anfs.feed.cd (anfs feed cd). Grant: terminal (it needs a person at a terminal: raises
+          # NeedsTerminal).
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param feed [String, Numeric] <org>/<name>, or a name (required; the argument feed; feed)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def cd(
+            feed:,
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "feed" => feed
+            }
+            _call("anfs.feed.cd", params, &)
+          end
+
+          # Its feeds against their rules: those named, or every one
+          #
+          # Each feed named (a name, <org>/<name>, or its directory: a path), or
+          # every one; --staged: those git's index changes, as staged (the hook
+          # runner's); --at: as a commit holds them (for the release gate). Static:
+          # no network, secrets or running services.
+          #
+          # Method anfs.feed.validate (anfs feed validate). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param staged [Boolean] Those the index changes, as staged
+          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
+          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
+          #   (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param feed [String, Numeric, Array<String, Numeric>] (the argument [feed...]; feed)
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def validate(
+            all: nil,
+            strict: nil,
+            staged: nil,
+            at: nil,
+            repo: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            feed: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "staged" => staged,
+              "at" => at,
+              "repo" => repo,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "feed" => feed
+            }
+            _call("anfs.feed.validate", params, &)
+          end
+        end
+
         # anfs source: 11 methods
         class Source < ::Anfs::SDK::Tool
           # The result of anfs.source.list: a row with the fields ahead (Numeric, nil), behind (Numeric, nil),
@@ -1422,10 +1839,10 @@ module Anfs
           #
           # ShowResult::Commit: date (String, nil), sha (String, nil), subject (String, nil).
           #
-          # ShowResult::Counts: blueprints (Numeric, nil), containers (Numeric, nil), images (Numeric, nil),
-          # isos (Numeric, nil), machines (Numeric, nil), packages (Numeric, nil), people (Numeric, nil),
-          # releases (Numeric, nil), routines (Numeric, nil), schemas (Numeric, nil), skills (Numeric, nil),
-          # spaces (Numeric, nil), stacks (Numeric, nil), targets (Numeric, nil).
+          # ShowResult::Counts: blueprints (Numeric, nil), containers (Numeric, nil), feeds (Numeric, nil),
+          # images (Numeric, nil), isos (Numeric, nil), machines (Numeric, nil), packages (Numeric, nil), people
+          # (Numeric, nil), releases (Numeric, nil), routines (Numeric, nil), schemas (Numeric, nil), skills
+          # (Numeric, nil), spaces (Numeric, nil), stacks (Numeric, nil), targets (Numeric, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             ahead: nil,
             behind: nil,
@@ -1440,6 +1857,7 @@ module Anfs
             counts: ::Anfs::SDK::Result.one(
               blueprints: nil,
               containers: nil,
+              feeds: nil,
               images: nil,
               isos: nil,
               machines: nil,

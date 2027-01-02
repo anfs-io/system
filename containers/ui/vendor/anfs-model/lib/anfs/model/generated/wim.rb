@@ -65,9 +65,6 @@ module Anfs
           :features, :fields, :files, :frozen, :justifies, :linked_from, :links_to, :sections,
           :superseded_ids, :updated, :from, :unit, :blocked_by, :message, :trailer, :source
         )
-
-        # Items against their own rules: front matter, type, id, title, kind, state (wim.item.validate)
-        def self.validate(**params, &) = client.call("wim.item.validate", wire(params), &)
       end
 
       # The commits that touched its records, newest first (wim git history: its key commit)

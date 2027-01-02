@@ -9,12 +9,18 @@ module Anfs
       # the document store manager: a space's document stores, records, documents, questions and
       # register
       #
-      # The tool dsm (anfs/dsm). dsm: 5 methods, the groups doc, attachment, decision, record, view,
-      # question, notice, store, schema, fact, context, section, config, git.
+      # The tool dsm (anfs/dsm). dsm: 5 methods, the groups item, document, attachment, decision,
+      # record, view, question, notice, store, schema, fact, context, section, config, git, unit,
+      # index.
       class Dsm < ::Anfs::SDK::Tool
-        # The dsm doc commands
-        def doc
-          @doc ||= Doc.new(@client)
+        # The dsm item commands
+        def item
+          @item ||= Item.new(@client)
+        end
+
+        # The dsm document commands
+        def document
+          @document ||= Document.new(@client)
         end
 
         # The dsm attachment commands
@@ -80,6 +86,16 @@ module Anfs
         # The dsm git commands
         def git
           @git ||= Git.new(@client)
+        end
+
+        # The dsm unit commands
+        def unit
+          @unit ||= Unit.new(@client)
+        end
+
+        # The dsm index commands
+        def index
+          @index ||= Index.new(@client)
         end
 
         # The result of dsm.search: a row with the fields date (String, nil), kind (String, nil), path
@@ -228,12 +244,13 @@ module Anfs
           _call("dsm.search", params, &)
         end
 
-        # What waits on the person in many stores: STORE QUESTIONS NOTICES
+        # What waits on the person in stores: STORE QUESTIONS NOTICES WAITING
         #
-        # For each store given (--store, once per store): the open questions and the
-        # notices its space owes a response or an action (dsm notice list's owed),
-        # each as a count and its first --limit rows, with the store's version (the
-        # items waiting: wim count). The counts are count(*) on the store's index
+        # For each store given (--store, once per store): the open questions, the
+        # notices its space owes a response or an action (dsm notice list's owed) and
+        # the items waiting on the person (needs: person, not done or dropped, the
+        # oldest first), each as a count and its first --limit rows, with the store's
+        # version. The counts are count(*) on the store's index
         # (brought current first), not its lists: what the ui's rail and Home read in
         # place of every store's questions and notice list. --json: an array, a store
         # each, in the order asked: repo, store, version (source_head, then a hash of the
@@ -241,7 +258,8 @@ module Anfs
         # store's records may have), source_head, dirty_hash, indexed_at (when the index
         # was last brought current), questions and notices ({count, rows}: questions'
         # record_id, id, prompt, asked_at, asked_by; notices' id, title, asker, role, date,
-        # posted_at, register). A store that cannot be read is {repo, error}; the
+        # posted_at, register), waiting ({count, rows}: id, title, created, priority,
+        # unit). A store that cannot be read is {repo, error}; the
         # others are still counted.
         #
         # Method dsm.count (dsm count). Grant: read. Package: anfs/dsm.
@@ -395,8 +413,11 @@ module Anfs
         # over the store: DIR, --store's or --space's, else the current directory's:
         # its format, its records' files, ids, names and references, the markers
         # and links of every document, renames in git, the documents, the questions,
-        # the register, the glossaries and the project's settings (what a record's
-        # fields mean is its tool's validate: wim validate). THING is the file (file
+        # the register, the glossaries and the project's settings, and the work's:
+        # each item's and unit's own, the units' lists of items, the feature
+        # catalogs, tags, blocked_by_ids (refs, cycles), the units' decisions, needs:
+        # and its marker, and with the store's repos done items whose commits are not
+        # merged. THING is the file (file
         # and line in --json), STATUS fail (an error), warn (a warning) or ok: a
         # clean store's row, and an info (a rule the store set to it:
         # glossary.vocabulary), shown with -a, never an exit. The glossaries
@@ -481,44 +502,269 @@ module Anfs
           _call("dsm.validate", params, &)
         end
 
-        # dsm doc: 3 methods
-        class Doc < ::Anfs::SDK::Tool
-          # The result of dsm.document.list: a row with the fields attached_kind (String, nil), attached_to (String,
-          # nil), created_at (String, nil), date (String, nil), decision_ids (Array<String>), description
-          # (String, nil), fields (Hash, nil), file (String, nil), frozen (Boolean, nil), generated (String,
-          # nil), item_ids (Array<String>), justifies (Array<String>), kind (String, nil), linked_from
-          # (Array<String>), path (String, nil), status (String, nil), superseded_by (Array<String>),
-          # superseded_ids (Array<String>), tags (Array<String>), title (String, nil), typed (Boolean, nil),
-          # unit_id (String, nil), updated (String, nil), url (String, nil), verified (String, nil).
+        # dsm item: 6 methods, the groups graph, stats, log
+        class Item < ::Anfs::SDK::Tool
+          # The dsm item graph commands
+          def graph
+            @graph ||= Graph.new(@client)
+          end
+
+          # The dsm item stats commands
+          def stats
+            @stats ||= Stats.new(@client)
+          end
+
+          # The dsm item log commands
+          def log
+            @log ||= Log.new(@client)
+          end
+
+          # The result of dsm.item.list: a row with the fields blocked (Boolean, nil), blocked_by_ids
+          # (Array<String>), blocks (Array<String>), branches (Array<String>), closed_at (String, nil), commits
+          # (Array<String>), created_at (String, nil), depth (Numeric, nil), done_tasks_count (Numeric, nil),
+          # effective_epic_id (String, nil), epic_id (String, nil), external_blocked_by (Array<Object>, nil),
+          # generated (Hash, nil), id (String, nil), kind (String, nil), merged (Numeric, nil), name (String,
+          # nil), needs (String, nil), needs_at (Numeric, nil), needs_line (String, nil), objective (String,
+          # nil), parent_id (String, nil), path (String, nil), priority (Numeric, nil), progress (String, nil),
+          # refs (Array<Object>, nil), repo_names (Array<String>), rollup_count (Numeric, nil),
+          # rollup_done_count (Numeric, nil), state (String, nil), status (String, nil), store (String, nil),
+          # tags (Array<String>), tasks_count (Numeric, nil), title (String, nil), type (String, nil),
+          # unblocks_count (Numeric, nil), unit_id (String, nil), unmerged (Numeric, nil), url (String, nil),
+          # verified (Array<Object>, nil), version (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
-            attached_kind: nil,
-            attached_to: nil,
+            blocked: nil,
+            blocked_by_ids: :array,
+            blocks: :array,
+            branches: :array,
+            closed_at: nil,
+            commits: :array,
             created_at: nil,
-            date: nil,
+            depth: nil,
+            done_tasks_count: nil,
+            effective_epic_id: nil,
+            epic_id: nil,
+            external_blocked_by: nil,
+            generated: nil,
+            id: nil,
+            kind: nil,
+            merged: nil,
+            name: nil,
+            needs: nil,
+            needs_at: nil,
+            needs_line: nil,
+            objective: nil,
+            parent_id: nil,
+            path: nil,
+            priority: nil,
+            progress: nil,
+            refs: nil,
+            repo_names: :array,
+            rollup_count: nil,
+            rollup_done_count: nil,
+            state: nil,
+            status: nil,
+            store: nil,
+            tags: :array,
+            tasks_count: nil,
+            title: nil,
+            type: nil,
+            unblocks_count: nil,
+            unit_id: nil,
+            unmerged: nil,
+            url: nil,
+            verified: nil,
+            version: nil
+          )
+
+          # The result of dsm.item.show: the object with the fields attached_to (String, nil), backlinks
+          # (Array<Hash>), blocked (Boolean, nil), blocked_by_ids (Array<String>), blocks (Array<String>), body
+          # (String, nil), branches (Array<String>), catalog (String, nil), children (Array<String>), closed_at
+          # (String, nil), commit_log (Array<Hash>), commits (Array<String>), created_at (String, nil),
+          # decision_ids (Array<String>), decision_makers (String, nil), depth (Numeric, nil), description
+          # (String, nil), documents (Array<Hash>), done_tasks_count (Numeric, nil), effective_epic_id (String,
+          # nil), epic_id (String, nil), features (Array<Hash>), fields (Hash), files (Array<String>), frozen
+          # (Boolean, nil), generated (String, nil), id (String, nil), items (Array<String>), justifies
+          # (Array<String>), kind (String, nil), linked_from (Array<String>), links_to (Array<String>), merged
+          # (Numeric, nil), name (String, nil), needs (String, nil), needs_at (Numeric, nil), needs_line
+          # (String, nil), parent_id (String, nil), path (String, nil), priority (Numeric, nil), progress
+          # (String, nil), refs (Array<Hash>), repo_names (Array<String>), rollup_count (Numeric, nil),
+          # rollup_done_count (Numeric, nil), sections (Hash), state (String, nil), status (String, nil),
+          # superseded_by (Array<String>), superseded_ids (Array<String>), tags (Array<String>), tasks_count
+          # (Numeric, nil), title (String, nil), type (String, nil), unblocks_count (Numeric, nil), unit_id
+          # (String, nil), unmerged (Numeric, nil), updated (String, nil), url (String, nil), verified (String,
+          # nil), version (String, nil).
+          #
+          # ShowResult::BacklinksItem: id (String, nil), path (String, nil), repo (String, nil), state (String,
+          # nil), store (String, nil), store_id (String, nil), title (String, nil), type (String, nil), url
+          # (String, nil), via (String, nil).
+          #
+          # ShowResult::CommitLogItem: merged (Boolean, nil), repo (String, nil), sha (String, nil), subject
+          # (String, nil).
+          #
+          # ShowResult::DocumentsItem: attached_to (String, nil), created_at (String, nil), description (String,
+          # nil), kind (String, nil), path (String, nil), relation (String, nil), status (String, nil), title
+          # (String, nil).
+          #
+          # ShowResult::FeaturesItem: feature (String, nil), item (String, nil), priority (String, nil),
+          # progress (String, nil), slug (String, nil), state (String, nil).
+          #
+          # ShowResult::Fields: blocked_by_ids (Array<String>), closed_at (String), created_at (String), epic_id
+          # (String), external_blocked_by (Array<Hash>), generated (Hash), id (String), kind (String), name
+          # (String), needs (Object), objective (String), parent_id (String), priority (Integer), refs
+          # (Array<Hash, String>), repo_names (Array<String>), state (String), status (String), tags
+          # (Array<String>), title (String), type (String), unit_id (String), verified (Array<Hash>).
+          #
+          # ShowResult::Fields::ExternalBlockedByItem: record_id (String), store_id (String).
+          #
+          # ShowResult::Fields::Generated: at (String), by (String).
+          #
+          # ShowResult::Fields::VerifiedItem: at (String), by (String).
+          #
+          # ShowResult::RefsItem: ambiguous (Boolean, nil), id (String, nil), path (String, nil), repo (String,
+          # nil), resolved (Boolean, nil), state (String, nil), store (String, nil), store_id (String, nil),
+          # title (String, nil), type (String, nil), url (String, nil), via (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            attached_to: nil,
+            backlinks: ::Anfs::SDK::Result.many(
+              id: nil,
+              path: nil,
+              repo: nil,
+              state: nil,
+              store: nil,
+              store_id: nil,
+              title: nil,
+              type: nil,
+              url: nil,
+              via: nil
+            ),
+            blocked: nil,
+            blocked_by_ids: :array,
+            blocks: :array,
+            body: nil,
+            branches: :array,
+            catalog: nil,
+            children: :array,
+            closed_at: nil,
+            commit_log: ::Anfs::SDK::Result.many(
+              merged: nil,
+              repo: nil,
+              sha: nil,
+              subject: nil
+            ),
+            commits: :array,
+            created_at: nil,
             decision_ids: :array,
+            decision_makers: nil,
+            depth: nil,
             description: nil,
-            fields: nil,
-            file: nil,
+            documents: ::Anfs::SDK::Result.many(
+              attached_to: nil,
+              created_at: nil,
+              description: nil,
+              kind: nil,
+              path: nil,
+              relation: nil,
+              status: nil,
+              title: nil
+            ),
+            done_tasks_count: nil,
+            effective_epic_id: nil,
+            epic_id: nil,
+            features: ::Anfs::SDK::Result.many(
+              feature: nil,
+              item: nil,
+              priority: nil,
+              progress: nil,
+              slug: nil,
+              state: nil
+            ),
+            fields: ::Anfs::SDK::Result.one(
+              blocked_by_ids: :array,
+              closed_at: nil,
+              created_at: nil,
+              epic_id: nil,
+              external_blocked_by: ::Anfs::SDK::Result.many(
+                record_id: nil,
+                store_id: nil
+              ),
+              generated: ::Anfs::SDK::Result.one(
+                at: nil,
+                by: nil
+              ),
+              id: nil,
+              kind: nil,
+              name: nil,
+              needs: nil,
+              objective: nil,
+              parent_id: nil,
+              priority: nil,
+              refs: :array,
+              repo_names: :array,
+              state: nil,
+              status: nil,
+              tags: :array,
+              title: nil,
+              type: nil,
+              unit_id: nil,
+              verified: ::Anfs::SDK::Result.many(
+                at: nil,
+                by: nil
+              )
+            ),
+            files: :array,
             frozen: nil,
             generated: nil,
-            item_ids: :array,
+            id: nil,
+            items: :array,
             justifies: :array,
             kind: nil,
             linked_from: :array,
+            links_to: :array,
+            merged: nil,
+            name: nil,
+            needs: nil,
+            needs_at: nil,
+            needs_line: nil,
+            parent_id: nil,
             path: nil,
+            priority: nil,
+            progress: nil,
+            refs: ::Anfs::SDK::Result.many(
+              ambiguous: nil,
+              id: nil,
+              path: nil,
+              repo: nil,
+              resolved: nil,
+              state: nil,
+              store: nil,
+              store_id: nil,
+              title: nil,
+              type: nil,
+              url: nil,
+              via: nil
+            ),
+            repo_names: :array,
+            rollup_count: nil,
+            rollup_done_count: nil,
+            sections: nil,
+            state: nil,
             status: nil,
             superseded_by: :array,
             superseded_ids: :array,
             tags: :array,
+            tasks_count: nil,
             title: nil,
-            typed: nil,
+            type: nil,
+            unblocks_count: nil,
             unit_id: nil,
+            unmerged: nil,
             updated: nil,
             url: nil,
-            verified: nil
+            verified: nil,
+            version: nil
           )
 
-          # The result of dsm.document.validate: a row with the fields detail (String, nil), field (String, nil),
+          # The result of dsm.item.validate: a row with the fields detail (String, nil), field (String, nil),
           # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
           # nil), thing (String, nil), tool (String, nil).
           ValidateResult = ::Anfs::SDK::Result.define(
@@ -533,7 +779,1153 @@ module Anfs
             tool: nil
           )
 
-          # The source's documents: DOCUMENT KIND DATE STATUS UNIT TITLE
+          # A document store's items: ITEM NAME KIND STATE PROGRESS UNIT TITLE
+          #
+          # The store is DIR, --store's or --space's, else the current directory's
+          # (FORMAT.md). An item's NAME is the word it is said by (FORMAT.md 2.4);
+          # STATE is written, each state in a category of its schema's workflow;
+          # PROGRESS is what git says (repo_names:, else the space's tree): active,
+          # merged, or -; a record of a rollup kind (an epic) has them derived from the
+          # records under it: PROGRESS n/m done or dropped, STATE done when all are.
+          # Filter by any key, a comma list each: --state ready,draft --needs person
+          # --unit dsm, --epic_id falcon (an epic's items, its subtasks' too:
+          # effective_epic_id); --sort=priority, --columns. --json has every key
+          # (blocked, depth, unblocks_count, blocks: FORMAT.md 7.1; url; rollup_count,
+          # rollup_done_count; version, update --if's). --up: the stores above too,
+          # STORE after ID; --at: as a commit held them. A unit, a unit's features and
+          # decisions are documents: dsm document list --kind unit.
+          #
+          # Method dsm.item.list (dsm item list; aliases: ls). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param unblocked [Boolean] What can start: its last open state, nothing in its way
+          # @param blocked_by [String, Numeric] Only those blocked by one of these (blocked_by_ids; globs) (ids)
+          # @param up [Boolean] The stores above it too, to the top (each row's store)
+          # @param at [String, Numeric] The records at the store's commit rev (no progress) (rev)
+          # @param store [String, Numeric] From anywhere: its id, wsm repository id or label (store)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
+          # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
+          # @param kind [String, Array<String>] Only the rows whose kind matches: globs (--kind=GLOBS)
+          # @param state [String, Array<String>] Only the rows whose state matches: globs (--state=GLOBS)
+          # @param progress [String, Array<String>] Only the rows whose progress matches: globs
+          #   (--progress=GLOBS)
+          # @param unit_id [String, Array<String>] Only the rows whose unit_id matches: globs (--unit_id=GLOBS)
+          # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
+          # @param type [String, Array<String>] Only the rows whose type matches: globs (--type=GLOBS)
+          # @param epic_id [String, Array<String>] Only the rows whose epic_id matches: globs (--epic_id=GLOBS)
+          # @param parent_id [String, Array<String>] Only the rows whose parent_id matches: globs
+          #   (--parent_id=GLOBS)
+          # @param blocked_by_ids [String, Array<String>] Only the rows whose blocked_by_ids matches: globs
+          #   (--blocked_by_ids=GLOBS)
+          # @param external_blocked_by [String, Array<String>] Only the rows whose external_blocked_by matches:
+          #   globs (--external_blocked_by=GLOBS)
+          # @param needs [String, Array<String>] Only the rows whose needs matches: globs (--needs=GLOBS)
+          # @param created_at [String, Array<String>] Only the rows whose created_at matches: globs
+          #   (--created_at=GLOBS)
+          # @param closed_at [String, Array<String>] Only the rows whose closed_at matches: globs
+          #   (--closed_at=GLOBS)
+          # @param repo_names [String, Array<String>] Only the rows whose repo_names matches: globs
+          #   (--repo_names=GLOBS)
+          # @param objective [String, Array<String>] Only the rows whose objective matches: globs
+          #   (--objective=GLOBS)
+          # @param priority [String, Array<String>] Only the rows whose priority matches: globs
+          #   (--priority=GLOBS)
+          # @param refs [String, Array<String>] Only the rows whose refs matches: globs (--refs=GLOBS)
+          # @param generated [String, Array<String>] Only the rows whose generated matches: globs
+          #   (--generated=GLOBS)
+          # @param verified [String, Array<String>] Only the rows whose verified matches: globs
+          #   (--verified=GLOBS)
+          # @param tags [String, Array<String>] Only the rows whose tags matches: globs (--tags=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
+          # @param needs_line [String, Array<String>] Only the rows whose needs_line matches: globs
+          #   (--needs_line=GLOBS)
+          # @param needs_at [String, Array<String>] Only the rows whose needs_at matches: globs
+          #   (--needs_at=GLOBS)
+          # @param blocks [String, Array<String>] Only the rows whose blocks matches: globs (--blocks=GLOBS)
+          # @param merged [String, Array<String>] Only the rows whose merged matches: globs (--merged=GLOBS)
+          # @param unmerged [String, Array<String>] Only the rows whose unmerged matches: globs
+          #   (--unmerged=GLOBS)
+          # @param branches [String, Array<String>] Only the rows whose branches matches: globs
+          #   (--branches=GLOBS)
+          # @param commits [String, Array<String>] Only the rows whose commits matches: globs (--commits=GLOBS)
+          # @param done_tasks_count [String, Array<String>] Only the rows whose done_tasks_count matches: globs
+          #   (--done_tasks_count=GLOBS)
+          # @param tasks_count [String, Array<String>] Only the rows whose tasks_count matches: globs
+          #   (--tasks_count=GLOBS)
+          # @param url [String, Array<String>] Only the rows whose url matches: globs (--url=GLOBS)
+          # @param blocked [String, Array<String>] Only the rows whose blocked matches: globs (--blocked=GLOBS)
+          # @param depth [String, Array<String>] Only the rows whose depth matches: globs (--depth=GLOBS)
+          # @param unblocks_count [String, Array<String>] Only the rows whose unblocks_count matches: globs
+          #   (--unblocks_count=GLOBS)
+          # @param version [String, Array<String>] Only the rows whose version matches: globs (--version=GLOBS)
+          # @param effective_epic_id [String, Array<String>] Only the rows whose effective_epic_id matches:
+          #   globs (--effective_epic_id=GLOBS)
+          # @param rollup_count [String, Array<String>] Only the rows whose rollup_count matches: globs
+          #   (--rollup_count=GLOBS)
+          # @param rollup_done_count [String, Array<String>] Only the rows whose rollup_done_count matches:
+          #   globs (--rollup_done_count=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param dir [String, Numeric] (the argument [dir]; dir)
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            unblocked: nil,
+            blocked_by: nil,
+            up: nil,
+            at: nil,
+            store: nil,
+            space: nil,
+            yes: nil,
+            id: nil,
+            name: nil,
+            kind: nil,
+            state: nil,
+            progress: nil,
+            unit_id: nil,
+            title: nil,
+            type: nil,
+            epic_id: nil,
+            parent_id: nil,
+            blocked_by_ids: nil,
+            external_blocked_by: nil,
+            needs: nil,
+            created_at: nil,
+            closed_at: nil,
+            repo_names: nil,
+            objective: nil,
+            priority: nil,
+            refs: nil,
+            generated: nil,
+            verified: nil,
+            tags: nil,
+            status: nil,
+            path: nil,
+            needs_line: nil,
+            needs_at: nil,
+            blocks: nil,
+            merged: nil,
+            unmerged: nil,
+            branches: nil,
+            commits: nil,
+            done_tasks_count: nil,
+            tasks_count: nil,
+            url: nil,
+            blocked: nil,
+            depth: nil,
+            unblocks_count: nil,
+            version: nil,
+            effective_epic_id: nil,
+            rollup_count: nil,
+            rollup_done_count: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            dir: nil,
+            &
+          )
+            params = {
+              "unblocked" => unblocked,
+              "blocked_by" => blocked_by,
+              "up" => up,
+              "at" => at,
+              "store" => store,
+              "space" => space,
+              "yes" => yes,
+              "id" => id,
+              "name" => name,
+              "kind" => kind,
+              "state" => state,
+              "progress" => progress,
+              "unit_id" => unit_id,
+              "title" => title,
+              "type" => type,
+              "epic_id" => epic_id,
+              "parent_id" => parent_id,
+              "blocked_by_ids" => blocked_by_ids,
+              "external_blocked_by" => external_blocked_by,
+              "needs" => needs,
+              "created_at" => created_at,
+              "closed_at" => closed_at,
+              "repo_names" => repo_names,
+              "objective" => objective,
+              "priority" => priority,
+              "refs" => refs,
+              "generated" => generated,
+              "verified" => verified,
+              "tags" => tags,
+              "status" => status,
+              "path" => path,
+              "needs_line" => needs_line,
+              "needs_at" => needs_at,
+              "blocks" => blocks,
+              "merged" => merged,
+              "unmerged" => unmerged,
+              "branches" => branches,
+              "commits" => commits,
+              "done_tasks_count" => done_tasks_count,
+              "tasks_count" => tasks_count,
+              "url" => url,
+              "blocked" => blocked,
+              "depth" => depth,
+              "unblocks_count" => unblocks_count,
+              "version" => version,
+              "effective_epic_id" => effective_epic_id,
+              "rollup_count" => rollup_count,
+              "rollup_done_count" => rollup_done_count,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "dir" => dir
+            }
+            _call("dsm.item.list", params, &)
+          end
+
+          # One item, unit or catalog row: its fields, what git says of it, its files
+          #
+          # REF is an id (anfs-7k3q), a name (falcon: the one item that has it, open or
+          # closed, never reused), a path, a unit, or a row
+          # of a unit's feature catalog (crm#deal-outcome: its item, else the row); a
+          # document is dsm document show's. --json: list's keys, then commit_log (each commit:
+          # sha, repo, subject, merged), files, documents (its typed attachments and the
+          # documents naming it: path, kind, created_at, status, title, description,
+          # relation), body and sections (the body's ## sections as text, by heading:
+          # spec, plan, tasks, log, ...), fields (the front matter: its schema the
+          # store's item, dsm schema show anfs/item); a unit's catalog, features (its
+          # rows: dsm document list --kind feature has every column), items, documents and body. url: its page
+          # in
+          # the anfs ui (ANFS_DSM_UI_URL; a catalog's row: its unit's page); --url prints
+          # only that. An id of another store on the machine
+          # (by its prefix, or <store id>:<id>) is read from that store. refs: what it
+          # names, backlinks: what names it (dsm record show's, FORMAT.md 2.11).
+          # version: an item's file's blob, what update --if takes. An item's epic_id
+          # and parent_id are its epic and parent (Epic:, Parent: with their names and
+          # titles); one with no epic_id inherits its parent's (Epic: ... from its
+          # parent; effective_epic_id, never written); an epic's items are those naming
+          # it in epic_id, an item's children those naming it in parent_id. An epic
+          # (the rollup capability, its schema's) shows its progress n/m, the items under it
+          # (through epic_id, inherited, and its child epics) done or dropped of all
+          # (rollup_count, rollup_done_count), and is done when they all are.
+          #
+          # Method dsm.item.show (dsm item show). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param url [Boolean] Print only its link in the anfs ui (ANFS_DSM_UI_URL)
+          # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
+          # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param ref [String, Numeric] (required; the argument ref; ref)
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            ref:,
+            url: nil,
+            source: nil,
+            store: nil,
+            space: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "url" => url,
+              "source" => source,
+              "store" => store,
+              "space" => space,
+              "yes" => yes,
+              "ref" => ref
+            }
+            _call("dsm.item.show", params, &)
+          end
+
+          # A new item with a fresh id: records/<id>-<slug>.md
+          #
+          # Prints its path, then its link in the anfs ui when ANFS_DSM_UI_URL is set
+          # (--json: id, path, url). Commit it with your paths (Dsm-Item: <id>), or --commit.
+          # An active item is given a name (FORMAT.md 2.4): a word of dsm's list no
+          # item has had (two or three once they are spent), unless --name gives one; one
+          # another item has, open or closed (or an id, a unit's), is refused (73). An epic
+          # (--kind epic) crosses units: its items name it, --field epic_id=<epic>. What
+          # the store's store.yml validates is refused (1, naming the field). A kind in
+          # none of the store's schemas is refused, naming dsm schema add. --from
+          # <unit>#<slug>: a feature catalog's row becomes the item (a plan unless --kind
+          # says): the feature its title, What its Spec, the row's priority, area and
+          # Deferred; the row's Item cell then names it (one commit, the catalog's too).
+          # Its research: dsm document create --attach <id>.
+          #
+          # Method dsm.item.create (dsm item create; aliases: new). Grant: write. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param kind [String, Numeric] plan, bug, idea (the default), task or epic (kind)
+          # @param from [String, Numeric] A feature catalog's row, <unit>#<slug>, made the item (row)
+          # @param unit [String, Numeric] The unit it belongs to (unit)
+          # @param state [String, Numeric] One of the store's (draft, the default) (state)
+          # @param blocked_by [String, Numeric] Items to be done first (comma-separated) (ids)
+          # @param needs [String, Numeric] person: a step only the person can take (who)
+          # @param body [String, Numeric] Its Markdown under the title (- is stdin) (file)
+          # @param name [String, Numeric] The word it is said by (FORMAT.md 2.4) (word)
+          # @param field [String, Numeric, Array<String, Numeric>] priority tags repo_names epic_id parent_id
+          #   ... (key=value; repeatable)
+          # @param commit [Boolean] Commit it and its unit's list (Dsm-Item: <id>)
+          # @param message [String, Numeric] The commit's subject (--commit) (text)
+          # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (--commit)
+          #   (text; repeatable)
+          # @param source [String, Numeric] The source (default: the current directory's) (dir)
+          # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param title [String, Numeric, Array<String, Numeric>] (the argument [title...])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def create(
+            kind: nil,
+            from: nil,
+            unit: nil,
+            state: nil,
+            blocked_by: nil,
+            needs: nil,
+            body: nil,
+            name: nil,
+            field: nil,
+            commit: nil,
+            message: nil,
+            trailer: nil,
+            source: nil,
+            store: nil,
+            space: nil,
+            yes: nil,
+            title: nil,
+            &
+          )
+            params = {
+              "kind" => kind,
+              "from" => from,
+              "unit" => unit,
+              "state" => state,
+              "blocked_by" => blocked_by,
+              "needs" => needs,
+              "body" => body,
+              "name" => name,
+              "field" => field && Array(field),
+              "commit" => commit,
+              "message" => message,
+              "trailer" => trailer && Array(trailer),
+              "source" => source,
+              "store" => store,
+              "space" => space,
+              "yes" => yes,
+              "title" => title
+            }
+            _call("dsm.item.create", params, &)
+          end
+
+          # Change an item's fields: state, kind, title, priority, unit_id or more
+          #
+          # Each FIELD=VALUE in one write and one commit with Dsm-Item: <id>, any field
+          # of the item schema its kind has, checked by it (dsm schema show anfs/item
+          # --store). state is the workflow's (the store.yml's states and moves over the
+          # schema's): closed_at: and a line in its ## Log
+          # (who, --note); done refused while its commits are on a branch not merged,
+          # warned of when none names it; an epic's done is derived (refused). kind by
+          # the new kind's rules (a field it cannot have, its parent_id, the items
+          # naming it: refused, naming them; give field=- with it), logged; a kind with
+          # sections (plan: Spec, Plan, Tasks) gets those it lacks before its ## Log.
+          # title one line of at most 100: the heading that was it follows, its file
+          # renamed by the store's place in the same commit. unit_id a unit;
+          # blocked_by_ids items, comma-separated; name (FORMAT.md 2.4); epic_id an epic
+          # (id or name); parent_id its own kind (never a cycle). verified is the
+          # person's review: true (by human:<user>) or an actor, an entry {by, at}
+          # added; a field only the person writes is refused to an agent (77). Empty,
+          # or -, takes a field out; what store.yml validates is refused (1). Made active
+          # again it keeps its name. Its unit's list is rewritten. --if VERSION: 75,
+          # nothing written, when the item moved since. --json: {id, path, field, from,
+          # to, commit, units, fields}. A refused value's error names its field.
+          #
+          # Method dsm.item.update (dsm item update; aliases: set). Grant: write. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param store [String, Numeric] Its id, wsm repository id or label (default: here) (store)
+          # @param no_commit [Boolean] Write the file; commit nothing
+          # @param message [String, Numeric] The commit's subject (default: what changed) (text)
+          # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (once per
+          #   trailer) (text; repeatable)
+          # @param note [String, Numeric] Why, one line (into the log and the commit's subject) (text)
+          # @param if [String, Numeric] Only if the item is at this version (75 when not) (version)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param id [String, Numeric] (required; the argument id; id)
+          # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...;
+          #   assignment)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def update(
+            id:,
+            assignment:,
+            store: nil,
+            no_commit: nil,
+            message: nil,
+            trailer: nil,
+            note: nil,
+            if: nil,
+            space: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "store" => store,
+              "no_commit" => no_commit,
+              "message" => message,
+              "trailer" => trailer && Array(trailer),
+              "note" => note,
+              "if" => binding.local_variable_get(:if),
+              "space" => space,
+              "yes" => yes,
+              "id" => id,
+              "assignment" => assignment
+            }
+            _call("dsm.item.update", params, &)
+          end
+
+          # Close an item: its workflow's done state, or dropped with --drop
+          #
+          # The item's state moved to the first state of its schema's done category (or,
+          # --drop, the dropped category's), as dsm item update state=<it> does: the
+          # move checked against the workflow, closed_at set, a line in its ## Log (who,
+          # --note), done refused while its commits are on a branch not merged, warned
+          # of when none names it; a record of a rollup kind is closed by the records
+          # under it (refused). One commit, Dsm-Item: <id>.
+          #
+          # Method dsm.item.close (dsm item close). Grant: write. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param store [String, Numeric] Its id, wsm repository id or label (default: here) (store)
+          # @param no_commit [Boolean] Write the file; commit nothing
+          # @param message [String, Numeric] The commit's subject (default: what changed) (text)
+          # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (once per
+          #   trailer) (text; repeatable)
+          # @param drop [Boolean] Its dropped state, not done
+          # @param note [String, Numeric] Why, one line (into the log and the commit's subject) (text)
+          # @param if [String, Numeric] Only if the item is at this version (75 when not) (version)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param id [String, Numeric] (required; the argument id; id)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def close(
+            id:,
+            store: nil,
+            no_commit: nil,
+            message: nil,
+            trailer: nil,
+            drop: nil,
+            note: nil,
+            if: nil,
+            space: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "store" => store,
+              "no_commit" => no_commit,
+              "message" => message,
+              "trailer" => trailer && Array(trailer),
+              "drop" => drop,
+              "note" => note,
+              "if" => binding.local_variable_get(:if),
+              "space" => space,
+              "yes" => yes,
+              "id" => id
+            }
+            _call("dsm.item.close", params, &)
+          end
+
+          # Items against their own rules: front matter, type, id, title, kind, state
+          #
+          # Each item named (an id, or its file), or every one of the current
+          # directory's store: the rules no other file is needed for (its front
+          # matter, type, id, title, kind, state, fields). --staged: those git's index
+          # changes, as staged (pre-commit's). The store's rules (refs, ids unique,
+          # the prefix, blocked_by_ids, git) are dsm validate's.
+          #
+          # Method dsm.item.validate (dsm item validate). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param staged [Boolean] Those the index changes, as staged
+          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
+          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
+          #   (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param item [String, Numeric, Array<String, Numeric>] (the argument [item...]; item)
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def validate(
+            all: nil,
+            strict: nil,
+            staged: nil,
+            at: nil,
+            repo: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            item: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "staged" => staged,
+              "at" => at,
+              "repo" => repo,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "item" => item
+            }
+            _call("dsm.item.validate", params, &)
+          end
+
+          # dsm item graph: 1 method
+          class Graph < ::Anfs::SDK::Tool
+            # The result of dsm.item.graph.show: a row with the fields blocked (Boolean, nil), blocked_by_ids
+            # (Array<String>), cycle (Boolean, nil), depth (Numeric, nil), id (String, nil), in_scope (Boolean,
+            # nil), path (String, nil), priority (Numeric, nil), ready_next_ids (Array<String>), reason (String,
+            # nil), recommended (Boolean, nil), root (Boolean, nil), state (String, nil), store (String, nil),
+            # title (String, nil), unblocks_count (Numeric, nil), unit_id (String, nil), url (String, nil).
+            ShowResult = ::Anfs::SDK::Result.define(
+              blocked: nil,
+              blocked_by_ids: :array,
+              cycle: nil,
+              depth: nil,
+              id: nil,
+              in_scope: nil,
+              path: nil,
+              priority: nil,
+              ready_next_ids: :array,
+              reason: nil,
+              recommended: nil,
+              root: nil,
+              state: nil,
+              store: nil,
+              title: nil,
+              unblocks_count: nil,
+              unit_id: nil,
+              url: nil
+            )
+
+            # The blocked-by graph as layers: ITEM DEPTH STATE UNBLOCKS TITLE
+            #
+            # A row per item, by DEPTH (the open items before it: 0 can start), then by
+            # UNBLOCKS (the open items waiting on it, through others too; most first). ID:
+            # its graph both ways, its closed items last with no depth; --unit: the unit's
+            # open items with an edge and what they wait on (--unit chooses the graph, not
+            # its rows); neither: every open item with an edge; --all: every open item.
+            # Next: ID TITLE (why) ends the text: list --unblocked's head among the rows in
+            # scope. --format mermaid: a Mermaid flowchart (blocked dashed, closed faded).
+            # --json adds blocked_by_ids, blocked, cycle, unit_id, priority, root, path,
+            # url, store, ready_next_ids (the open items whose only open entry it is),
+            # in_scope, recommended and reason. No critical path is weighed.
+            #
+            # Method dsm.item.graph.show (dsm item graph show). Grant: read. Package: anfs/dsm.
+            # Experimental: it may change or go in any release.
+            #
+            # @param all [Boolean] Every open item, with an edge or none
+            # @param format [String, Numeric] text (the default: the rows) or mermaid (form)
+            # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
+            # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
+            # @param space [String, Numeric] The source: this wsm space's document store (id)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
+            # @param depth [String, Array<String>] Only the rows whose depth matches: globs (--depth=GLOBS)
+            # @param state [String, Array<String>] Only the rows whose state matches: globs (--state=GLOBS)
+            # @param unblocks_count [String, Array<String>] Only the rows whose unblocks_count matches: globs
+            #   (--unblocks_count=GLOBS)
+            # @param title [String, Array<String>] Only the rows whose title matches: globs (--title=GLOBS)
+            # @param blocked_by_ids [String, Array<String>] Only the rows whose blocked_by_ids matches: globs
+            #   (--blocked_by_ids=GLOBS)
+            # @param blocked [String, Array<String>] Only the rows whose blocked matches: globs (--blocked=GLOBS)
+            # @param cycle [String, Array<String>] Only the rows whose cycle matches: globs (--cycle=GLOBS)
+            # @param unit_id [String, Array<String>] Only the rows whose unit_id matches: globs (--unit_id=GLOBS)
+            # @param priority [String, Array<String>] Only the rows whose priority matches: globs
+            #   (--priority=GLOBS)
+            # @param root [String, Array<String>] Only the rows whose root matches: globs (--root=GLOBS)
+            # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
+            # @param url [String, Array<String>] Only the rows whose url matches: globs (--url=GLOBS)
+            # @param ready_next_ids [String, Array<String>] Only the rows whose ready_next_ids matches: globs
+            #   (--ready_next_ids=GLOBS)
+            # @param in_scope [String, Array<String>] Only the rows whose in_scope matches: globs
+            #   (--in_scope=GLOBS)
+            # @param recommended [String, Array<String>] Only the rows whose recommended matches: globs
+            #   (--recommended=GLOBS)
+            # @param reason [String, Array<String>] Only the rows whose reason matches: globs (--reason=GLOBS)
+            # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+            # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+            # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+            #   result is then {rows, total, offset, next_cursor}
+            # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+            # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+            #   not with after)
+            # @param id_arg [String, Numeric] (the argument [id]; id)
+            # @return [Array<ShowResult>, Anfs::SDK::Page] a row each: the fields are ShowResult's; given limit,
+            # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def show(
+              all: nil,
+              format: nil,
+              source: nil,
+              store: nil,
+              space: nil,
+              yes: nil,
+              id: nil,
+              depth: nil,
+              state: nil,
+              unblocks_count: nil,
+              title: nil,
+              blocked_by_ids: nil,
+              blocked: nil,
+              cycle: nil,
+              unit_id: nil,
+              priority: nil,
+              root: nil,
+              path: nil,
+              url: nil,
+              ready_next_ids: nil,
+              in_scope: nil,
+              recommended: nil,
+              reason: nil,
+              sort: nil,
+              columns: nil,
+              limit: nil,
+              after: nil,
+              offset: nil,
+              id_arg: nil,
+              &
+            )
+              params = {
+                "all" => all,
+                "format" => format,
+                "source" => source,
+                "store" => store,
+                "space" => space,
+                "yes" => yes,
+                "id" => id,
+                "depth" => depth,
+                "state" => state,
+                "unblocks_count" => unblocks_count,
+                "title" => title,
+                "blocked_by_ids" => blocked_by_ids,
+                "blocked" => blocked,
+                "cycle" => cycle,
+                "unit_id" => unit_id,
+                "priority" => priority,
+                "root" => root,
+                "path" => path,
+                "url" => url,
+                "ready_next_ids" => ready_next_ids,
+                "in_scope" => in_scope,
+                "recommended" => recommended,
+                "reason" => reason,
+                "sort" => sort,
+                "columns" => columns,
+                "limit" => limit,
+                "after" => after,
+                "offset" => offset,
+                "id_arg" => id_arg
+              }
+              _call("dsm.item.graph.show", params, &)
+            end
+          end
+
+          # dsm item stats: 1 method
+          class Stats < ::Anfs::SDK::Tool
+            # The result of dsm.item.stats.show: the object with the fields answer_time (Hash), created
+            # (Array<Hash>), done (Array<Hash>), dropped (Array<Hash>), lead_time (Hash), now (Hash), store
+            # (String, nil), unblockers (Array<Hash>), unit_id (String, nil), weeks (Array<Hash>), window (Hash),
+            # wip_age (Hash).
+            #
+            # ShowResult::AnswerTime: count (Integer), median_hours (Numeric, nil), p85_hours (Numeric, nil).
+            #
+            # ShowResult::CreatedItem: id (String), kind (String, nil), name (String, nil), state (String, nil),
+            # title (String), unit_id (String, nil).
+            #
+            # ShowResult::DoneItem: id (String), kind (String, nil), name (String, nil), state (String, nil),
+            # title (String), unit_id (String, nil).
+            #
+            # ShowResult::DroppedItem: id (String), kind (String, nil), name (String, nil), state (String, nil),
+            # title (String), unit_id (String, nil).
+            #
+            # ShowResult::LeadTime: buckets (Array<Hash>), count (Integer), median_days (Numeric, nil), p85_days
+            # (Numeric, nil), without_commits (Integer).
+            #
+            # ShowResult::LeadTime::BucketsItem: bucket (String), count (Integer).
+            #
+            # ShowResult::Now: active (Integer), blocked (Integer), open (Integer), questions (Integer), ready_now
+            # (Integer), states (Hash), waiting (Integer).
+            #
+            # ShowResult::UnblockersItem: id (String), ready_next_ids (Array<String>), state (String, nil), title
+            # (String), unblocks_count (Integer).
+            #
+            # ShowResult::WeeksItem: created (Integer), done (Integer), dropped (Integer), open (Integer), start
+            # (String), week (String).
+            #
+            # ShowResult::Window: days (Integer), since (String), until (String).
+            #
+            # ShowResult::WipAge: buckets (Array<Hash>), count (Integer), median_days (Numeric, nil), p85_days
+            # (Numeric, nil), without_commits (Integer).
+            #
+            # ShowResult::WipAge::BucketsItem: bucket (String), count (Integer).
+            ShowResult = ::Anfs::SDK::Result.define(
+              answer_time: ::Anfs::SDK::Result.one(
+                count: nil,
+                median_hours: nil,
+                p85_hours: nil
+              ),
+              created: ::Anfs::SDK::Result.many(
+                id: nil,
+                kind: nil,
+                name: nil,
+                state: nil,
+                title: nil,
+                unit_id: nil
+              ),
+              done: ::Anfs::SDK::Result.many(
+                id: nil,
+                kind: nil,
+                name: nil,
+                state: nil,
+                title: nil,
+                unit_id: nil
+              ),
+              dropped: ::Anfs::SDK::Result.many(
+                id: nil,
+                kind: nil,
+                name: nil,
+                state: nil,
+                title: nil,
+                unit_id: nil
+              ),
+              lead_time: ::Anfs::SDK::Result.one(
+                buckets: ::Anfs::SDK::Result.many(
+                  bucket: nil,
+                  count: nil
+                ),
+                count: nil,
+                median_days: nil,
+                p85_days: nil,
+                without_commits: nil
+              ),
+              now: ::Anfs::SDK::Result.one(
+                active: nil,
+                blocked: nil,
+                open: nil,
+                questions: nil,
+                ready_now: nil,
+                states: nil,
+                waiting: nil
+              ),
+              store: nil,
+              unblockers: ::Anfs::SDK::Result.many(
+                id: nil,
+                ready_next_ids: :array,
+                state: nil,
+                title: nil,
+                unblocks_count: nil
+              ),
+              unit_id: nil,
+              weeks: ::Anfs::SDK::Result.many(
+                created: nil,
+                done: nil,
+                dropped: nil,
+                open: nil,
+                start: nil,
+                week: nil
+              ),
+              window: ::Anfs::SDK::Result.one(
+                days: nil,
+                since: nil,
+                until: nil
+              ),
+              wip_age: ::Anfs::SDK::Result.one(
+                buckets: ::Anfs::SDK::Result.many(
+                  bucket: nil,
+                  count: nil
+                ),
+                count: nil,
+                median_days: nil,
+                p85_days: nil,
+                without_commits: nil
+              )
+            )
+
+            # What a store's items say now and over a window, counted once
+            #
+            # Now: open (a count per state), waiting on the person, open questions,
+            # blocked, ready now (list --unblocked's), active. Over the window (--since:
+            # <n>d, the n whole days to --until's, 14d by default; a date; an instant, as
+            # given; or all): its ISO weeks (created, done, dropped, open at the week's end),
+            # the items created, done and dropped, lead time (days from an item's first
+            # trailered commit to its close), work-in-progress age, answer time (hours),
+            # the top 10 unblockers. Created and closed are when a commit made them (dsm's
+            # record of each field's changes), done and dropped the states of those
+            # categories (dsm schema show anfs/item --store). --unit: every figure over
+            # its items. The report facts read it.
+            #
+            # Method dsm.item.stats.show (dsm item stats show). Grant: read. Package: anfs/dsm.
+            # Experimental: it may change or go in any release.
+            #
+            # @param unit [String, Numeric] Only the unit's items (unit)
+            # @param since [String, Numeric] The window's start: <n>d, a date, a time or all (default 14d) (when)
+            # @param until [String, Numeric] The window's end: a date or a time (default today) (when)
+            # @param source [String, Numeric] The source (default: the current directory's project's) (dir)
+            # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
+            # @param space [String, Numeric] The source: this wsm space's document store (id)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @return [ShowResult] a frozen Data: the fields are ShowResult's
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def show(
+              unit: nil,
+              since: nil,
+              until: nil,
+              source: nil,
+              store: nil,
+              space: nil,
+              yes: nil,
+              &
+            )
+              params = {
+                "unit" => unit,
+                "since" => since,
+                "until" => binding.local_variable_get(:until),
+                "source" => source,
+                "store" => store,
+                "space" => space,
+                "yes" => yes
+              }
+              _call("dsm.item.stats.show", params, &)
+            end
+          end
+
+          # dsm item log: 1 method
+          class Log < ::Anfs::SDK::Tool
+            # Add a line to an item's log: what happened
+            #
+            # The line goes in ITEM's ## Log (FORMAT.md 2.5) under today's entry, newest
+            # first (the section and the entry made when missing), --more's text indented
+            # under it; a line its log has already changes nothing (a retry). One commit,
+            # as update's: Dsm-Item: ITEM, and each --trailer. Its prose is yours to write
+            # by hand; its state is dsm item update's.
+            #
+            # Method dsm.item.log.create (dsm item log create; aliases: new). Grant: write. Package: anfs/dsm.
+            # Experimental: it may change or go in any release.
+            #
+            # @param store [String, Numeric] Its id, wsm repository id or label (default: here) (store)
+            # @param no_commit [Boolean] Write the file; commit nothing
+            # @param message [String, Numeric] The commit's subject (default: what changed) (text)
+            # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (once per
+            #   trailer) (text; repeatable)
+            # @param more [String, Numeric] More text under the line (- is stdin) (file)
+            # @param space [String, Numeric] The source: this wsm space's document store (id)
+            # @param yes [Boolean] Do not ask (-y): every command takes it
+            # @param item [String, Numeric] (required; the argument item; item)
+            # @param text [String, Numeric, Array<String, Numeric>] (required; the argument text...)
+            # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+            # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+            #   is then {"exit" => 0}
+            def create(
+              item:,
+              text:,
+              store: nil,
+              no_commit: nil,
+              message: nil,
+              trailer: nil,
+              more: nil,
+              space: nil,
+              yes: nil,
+              &
+            )
+              params = {
+                "store" => store,
+                "no_commit" => no_commit,
+                "message" => message,
+                "trailer" => trailer && Array(trailer),
+                "more" => more,
+                "space" => space,
+                "yes" => yes,
+                "item" => item,
+                "text" => text
+              }
+              _call("dsm.item.log.create", params, &)
+            end
+          end
+        end
+
+        # dsm document: 6 methods
+        class Document < ::Anfs::SDK::Tool
+          # The result of dsm.document.list: a row with the fields area (String, nil), attached_kind (String,
+          # nil), attached_to (String, nil), by (String, nil), created_at (String, nil), date (String, nil),
+          # decision_ids (Array<String>), deferred (Boolean, nil), description (String, nil), done (String,
+          # nil), fields (Hash, nil), file (String, nil), frozen (Boolean, nil), generated (String, nil), id
+          # (String, nil), item_id (String, nil), item_ids (Array<String>), items (String, nil), justifies
+          # (Array<String>), kind (String, nil), line (Numeric, nil), linked_from (Array<String>), n (Numeric,
+          # nil), name (String, nil), objective (String, nil), open (String, nil), p (String, nil), part_id
+          # (String, nil), path (String, nil), priority (Numeric, nil), progress (String, nil), ref (String,
+          # nil), refs (Hash, nil), slug (String, nil), state (String, nil), status (String, nil), superseded_by
+          # (Array<String>), superseded_ids (Array<String>), supersedes (Array<String>), tags (Array<String>),
+          # title (String, nil), type (String, nil), typed (Boolean, nil), unit_id (String, nil), updated
+          # (String, nil), url (String, nil), verified (String, nil), what (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            area: nil,
+            attached_kind: nil,
+            attached_to: nil,
+            by: nil,
+            created_at: nil,
+            date: nil,
+            decision_ids: :array,
+            deferred: nil,
+            description: nil,
+            done: nil,
+            fields: nil,
+            file: nil,
+            frozen: nil,
+            generated: nil,
+            id: nil,
+            item_id: nil,
+            item_ids: :array,
+            items: nil,
+            justifies: :array,
+            kind: nil,
+            line: nil,
+            linked_from: :array,
+            n: nil,
+            name: nil,
+            objective: nil,
+            open: nil,
+            p: nil,
+            part_id: nil,
+            path: nil,
+            priority: nil,
+            progress: nil,
+            ref: nil,
+            refs: nil,
+            slug: nil,
+            state: nil,
+            status: nil,
+            superseded_by: :array,
+            superseded_ids: :array,
+            supersedes: :array,
+            tags: :array,
+            title: nil,
+            type: nil,
+            typed: nil,
+            unit_id: nil,
+            updated: nil,
+            url: nil,
+            verified: nil,
+            what: nil
+          )
+          ListResult.kinds = {
+            "decision" => %w[
+              id date status unit_id title type kind description created_at item_ids generated
+              verified tags refs ref by supersedes path line superseded_by part_id
+            ].freeze,
+            "feature" => %w[
+              item_id unit_id n priority state progress title area type kind id description
+              created_at item_ids generated verified tags refs slug what ref deferred done p
+              path line
+            ].freeze,
+            "record" => %w[
+              path kind date status unit_id title created_at description item_ids attached_to
+              attached_kind decision_ids superseded_ids superseded_by justifies linked_from
+              updated generated verified tags typed frozen file url fields
+            ].freeze,
+            "unit" => %w[
+              id state items open done objective type kind name title description created_at
+              generated verified tags refs path url
+            ].freeze
+          }.freeze
+
+          # The result of dsm.document.show: the object with the fields attached_to (String, nil), backlinks
+          # (Array<Hash>), blob (String, nil), body (String, nil), branches (Array<String>), commit (String,
+          # nil), commit_log (Array<Hash>), created_at (String, nil), decision_ids (Array<String>),
+          # decision_makers (String, nil), description (String, nil), documents (Array<Hash>), fields (Hash),
+          # files (Array<String>), frozen (Boolean, nil), generated (String, nil), id (String, nil), item_ids
+          # (Array<String>), justifies (Array<String>), kind (String, nil), linked_from (Array<String>),
+          # links_to (Array<String>), name (String, nil), path (String, nil), refs (Array<Hash>), sections
+          # (Hash), status (String, nil), superseded_by (Array<String>), superseded_ids (Array<String>), tags
+          # (Array<String>), title (String, nil), type (String, nil), unit_id (String, nil), updated (String,
+          # nil), url (String, nil), verified (String, nil), version (String, nil).
+          #
+          # ShowResult::BacklinksItem: id (String, nil), path (String, nil), repo (String, nil), state (String,
+          # nil), store (String, nil), store_id (String, nil), title (String, nil), type (String, nil), url
+          # (String, nil), via (String, nil).
+          #
+          # ShowResult::CommitLogItem: merged (Boolean, nil), repo (String, nil), sha (String, nil), subject
+          # (String, nil).
+          #
+          # ShowResult::DocumentsItem: attached_to (String, nil), created_at (String, nil), description (String,
+          # nil), kind (String, nil), path (String, nil), relation (String, nil), status (String, nil), title
+          # (String, nil).
+          #
+          # ShowResult::RefsItem: ambiguous (Boolean, nil), id (String, nil), path (String, nil), repo (String,
+          # nil), resolved (Boolean, nil), state (String, nil), store (String, nil), store_id (String, nil),
+          # title (String, nil), type (String, nil), url (String, nil), via (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            attached_to: nil,
+            backlinks: ::Anfs::SDK::Result.many(
+              id: nil,
+              path: nil,
+              repo: nil,
+              state: nil,
+              store: nil,
+              store_id: nil,
+              title: nil,
+              type: nil,
+              url: nil,
+              via: nil
+            ),
+            blob: nil,
+            body: nil,
+            branches: :array,
+            commit: nil,
+            commit_log: ::Anfs::SDK::Result.many(
+              merged: nil,
+              repo: nil,
+              sha: nil,
+              subject: nil
+            ),
+            created_at: nil,
+            decision_ids: :array,
+            decision_makers: nil,
+            description: nil,
+            documents: ::Anfs::SDK::Result.many(
+              attached_to: nil,
+              created_at: nil,
+              description: nil,
+              kind: nil,
+              path: nil,
+              relation: nil,
+              status: nil,
+              title: nil
+            ),
+            fields: nil,
+            files: :array,
+            frozen: nil,
+            generated: nil,
+            id: nil,
+            item_ids: :array,
+            justifies: :array,
+            kind: nil,
+            linked_from: :array,
+            links_to: :array,
+            name: nil,
+            path: nil,
+            refs: ::Anfs::SDK::Result.many(
+              ambiguous: nil,
+              id: nil,
+              path: nil,
+              repo: nil,
+              resolved: nil,
+              state: nil,
+              store: nil,
+              store_id: nil,
+              title: nil,
+              type: nil,
+              url: nil,
+              via: nil
+            ),
+            sections: nil,
+            status: nil,
+            superseded_by: :array,
+            superseded_ids: :array,
+            tags: :array,
+            title: nil,
+            type: nil,
+            unit_id: nil,
+            updated: nil,
+            url: nil,
+            verified: nil,
+            version: nil
+          )
+
+          # The result of dsm.document.validate: a row with the fields detail (String, nil), field (String,
+          # nil), file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status
+          # (String, nil), thing (String, nil), tool (String, nil).
+          ValidateResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # The store's documents: DOCUMENT KIND DATE STATUS UNIT TITLE
           #
           # Every document of the source (FORMAT.md 2.9): a .md file of the document
           # type (type: document; dsm schema show anfs/document), its kind in its front matter or
@@ -547,12 +1939,20 @@ module Anfs
           # (its last commit), generated, verified, tags, typed (false: by its place
           # only), frozen (an accepted ADR), file and url (its page in the anfs ui);
           # --front-matter: fields, each one's front matter whole (a tool's own keys).
+          # --kind of a kind whose schema names index or part (a unit, its features, its
+          # decisions: anfs/unit) lists those with their own columns: unit (UNIT STATE
+          # ITEMS OPEN DONE OBJECTIVE: OPEN its items open, DONE done or dropped),
+          # feature (a unit's catalog, a row per feature in build order, FORMAT.md 2.7:
+          # ITEM UNIT RANK PRIORITY STATE PROGRESS FEATURE AREA; --unit one unit's) or
+          # decision (the units' ### D<n>., newest first: DECISION DATE STATUS UNIT
+          # TITLE; ref <its file>#d<n>; the ADRs are dsm decision list's).
           #
           # Method dsm.document.list (dsm document list; aliases: ls). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Logs and transcripts too
           # @param front_matter [Boolean] Each one's front matter whole, in --json's fields
+          # @param at [String, Numeric] The units, features or decisions at the store's commit rev (rev)
           # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
           # @param space [String, Numeric] The source: this wsm space's document store (id)
           # @param yes [Boolean] Do not ask (-y): every command takes it
@@ -593,6 +1993,34 @@ module Anfs
           # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
           # @param url [String, Array<String>] Only the rows whose url matches: globs (--url=GLOBS)
           # @param fields [String, Array<String>] Only the rows whose fields matches: globs (--fields=GLOBS)
+          # @param id [String, Array<String>] Only the rows whose id matches: globs (--id=GLOBS)
+          # @param state [String, Array<String>] Only the rows whose state matches: globs (--state=GLOBS)
+          # @param items [String, Array<String>] Only the rows whose items matches: globs (--items=GLOBS)
+          # @param open [String, Array<String>] Only the rows whose open matches: globs (--open=GLOBS)
+          # @param done [String, Array<String>] Only the rows whose done matches: globs (--done=GLOBS)
+          # @param objective [String, Array<String>] Only the rows whose objective matches: globs
+          #   (--objective=GLOBS)
+          # @param type [String, Array<String>] Only the rows whose type matches: globs (--type=GLOBS)
+          # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
+          # @param refs [String, Array<String>] Only the rows whose refs matches: globs (--refs=GLOBS)
+          # @param item_id [String, Array<String>] Only the rows whose item_id matches: globs (--item_id=GLOBS)
+          # @param n [String, Array<String>] Only the rows whose n matches: globs (--n=GLOBS)
+          # @param priority [String, Array<String>] Only the rows whose priority matches: globs
+          #   (--priority=GLOBS)
+          # @param progress [String, Array<String>] Only the rows whose progress matches: globs
+          #   (--progress=GLOBS)
+          # @param area [String, Array<String>] Only the rows whose area matches: globs (--area=GLOBS)
+          # @param slug [String, Array<String>] Only the rows whose slug matches: globs (--slug=GLOBS)
+          # @param what [String, Array<String>] Only the rows whose what matches: globs (--what=GLOBS)
+          # @param ref [String, Array<String>] Only the rows whose ref matches: globs (--ref=GLOBS)
+          # @param deferred [String, Array<String>] Only the rows whose deferred matches: globs
+          #   (--deferred=GLOBS)
+          # @param p [String, Array<String>] Only the rows whose p matches: globs (--p=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param by [String, Array<String>] Only the rows whose by matches: globs (--by=GLOBS)
+          # @param supersedes [String, Array<String>] Only the rows whose supersedes matches: globs
+          #   (--supersedes=GLOBS)
+          # @param part_id [String, Array<String>] Only the rows whose part_id matches: globs (--part_id=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -608,6 +2036,7 @@ module Anfs
           def list(
             all: nil,
             front_matter: nil,
+            at: nil,
             store: nil,
             space: nil,
             yes: nil,
@@ -636,6 +2065,29 @@ module Anfs
             file: nil,
             url: nil,
             fields: nil,
+            id: nil,
+            state: nil,
+            items: nil,
+            open: nil,
+            done: nil,
+            objective: nil,
+            type: nil,
+            name: nil,
+            refs: nil,
+            item_id: nil,
+            n: nil,
+            priority: nil,
+            progress: nil,
+            area: nil,
+            slug: nil,
+            what: nil,
+            ref: nil,
+            deferred: nil,
+            p: nil,
+            line: nil,
+            by: nil,
+            supersedes: nil,
+            part_id: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -647,6 +2099,7 @@ module Anfs
             params = {
               "all" => all,
               "front_matter" => front_matter,
+              "at" => at,
               "store" => store,
               "space" => space,
               "yes" => yes,
@@ -675,6 +2128,29 @@ module Anfs
               "file" => file,
               "url" => url,
               "fields" => fields,
+              "id" => id,
+              "state" => state,
+              "items" => items,
+              "open" => open,
+              "done" => done,
+              "objective" => objective,
+              "type" => type,
+              "name" => name,
+              "refs" => refs,
+              "item_id" => item_id,
+              "n" => n,
+              "priority" => priority,
+              "progress" => progress,
+              "area" => area,
+              "slug" => slug,
+              "what" => what,
+              "ref" => ref,
+              "deferred" => deferred,
+              "p" => p,
+              "line" => line,
+              "by" => by,
+              "supersedes" => supersedes,
+              "part_id" => part_id,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -683,6 +2159,139 @@ module Anfs
               "dir" => dir
             }
             _call("dsm.document.list", params, &)
+          end
+
+          # One document: its fields, files, what names it and what it names
+          #
+          # REF is a document's id, name or path (FORMAT.md 2.9; an attachment's too),
+          # or a unit (its catalog, its items, its documents: the index and part
+          # capabilities), or a row of a unit's catalog (<unit>#<slug>). --json: dsm
+          # show's keys for a document; a unit's or a row's as dsm item show's.
+          #
+          # Method dsm.document.show (dsm document show). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param url [Boolean] Print only its link in the anfs ui (ANFS_DSM_UI_URL)
+          # @param front_matter [Boolean] Print only its front matter, as JSON
+          # @param source [String, Numeric] The source (default: the current directory's) (dir)
+          # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param ref [String, Numeric] (required; the argument ref; ref)
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            ref:,
+            url: nil,
+            front_matter: nil,
+            source: nil,
+            store: nil,
+            space: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "url" => url,
+              "front_matter" => front_matter,
+              "source" => source,
+              "store" => store,
+              "space" => space,
+              "yes" => yes,
+              "ref" => ref
+            }
+            _call("dsm.document.show", params, &)
+          end
+
+          # Change a document's fields: its workflow's state, title, tags or more
+          #
+          # Each FIELD=VALUE in one write and one commit (Dsm-Item: --items', else its
+          # item_ids'), any field of its kind's schema, checked by it (dsm schema show
+          # anfs/document --store). Its workflow's field (status: an ADR's proposed to
+          # accepted, a standard's draft to stable; a unit's state) moves only as its
+          # schema's workflow gives (each state in a category), and a kind with the log
+          # capability gets a line in its ## Log (--note). A frozen document (an
+          # accepted ADR) keeps its body: a new one supersedes it. Empty, or -, takes a
+          # field out. --json: {id, path, field, from, to, commit}.
+          #
+          # Method dsm.document.update (dsm document update; aliases: set). Grant: write. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param store [String, Numeric] Its id, wsm repository id or label (default: here) (store)
+          # @param no_commit [Boolean] Write the file; commit nothing
+          # @param message [String, Numeric] The commit's subject (default: what changed) (text)
+          # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (once per
+          #   trailer) (text; repeatable)
+          # @param note [String, Numeric] Why, one line (into the log and the commit's subject) (text)
+          # @param if [String, Numeric] Only if its file is this blob (75 when not) (blob)
+          # @param items [String, Numeric] The commit's Dsm-Item: trailers (comma-separated) (ids)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param ref [String, Numeric] (required; the argument ref; ref)
+          # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...;
+          #   assignment)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def update(
+            ref:,
+            assignment:,
+            store: nil,
+            no_commit: nil,
+            message: nil,
+            trailer: nil,
+            note: nil,
+            if: nil,
+            items: nil,
+            space: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "store" => store,
+              "no_commit" => no_commit,
+              "message" => message,
+              "trailer" => trailer && Array(trailer),
+              "note" => note,
+              "if" => binding.local_variable_get(:if),
+              "items" => items,
+              "space" => space,
+              "yes" => yes,
+              "ref" => ref,
+              "assignment" => assignment
+            }
+            _call("dsm.document.update", params, &)
+          end
+
+          # Rewrite the documents' generated parts: each unit's list of its items
+          #
+          # Method dsm.document.render (dsm document render). Grant: write. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Say which units would change; write nothing
+          # @param store [String, Numeric] The store: its id, wsm repository id or label (store)
+          # @param space [String, Numeric] The source: this wsm space's document store (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param dir [String, Numeric] (the argument [dir]; dir)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def render(
+            dry_run: nil,
+            store: nil,
+            space: nil,
+            yes: nil,
+            dir: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "store" => store,
+              "space" => space,
+              "yes" => yes,
+              "dir" => dir
+            }
+            _call("dsm.document.render", params, &)
           end
 
           # A new document at its kind's home, its front matter written
@@ -765,7 +2374,7 @@ module Anfs
 
           # Its docs against their rules: those named, or every one
           #
-          # Each doc named (a name, <org>/<name>, or its directory: a path), or
+          # Each document named (a name, <org>/<name>, or its directory: a path), or
           # every one; --staged: those git's index changes, as staged (the hook
           # runner's); --at: as a commit holds them (for the release gate). Static:
           # no network, secrets or running services.
@@ -796,7 +2405,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param doc [String, Numeric, Array<String, Numeric>] (the argument [doc...]; doc)
+          # @param document [String, Numeric, Array<String, Numeric>] (the argument [document...])
           # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
           # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -822,7 +2431,7 @@ module Anfs
             limit: nil,
             after: nil,
             offset: nil,
-            doc: nil,
+            document: nil,
             &
           )
             params = {
@@ -846,7 +2455,7 @@ module Anfs
               "limit" => limit,
               "after" => after,
               "offset" => offset,
-              "doc" => doc
+              "document" => document
             }
             _call("dsm.document.validate", params, &)
           end
@@ -1660,8 +3269,8 @@ module Anfs
           # @param store [String, Numeric] Its id, wsm repository id or label (default: here) (store)
           # @param no_commit [Boolean] Write the file; commit nothing
           # @param message [String, Numeric] The commit's subject (default: what changed) (text)
-          # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
-          #   once per trailer) (text; repeatable)
+          # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (once per
+          #   trailer) (text; repeatable)
           # @param question [String, Numeric] The question (one; more with --from) (text)
           # @param type [String, Numeric] bool, select, multi or text (the default) (type)
           # @param options [String, Numeric] select's and multi's choices, comma-separated (list)
@@ -1722,8 +3331,8 @@ module Anfs
           # @param store [String, Numeric] Its id, wsm repository id or label (default: here) (store)
           # @param no_commit [Boolean] Write the file; commit nothing
           # @param message [String, Numeric] The commit's subject (default: what changed) (text)
-          # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (give it
-          #   once per trailer) (text; repeatable)
+          # @param trailer [String, Numeric, Array<String, Numeric>] Another trailer for the commit (once per
+          #   trailer) (text; repeatable)
           # @param note [String, Numeric] A note with it (free text) (text)
           # @param discuss [Boolean] Send it back to a conversation: state discuss
           # @param withdraw [Boolean] Take the question back: state withdrawn
@@ -3025,9 +4634,9 @@ module Anfs
           # The result of dsm.schema.show: the object with the fields address (String, nil), capabilities
           # (Hash), categories (Array<String>), default_kind (String, nil), default_state (String, nil), depends
           # (Array<String>), description (String, nil), fields (Array<String>), kind (String, nil), kinds
-          # (Array<String>), lifecycles (Hash), moves (Hash), required (Array<String>), schema (Hash), schemas
-          # (Array<String>), source (String, nil), states (Array<Hash>), store (Hash), tags (Array<Hash>), type
-          # (String, nil), ui (Hash), validates (Hash), version (String, nil).
+          # (Array<String>), moves (Hash), required (Array<String>), schema (Hash), schemas (Array<String>),
+          # source (String, nil), states (Array<Hash>), store (Hash), tags (Array<Hash>), type (String, nil), ui
+          # (Hash), validates (Hash), version (String, nil).
           #
           # ShowResult::StatesItem: category (String, nil), name (String, nil).
           #
@@ -3043,7 +4652,6 @@ module Anfs
             fields: :array,
             kind: nil,
             kinds: :array,
-            lifecycles: nil,
             moves: nil,
             required: :array,
             schema: nil,
@@ -4509,6 +6117,220 @@ module Anfs
               }
               _call("dsm.git.branch.list", params, &)
             end
+          end
+        end
+
+        # dsm unit: 1 method
+        class Unit < ::Anfs::SDK::Tool
+          # The result of dsm.unit.validate: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          ValidateResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # Units against their own rules: front matter, type, id, objective, state
+          #
+          # Each unit named (its id, or its file), or every one of the current
+          # directory's store: the rules no other file is needed for (its front
+          # matter, type, id, objective, state, fields). --staged: those git's index
+          # changes, as staged (pre-commit's). Its items' list is dsm validate's.
+          #
+          # Method dsm.unit.validate (dsm unit validate). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param staged [Boolean] Those the index changes, as staged
+          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
+          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
+          #   (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param unit [String, Numeric, Array<String, Numeric>] (the argument [unit...]; unit)
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def validate(
+            all: nil,
+            strict: nil,
+            staged: nil,
+            at: nil,
+            repo: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            unit: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "staged" => staged,
+              "at" => at,
+              "repo" => repo,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "unit" => unit
+            }
+            _call("dsm.unit.validate", params, &)
+          end
+        end
+
+        # dsm index: 1 method
+        class Index < ::Anfs::SDK::Tool
+          # The result of dsm.index.validate: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          ValidateResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # The index against its store's files and schemas: read only
+          #
+          # Walks the store's files and its schemas on its own (never through the
+          # loader) and compares them with the index as it is: its schema; the store's
+          # schemas the index's (each one's hash); every record of every kind the
+          # schemas declare in records, its type's table and its kind's; no row
+          # without its file; each row's blob its file's. Every finding's fix is dsm
+          # index --rebuild. DIR: the store (default: this directory's).
+          #
+          # Method dsm.index.validate (dsm index validate). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param staged [Boolean] Those the index changes, as staged
+          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
+          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
+          #   (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param dir [String, Numeric] (the argument [dir]; dir)
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def validate(
+            all: nil,
+            strict: nil,
+            staged: nil,
+            at: nil,
+            repo: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            dir: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "staged" => staged,
+              "at" => at,
+              "repo" => repo,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "dir" => dir
+            }
+            _call("dsm.index.validate", params, &)
           end
         end
       end

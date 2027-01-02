@@ -20,6 +20,7 @@ module Anfs
   # A noun one tool alone has, by its own name (Anfs::Space is Anfs::Model::Wsm::Space)
   Collection = ::Anfs::Model::Anfs::UiCollection
   Container = ::Anfs::Model::Pcm::Container
+  Feed = ::Anfs::Model::Anfs::Feed
   Guard = ::Anfs::Model::Agm::Guard
   Harness = ::Anfs::Model::Agm::Harness
   Hook = ::Anfs::Model::Agm::Hook

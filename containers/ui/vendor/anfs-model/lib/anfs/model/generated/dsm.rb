@@ -7,6 +7,132 @@ module Anfs
   module Model
     # The dsm tool's records
     module Dsm
+      # A document store's items: ITEM NAME KIND STATE PROGRESS UNIT TITLE (dsm item: its key id)
+      class Item < ::Anfs::Model::Base
+        model "dsm.item",
+              key: :id,
+              list: {
+                method: "dsm.item.list",
+                filters: %w[
+                  id name kind state progress unit_id title type epic_id parent_id blocked_by_ids
+                  external_blocked_by needs created_at closed_at repo_names objective priority refs
+                  generated verified tags status path needs_line needs_at blocks merged unmerged
+                  branches commits done_tasks_count tasks_count url blocked depth unblocks_count
+                  version effective_epic_id rollup_count rollup_done_count
+                ],
+                options: %w[
+                  unblocked blocked_by up at store space sort columns limit after offset dir
+                ]
+              },
+              show: {
+                method: "dsm.item.show",
+                key: "ref",
+                params: %w[url source store space yes ref]
+              },
+              create: {
+                method: "dsm.item.create",
+                key: nil,
+                params: %w[
+                  kind from unit state blocked_by needs body name field commit message trailer
+                  source store space yes title
+                ],
+                fields: "field"
+              },
+              update: {
+                method: "dsm.item.update",
+                key: "id",
+                params: %w[
+                  store no_commit message trailer note if space yes id assignment
+                ],
+                assignment: "assignment",
+                if: "if"
+              },
+              scope: %w[store space],
+              version: :version
+
+        attributes(
+          :blocked, :blocked_by_ids, :blocks, :branches, :closed_at, :commits, :created_at,
+          :depth, :done_tasks_count, :effective_epic_id, :epic_id, :external_blocked_by,
+          :generated, :id, :kind, :merged, :name, :needs, :needs_at, :needs_line, :objective,
+          :parent_id, :path, :priority, :progress, :refs, :repo_names, :rollup_count,
+          :rollup_done_count, :state, :status, :store, :tags, :tasks_count, :title, :type,
+          :unblocks_count, :unit_id, :unmerged, :url, :verified, :version, :attached_to,
+          :backlinks, :body, :catalog, :children, :commit_log, :decision_ids, :decision_makers,
+          :description, :documents, :features, :fields, :files, :frozen, :items, :justifies,
+          :linked_from, :links_to, :sections, :superseded_by, :superseded_ids, :updated, :from,
+          :unit, :blocked_by, :message, :trailer, :source
+        )
+
+        # Close an item: its workflow's done state, or dropped with --drop (dsm.item.close)
+        def close(**params, &)
+          run_verb("dsm.item.close", "id", %w[store space], params, &)
+        end
+
+        # Items against their own rules: front matter, type, id, title, kind, state (dsm.item.validate)
+        def self.validate(**params, &) = client.call("dsm.item.validate", wire(params), &)
+      end
+
+      # The store's documents: DOCUMENT KIND DATE STATUS UNIT TITLE (dsm document: its key id)
+      class Document < ::Anfs::Model::Base
+        model "dsm.document",
+              key: :id,
+              list: {
+                method: "dsm.document.list",
+                filters: %w[
+                  path kind date status unit_id title created_at description item_ids attached_to
+                  attached_kind decision_ids superseded_ids superseded_by justifies linked_from
+                  updated generated verified tags typed frozen file url fields id state items open
+                  done objective type name refs item_id n priority progress area slug what ref
+                  deferred p line by supersedes part_id
+                ],
+                options: %w[
+                  all front_matter at store space sort columns limit after offset dir
+                ]
+              },
+              show: {
+                method: "dsm.document.show",
+                key: "ref",
+                params: %w[url front_matter source store space yes ref]
+              },
+              create: {
+                method: "dsm.document.create",
+                key: nil,
+                params: %w[
+                  kind attach from name replace dry_run commit message trailer unit items
+                  description source store space yes title
+                ],
+                fields: nil
+              },
+              update: {
+                method: "dsm.document.update",
+                key: "ref",
+                params: %w[
+                  store no_commit message trailer note if items space yes ref assignment
+                ],
+                assignment: "assignment",
+                if: "if"
+              },
+              scope: %w[front_matter store space],
+              version: :version
+
+        attributes(
+          :area, :attached_kind, :attached_to, :by, :created_at, :date, :decision_ids, :deferred,
+          :description, :done, :fields, :file, :frozen, :generated, :id, :item_id, :item_ids,
+          :items, :justifies, :kind, :line, :linked_from, :n, :name, :objective, :open, :p,
+          :part_id, :path, :priority, :progress, :ref, :refs, :slug, :state, :status,
+          :superseded_by, :superseded_ids, :supersedes, :tags, :title, :type, :typed, :unit_id,
+          :updated, :url, :verified, :what, :backlinks, :blob, :body, :branches, :commit,
+          :commit_log, :decision_makers, :documents, :files, :links_to, :sections, :version,
+          :attach, :from, :replace, :message, :trailer, :unit, :source
+        )
+
+        # Rewrite the documents' generated parts: each unit's list of its items (dsm.document.render)
+        def self.render(**params, &) = client.call("dsm.document.render", wire(params), &)
+
+        # Its docs against their rules: those named, or every one (dsm.document.validate)
+        def self.validate(**params, &) = client.call("dsm.document.validate", wire(params), &)
+      end
+
       # The ADRs, newest first: DECISION DATE STATUS UNIT TITLE (dsm decision: its key id)
       class Decision < ::Anfs::Model::Base
         model "dsm.decision",

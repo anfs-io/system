@@ -79,6 +79,62 @@ module Anfs
         )
       end
 
+      # The feeds of the sources and what this machine has loaded of each (anfs feed: its key feed)
+      class Feed < ::Anfs::Model::Base
+        model "anfs.feed",
+              key: :feed,
+              list: {
+                method: "anfs.feed.list",
+                filters: %w[
+                  feed status rows loaded schema table source checked error description
+                ],
+                options: %w[sort columns limit after offset pattern]
+              },
+              show: {
+                method: "anfs.feed.show",
+                key: "feed",
+                params: %w[yes feed]
+              },
+              create: {
+                method: "anfs.feed.create",
+                key: nil,
+                params: %w[schema source dry_run commit no_commit yes name],
+                fields: nil
+              },
+              remove: {
+                method: "anfs.feed.remove",
+                key: "feed",
+                params: %w[dry_run yes commit no_commit feed]
+              },
+              scope: [],
+              version: nil
+
+        attributes(
+          :checked, :description, :error, :feed, :loaded, :rows, :schema, :source, :status,
+          :table, :etag, :fields, :path, :schema_version, :seconds, :name
+        )
+
+        # Fetch feeds again and load their tables: those named, or every one (anfs.feed.refresh)
+        def refresh(**params, &)
+          run_verb("anfs.feed.refresh", "feed", [], params, &)
+        end
+
+        # Print a feed's directory in its source (anfs.feed.path)
+        def path(**params, &)
+          run_verb("anfs.feed.path", "feed", [], params, &)
+        end
+
+        # Go to a feed's directory in its source (anfs.feed.cd)
+        def cd(**params, &)
+          run_verb("anfs.feed.cd", "feed", [], params, &)
+        end
+
+        # Its feeds against their rules: those named, or every one (anfs.feed.validate)
+        def validate(**params, &)
+          run_verb("anfs.feed.validate", "feed", [], params, &)
+        end
+      end
+
       # The sources in priority order, and where each stands (anfs source: its key source)
       class Source < ::Anfs::Model::Base
         model "anfs.source",
