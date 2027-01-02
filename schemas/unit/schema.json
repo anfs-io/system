@@ -43,7 +43,7 @@
       ]
     },
     "state": {
-      "description": "A unit's lifecycle, one of its values (document.yml's lifecycles.unit).",
+      "description": "A unit's workflow state (capabilities.workflow.unit).",
       "type": "string",
       "minLength": 1,
       "x-anfs-kinds": [

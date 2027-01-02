@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "anfs/release",
   "title": "Release",
-  "description": "A release vrm cuts: its version, tag, window, parts, gate and steps, as vrm writes it. Written by vrm alone.",
+  "description": "A release vrm cuts: its name, version, tag, window, parts, the gate's outcome, the items it holds and when it was frozen and recorded, as vrm writes it. Written by vrm alone.",
   "type": "object",
   "required": [
     "created_at",
@@ -13,12 +13,24 @@
     "parts",
     "gate",
     "steps",
-    "frozen"
+    "frozen_at",
+    "recorded_at"
   ],
   "properties": {
-    "item_ids": {},
+    "item_ids": {
+      "description": "The items it holds: those done and dropped in its window (the notes' report's), each an item's id (a child table of the index).",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "x-anfs-association": {
+        "class_name": "item",
+        "inverse_of": "releases"
+      }
+    },
     "release": {
-      "description": "The release's name (anfs), its release.yml's.",
+      "description": "The release's name (anfs): its definition's (releases/<name>/release.yml).",
       "type": "string",
       "minLength": 1
     },
@@ -37,19 +49,92 @@
       "type": "string"
     },
     "window": {
-      "description": "Its window: from and to, each a time, a version and each repository's commit (a context's: its facts' window).",
-      "type": "object"
+      "description": "Its window: from and to, each a time, a version and each repository's commit.",
+      "type": "object",
+      "required": [
+        "to"
+      ],
+      "properties": {
+        "from": {
+          "description": "Where it starts: the last release's end (at, version, commits by part), none for the first.",
+          "type": "object"
+        },
+        "to": {
+          "description": "Where it ends: at, and each part's commit.",
+          "type": "object"
+        }
+      }
     },
     "parts": {
-      "description": "Each part released, its repository, branch, commits and tag.",
+      "description": "Each part released: its name (part), its repository, the tag it was given and the commit tagged; its branch and window's first and last commits beside.",
       "type": "array",
       "items": {
-        "type": "object"
+        "type": "object",
+        "required": [
+          "part",
+          "repo",
+          "tag",
+          "commit"
+        ],
+        "properties": {
+          "part": {
+            "type": "string",
+            "minLength": 1
+          },
+          "repo": {
+            "type": "string",
+            "minLength": 1
+          },
+          "tag": {
+            "type": "string",
+            "minLength": 1
+          },
+          "commit": {
+            "type": "string",
+            "minLength": 1
+          },
+          "branch": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "cut": {
+            "type": "string"
+          }
+        }
       }
     },
     "gate": {
-      "description": "The gate's outcome, its counts and findings.",
-      "type": "object"
+      "description": "The gate's outcome: whether it passed, its blocking and minor counts, what it waited on and its findings.",
+      "type": "object",
+      "required": [
+        "passed",
+        "blocking",
+        "minor"
+      ],
+      "properties": {
+        "passed": {
+          "type": "boolean"
+        },
+        "blocking": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "minor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "outcome": {
+          "type": "string"
+        },
+        "waits": {},
+        "findings": {},
+        "notes": {},
+        "override": {
+          "type": "object"
+        }
+      }
     },
     "artifacts": {
       "description": "What it built, by part."
@@ -61,8 +146,13 @@
         "type": "object"
       }
     },
-    "frozen": {
-      "description": "When its release was frozen, ISO 8601 with its offset.",
+    "frozen_at": {
+      "description": "When it was frozen (its parts tagged at their commits), ISO 8601 with its offset.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "recorded_at": {
+      "description": "When its record was written (vrm release record), ISO 8601 with its offset.",
       "type": "string",
       "format": "date-time"
     }

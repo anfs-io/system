@@ -73,7 +73,7 @@
       ]
     },
     "status": {
-      "description": "Its lifecycle's value, for a kind whose lifecycle is status (document.yml's lifecycles).",
+      "description": "Its workflow's state, for a kind whose workflow is status (capabilities.workflow).",
       "type": "string",
       "minLength": 1,
       "x-anfs-kinds": [

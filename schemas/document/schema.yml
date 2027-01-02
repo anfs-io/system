@@ -1,31 +1,40 @@
 # The document: every record of a document store that is not work (schemas/README.md). The plain
 # kinds are its own; a unit, a report, a release, a context and an ADR are schemas built on it. A
-# document has no workflow: a kind may have a lifecycle, a field and its values.
+# document has no type-wide states: a kind may have a workflow of its own (capabilities.workflow).
 name: document
-version: 1.0.0
+version: 1.1.0
 description: >-
   What a document store holds that is not work: the glossary, a standard, a guide, a note, an
   item's research, review or findings, a roadmap, a deliverable, a log or a transcript kept as
-  written; each a kind, its lifecycle its own, no workflow.
+  written; each a kind, its workflow (a field and its states, each in a category) its own.
 depends: [anfs/record]
 kinds: [glossary, standard, guide, note, research, review, findings, roadmap, deliverable, log, transcript]
 default_kind: note
-# A kind's lifecycle: the field that holds it and its values, in order; a kind not here has none
-lifecycles:
-  standard: {field: status, values: [draft, stable, deprecated]}
-  guide: {field: status, values: [draft, stable, deprecated]}
-  note: {field: status, values: [draft, stable, deprecated]}
-  roadmap: {field: status, values: [draft, stable, deprecated]}
-  deliverable: {field: status, values: [draft, stable, deprecated]}
 states: []
 categories: []
 # The behaviours of its kinds, never keyed by a kind's name in a tool:
+#   workflow  a kind's states: the field that holds them and each state in order with its
+#             category (open, active, done, dropped), <kind>: {field, states, initial}; a move
+#             is any state's to any other; initial: the state a new one is written in (none:
+#             its state starts unsaid, as a note's)
 #   attached  a snapshot of the work it serves, an item's or a unit's attachment (FORMAT.md 2.9.1)
 #   raw       kept as it was written (an attachment's log, a transcript): no front matter asked,
 #             never checked, listed only when asked for
 # (the others, generated, frozen, index and part, are the schemas built on it: report, release,
 # context; adr; unit)
 capabilities:
+  workflow:
+    kinds: [standard, guide, note, roadmap, deliverable]
+    note: &written
+      field: status
+      states:
+        - {name: draft, category: open}
+        - {name: stable, category: done}
+        - {name: deprecated, category: dropped}
+    standard: {<<: *written, initial: draft}
+    guide: {<<: *written, initial: draft}
+    roadmap: *written
+    deliverable: *written
   attached:
     kinds: [research, review, findings]
   raw:

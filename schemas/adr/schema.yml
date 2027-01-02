@@ -1,7 +1,7 @@
-# The ADR: an architecture decision record (schemas/README.md; caddy Q21), its lifecycle from
+# The ADR: an architecture decision record (schemas/README.md; caddy Q21), its workflow from
 # proposed to accepted, its body frozen once accepted.
 name: adr
-version: 1.0.0
+version: 1.1.0
 description: An architecture decision record, frozen once accepted.
 depends: [anfs/document]
 kinds: [adr]
@@ -11,11 +11,21 @@ ui:
   columns: [name, status, created_at]
   facets: [status]
   sort: created_at desc
-lifecycles:
-  adr: {field: status, values: [proposed, accepted, rejected, deprecated, superseded]}
-#   frozen  its body is not edited once its lifecycle is at one of these values: only its front
+#   frozen  its body is not edited once its workflow is at one of these states: only its front
 #           matter may change
 capabilities:
+  # its workflow: proposed, then accepted (frozen: a new ADR supersedes it) or rejected
+  workflow:
+    kinds: [adr]
+    adr:
+      field: status
+      initial: proposed
+      states:
+        - {name: proposed, category: open}
+        - {name: accepted, category: done}
+        - {name: rejected, category: dropped}
+        - {name: deprecated, category: dropped}
+        - {name: superseded, category: dropped}
   frozen:
     kinds: [adr]
     when: [accepted]

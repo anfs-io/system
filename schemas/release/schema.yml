@@ -1,7 +1,10 @@
-# The release: what vrm writes when it cuts one (schemas/README.md; caddy Q21), as vrm writes it:
-# what vrm always writes is required.
+# The release: what vrm writes when it records one (schemas/README.md; caddy Q21; beret Decided 31,
+# swallow Q8): its name (release), version, window, parts (part, repo, tag, commit), the gate's
+# outcome (passed, blocking, minor), the items it holds (item_ids), frozen_at and recorded_at; what
+# vrm always writes is required. 1.1.0: parts' name is part, frozen is frozen_at, gate.passed and
+# recorded_at are new (vrm migrate moves a store's records from 1.0.0).
 name: release
-version: 1.0.0
+version: 1.1.0
 description: A release, written by vrm when it cuts one.
 depends: [anfs/document]
 kinds: [release]

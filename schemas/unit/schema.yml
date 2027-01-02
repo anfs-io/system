@@ -3,18 +3,31 @@
 # dsm store create adds to a new store). unit: the word decided is component (anfs-ootps, its
 # rename deferred).
 name: unit
-version: 1.0.0
+version: 1.1.0
 description: A unit of a document store and its parts, the features of its catalog and its decisions.
 depends: [anfs/document]
 kinds: [unit, feature, decision]
-lifecycles:
-  unit: {field: state, values: [idea, active, paused, dropped]}
-  decision: {field: status, values: [accepted, superseded]}
 #   index     the records of type of that name it in field by, listed in its body (generated, by
 #             the tool that keeps it) and counted (items_count, open_count, done_count: derived)
 #   part      a part of a record of kind of (a unit's feature catalog row, its decision), its id
 #             <that record's id>#<its own>, written through that record's file
 capabilities:
+  # a unit's states (an idea, active, paused or dropped) and a decision's (accepted, then
+  # superseded by a later one)
+  workflow:
+    kinds: [unit, decision]
+    unit:
+      field: state
+      states:
+        - {name: idea, category: open}
+        - {name: active, category: active}
+        - {name: paused, category: open}
+        - {name: dropped, category: dropped}
+    decision:
+      field: status
+      states:
+        - {name: accepted, category: done}
+        - {name: superseded, category: dropped}
   index:
     kinds: [unit]
     type: item

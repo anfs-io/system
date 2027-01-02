@@ -6,9 +6,11 @@ source, addressed `<org>/<name>` (`anfs/item`), of two files:
 
 - `schema.yml`, its manifest. The head: `name` (its directory's), `version` (a semantic version),
   `description` (one sentence), `depends` (the addresses it builds on). Its behaviours: `kinds`,
-  `default_kind`, `states` (each `{name, category}`), `default_state`, `categories`, `lifecycles`,
+  `default_kind`, `states` (each `{name, category}`), `default_state`, `categories`,
   `capabilities` (the engine's: workflow, log, sections, rollup, progress, graph, generated,
-  attached, frozen, index, part, raw; each `{kinds: [...], ...}`), `tags` (the tags with a meaning:
+  attached, frozen, index, part, raw; each `{kinds: [...], ...}`; a kind's own workflow, a
+  document's, `workflow: {<kind>: {field, states: [{name, category}]}}`: a type's states are its
+  items'), `tags` (the tags with a meaning:
   FORMAT.md 2.8), and `store` (its record kinds' declarations, beret Q1: noun, place, id rule,
   alias, links, roles; held equal to the kinds register's until the fold).
 - `schema.json`, its fields: plain JSON Schema (draft 2020-12), the subset core's
