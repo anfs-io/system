@@ -177,8 +177,8 @@ the items created, done and dropped, lead time (days from an item's first
 trailered commit to its close), work-in-progress age, answer time (hours),
 the top 10 unblockers. Created and closed are when a commit made them (dsm's
 record of each field's changes), done and dropped the states of those
-categories (wim type show). --unit: every figure over its items. rsm's
-activity reads it." \
+categories (wim type show). --unit: every figure over its items. dsm's
+facts read it (dsm fact list)." \
   --example "wim stats show --since 30d" --example "wim stats show --unit ui --json" \
   --opt "--unit unit: Only the unit's items" \
   --opt "--since when: The window's start: <n>d, a date, a time or all (default 14d)" \

@@ -15,8 +15,9 @@ pre-release version (`0.51.0-dev.1`, `-dev.2`, and so on).
 **What you need first:**
 
 - A space with a document store whose commits carry `Dsm-Item:`
-  ([Keep your work in a document store](dsm.md)), and rsm for the notes
-  ([Get reports of what your space did](reports.md)).
+  ([Keep your work in a document store](dsm.md)), and the release-notes skill for the notes
+  ([Get reports of what your space did](reports.md)): the gate writes none, it publishes the
+  ones you have written for the window.
 - `ppm install anfs/vrm`.
 
 The full reference is vrm's [README](../../packages/vrm/README.md).
@@ -24,7 +25,7 @@ The full reference is vrm's [README](../../packages/vrm/README.md).
 ```mermaid
 flowchart LR
   DEF["releases/NAME/release.yml"] --> CUT["vrm cut<br/>the window, the version"]
-  CUT --> GATE["vrm gate<br/>rsm checks the window"]
+  CUT --> GATE["vrm gate<br/>the window's facts checked"]
   GATE --> FREEZE["vrm freeze<br/>each part: versions, pins,<br/>notes, tag, push, artifacts,<br/>formula"]
   FREEZE --> REC["vrm record<br/>the record in the store"]
 ```
@@ -71,6 +72,11 @@ anfs's git hooks. A fail there stops the release: fix it, then cut and gate agai
 the release if the window has blocking findings, such as an item marked done that no commit
 backs. Fix them, or change what the gate waits on (`gate.waits`). `vrm gate <name> -n --json`
 gives every row and changes nothing.
+
+The notes are yours to have written before the gate: ask an agent for the release notes of the
+window the cut printed (the release-notes skill). The gate names them, and the freeze publishes
+them. Written after the record instead, `agm routine run release-notes --input release='<name>
+<version>'` writes them from the release's own record.
 
 With `perf: {}` in the resource, the gate also times the benchmark set of the part that holds
 the resource: each tool's `-h`, and what a package's `bench/run` times on fixtures of known size.

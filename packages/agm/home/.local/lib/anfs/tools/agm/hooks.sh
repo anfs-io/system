@@ -12,7 +12,7 @@
 #       idle: {deliver: wake}
 #       waiting: {notify: person}
 #       before-edit: {guard: block}       or {guard: {level: block, except: [events]}}
-#       stop: {run: [cxm gather]}
+#       stop: {run: [dsm context show]}
 #
 # The events (one vocabulary: agm's session-host contract, anfs-zx2g6, and the
 # in-turn events the harnesses' adapters translate):
@@ -35,7 +35,7 @@
 #
 # The cascade (five layers, lowest first, merged by lib/anfs/layers.sh, each value with the layer
 # that said it): the machine's defaults ($ANFS_AGM_CONFIG_HOME/hooks.yml, agm's package's: start reads
-# the space's context, cxm's; then hooks.local.yml, this machine's own; the events' map), the
+# the space's context, dsm context show's; then hooks.local.yml, this machine's own; the events' map), the
 # organisation (its root space's space.yml), each ancestor, the space, the machine's overrides
 # ($ANFS_AGM_CONFIG_HOME/hooks.override.yml; then ANFS_AGM_HOOKS=off: every event off; ANFS_AGM_HOOKS_OFF="<event>
 # ...": those off; ANFS_AGM_GUARD_LEVEL: the guard's level, the hot path's, guard.sh). A list overrides
@@ -47,7 +47,7 @@
 # out and said (AH_DELEGATED), for that space governs its own (delegate).
 #
 # The runner (agm hook run <event>, the one interface every caller uses: the harnesses' adapters,
-# the session host's, cxm's): it resolves the space (--space, else --dir's or the current
+# the session host's, a space's own): it resolves the space (--space, else --dir's or the current
 # directory's), merges its hooks, runs the event's actions in the order above, checks each run's
 # grant and the event's time and size, and answers one object:
 #   {event, space, dir, decision, reason, text, actions: [{action, from, status, detail}]}

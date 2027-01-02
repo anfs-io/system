@@ -74,34 +74,34 @@ teardown() { nats_real_down; }
   nats_real_up
   printf 'ANFS_ANFSD_BIN=%s\n' "$T/fx/anfsd" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
   cat > "$STUB/schedule.json" <<'JSON'
-[{"package":"anfs/cxm","status":"installed","value":"{\"name\":\"context\",\"every\":\"15m\",\"run\":[\"cxm\",\"gather\",\"--due\"]}"},
- {"package":"anfs/rsm","status":"outdated","value":"[{\"every\":\"1h\",\"run\":[\"rsm\",\"run\"]}]"},
+[{"package":"anfs/gadget","status":"installed","value":"{\"name\":\"context\",\"every\":\"15m\",\"run\":[\"gadget\",\"gather\",\"--due\"]}"},
+ {"package":"anfs/widget","status":"outdated","value":"[{\"every\":\"1h\",\"run\":[\"widget\",\"run\"]}]"},
  {"package":"anfs/gone","status":"available","value":"{\"every\":\"1h\",\"run\":[\"gone\"]}"},
  {"package":"anfs/none","status":"installed","value":""}]
 JSON
   _ANFS_SERVICE_OS=linux run hook post_install
   [[ "$output" != *FAIL* && "$output" != *"not published"* ]] || { echo "$output"; false; }
-  [ "$(nats_real_as reader kv get ppm handler.anfs.cxm --raw)" = '{"package":"anfs/cxm","schedule":{"name":"context","every":"15m","run":["cxm","gather","--due"]}}' ]
-  [ "$(nats_real_as reader kv get ppm handler.anfs.rsm --raw)" = '{"package":"anfs/rsm","schedule":[{"every":"1h","run":["rsm","run"]}]}' ]
+  [ "$(nats_real_as reader kv get ppm handler.anfs.gadget --raw)" = '{"package":"anfs/gadget","schedule":{"name":"context","every":"15m","run":["gadget","gather","--due"]}}' ]
+  [ "$(nats_real_as reader kv get ppm handler.anfs.widget --raw)" = '{"package":"anfs/widget","schedule":[{"every":"1h","run":["widget","run"]}]}' ]
   run nats_real_as reader kv ls ppm
-  [ "$(sort <<< "$output" | tr '\n' ' ')" = "handler.anfs.cxm handler.anfs.rsm " ]
+  [ "$(sort <<< "$output" | tr '\n' ' ')" = "handler.anfs.gadget handler.anfs.widget " ]
   [[ "$(cat "$HOME/.local/state/anfs/callbacks/ppm.yml")" == *"anfs/anfsd: anfsd_ppm_changed"* ]]
-  # rsm removed: ppm's callback deletes its key
-  yq -i -p json -o json 'del(.[] | select(.package == "anfs/rsm"))' "$STUB/schedule.json"
-  run hook anfsd_ppm_changed package.removed anfs/rsm
+  # widget removed: ppm's callback deletes its key
+  yq -i -p json -o json 'del(.[] | select(.package == "anfs/widget"))' "$STUB/schedule.json"
+  run hook anfsd_ppm_changed package.removed anfs/widget
   [ "$status" -eq 0 ]
   run nats_real_as reader kv ls ppm
-  [ "$output" = handler.anfs.cxm ]
+  [ "$output" = handler.anfs.gadget ]
   _ANFS_SERVICE_OS=linux hook post_remove
   [[ "$(cat "$HOME/.local/state/anfs/callbacks/ppm.yml" 2>/dev/null)" != *anfsd_ppm_changed* ]]
 }
 
 @test "the handlers not published when the bus is away: a warning, the install goes on" {
   printf 'ANFS_ANFSD_BIN=%s\n' "$T/fx/anfsd" > "$HOME/.config/anfs/tools/anfsd/anfsd.local.env"
-  printf '%s\n' '[{"package":"anfs/cxm","status":"installed","value":"{\"every\":\"15m\",\"run\":[\"cxm\"]}"}]' > "$STUB/schedule.json"
+  printf '%s\n' '[{"package":"anfs/gadget","status":"installed","value":"{\"every\":\"15m\",\"run\":[\"gadget\"]}"}]' > "$STUB/schedule.json"
   _ANFS_SERVICE_OS=linux run hook post_install
   [ "$status" -eq 0 ]
-  [[ "$output" != *FAIL* && "$output" == *"anfs/cxm's handlers not published to the bus: NATS is not set up here"* ]] || { echo "$output"; false; }
+  [[ "$output" != *FAIL* && "$output" == *"anfs/gadget's handlers not published to the bus: NATS is not set up here"* ]] || { echo "$output"; false; }
 }
 
 @test "the release: fetched by its pinned URL into DATA, linked; the agent runs it (macOS)" {

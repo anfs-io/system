@@ -25,7 +25,7 @@ quire show --kind unit --json  # one kind's view: its fields, lifecycle, capabil
 `quire.type.show` is its method (a read) through `anfs rpc`.
 
 **Who reads it.** Core's reflection library (`lib/anfs/quire.sh`), sourced by the tool that keeps
-each kind (its `package.yml` depends on anfs/quire): wim for items and units, rsm for reports
+each kind (its `package.yml` depends on anfs/quire): wim for items and units, vrm for releases
 (their keys, their order and their checks). The ui and the SDK read a type through wim's command
 (`wim type show [item|document]`), never quire or its files. dsm, the store engine, never reads
 Quire. FORMAT.md 2.3-2.5 is Quire's encoding in a document store; its 2.3 table names exactly the

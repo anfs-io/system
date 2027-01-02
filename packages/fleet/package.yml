@@ -49,7 +49,7 @@ meta:
   rpc: true
   # Its nodes: instances in a space's repository (fleet/nodes/<node>/), so no catalog kind of the
   # sources' (anfs-gu7u9 Q2): a state kind of the register, the noun its commands name (fleet node
-  # list|show|validate; cxm's contexts are the same shape)
+  # list|show|validate; a space's contexts are the same shape)
   kinds:
     - {name: nodes, class: state, noun: node, summary: "Nodes: a fleet's machines, in a repository that holds instances"}
   # its instances (anfs-imyze): the fleet in fleet/ at the top of a repository flagged

@@ -157,7 +157,7 @@ directory:
   changed.
 - `ppm git history list [PKG]`: the commits that touched the packages, with each one's version at
   the commit (`VERSION`, its `package.yml` there) and, in `--json`, the one before (`was`; `-` for
-  none). rsm's reports read their version bumps from it.
+  none). A report's facts (`dsm fact list`) read their version bumps from it.
 - `ppm git history show <commit>`: each package the commit changed, its version's change.
 - `ppm git check pre-commit` (the hook runner calls it when the index changes a package): core's,
   `ppm validate --staged` in the validate group's rows, so a staged `package.yml` that is

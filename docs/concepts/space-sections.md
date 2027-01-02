@@ -33,7 +33,7 @@ a block the keys are the package's own words, and only that package reads them; 
 asks it, or takes the block from `wsm ls --json`'s `sections`. The blocks come in one order: wsm
 (`on_enter`, `anfs`); what the space has: psm, dsm, pcm (containers), pmm (machines); who works
 in it: agm (the coordinator, the hooks and MCP servers of agents' sessions), anfsd (approvals, access, rules); what
-watches and reports: telemetry, rsm, cxm, hrm. `wsm validate` checks each block against its
+watches and reports: telemetry, hrm. `wsm validate` checks each block against its
 package's schema, never the order.
 
 When you make a space, every contributor gives its block, and you are asked only what that
@@ -112,9 +112,9 @@ packages: it calls whatever the installed packages declare. The contract is
    cascade); otherwise it prints `{"key": "<package>", "value": <the block>}`. It is a read under
    the toolkit API: the write is `wsm create`.
 
-A package without `command: true` (anfsd, cxm, rsm, hrm, pcm, pmm) declares its schema alone,
+A package without `command: true` (anfsd, hrm, pcm, pmm) declares its schema alone,
 whatever command it has: nothing is asked of it, and `wsm create` leaves its block out. dsm (`stores`), psm (`skills`) and agm (`coordinator`, `mcp`) are the examples of contributors;
-anfsd, cxm, rsm, hrm, pcm and pmm declare their schemas.
+anfsd, hrm, pcm and pmm declare their schemas.
 
 ## The older shape
 

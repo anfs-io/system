@@ -1,6 +1,6 @@
 ---
 name: dsm
-description: How to read and write a document store with dsm - finding its stores, reading any record in it, its documents and attachments, the questions asked of the person, the register's notices, the `Dsm-Item:` trailer on commits, its links and `dsm validate`. Its items and units are wim's (the wim skill). Use whenever you read or write a space's findings, decisions or documents, search a store, ask the person a question, answer or post a notice, or put an item on a commit; also when asked where a space's work is written down.
+description: How to read and write a document store with dsm - finding its stores, reading any record in it, its documents and attachments, the questions asked of the person, the register's notices, the `Dsm-Item:` trailer on commits, its links and `dsm validate`; and its reports (the facts, the report skills and their routines: references/reports.md). Its items and units are wim's (the wim skill). Use whenever you read or write a space's findings, decisions or documents, search a store, ask the person a question, answer or post a notice, or put an item on a commit; also when asked where a space's work is written down, what a space did over a time, whether its records match its repositories, or which reports a space runs.
 ---
 
 # dsm: the records of a document store
@@ -118,8 +118,12 @@ machine has no `ANFS_DSM_UI_URL` (`dsm config list`); give the path, and say so.
 
 ## Reports
 
-Reports of what was done are rsm's: records of the store, `reports/<id>-<slug>.md`. Load the
-`rsm-reports` skill for them (definitions, a space's entries, facts, reading a report).
+A report of what a space did is a document of kind `report` (`anfs/report`): its facts gathered
+by `dsm fact list` with no AI, its narrative written by a report skill (`weekly-summary`,
+`digest`, `rollup`, `release-notes`), checked by `anfs report check`, run by a routine a space
+names in its `agm.routines` (`agm routine list`). Written only when the person asks or a routine
+runs it. [references/reports.md](references/reports.md) is the guide: the skills, the routines,
+the facts and findings, the checks, reading a report.
 
 ## Validate
 

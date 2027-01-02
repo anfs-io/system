@@ -471,7 +471,7 @@ provenance, layers, errors}" --arg "[space]" --detail text \
 cli_cmd "hook run" "Run an event's hooks for a space: the runner every caller uses
 
 The harnesses' adapters run it (start, before-edit), the session host's
-(idle, waiting), cxm's (stop). The text the event adds to the session on
+(idle, waiting), a space's own (stop). The text the event adds to the session on
 stdout; --json: {event, space, dir, decision, reason, text, actions}
 (decision deny, note or none; each action's status ok, refused, failed,
 truncated, unsupported or off). before-edit takes the path to be changed:
@@ -1837,7 +1837,7 @@ space.yml (anfs-1msga):
       idle: {deliver: wake}
       waiting: {notify: person}
       before-edit: {guard: block}
-      stop: {run: [cxm gather]}
+      stop: {run: [dsm context show]}
 
 Events: start (the session started; its text goes into it), idle (a turn
 ended), waiting (blocked on the person), before-edit (inside a turn, before a
@@ -1853,7 +1853,7 @@ most text an event adds (8000, 8k; default ANFS_AGM_HOOK_LIMIT, 8k); the runs sh
 ANFS_AGM_HOOK_TIMEOUT seconds (10).
 
 The cascade, lowest first: the machine's defaults (~/.config/anfs/tools/agm/hooks.yml,
-agm's: start reads the space's context, CONTEXT.md and cxm show; then
+agm's: start reads the space's context, CONTEXT.md and dsm context show; then
 hooks.local.yml, yours; the events' map), the organisation (its root space's space.yml), each
 ancestor, the space, the machine's overrides (~/.config/anfs/tools/agm/hooks.override.yml;
 ANFS_AGM_HOOKS=off every event, ANFS_AGM_HOOKS_OFF="start idle" some, ANFS_AGM_GUARD_LEVEL
@@ -1866,7 +1866,7 @@ show names each value's layer.
 
 The runner: agm hook run <event> [--space S | --dir D] [--json] [-- path].
 Every caller uses it: the harnesses' adapters (start, before-edit), the
-session host's (idle, waiting), cxm's (stop). Its --json: {event, space, dir,
+session host's (idle, waiting), a space's own (stop). Its --json: {event, space, dir,
 decision (deny, note, none), reason, text, actions: [{action, from, status,
 detail}]}. A harness says the events it runs in its package.yml
 (meta.harness.hooks.events); agm installation validate reports a declared

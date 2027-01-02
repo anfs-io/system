@@ -7,9 +7,9 @@
 # to the anfs skill (psm pointer show, anfs-fk39q: load it before building anything; nothing
 # when the session has no anfs skill), then the space's guard
 # (agm guard show: its level, the repositories it covers, a live skip,
-# anfs-ov2uo), then its context (cxm, anfs-rcld0: CONTEXT.md beside space.yml, linked into the
-# space; cxm show: the facts, the store's newest open items, what needs the person, the latest
-# reports)
+# anfs-ov2uo), then its context (the context keeper's, beret 1z8u88k7lm: CONTEXT.md beside
+# space.yml, linked into the space; dsm context show: the facts, the store's newest open items,
+# what needs the person, the latest reports)
 start:
-  read: [{run: psm pointer show}, {run: agm guard show}, CONTEXT.md, {run: cxm show --json}]
+  read: [{run: psm pointer show}, {run: agm guard show}, CONTEXT.md, {run: dsm context show --json}]
   limit: 8k

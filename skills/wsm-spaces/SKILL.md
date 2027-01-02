@@ -1,6 +1,6 @@
 ---
 name: wsm-spaces
-description: Read a space and its space.yml with wsm - what a space is (root space, child space, its directory under ~/.local/share/anfs/organizations/<org>/spaces), its blocks (repositories and source links, psm's skills and inherit, dsm's stores, agm's coordinator, hooks and guard, anfsd's approvals, cxm, hrm, pcm, pmm), the schemas that say each key, and the rule that restructuring spaces is the person's. Use when reading or changing a space.yml or a space's blocks, asked which skills a space has, about a new space, or "where does this space's X come from"; not for the document store's records (dsm, wim).
+description: Read a space and its space.yml with wsm - what a space is (root space, child space, its directory under ~/.local/share/anfs/organizations/<org>/spaces), its blocks (repositories and source links, psm's skills and inherit, dsm's stores, agm's coordinator, hooks and guard, anfsd's approvals, hrm, pcm, pmm), the schemas that say each key, and the rule that restructuring spaces is the person's. Use when reading or changing a space.yml or a space's blocks, asked which skills a space has, about a new space, or "where does this space's X come from"; not for the document store's records (dsm, wim).
 ---
 
 # Spaces (wsm)
@@ -55,9 +55,13 @@ then any other. Only that package reads its block.
 | `psm` | `skills`, `inherit` | the skills installed in the space's directory; whether it has the space above's too |
 | `dsm` | `stores`, `notices` | which repository is the document store (`docs:`) and register, by name; who may demand what through the register |
 | `pcm`, `pmm` | `containers`, `machines` | what the space works with, by name; references only, never started by wsm |
-| `agm` | `coordinator`, `routes`, `hooks`, `mcp` | the coordinator (`{harness: claude}` or `none`), what wakes it, the lifecycle hooks (the guard is `hooks.before-edit.guard: {level, except}`), the MCP servers its sessions get |
+| `agm` | `coordinator`, `routes`, `hooks`, `mcp`, `routines` | the coordinator (`{harness: claude}` or `none`), what wakes it, the lifecycle hooks (the guard is `hooks.before-edit.guard: {level, except}`), the MCP servers its sessions get, the routines it runs (its reports, its context) |
 | `anfsd` | `approvals`, `access`, `routes`, `post_merge`, `dispatcher` | who approves landing a run, what a dispatched run may reach, what the person is told of |
-| `rsm`, `cxm`, `hrm` | `reports`, `context`, `people` | its reports, what its context gathers, its seats |
+| `hrm` | `people` | its seats |
+
+`rsm:` and `cxm:` are retired: a space's reports and its context are routines, its
+`agm.routines` (`agm routine migrate -n` prints a block left as routines; `wsm validate` warns
+of one).
 
 The truth for every key is the schema, not this table: wsm's top and block in
 `~/.local/share/anfs/tools/wsm/space.schema.yml` (in the kernel,
@@ -115,6 +119,6 @@ block, its tool, its default and where that comes from. Propose `wsm create <org
 ## Next
 
 - A space you have not seen: the `orient` skill first; its rules are its `AGENTS.md`.
-- The guard and the hooks: the `agm` skill. A space's context: `cxm`. Its seats: `hrm`.
+- The guard and the hooks: the `agm` skill. A space's context: `context-keeper`. Its seats: `hrm`.
 - The words: the consumers' glossary, `kernel/docs/concepts/glossary.md` (space, root space,
   child space, active space, inherit, block, setting, policy).

@@ -18,8 +18,8 @@ installed to read it; the [glossary](../concepts/glossary.md) has the words, and
    example, comes from wim's commands, never from a list of its own.
 2. **Tools**: wim for items and units; dsm's own commands across every kind of record (`dsm show`,
    `list`, `search`, `ask`, `validate`, the register's notices) and for the plain documents
-   (`dsm doc`: guides, standards, research, reviews, notes); rsm, vrm and cxm for reports,
-   releases and context. A tool reads your request, checks what you may do, and applies Quire.
+   (`dsm doc`: guides, standards, research, reviews, notes), a report's and a context's facts
+   (`dsm fact`, `dsm context`); vrm for releases. A tool reads your request, checks what you may do, and applies Quire.
 3. **Quire**: anfs's standard document types, what records mean. An item's fields and the values
    each may take, its kinds, its workflow and the category of each state, its name and its log; a
    report's window, counts, findings and the items it names;
@@ -56,7 +56,7 @@ flowchart TB
     dsmx["dsm across every kind: show, list, search, ask, validate, notice"]
     wim["wim: items, units"]
     dsmdoc["dsm doc: the plain documents"]
-    fam["rsm, vrm, cxm: reports, releases, context"]
+    fam["dsm fact, dsm context, vrm: reports, context, releases"]
   end
   subgraph L3["3. Quire: the document types, what records mean"]
     direction LR

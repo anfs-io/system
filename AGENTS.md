@@ -23,7 +23,7 @@ This holds for runtime (anfsd) too, and for core's code, comments, messages, tes
   line in `.layering-allow`, `<path>:<term> <item-id>`; a new one there needs an item saying how it
   goes away. Runtime: `tests/layering.sh <runtime checkout> go`, its own `.layering-allow`.
 - **Each package says its layer** (anfs-k61py): `meta: {layer: ...}` in its package.yml, one of
-  `core` (the libraries, ppm, stm), `agents` (dsm, wsm, anfsd and nats, agm, psm, cxm, rsm, ...),
+  `core` (the libraries, ppm, stm), `agents` (dsm, wsm, anfsd and nats, agm, psm, ...),
   `common` (for either way in: pcm, pmm, iso, mise, ...), `agents-extensions` (on an agents tool:
   the harnesses, agents), `fleet`, `fleet-extensions` (on the fleet tool: tsm, ...) and
   `person` (a person's own config: their git helpers, the shells). Repos do not move: the layer is a mark.
@@ -115,7 +115,7 @@ diagram: [docs/architecture/document-layers.md](docs/architecture/document-layer
    own).
 2. **tool**: wim for items and units; dsm's commands across the families (a client of each
    family's tool, never its own parse of their files) and `dsm doc` for the plain document types;
-   rsm, vrm, cxm. It parses a request, checks a grant and applies Quire.
+   vrm. It parses a request, checks a grant and applies Quire.
 3. **Quire**: anfs's standard document types, what records mean: the `quire` package, data and its
    specification with no library (wim depends on it, dsm never does). The item's fields, kinds,
    workflow states each in a category (`open`, `active`, `done`, `dropped`: a tool binds to the
@@ -247,7 +247,7 @@ everything installable. A source may hold any of:
 | `stacks/` | `stm` | stacks: manifests of the others, applied together (`stacks/<name>/stack.yml`; see "Stacks") |
 | `people/` | `hrm` | people: a person's record (`people/<handle>/person.yml`), read in place, never installed; see hrm |
 | `devices/` | `dvm` | hosts' records (`devices/<name>/device.yml`: its owner, public identities, joins to hubs), read in place, never installed; see dvm |
-| `report-definitions/` | `rsm` | report definitions (`report-definitions/<name>/report.md`), read where they are, the highest-priority source's winning; nothing installed (see "rsm: reports") |
+| `routines/` | `agm` | routines (`routines/<name>/routine.yml`: their triggers and steps), read where they are, the highest-priority source's winning; a space runs one by naming it in its `agm.routines`; nothing installed (see "Reports") |
 | `releases/` | `vrm` | release resources (`releases/<name>/release.yml`: its parts in order, notes, gate), read where they are; nothing installed (see "vrm: releases") |
 | `images/` | `pmm` (builds them) | the VM images machines run from (`images/<name>/image.yml`); `machines/images/` before anfs/pmm 0.15.0, still read for one release (see Images) |
 | `roles/` | none: a shared library | to come: how a host is configured (Ansible roles first), applied by the tools' sub-commands: pmm (image builds), cim (real hosts) |
@@ -1747,63 +1747,56 @@ revoke. The plan is anfs/docs anfs-u8krt.
   flow between temp-HOME hosts, and on real nats-server processes on loopback (two hubs, a space
   not shared does not pass).
 
-## rsm: reports
+## Reports: the facts, the report skills, their routines
 
-rsm (packages/rsm, plan anfs-esvxe) accounts for what a space did, after the work: agm's hooks act
-before and during it (the guard, a session's start), dsm holds the record. Its README has the commands, the settings and the
-front matter.
+A report accounts for what a space did, after the work: agm's hooks act before and during it (the
+guard, a session's start), dsm holds the record (beret, 1z8u88k7lm, which retired rsm). Three parts,
+each with one owner; the dsm skill's `references/reports.md` is the guide.
 
-- **A report is a record**, Quire's document of kind report (`type: document, kind: report`;
-  scholar, anfs-9w5zq; treasure, anfs-ax51s): rsm's record kind `reports`, kept by dsm
-  (`reports/<id>-<slug>.md`, its id the store's, its name derived from its title and the day), its
-  fields flat (cowboy, anfs-stvz8), read and checked by rsm through core's reflection library
-  (`lib/anfs/quire.sh`), never the type's files; `rsm migrate` moves a store's written before. `rsm
-  list` serves its view (`views.sql`), which dsmd runs, as wim's.
-- **A report definition is a resource** of a source's `report-definitions/` (`<name>/report.md`:
-  settings in the front matter, the narrative's instructions in the body), found by resolve.sh's
-  `anfs_find report-definitions` (marker `report.md`), priority deciding. core's
-  `report-definitions/` ships the generic ones (`weekly-summary`, `rollup`, `release-notes`,
-  `digest`): none names a role, a deliverable or a harness, and a test says so. Opinionated ones
-  belong in other sources.
-- **A space runs the entries of its `space.yml`'s `rsm.reports`** (rsm's block, nobody else
-  reads it), each a definition with any setting given again. Every policy a report could have
-  (whether findings hold it, its checks, a finding's weight, the first window) is a setting
-  there, never a constant (core's "Policy is configuration").
-- **Through dsm only**: rsm sources dsm's library for the store, its repos (P_RCANON: the space's
-  tree, its `source:` entries among it, never a guard's) and the spaces below (P_UP); it never reads wsm's
-  layout and never names a workflow tool. A fact a workflow wants reported, it publishes as a dsm
-  record or an event.
-- **The window** starts where the entry's last report ended: its `window_to_at` and
-  `window_to_commits` (each repo's commit), so there is no gap and no overlap.
-- **The narrative is a contract**: `ANFS_RSM_NARRATIVE` (a command line; the prompt on stdin, the
-  body on stdout) with no default. rsm names no model or harness; with none set it writes the
-  counted sections itself. A stack package that has an agent provides the command.
-- **Validate**: `rsm definition validate` (report.md's front matter as rsm reads it, static,
-  `--staged` at pre-commit) and `rsm validate [report...]` (a written report's narrative against
-  its window's facts, gathered again: the store and its repos' history, no network); `rsm run`
-  checks each draft with the same rules (`_rs_output_findings`).
+- **A report is a record**, a document of kind `report` of the schema `anfs/report`
+  (`schemas/report/`): its fields flat, the window (`window_from_at`, `window_to_at`, each
+  repo's commit), the items, the counts, the findings and the scores, written through dsm (`dsm
+  doc create --kind report`), never a store's files.
+- **The facts are dsm's**, gathered with no AI (`packages/dsm` `facts/`): `dsm fact list`
+  (the claims of the store, the evidence of its repos, their reconcile, the report's draft front
+  matter, heading and appendix) and `dsm fact reconcile` (the findings and counted scores alone;
+  exit 1 on a finding `--fail-on` counts). The window of an entry starts where its last report
+  ended (no gap, no overlap); `--release '<name> <version>'` reads a release record's window and
+  items. vrm's gate reads the facts' reconcile.
+- **The narrative is a skill's**: the report skills (`skills/{weekly-summary,digest,rollup,
+  release-notes}/`), each its reader, sections and voice in `SKILL.md`, its settings in
+  `skill.yml` (`schemas: [anfs/report]`, which psm adds to a space's store when the skill is
+  installed there). None names a role, a deliverable or a harness; opinionated ones belong in
+  other sources.
+- **The checks are core's**: `anfs report check <file> --facts <facts> --checks
+  trace,internals,percent` (`lib/anfs/checks.sh`), the narrative against its facts, exit 1 on a
+  finding.
+- **A routine runs them** (`routines/{weekly-summary,digest,rollup,release-notes}/`, agm's kind):
+  a `run:` step for the facts, the `skill:` step, a `run:` step for the checks. A space names
+  the routines it runs in its `agm.routines`, with its schedule, audience and inputs (`agm
+  routine list|show|run`, the agm skill). Every policy a report could have (its checks, a
+  finding's weight, the first window) is a setting of the skill or the routine, never a
+  constant (core's "Policy is configuration").
+- **The old shape**: a space.yml's `rsm:` block is retired: `wsm validate` warns, and `agm
+  routine migrate -n` prints its entries as `agm.routines` entries for the person's `wsm section
+  set`.
 
-## cxm: contexts
+## Contexts: dsm context and the context keeper
 
-cxm (packages/cxm, anfs-rcld0) keeps a space's context: what it is, what is active, what was
-decided lately, what it is made of. Its README has the commands, the record and the detectors.
+A space's context says what it is, what is active, what was decided lately and what it is made
+of (beret, 1z8u88k7lm, which retired cxm). The context-keeper skill has the commands and the record.
 
-- **The definition is the space's**: `space.yml`'s `cxm.context` (cxm's block): the schedule, the
-  window, the repos, the events, the composition, the reports, CONTEXT.md's length. A space with
-  none costs nothing.
-- **A record when the facts changed**: `context/<YYYY-MM-DD>THHMM-<space>.md` in the space's docs
-  store, a record of Quire's document type, its kind `context` (the one Quire's `generated`
-  capability says cxm writes): its fields Quire's, read through core's reflection library
-  (`lib/anfs/quire.sh`), checked by Quire's rules before dsm writes it (`cxm record validate`
-  after), its facts and their digest in the front matter, committed there. Every run is an event
-  (`context.gathered`, `changed`); git holds the history.
-- **CONTEXT.md beside space.yml**, in the space's source: replaced whole from the latest record,
-  short, written only when it differs, committed by `--commit` (commit.sh). People write
-  `AGENTS.md`, which points to it; cxm never edits `AGENTS.md`.
-- **One way**: cxm calls dsm's and rsm's commands (`rsm activity show --json`, `rsm list`), never
-  their internals; rsm never calls cxm. The judgement (a summary) is an agent's through agm, woken
-  by `context.gathered`, writing `cxm summary update`: cxm names no agent, harness or model.
-- **The schedule** is anfsd's to run: `cxm gather --due -a`, which decides what is due itself.
+- **The facts are dsm's**: `dsm context gather` writes a record of kind `context` (the schema
+  `anfs/context`) in the space's store only when the facts changed; `dsm context show --json`
+  reads the latest; `dsm context render` writes `CONTEXT.md` beside `space.yml` in the space's
+  source, whole, short, only when it differs. People write `AGENTS.md`, which points to it;
+  nothing edits `AGENTS.md`.
+- **The summary is a skill's**: the context keeper (`skills/context-keeper/`) writes the summary
+  at the top (`dsm context update --summary`) when the facts changed; dsm names no agent,
+  harness or model.
+- **A routine keeps it** (`routines/context/`: gather, the summary, render), named in the
+  space's `agm.routines`, its schedule its own. A space.yml's `cxm:` block is retired: `wsm
+  validate` warns.
 
 ## vrm: releases
 
@@ -1818,7 +1811,9 @@ remote's address. Its README has the commands and the fields.
   stopping it: `anfs source validate` on a detached worktree of the commit, removed after, each
   installed tool's `validate <noun> --at <commit> --repo <checkout>` for the kinds it holds
   (lib/anfs/git.sh's `anfs_git_kinds_at`), the hooks path from `anfs installation validate`; then
-  rsm's run of the notes' report over the window, a row a finding; `gate.waits` says what
+  the window's facts and their reconcile (`dsm fact list`), a row a finding, and the notes the
+  store holds for the window (the gate writes none: the person or the release-notes routine
+  does); `gate.waits` says what
   stops it; the person may go on past its findings, at a terminal or `-y`, and the record names
   the override and the findings), freeze (per part: ci, versions, pins, notes, tag, push,
   artifacts), record (a document of the store of Quire's kind `release`, `type: document, kind:
@@ -2727,7 +2722,7 @@ This repo (`anfs/kernel/`) contains:
   ratchet ("One tool keeps each kind")
 - `tests/calls.{sh,bats}` and `.calls-allow` — the calls ratchet ("A package calls what it
   declares")
-- `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `orient`, `releases`, `agm`, `cxm`, `dsm`, `hrm`, `dvm`): developed here, installed (linked, live) where someone asks for them, like any source's skill ("psm: skills")
+- `skills/` — the tools' own skills (`pcm-containers`, `pmm-images`, `anfs-interactions`, `anfs-tool`, `anfs-ui-page`, `orient`, `releases`, `agm`, `context-keeper`, `dsm`, `hrm`, `dvm`; the report skills `weekly-summary`, `digest`, `rollup`, `release-notes`): developed here, installed (linked, live) where someone asks for them, like any source's skill ("psm: skills")
 - `isos/isos.yml` — the ISOs the base images install from: the catalog entries their `image.yml`
   names by id, each with a pinned sha256 (`iso pull`)
 - `images/` — the base VM images (`debian-13`, `fedora-44`), each with its answer file,
@@ -3503,9 +3498,7 @@ The keys, which are the interface:
 | `pmm network list` | `network` (`<org>/<name>`; the plain name: made with `network create`, or the resource is gone), `status` (`active`, `inactive`, `missing`, `defined`, `shadowed`), `kind`, `subnet` (a bridged network: its bridge), `machines` (comma-separated) |
 | `psm skill list` (typed `psm list`) | `skill` (the address as recorded, canonical: `<source>/<name>`, `owner/repo`, `owner/repo:<name>`), `status` (`ok`, `partial`, `missing`, `replaced`, `moved`: its skill is elsewhere now, `psm apply` links it; `missing src`, `waiting`, `unknown`; with `--all` also null: a source's skill not installed, and `shadowed`), `how` (`link`, `npx`), `by` (`manual`, `stack:<org>/<stack>`, comma-separated), `name`, `path` (the skill's directory as last linked, or the npx repo), `asked` (a list: the addresses it was asked for by), `ref` (a link: the source's commit; npx: its version; null: unknown) (the last four `--json` only) |
 | `psm show <skill>` | `psm list`'s keys for one recorded skill (`by` and `asked` lists), then `links` (a list of objects: `path`, each place it is linked at, and `state`: `ok`, `missing`, `wrong`, `in the way`, `missing src`) and `skill_md` (its SKILL.md as written; null: none) |
-| `rsm list` | `id` (the store's), `name` (derived: its title and the day), `entry`, `findings_count`, `coverage`, then `title`, `report_definition` (`<source>/<name>`), `space_id`, `store_id`, `audience`, `window_from_at`, `window_to_at`, `blocking_count`, `minor_count`, `claim_accuracy`, `docs_accuracy`, `misses_count`, `item_ids` (a list), `path`, `url`, `version` (its view's rows, `dsm record list --view rsm`) |
-| `rsm definition list` | `definition` (`<org>/<name>`), `audience`, `description` (the front matter's; null: none), `path` (the definition's directory), `shadowed` (a boolean: a higher-priority source has the name) (the last two `--json` only) |
-| `vrm list` | `release` (`<org>/<name>`), `version` (`release.yml`'s), `parts` (a list: the parts' names, in order), `path` (its `release.yml`), `shadowed` (as `rsm definition list`'s) (the last two `--json` only) |
+| `vrm list` | `release` (`<org>/<name>`), `version` (`release.yml`'s), `parts` (a list: the parts' names, in order), `path` (its `release.yml`), `shadowed` (a boolean: a higher-priority source has the name) (the last two `--json` only) |
 | `wsm space list` (typed `wsm list`) | `space` (the id: `lgat`, `lgat/tech/web`), `state` (`ok`, `not installed`, `incomplete`, `stale`, `invalid`, `not in the source`: wsm ls's STATE), `harness` (the `coordinator` lease's holder's kind, live, expired or dead; null: none), `lease_summary` and `next_summary` (the LEASE and NEXT cells), `status` (`ok`, `partial`, `not in the source`, `invalid`: space.yml refused (a key of the old shape or a dropped one, `links:` among them), the note its first error; null: not installed), `dir` (null: not installed), `note` (`2 missing, 1 leftover`: the counts of `missing`, `wrong`, `in the way` and `leftover`, then `coordinator outdated`; then `no id`, `invalid id`, `duplicate id (also <space>)`), `missing`, `wrong`, `in_the_way`, `leftover` (counts, `--json` only), `id` (the space's `id:`; null: none), `coordinator` (the policy `wsm install` recorded against space.yml's: `ok`, `outdated`; null: no id), `coordinator_kind` and `coordinator_holder` (the live holder of the `coordinator` lease: its kind, and `{kind, session, pid}`; null: free, expired or dead), `lease` (`{state, last, kind}`: `live`, `expired` or `dead`, its last renewal, its holder's kind; null: never held or free), `next` (the commands that fix the row, `; `-separated; null: none) and `reason` (theirs, `; `-separated); `wsm list <id> --json` adds `files` (`[{file, status}]`), `links` (`[{dest, src, status}]`: `ok`, `missing`, `missing src`, `wrong`, `in the way`, `invalid`), `containers` and `machines` (the names as written); every row has `file` (its space.yml; `""` vanished), `parent` (the nearest space above it; null at a root), `stamp` (its space.yml's git blob hash: a reader caches on it; null vanished), `sources` (the sources it works on, its `source:` entries, by path: `{source, name, dir, status}`, `dir` the source's clone, `status` the link's; `{}` none: how agm's guard finds them) and `sections` (what other tools read of its space.yml: every block but wsm's, by package, as written, documents merged: `psm`, `dsm` (`stores`, `notices`), `pcm`, `pmm`, `agm` (`coordinator`, `routes`, `hooks`, `mcp`), `anfsd` (`approvals`, `access`, `routes`, `post_merge`, `dispatcher`), `rsm`, `cxm`, `hrm` and any other block, each absent when the file has none; `{}` none: a tool reads `.sections.<its package>`, never the file, anfs-860hm, anfs-98gdy); `wsm show --json` has `parent`, `stamp` and `sections` too |
 | `wsm space show <space>` (typed `wsm show`) | `wsm list <id> --json`'s keys for one space (`space`, `state`, `status`, `dir`, `note`, `id`, `coordinator`, `next`, `reason`, `parent`, `stamp`, `sections`; not a prefix: `files`, `links`), then `skills` (`wsm skill list`'s rows for it: `skill`, `status`, `repo`, `name`), `repos` (`wsm repo list`'s: `repository`, `status`, `url`, `ahead`, `path`, `dir`, `name`; wsm 0.23.0: no `roles` or `policy`, the other tools' keys), `merged` (its policy, `coordinator` (`agm.coordinator`) and `anfs` (`wsm.anfs`), merged: lib/anfs/layers.sh's object: `values`, `provenance` (each value's path: its layer, `default` (wsm's), `machine` (`ANFS_WSM_ANFS`) or `space` (space.yml)), `layers` (`name`, `label`, `file`)), `settings` (its settings, `wsm:`, merged down the spaces the same way: each value's layer `default` (wsm's), `machine` (`ANFS_WSM_ON_ENTER`), a space's id, or `override` (`ANFS_WSM_ON_ENTER_OVERRIDE`)), `recorded` (an installed space's coordinator policy as `wsm install` recorded it, against that policy: `what` (`coordinator`, `anfs`), `recorded` (null: nothing), `wanted` (what the policy asks now; differing: `coordinator outdated`)) and `space_yml` (its space.yml as written); anfs-ui's space page reads it |
 | `wsm skill list` | `skill` (`<space id>/<name>`; `<space id>/*` for a whole remote repo), `status` (`ok`, `partial`, `missing`, `waiting`: no agent yet, `*`; a linked one `replaced`, `missing src`; null: the space is not installed), `repo` (as the CLI is given it: a path resolved; a linked skill's address), `space`, `name` (the last three `--json` only) |
@@ -4569,7 +4562,7 @@ key (Layering).
   `lib/anfs/policies`), by event (`start`, `idle`, `waiting`,
   `before-edit`, `stop`), each a map of actions (`read`, `run`, `deliver`, `notify`, `guard`) and
   a `limit`, or `off`. Five layers, through lib/anfs/layers.sh: the machine's defaults (agm's
-  shipped `~/.config/anfs/tools/agm/hooks.yml`, the package root's when the home has none, `anfs_conf_file`: start reads `agm guard show`, CONTEXT.md and `cxm show --json`; then
+  shipped `~/.config/anfs/tools/agm/hooks.yml`, the package root's when the home has none, `anfs_conf_file`: start reads `agm guard show`, CONTEXT.md and `dsm context show --json`; then
   `hooks.local.yml`), the organisation, each ancestor, the space, the machine's overrides
   (`hooks.override.yml`; `ANFS_AGM_HOOKS=off`, `ANFS_AGM_HOOKS_OFF`, `ANFS_AGM_GUARD_LEVEL`). One runner, `agm
   hook run <event> [--space S | --dir D] [--json] [-- path]` (read grant): `run` and `read`'s

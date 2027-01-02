@@ -528,7 +528,7 @@ A message asking a space's coordinator to fix a bug, sent with `agm message send
 ### report
 
 What a space did over a time, checked against its repositories: a record of its document store,
-with an id of its own, written by rsm from a report definition.
+with an id of its own, written by an agent from the facts dsm gathers and checked against them.
 
 - Avoid: report output
 - See: [Get reports of what your space did](../guides/reports.md)

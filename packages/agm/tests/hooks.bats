@@ -233,12 +233,12 @@ STUB
   [[ "$output" != *$'h1/acme\thooks\twarn\tunsupported: start'* ]]
 }
 
-@test "the shipped defaults: start reads the anfs skill's pointer (psm pointer show), the space's guard (agm guard show) and context (CONTEXT.md, cxm show) under every space" {
+@test "the shipped defaults: start reads the anfs skill's pointer (psm pointer show), the space's guard (agm guard show) and context (CONTEXT.md, dsm context show) under every space" {
   acme
   ln -s "$PKG/home/.config/anfs/tools/agm/hooks.yml" "$HOME/.config/anfs/tools/agm/hooks.yml"
-  printf '#!/usr/bin/env bash\ncase "$1" in __grant) printf "read\\0show\\0" ;; show) echo "{\\"facts\\":1}" ;; esac\n' > "$T/bin/cxm"
+  printf '#!/usr/bin/env bash\ncase "$1" in __grant) printf "read\\0show\\0" ;; context) echo "{\\"facts\\":1}" ;; esac\n' > "$T/bin/dsm"
   printf '#!/usr/bin/env bash\ncase "$1" in __grant) printf "read\\0show\\0" ;; pointer) echo "Load the anfs skill." ;; esac\n' > "$T/bin/psm"
-  chmod +x "$T/bin/cxm" "$T/bin/psm"
+  chmod +x "$T/bin/dsm" "$T/bin/psm"
   printf '# the context of acme\n' > "$S/acme/CONTEXT.md"
   space other ''
   fixtures

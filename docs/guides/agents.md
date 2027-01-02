@@ -7,12 +7,12 @@ that with a space's lifecycle hooks, declared in its `space.yml`.
 
 **At the end:**
 
-- Every agent session in the space starts with the space's context: cxm's `CONTEXT.md`, and what
-  `cxm show` says.
+- Every agent session in the space starts with the space's context: its `CONTEXT.md`, and what
+  `dsm context show` says (kept current by the space's context routine, `anfs/context`).
 - An agent's edit on a main branch of the space's repositories is stopped (or warned about), so
   the work happens on a branch.
 
-Reports of what got done are rsm's: [Get reports of what your space did](reports.md).
+Reports of what got done: [Get reports of what your space did](reports.md).
 
 **What you need first:**
 
@@ -23,7 +23,7 @@ The full reference is `agm help hooks` and `agm help guard`.
 
 ```mermaid
 flowchart LR
-  SP["space.yml<br/>agm.hooks"] -->|"start: read"| CTX["CONTEXT.md, cxm show"]
+  SP["space.yml<br/>agm.hooks"] -->|"start: read"| CTX["CONTEXT.md, dsm context show"]
   SP -->|"before-edit: guard"| CODE
   subgraph CODE["guarded repos"]
     C1["app"]

@@ -154,7 +154,7 @@ flowchart TB
     anfsd["anfsd: dispatch, approvals, landing"]
     dsm["dsm: the document store"]
     wim["wim: items, units"]
-    psm["psm, cxm, rsm, hrm, vrm"]
+    psm["psm, hrm, vrm"]
     nats["the bus<br/>NATS JetStream"]
   end
 

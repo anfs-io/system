@@ -43,7 +43,7 @@ Before writing a tool, a script, a package, a container, an image, infrastructur
 skill, look for what exists:
 
 1. `anfs catalog list [kind]` and `anfs catalog show <org>/<name>`: packages, containers,
-   images, machines, stacks, skills, blueprints, report definitions of every source.
+   images, machines, stacks, skills, routines, blueprints of every source.
 2. The kind's own tool: `ppm list --all`, `pcm ls`, `pmm image list`, `pim list` (the blueprint
    library: DNS, a site, a tailnet, Google Workspace...), `psm ls --all`.
 3. Whether it was planned or decided: `dsm search <words>` and `wim list --up` (the stores of
@@ -61,7 +61,7 @@ organisation's tool should do is that conversation, not code.
 | A space you have not seen | dsm, wim | orient |
 | Work items, plans, units, what is open | wim | wim |
 | Findings, documents, questions for the person, notices | dsm | dsm |
-| A space's context | cxm | cxm |
+| A space's context: CONTEXT.md, its facts and summary | dsm context | context-keeper |
 | A space's `space.yml`, its blocks, a new space | wsm | wsm-spaces |
 | Software or config on the host; a stack | ppm, stm | ppm-packages |
 | A service (podman compose) | pcm | pcm-containers |
@@ -69,7 +69,7 @@ organisation's tool should do is that conversation, not code.
 | Cloud and SaaS infrastructure | pim | pim-blueprints |
 | Secrets: how a tool gets one | vsm | vsm |
 | People and a space's seats | hrm | hrm |
-| Reports: definitions, entries, facts | rsm | rsm-reports |
+| Reports: the facts, the report skills, their routines | dsm fact, agm routine | dsm (references/reports.md) |
 | A release | vrm | releases |
 | Hosts and devices | dvm | dvm |
 | Agent sessions, jobs, the guard, messages, hooks | agm | agm |

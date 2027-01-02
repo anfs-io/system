@@ -1,6 +1,6 @@
 ---
 name: releases
-description: "How to write and run a release with vrm. A release resource is releases/<name>/release.yml in a source, listing its parts (repos) in order, where each releases to and what it pins, the notes and the gate. A release runs cut, gate, freeze and record; versions are set at the freeze only, never on a push. Use when asked to define a release, cut, gate, freeze or record one, resume a stopped freeze, or see what a release would do (vrm cut -n); not for writing the notes' report definition (rsm)."
+description: "How to write and run a release with vrm. A release resource is releases/<name>/release.yml in a source, listing its parts (repos) in order, where each releases to and what it pins, the notes and the gate. A release runs cut, gate, freeze and record; versions are set at the freeze only, never on a push. Use when asked to define a release, cut, gate, freeze or record one, resume a stopped freeze, or see what a release would do (vrm cut -n); not for writing the notes themselves (the release-notes skill)."
 ---
 
 # Releases: vrm
@@ -39,6 +39,10 @@ When you write one:
 - Notes published in a public repo hold only items tagged `public` (`notes.items: public`, the
   default: the gate stops on any other, naming it); `items: all` only for a store whose every
   title may be read there. Leave `notes.publish` out to keep the notes in the store.
+- The gate writes no notes: it names the report of `notes.report`'s entry the store holds for
+  the window, and freeze publishes it. Write them before the gate with the `release-notes` skill
+  (`dsm fact list --entry release-notes --since <the cut's start> --until <its end>`), or after
+  the record with `agm routine run release-notes --input release='<name> <version>'`.
 - A repo's own checks (tests, lint) are its part's `check:`; `ci: required` when a release must
   never go out without a CI run at its commit.
 - The release.yml may live outside its parts' repos: freeze sets its `version:` there and commits
@@ -49,7 +53,7 @@ When you write one:
 ```bash
 vrm cut <release> -n        # the window and every step freeze would take; touches nothing
 vrm cut <release>           # starts it (--version X.Y.Z; -f replaces one not yet frozen)
-vrm gate <release>          # the family on each part at the cut, then rsm's reconcile; a fail stops here
+vrm gate <release>          # the family on each part at the cut, then the facts' reconcile (dsm fact list); a fail stops here
 vrm gate <release> -n --json  # its rows, one table (THING RULE STATUS DETAIL); writes nothing
 vrm freeze <release>        # per part: versions, pins, notes, tag, push, artifacts
 vrm status <release>        # every step so far and its outcome

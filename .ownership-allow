@@ -10,4 +10,4 @@ containers/ui/container.yml:nats:state anfs-72pd1 # its allow_mounts for them, m
 packages/dsm/home/.local/lib/anfs/tools/dsm/format/notice.sh:wim:items anfs-rp3dk # a notice's own state: (its lint message), not an item's field
 packages/wsm/home/.local/bin/wsm:wsm:handout anfs-860hm # wsm ls --json's file (space.yml): goes once its callers no longer read or watch it (Q10)
 packages/hrm/home/.local/bin/hrm:hrm:handout anfs-860hm # seat list's file is the space's space.yml (wsm's): goes with wsm's file (Q10)
-packages/dsm/home/.local/bin/dsm:dsm:handout anfs-860hm # store list's and show's file is the store's space's space.yml (wsm's; rsm reads it): goes with wsm's file (Q10)
+packages/dsm/home/.local/bin/dsm:dsm:handout anfs-860hm # store list's and show's file is the store's space's space.yml (wsm's): goes with wsm's file (Q10)

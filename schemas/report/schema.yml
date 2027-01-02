@@ -1,9 +1,10 @@
-# The report: what rsm writes of a space (schemas/README.md; caddy Q21: the pattern a generated
+# The report: what a report skill writes of a space through dsm, its facts dsm fact list's
+# (schemas/README.md; caddy Q21: the pattern a generated
 # kind follows, a schema of its own built on the document). The skill that writes it names it
 # (skill.yml schemas:, beret Q8).
 name: report
 version: 1.0.0
-description: A report of a space, written by rsm from its records and repositories.
+description: A report of a space, written by a report skill from the facts dsm gathers of its records and repositories.
 depends: [anfs/document]
 kinds: [report]
 # The ui's generic pages (beret Q11: display hints, data): its list's columns and facets, newest first
@@ -17,8 +18,8 @@ ui:
 capabilities:
   generated:
     kinds: [report]
-    by: {report: rsm}
-# Its records as the store keeps them (beret Q1): the same as rsm's package.yml meta.kinds until
+    by: {report: dsm}
+# Its records as the store keeps them (beret Q1): the same as the reports kind's declaration until
 # the fold (beret stage 3); dsm schema validate holds them equal
 store:
   reports:

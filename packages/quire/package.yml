@@ -5,8 +5,8 @@ categories: [ai]
 # Quire written down (QUIRE.md): what an item, a report and their fields mean, whichever tool shows
 # them and whichever document store keeps them. Data and its specification, no library (core AGENTS.md,
 # "The document layers"); one read command, quire show, on core's cli.sh. core: its
-# libraries; no other tool's. wim, rsm and dsm depend on it (the tools that read Quire for items,
-# units, reports and documents, through core's lib/anfs/quire.sh).
+# libraries; no other tool's. wim, vrm and dsm depend on it (the tools that read Quire for items,
+# units, releases and documents, through core's lib/anfs/quire.sh).
 depends:
   - core
 # ~/.local/share/anfs/tools/quire is one link: the document types' data (<type>.schema.yml,

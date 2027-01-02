@@ -67,8 +67,8 @@ front matter.
 - **[lint: type]** a `.md` file of `records/` (not an attachment) is a record: Quire's `item` or
   `document` (`type:` in its front matter, `kind:` a document's), its front matter opening and
   closing (`---` ... `---`) **[lint: frontmatter]**. Which tool keeps it is its type and kind, the
-  kinds register's `quire:` (wim: `{type: item}` and `{type: document, kind: unit}`; rsm:
-  `{type: document, kind: report}`), never its directory.
+  kinds register's `quire:` (wim: `{type: item}` and `{type: document, kind: unit}`; the
+  reports: `{type: document, kind: report}`), never its directory.
 - **[lint: id]** a record's file is `<id>-<slug>.md`: its id (the store engine's, 10 of `0-9a-z`
   with a digit and a letter, 2.4; an item's, its store's prefix and the engine's), then lowercase
   words; an ADR's number is in its slug (`<id>-0009-<slug>.md`, cited "ADR 0009").
@@ -240,7 +240,7 @@ reused, and the only thing a reference stores (front matter's `unit_id`, `epic_i
 - **One definition** (anfs-akuyt): the grammar is the store engine's, given out by `dsm store show
   --json` and `dsm index --json` as `id_pattern` (`^(([a-z][a-z0-9]{0,8}|[a-z][a-z0-9]{10,11})-[0-9a-z]{4,8}|[0-9a-z]{10})$`:
   a new id, or one given before; a prefix of ten is never one, so a file's stem reads one way); a tool
-  that reads ids reads it there (wim and rsm do, anfs-89xei), never a copy. It is one of the
+  that reads ids reads it there (wim and dsm's facts do, anfs-89xei), never a copy. It is one of the
   store's **rules** (`rules` in `dsm store list|show --json` and `dsm index --json`; `dsm help
   stores`): with it the name's grammar (`name_pattern`) and each record kind's place, the template
   a record's file is (`items/{id}-{slug}.md`), and the pattern its paths match (`match`), with a
@@ -538,7 +538,7 @@ attachment's directory, or in the directory beside a document of the same name (
 | snapshot | `review` | an assessment of something of ours: a review, an audit, a critique | `<id>-<slug>.review.md` (`.critique.md`, `.audit-<x>.md`); `<unit>.review-<topic>-<date>.md` | **attached** |
 | snapshot | `findings` | what a piece of work turned up: residue, a bug hunt's results | `<id>-<slug>.findings.md` (`.inventory.md`, `.residue.md`) | attached |
 | record | `release` | a release's record: its window, its gate, every step's outcome (vrm's: anfs/vrm, written through `dsm doc create --from`; Quire 3's `type: document, kind: release`, read as its kind) | `releases/` | standalone, generated |
-| record | `context` | a space's context: the facts of its window and their digest, its summary (cxm's: anfs/cxm, written through `dsm doc create --from`; Quire 3's `type: document, kind: context`, read as its kind) | `context/` | standalone, generated |
+| record | `context` | a space's context: the facts of its window and their digest, its summary (`dsm context gather`'s: the schema anfs/context; `type: document, kind: context`, read as its kind) | `context/` | standalone, generated |
 | record | `log` | what happened, newest first (2.5) | `.log.md`, `-log.md` | attached; no front matter (OKF) |
 | record | `transcript` | raw evidence (sessions, interviews) | an attachment directory | attached; untyped files inside |
 | loose | `note` | a working note, a legacy proposal or plan, anything not yet one of the above | `notes/` | standalone |
@@ -575,7 +575,7 @@ attachment's directory, or in the directory beside a document of the same name (
 | `generated`, `verified`, `tags` | any | 2.1 |
 | `x-<name>` | any | the project's own, never checked (OKF's extension prefix; OKF v0.3 SHOULDs `x-<producer>-<name>`, which is one of these: a key shared with other tools SHOULD name its producer, `x-anfs-<name>`) |
 | a release's own | release | Quire's kind release's, written by vrm (its version, tag, window, parts, gate, artifacts, steps), never checked here: [lint: field] leaves a release's keys alone (`vrm validate` checks them by Quire's rules) |
-| a context's own | context | Quire's kind context's, written by cxm (its space, store, window, digest, summary, facts), never checked here: [lint: field] leaves a context's keys alone (`cxm record validate` checks them by Quire's rules) |
+| a context's own | context | anfs/context's, written by `dsm context gather` (its space, store, window, digest, summary, facts), never checked here: [lint: field] leaves a context's keys alone (the schema's rules check them) |
 
 **Relations are written on one side and derived on the other**, as `blocked_by_ids` and `blocks`. A
 document writes `unit_id`, `item_ids`, `decision_ids` and `superseded_ids`; dsm derives for every unit and item its
@@ -603,7 +603,7 @@ matter is what dsm and the ui read. There is no single `docs/` directory.
 | glossary | living | edited in place the moment a term is settled, in the commit of the item that settled it (its trailer), so `git log` is the history of the words |
 | research, review, findings | none of their own: written once, dated, then read-only | a correction is a log entry on the item, or a second dated review |
 | release | generated, never edited | |
-| context | generated; written again only for its summary (cxm summary update) | |
+| context | generated; written again only for its summary (`dsm context update --summary`) | |
 | log | appended, newest first | |
 | note | free | |
 
