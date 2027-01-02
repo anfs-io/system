@@ -58,7 +58,7 @@ SH
   # the agent step: its prompt kept, a record's JSON its last line
   cat > "$T/skill.sh" <<SH
 #!/bin/sh
-cat > "$T/prompt"; pwd > "$T/skill-pwd"
+cat > "$T/prompt"; pwd -P > "$T/skill-pwd"
 echo "wrote it"
 mkdir -p docs/records; printf -- '---\\nid: r0001\\n---\\n# Week\\n' > docs/records/r0001-week.md
 echo '{"result":{"path":"docs/records/r0001-week.md","kind":"report"}}'
@@ -194,6 +194,16 @@ YML
   [[ "$output" == *"Runs: none"* ]]
   run agm routine show week --json
   [ "$(echo "$output" | jq -r '.on.schedule + " " + .audience + " " + .inputs.who.default')" = "weekly fri 17:00 team ops" ]
+}
+
+@test "routines: the space of the current directory when wsm gives its directory through a link (a TMPDIR under /var)" {
+  ln -s "$SP" "$T/via"
+  SP="$T/via" spaces '[{"routine":"acme/week"}]'
+  cd "$T/spaces/web"
+  run agm routine show week
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"Space: acme/web"* ]]
 }
 
 @test "routines: run runs the steps in order in the space, gives the variables and the skill step's record, and records the run" {

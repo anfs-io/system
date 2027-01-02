@@ -171,8 +171,16 @@ _ar_space() {
   if [[ -n "$want" ]]; then
     AR_SJSON=$(jq -c --arg s "$want" 'map(select(.space == $s or .id == $s)) | first // empty' <<< "$AR_SPACES")
   else
+    # both sides physical: a space's directory wsm gives may be reached through a link (a TMPDIR
+    # under /var, a source's link), the current one's pwd -P never is
+    local d real="{}"
     pwd=$(pwd -P)
-    AR_SJSON=$(jq -c --arg p "$pwd" 'map(select(.dir as $d | $p == $d or ($p | startswith($d + "/")))) | sort_by(.dir | length) | last // empty' <<< "$AR_SPACES")
+    while IFS= read -r d; do
+      [[ -n "$d" && -d "$d" ]] || continue
+      real=$(jq -c --arg d "$d" --arg r "$(cd -P -- "$d" && pwd -P)" '. + {($d): $r}' <<< "$real")
+    done < <(jq -r '.[].dir // empty' <<< "$AR_SPACES")
+    AR_SJSON=$(jq -c --arg p "$pwd" --argjson real "$real" 'map(select(($real[.dir] // .dir) as $d | $p == $d or ($p | startswith($d + "/"))))
+      | sort_by(.dir | length) | last // empty' <<< "$AR_SPACES")
   fi
   [[ -n "$AR_SJSON" ]] || return 1
   AR_SPACE=$(jq -r .space <<< "$AR_SJSON") AR_SDIR=$(jq -r .dir <<< "$AR_SJSON")
