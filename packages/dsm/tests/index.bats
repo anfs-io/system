@@ -260,7 +260,7 @@ setup() {
   sed -i.bak 's/^state: draft/state: ready/' records/acme-p0p0-pear.md && rm -f records/*.bak
   at 2026-12-03T11:00:00+08:00 commit_docs ready
   # the migration: the format moved, every key renamed, a value reshaped: no change recorded
-  file docs/store.yml "id: acme2store\nprefix: acme\nformat: \"3.1\"\n"
+  file docs/store.yml "id: acme2store\nprefix: acme\nformat: \"4\"\n"
   item acme-p0p0-pear "id: acme-p0p0\ntitle: \"Pear: one\"\nkind: idea\nstate: ready\nunit_id: alpha\nblocked_by_ids: [acme-k3q7]\ncreated_at: \"2026-12-02T14:00:00+08:00\"\n"
   at 2026-12-04T08:00:00+08:00 commit_docs migrate
   # a rename of its file: none either

@@ -56,7 +56,7 @@ _cn_any_notices() {
   local i
   for i in "${!P_NAME[@]}"; do
     [[ "${P_STATUS[$i]}" == ok ]] || continue
-    ! compgen -G "${P_SCANON[$i]}/$DSM_RECORDS_DIR/*.yml" >/dev/null || return 0
+    ! _fmt_has_notices "${P_SCANON[$i]}" || return 0
   done
   return 1
 }

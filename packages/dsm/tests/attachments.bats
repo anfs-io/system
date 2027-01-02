@@ -16,7 +16,7 @@ setup() {
   dsm_setup
   git init -q -b main "$HOME/docs"
   file docs/README.md "# Docs\n"
-  file docs/store.yml "format: \"3.1\"\n"
+  file docs/store.yml "format: \"4\"\n"
   file docs/records/acme-k3q7-build-the-one.md "---\ntype: item\nid: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\n---\n\n# One\n"
   file docs/records/acme-k3q7-build-the-one.research.md "---\ntype: document\nkind: research\n---\n\n# Research\n\n![flow](acme-k3q7-build-the-one.research/flow.png)\n"
   png docs/records/acme-k3q7-build-the-one.research/flow.png

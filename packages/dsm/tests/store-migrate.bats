@@ -27,10 +27,13 @@ setup() {
   rm -f "$HOME/.cache/anfs/tools/dsm/stores.tsv"
 }
 
-@test "not migrated: validate says so (an error); store list marks it" {
+@test "not migrated: validate says so (an error, naming its next migration); store list marks it" {
   run dsm validate
   [ "$status" -eq 1 ]
-  [[ "$output" == *".anfs/store.yml"*"migrate"*"fail"*"not migrated"*"store.yml"*"dsm migrate --to 4"* ]]
+  [[ "$output" == *".anfs/store.yml"*"migrate"*"fail"*"format 3.1"*"dsm migrate --to 3.2 --commit"* ]]
+  sed -i.bak 's/"3.1"/"3.2"/' .anfs/store.yml && rm .anfs/store.yml.bak
+  run dsm validate
+  [[ "$output" == *".anfs/store.yml"*"migrate"*"fail"*"format 3.2"*"dsm migrate --to 4"* ]]
   run dsm store list --json
   [ "$(jf "$output" '.[0].deprecated | index("unmigrated") != null')" = true ]
 }

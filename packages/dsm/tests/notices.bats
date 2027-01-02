@@ -22,7 +22,7 @@ store() {
   repo "$d"
   file "$d/store.yml" "id: $id\nprefix: $p\n"
   file "$d/README.md" "# $s\n"
-  printf 'format: "3.1"\n' >> "$d/store.yml"
+  printf 'format: "4"\n' >> "$d/store.yml"
   mkdir -p "$HOME/$d/records"
   while [[ $# -ge 2 ]]; do file "$d/$1" "$2"; shift 2; done
   git -C "$HOME/$d" add -A && git -C "$HOME/$d" commit -q -m docs

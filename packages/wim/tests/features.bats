@@ -99,7 +99,7 @@ setup() {
   grep -q '^tags: \[area/records\]$' "$f"
   grep -Eq '^name: [a-z]+$' "$f"
   grep -q '^lists$' "$f"
-  grep -qF "| P2 | Filters, sort \\| search | lists | [$id](../$f) | partitia |" records/crm.md
+  grep -qF "| P2 | Filters, sort \\| search | lists | [$id](${f##*/}) | partitia |" records/crm.md
   [ "$(git log -1 --format=%s)" = "$id: new plan from crm#filters-sort-search" ]
   # its Spec the row's What, then the plan's sections (Quire's), its log
   grep -q '^## Plan$' "$f"

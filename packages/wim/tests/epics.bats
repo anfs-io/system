@@ -6,7 +6,7 @@
 # column; wim show of an epic (its items) and of an item (its epic). A store's quire.yml
 # validates: (presence, inclusion, format, length; if:/unless: a category), applied by create,
 # update and validate; a field Quire's schema lacks refused, naming it.
-# The fixture: project acme, its source ~/docs (format 3.1), Quire's own states; an epic (acme-e001,
+# The fixture: project acme, its source ~/docs (format 4), Quire's own states; an epic (acme-e001,
 # summit), a child epic (acme-e002, ridge), two tasks (acme-t001 open, acme-t002 done).
 # Run: bats packages/wim/tests/epics.bats </dev/null
 
@@ -21,7 +21,7 @@ setup() {
   export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   repo code
   git init -q -b main "$HOME/docs"
-  file docs/store.yml 'prefix: acme\nformat: "3.1"\n'
+  file docs/store.yml 'prefix: acme\nformat: "4"\n'
   file docs/records/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-e001-launch "id: acme-e001\ntitle: Launch\nkind: epic\nstate: draft\nname: summit\ncreated_at: \"2026-12-01T09:00:00+00:00\"\n" "# Launch\n"
   item acme-e002-beta "id: acme-e002\ntitle: Beta\nkind: epic\nstate: draft\nname: ridge\nparent_id: acme-e001\ncreated_at: \"2026-12-01T10:00:00+00:00\"\n" "# Beta\n"

@@ -574,8 +574,9 @@ _doc_lint() {
         _lint "$p" 1 doc-type warning "kind: $t, and its part name says $place"
       fi
       # every record, item or document, is in records/ (FORMAT.md 1; spigot): a document of Quire's
-      # elsewhere fails, but the store's glossary (GLOSSARY.md), its roadmaps and deliverable
-      if [[ "$p" != "$DSM_RECORDS_DIR"/* && -z "${D_OLD[$p]}" ]] && ! _rec_old_layout; then
+      # elsewhere fails, but the store's glossary (GLOSSARY.md), its roadmaps and deliverable, and
+      # the old migration's record at the root (MIGRATION.md, chorus's: the ids' checks read it)
+      if [[ "$p" != "$DSM_RECORDS_DIR"/* && "$p" != MIGRATION.md && -z "${D_OLD[$p]}" ]] && ! _rec_old_layout; then
         case "$t" in
           glossary|roadmap|deliverable) [[ "$p" != */* ]] || _lint "$p" 1 doc-type error "kind: $t: it is at the store's root" ;;
           *) _lint "$p" 1 doc-type error "type: document outside $DSM_RECORDS_DIR/: every record, item or document, is $DSM_RECORDS_DIR/<id>-<slug>.md (dsm migrate --to 4 moves a store's)" ;;
@@ -652,6 +653,8 @@ _doc_lint() {
     [[ "$p" == */* ]] || continue
     case "$rel" in "$DSM_RECORDS_DIR")
       case "${p##*/}" in README.md|readme.md|index.md) continue ;; esac
+      # a record's attachment (<id>-<slug>.<part>.md), a part of no type dsm knows: kept as written
+      if [[ "${p##*/}" =~ ^($FMT_ID_PAT)[-.].*\..*\.md$ && -n "${_REC_BYID[${BASH_REMATCH[1]}]:-}" ]]; then continue; fi
       _lint "$p" 1 untyped warning "no type: a document here opens with front matter, type: document and its kind" ;;
     esac
   done

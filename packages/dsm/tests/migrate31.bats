@@ -60,9 +60,12 @@ setup() {
   grep -qx '\*\*Blocked by:\*\* a note.s, not a record.s.' notes/old.md
   [ "$(git diff --name-only "$before..HEAD" | sort | paste -sd' ' -)" = ".anfs/store.yml items/acme-k3q7-build-the-one.md units/alpha.md" ]
   [ "$(yq -r '.format' .anfs/store.yml)" = 3.1 ]
-  # then every command reads it, by the new names
+  # then validate reads it, by the new names; every other reader refuses it, naming the next
+  # migration (dsm reads format 4 alone)
   old_validate
-  [ "$(dsm show acme-k3q7 --json | jq -r '.fields.blocked_by_ids | join(" ")')" = acme-x9z2 ]
+  [[ "$output" == *"dsm migrate --to 3.2"* ]]
+  run dsm show acme-k3q7
+  [ "$status" -eq 1 ] && [[ "$output" == *"dsm migrate --to 3.2"* ]]
 }
 
 @test "migrate --to 3.1: -n writes nothing; a second run does nothing" {

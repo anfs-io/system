@@ -15,7 +15,7 @@
 #
 # Needs dsm.sh's functions (_read_docs, _val, _stores_load, _locate, ...). The bash floor.
 
-FMT_VERSION=3.1
+FMT_VERSION=4
 # Ids (FORMAT.md 2.4): random characters of lowercase base36, DSM_ID_LEN of them, no prefix
 FMT_ALPHABET=0123456789abcdefghijklmnopqrstuvwxyz
 # (the grammar dsm.sh's: DSM_ID_PAT)
@@ -79,11 +79,19 @@ _fmt_address() {
   ADDR_SPACE="$sp" ADDR_TYPE="$ty" ADDR_NAME="$nm" ADDR_PI="$REPLY"
 }
 
+# 0 when <dir>'s records/ holds a notice (records/<id>.yml; a record's questions, <id>.qa.yml,
+# are not one)
+_fmt_has_notices() {
+  local f
+  for f in "$1/$DSM_RECORDS_DIR"/*.yml; do [[ ! -f "$f" || "$f" == *.qa.yml ]] || return 0; done
+  return 1
+}
+
 # 0 when the source is a register only (anfs-4ysxi): the store finder found it as one, or it has
 # store.yml and notices (records/<id>.yml) and no record file (records/*.md)
 _fmt_register_only() {
   if [[ -n "${FMT_PI:-}" ]]; then [[ "${P_STYPE[$FMT_PI]:-}" == register ]]; return; fi
-  [[ -f "$FMT_SRC/$DSM_STORE_FILE" ]] && compgen -G "$FMT_SRC/$DSM_RECORDS_DIR/*.yml" >/dev/null &&
+  [[ -f "$FMT_SRC/$DSM_STORE_FILE" ]] && _fmt_has_notices "$FMT_SRC" &&
     ! compgen -G "$FMT_SRC/$DSM_RECORDS_DIR/*.md" >/dev/null
 }
 
@@ -111,17 +119,28 @@ _fmt_at_least() {
   (( 10#$am > 10#$bm || (10#$am == 10#$bm && 10#$an >= 10#$bn) ))
 }
 
-# A store that declares a format before 3.1 refused: its front matter has the names of before
-# (FORMAT.md 11), and dsm reads only format 3.1's, never both: at 3, dsm migrate --to 3.1 first;
-# below 3, no dsm reads it (the move to 3 is gone, anfs-89xei: every store made it)
+# A store that declares a format before the one dsm reads refused (FORMAT.md 11): dsm reads only
+# format 4, never an older one beside it; its next migration named (_fmt_next_migration); below 3,
+# no dsm reads it (the move to 3 is gone, anfs-89xei: every store made it)
 _fmt_require_3() {
   _doc_declared
   [[ -n "$FMT_DECLARED" ]] || return 0
   _fmt_at_least "$FMT_DECLARED" "$FMT_VERSION" && return 0
   _fmt_at_least "$FMT_DECLARED" 3 ||
     anfs_fail 1 "$(anfs_display "$FMT_SRC") is format $FMT_DECLARED: dsm reads format $FMT_VERSION, and no dsm since anfs-89xei moves a store below 3 (FORMAT.md 11)"
-  anfs_fail_next 1 "dsm migrate --to 3.1 $(anfs_display "$FMT_SRC") --commit" \
-    "$(anfs_display "$FMT_SRC") is format $FMT_DECLARED: dsm reads format $FMT_VERSION (its front matter's names and markers, FORMAT.md 11): migrate it first"
+  _fmt_next_migration "$FMT_DECLARED"
+  anfs_fail_next 1 "dsm migrate --to $REPLY $(anfs_display "$FMT_SRC")" \
+    "$(anfs_display "$FMT_SRC") is format $FMT_DECLARED: dsm reads format $FMT_VERSION (FORMAT.md 11): migrate it first"
+}
+
+# The migration that moves a store of format <version> on, into REPLY: 3 to 3.1, 3.1 to 3.2,
+# 3.2 to 4 (FORMAT.md 11)
+_fmt_next_migration() {
+  case "$1" in
+    3|3.0) REPLY=3.1 ;;
+    3.1) REPLY=3.2 ;;
+    *) REPLY=4 ;;
+  esac
 }
 
 # --- Units and items --------------------------------------------------------------------------
@@ -891,8 +910,11 @@ _fmt_lint_project() {
   fi
   # where an old key is, its line
   _fmt_lint_key_line() { ln=$(grep -n -m1 -E "^$1:" "$FMT_SRC/$f" 2>/dev/null) && ln="${ln%%:*}" || ln=0; }
-  if [[ ! -f "$FMT_SRC/$DSM_STORE_FILE" ]] && [[ " ${P_DEP[$pidx]} " == *" unmigrated "* ]]; then
-    _lint "$f" 0 migrate error "the store is not migrated: its settings are $f, not $DSM_STORE_FILE at its root (format 4, FORMAT.md 2.6): dsm migrate --to 4 --commit"
+  # (one that declares a format before 4 is said by its format's row, naming its migration)
+  _doc_declared
+  if [[ ! -f "$FMT_SRC/$DSM_STORE_FILE" ]] && [[ " ${P_DEP[$pidx]} " == *" unmigrated "* ]] &&
+     { [[ -z "$FMT_DECLARED" ]] || _fmt_at_least "$FMT_DECLARED" "$FMT_VERSION"; }; then
+    _lint "$f" 0 migrate error "the store is not migrated: its settings are $f, not $DSM_STORE_FILE at its root (format 4, FORMAT.md 2.6): dsm migrate --to 4"
   fi
   # the old keys its settings still have (dsm migrate takes them out)
   for d in ${P_DEP[$pidx]}; do
@@ -953,10 +975,10 @@ _fmt_lint_ids() {
     id="${fid[$f]:-}" rule="${REC_IDRULE[$t]}" noun="${REC_NOUN[$t]}"
     if [[ "$rule" == engine && "$t" == "$REC_UTYPE" && ( -z "$id" || "$id" == "$stem" ) ]]; then
       # a unit named before units had ids (its name its id, units/<name>.md): read as it is below
-      # 3.3, said (info: an ok row, -a lists it); an error at 3.3 (thistle, anfs-mdzl4)
+      # 4, said (info: an ok row, -a lists it); an error at 4 (thistle, anfs-mdzl4; spigot)
       local sev=info
-      ! _fmt_at_least "${FMT_DECLARED:-0}" 3.3 || sev=error
-      _lint "$rel" 1 id "$sev" "${id:-$stem}: a unit named before units had ids (its name its id): dsm migrate --to 3.3 gives it the store's"
+      ! _fmt_at_least "${FMT_DECLARED:-0}" 4 || sev=error
+      _lint "$rel" 1 id "$sev" "${id:-$stem}: a unit named before units had ids (its name its id): dsm migrate --to 4 gives it the store's"
       continue
     fi
     if [[ "$rule" == engine ]]; then
@@ -980,9 +1002,11 @@ _fmt_lint() {
   # a store below the format dsm reads (FORMAT.md 11): every reader refuses it; validate says so
   _doc_declared
   if [[ -n "$FMT_DECLARED" ]] && ! _fmt_at_least "$FMT_DECLARED" "$FMT_VERSION"; then
-    local to=3.1
-    _fmt_at_least "$FMT_DECLARED" 3 || to=3
-    _lint "$DSM_STORE_FILE" 0 migrate error "format $FMT_DECLARED: dsm reads format $FMT_VERSION (its names and markers, FORMAT.md 11): dsm migrate --to $to --commit"
+    local to
+    _fmt_next_migration "$FMT_DECLARED"; to="$REPLY"
+    [[ "$to" == 4 ]] || to+=" --commit"
+    _fmt_store_file || REPLY="$DSM_STORE_FILE"
+    _lint "$REPLY" 0 migrate error "format $FMT_DECLARED: dsm reads format $FMT_VERSION (FORMAT.md 11): dsm migrate --to $to"
   fi
   # what the caller adds (a tool above dsm: its own findings of the store)
   local hook
@@ -1065,7 +1089,7 @@ _fmt_lint() {
   fi
 
   # the register's notices and their responses (FORMAT.md 2.12: records/<id>.yml; format/notice.sh)
-  if compgen -G "$FMT_SRC/$DSM_RECORDS_DIR/*.yml" >/dev/null; then
+  if _fmt_has_notices "$FMT_SRC"; then
     # shellcheck source=/dev/null
     declare -F _fmt_lint_qa >/dev/null || source "$ANFS_DSM_LIB_HOME/format/qa.sh"
     # shellcheck source=/dev/null
@@ -1194,9 +1218,11 @@ _fmt_lint_bodies() {
   while IFS=$'\t' read -r t file ln rest; do
     rel="${file#"$FMT_SRC"/}"
     case "$t" in
+      # (the three markers are the items' and the units': a document of records/ says what it likes)
       M) _fmt_in_record_dir "$rel" || continue
          [[ "$rel" == *.md ]] || continue
          [[ "${rel##*/}" != *.*.md ]] || continue
+         [[ "${_REC_KIND[$rel]:-}" == "$REC_ITYPE" || "${_REC_KIND[$rel]:-}" == "$REC_UTYPE" ]] || continue
          _lint "$rel" "$ln" marker warning "**$rest:** reads as a marker, and is not one of the three (Needs the person, Waiting on, Decided)" ;;
       L) target="$rest" anchor=""
          path="${target%%#*}"

@@ -23,12 +23,12 @@ setup() {
   fm() { awk 'NR == 1 { next } /^---$/ { exit } { print }' "$1"; }
 }
 
-@test "a 3.1 store: a document written before Quire 3 is read as its kind, a warning; dsm doc list --kind finds it" {
+@test "a 3.1 store: a document written before Quire 3 is read as its kind by validate, a warning; every other reader refuses the store" {
   old_validate
   [[ "$output" == *$'notes/old.md\tdoc-type\twarn\ttype: note is Quire 2\'s'*"dsm migrate --to 3.2"* ]]
   [[ "$output" != *"notes/new.md"* ]]
   run dsm doc list --kind note --json
-  [ "$(jf "$output" 'map("\(.path) \(.kind)") | join(",")')" = "notes/new.md note,notes/old.md note" ]
+  [ "$status" -eq 1 ] && [[ "$output" == *"dsm migrate --to 3.2"* ]]
 }
 
 @test "migrate --to 3.2: -n writes nothing; the documents moved, the rest byte for byte; one commit; again: nothing" {

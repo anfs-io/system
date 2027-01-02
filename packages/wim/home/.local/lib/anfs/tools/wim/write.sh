@@ -747,7 +747,7 @@ _wim_create_from_row() {
   ! _wim_closed "$state" || sets+=("closed_at=$now")
   FL=("---" "---" "# $title" "" "## Spec" "" "${R_WHAT[$r]:-(to write)}" "") FL_END=1
   [[ -z "${R_REF[$r]}" ]] || FL+=("Surveyed from: ${R_REF[$r]}." "")
-  FL+=("Row ${R_N[$r]} of [$u's feature catalog](../${R_FILE[$r]}) (\`$ref\`).")
+  FL+=("Row ${R_N[$r]} of [$u's feature catalog](${R_FILE[$r]##*/}) (\`$ref\`).")
   # the kind's sections it has not (a plan's Plan and Tasks; its Spec is the row's)
   _wim_sections_add "$kind"
   _wim_actor
@@ -759,7 +759,7 @@ _wim_create_from_row() {
   IFS="$US" read -r id rel < <(jq -r --arg us "$US" '.result // . | [.id, .path] | join($us)' <<< "$json")
   # the row's Item cell
   cat="$WM_TREE/${R_FILE[$r]}"
-  line=$(_wim_row_with_item "$cat" "${R_LINE[$r]}" "${R_ITEMCOL[$r]}" "[$id](../$WM_IDIR/${rel##*/})") ||
+  line=$(_wim_row_with_item "$cat" "${R_LINE[$r]}" "${R_ITEMCOL[$r]}" "[$id](${rel##*/})") ||
     anfs_fail 1 "${R_FILE[$r]}:${R_LINE[$r]}: the row could not be read again"
   printf '%s\n' "$line" | _wim_dsm record update "${R_FILE[$r]}" "${WM_SARGS[@]}" --from - >/dev/null
   W_ID="$id" W_FILE="$rel" W_REL="$WM_IDIR/${rel##*/}" W_UNITS=() W_EXTRA=("${R_FILE[$r]}") W_COMMIT=""

@@ -16,17 +16,17 @@ setup() {
   dsm_setup
   git init -q -b main "$HOME/docs"
   file docs/README.md "# Docs\n"
-  file docs/store.yml "format: \"3.1\"\n"
-  file docs/records/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\nWhat alpha is.\n\n## Decisions\n\n### D1. Files, not a database\n\n*Decided 2026-12-01 by human:person.*\n\n### D2. Plain files\n\n*Decided 2026-12-10 by human:person; supersedes D1.*\n"
-  file docs/records/beta.md "---\ntype: unit\nid: beta\nobjective: The second\nstate: idea\n---\n\n# Beta\n\n## Decisions (with the person, 2026-11-20)\n\n1. **Beta waits.** Not before alpha.\n"
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\n" "# One\n\nThe rules: [the standard](../records/std0000001-files.md).\n"
-  item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit_id: beta\nname: heron\n"
+  file docs/store.yml "format: \"4\"\n"
+  file docs/records/u000000001-alpha.md "---\ntype: unit\nid: u000000001\nname: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\nWhat alpha is.\n\n## Decisions\n\n### D1. Files, not a database\n\n*Decided 2026-12-01 by human:person.*\n\n### D2. Plain files\n\n*Decided 2026-12-10 by human:person; supersedes D1.*\n"
+  file docs/records/u000000002-beta.md "---\ntype: unit\nid: u000000002\nname: beta\nobjective: The second\nstate: idea\n---\n\n# Beta\n\n## Decisions (with the person, 2026-11-20)\n\n1. **Beta waits.** Not before alpha.\n"
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: u000000001\nname: falcon\n" "# One\n\nThe rules: [the standard](../records/std0000001-files.md).\n"
+  item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit_id: u000000002\nname: heron\n"
   file docs/records/acme-k3q7-build-the-one.research.md "---\ntype: document\nkind: research\ncreated_at: \"2026-12-02T00:00:00+00:00\"\ndescription: \"Files win: three tools agree.\"\n---\n\n# Research: one\n"
   file docs/records/acme-k3q7-build-the-one.review.md "# Review of one\n"
   file docs/records/acme-k3q7-build-the-one.log.md "## 2026-12-15\n\nStarted.\n"
   file docs/records/adr0000001-acme-001-files.md "---\ntype: document\nkind: adr\nid: adr0000001\ntitle: Files\ncreated_at: \"2026-12-03T00:00:00+00:00\"\nstatus: superseded\n---\n\n# ADR acme-001: Files\n"
-  file docs/records/adr0000002-acme-002-plain-files.md "---\ntype: document\nkind: adr\nid: adr0000002\ntitle: Plain files\ncreated_at: \"2026-12-11T00:00:00+00:00\"\nstatus: accepted\nsuperseded_ids: [records/adr0000001-acme-001-files.md]\nunit_id: alpha\n---\n\n# ADR acme-002: Plain files\n"
-  file docs/records/std0000001-files.md "---\ntype: document\nkind: standard\nid: std0000001\ntitle: Files\nunit_id: alpha\ndecision_ids: [records/adr0000002-acme-002-plain-files.md, records/alpha.md#d2]\nitem_ids: [acme-k3q7]\ndescription: How files are named.\n---\n\n# Files\n\nFor developers: how files are named.\n"
+  file docs/records/adr0000002-acme-002-plain-files.md "---\ntype: document\nkind: adr\nid: adr0000002\ntitle: Plain files\ncreated_at: \"2026-12-11T00:00:00+00:00\"\nstatus: accepted\nsuperseded_ids: [records/adr0000001-acme-001-files.md]\nunit_id: u000000001\n---\n\n# ADR acme-002: Plain files\n"
+  file docs/records/std0000001-files.md "---\ntype: document\nkind: standard\nid: std0000001\ntitle: Files\nunit_id: u000000001\ndecision_ids: [records/adr0000002-acme-002-plain-files.md, records/u000000001-alpha.md#d2]\nitem_ids: [acme-k3q7]\ndescription: How files are named.\n---\n\n# Files\n\nFor developers: how files are named.\n"
   file docs/records/note000001-idea.md "---\ntype: document\nkind: note\nid: note000001\ntitle: An idea\ntags: [proposal]\n---\n\n# An idea\n"
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
@@ -38,10 +38,10 @@ setup() {
 @test "docs: every document, typed by front matter or by its place; logs only when asked; --json's keys" {
   run dsm doc list
   [ "$status" -eq 0 ]
-  [[ "$output" == *$'records/acme-k3q7-build-the-one.research.md\tresearch\t2026-12-02\t-\talpha\tResearch: one'* ]]
+  [[ "$output" == *$'records/acme-k3q7-build-the-one.research.md\tresearch\t2026-12-02\t-\tu000000001\tResearch: one'* ]]
   # an attachment with no front matter: its part name types it, its item gives its unit
-  [[ "$output" == *$'records/acme-k3q7-build-the-one.review.md\treview\t-\t-\talpha\tReview of one'* ]]
-  [[ "$output" == *$'records/std0000001-files.md\tstandard\t-\t-\talpha\tFiles'* ]]
+  [[ "$output" == *$'records/acme-k3q7-build-the-one.review.md\treview\t-\t-\tu000000001\tReview of one'* ]]
+  [[ "$output" == *$'records/std0000001-files.md\tstandard\t-\t-\tu000000001\tFiles'* ]]
   [[ "$output" != *".log.md"* ]]
   run dsm doc list --kind log
   [[ "$output" == *$'records/acme-k3q7-build-the-one.log.md\tlog'* ]]
@@ -58,8 +58,8 @@ setup() {
 @test "show <path>: a document's fields and both directions of every relation; a record's documents" {
   run dsm show records/std0000001-files.md --json
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" '"\(.type) \(.kind) \(.unit_id) \(.description)"')" = "document standard alpha How files are named." ]
-  [ "$(jf "$output" '.decision_ids | join(" ")')" = "records/adr0000002-acme-002-plain-files.md records/alpha.md#d2" ]
+  [ "$(jf "$output" '"\(.type) \(.kind) \(.unit_id) \(.description)"')" = "document standard u000000001 How files are named." ]
+  [ "$(jf "$output" '.decision_ids | join(" ")')" = "records/adr0000002-acme-002-plain-files.md records/u000000001-alpha.md#d2" ]
   [ "$(jf "$output" '.linked_from | join(" ")')" = "records/acme-k3q7-build-the-one.md" ]
   [[ "$(jf "$output" '.body')" == "# Files"* ]]
   run dsm show records/adr0000001-acme-001-files.md
@@ -83,7 +83,7 @@ setup() {
   run dsm decision list
   [ "$status" -eq 0 ]
   [ "${#lines[@]}" -eq 2 ]
-  [ "${lines[0]}" = "$(printf 'acme-002-plain-files\t2026-12-11\taccepted\talpha\tPlain files')" ]
+  [ "${lines[0]}" = "$(printf 'acme-002-plain-files\t2026-12-11\taccepted\tu000000001\tPlain files')" ]
   [ "${lines[1]}" = "$(printf 'acme-001-files\t2026-12-03\tsuperseded\t-\tFiles')" ]
   run dsm decision list --json
   [ "$(jf "$output" 'map(select(.ref == "records/adr0000002-acme-002-plain-files.md"))[0] | "\(.kind) \(.supersedes) \(.justifies)"')" = 'adr ["records/adr0000001-acme-001-files.md"] ["records/std0000001-files.md"]' ]
@@ -93,9 +93,9 @@ setup() {
 @test "validate: clean; then doc-type, doc-required, enum, ref, untyped, superseded and field" {
   run dsm validate
   [ "$status" -eq 0 ]
-  [[ "$output" == *"format 3.1, clean (4 records, 6 documents)"* ]]
+  [[ "$output" == *"format 4, clean (4 records, 6 documents)"* ]]
   file docs/records/adr0000003-acme-003-x.md "---\ntype: document\nkind: note\nid: adr0000003\ntitle: X\n---\n\n# X\n"
-  file docs/records/note000005-bad.md "---\ntype: document\nkind: standard\nid: note000005\ntitle: Bad\nstatus: final\nunit_id: nope\nitem_ids: [acme-zzzz]\ndecision_ids: [records/alpha.md#d9]\ncolour: red\nx-mine: 1\n---\n\n# Bad\n"
+  file docs/records/note000005-bad.md "---\ntype: document\nkind: standard\nid: note000005\ntitle: Bad\nstatus: final\nunit_id: nope\nitem_ids: [acme-zzzz]\ndecision_ids: [records/u000000001-alpha.md#d9]\ncolour: red\nx-mine: 1\n---\n\n# Bad\n"
   file docs/records/note000004-odd.md "---\ntype: document\nkind: canon\nid: note000004\n---\n\nNo heading.\n"
   file docs/records/note000003-old.md "---\ntype: note\ntitle: Old\n---\n\n# Old\n"
   file docs/notes/plain.md "# Plain\n"
@@ -116,11 +116,11 @@ setup() {
   [[ "$output" == *$'records/acme-k3q7-build-the-one.findings.md\tfield\twarn\tstatus: kind research has none'* ]]
   [[ "$output" == *$'records/note000005-bad.md\tenum\tfail\tstatus: one of draft, stable, deprecated'* ]]
   # written before Quire 3: read as its kind, a warning
-  [[ "$output" == *$'records/note000003-old.md\tdoc-type\twarn\ttype: note is Quire 2\'s: a document is type: document, kind: note'* ]]
-  [[ "$output" != *$'records/note000003-old.md\tdoc-type\tfail'* ]]
+  # (a store at 3.2 or later: an error, its documents moved)
+  [[ "$output" == *$'records/note000003-old.md\tdoc-type\tfail\ttype: note is Quire 2\'s: a document is type: document, kind: note'* ]]
   [[ "$output" == *$'records/note000005-bad.md\tref\tfail\tunit_id: nope is no unit'* ]]
   [[ "$output" == *$'records/note000005-bad.md\tref\tfail\titem_ids: acme-zzzz is no item'* ]]
-  [[ "$output" == *$'records/note000005-bad.md\tref\tfail\tdecision_ids: records/alpha.md#d9'* ]]
+  [[ "$output" == *$'records/note000005-bad.md\tref\tfail\tdecision_ids: records/u000000001-alpha.md#d9'* ]]
   [[ "$output" == *$'records/note000005-bad.md\tfield\tfail\tunknown field: colour'* ]]
   [[ "$output" != *"x-mine"* ]]
   # a release's and a context's fields are the tool's that wrote it (2.9.2): not unknown here
@@ -265,7 +265,7 @@ setup() {
   run dsm show acme-k3q7 --url
   [ "$status" -eq 0 ] && [ "$output" = "https://ui.example.ts.net/acme/items/acme-k3q7$q" ]
   run dsm show alpha --url
-  [ "$output" = "https://ui.example.ts.net/acme/units/alpha$q" ]
+  [ "$output" = "https://ui.example.ts.net/acme/units/u000000001$q" ]
   run dsm show records/note000001-idea.md --url
   [ "$output" = "https://ui.example.ts.net/acme/docs/records/note000001-idea.md$q" ]
   run dsm show records/acme-k3q7-build-the-one.research.md --url
@@ -279,7 +279,7 @@ setup() {
   run dsm doc list --json
   [ "$(jf "$output" '.[] | select(.path == "records/std0000001-files.md") | .url')" = "https://ui.example.ts.net/acme/docs/records/std0000001-files.md$q" ]
   run dsm list --json
-  [ "$(jf "$output" '.[] | select(.id == "beta") | .url')" = "https://ui.example.ts.net/acme/units/beta$q" ]
+  [ "$(jf "$output" '.[] | select(.id == "u000000002") | .url')" = "https://ui.example.ts.net/acme/units/u000000002$q" ]
   # doc create, --attach: the path, then the link; --json: url
   run dsm doc create --kind note "A linked note"
   [[ "${lines[0]}" =~ ^~/docs/records/([0-9a-z]{10})-a-linked-note\.md$ ]] && [ "${lines[1]}" = "https://ui.example.ts.net/acme/docs/records/${BASH_REMATCH[1]}-a-linked-note.md$q" ]

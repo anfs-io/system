@@ -15,7 +15,7 @@ setup() {
   wim_setup
   export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   git init -q -b main "$HOME/docs"
-  file docs/store.yml 'prefix: acme\nformat: "3.1"\n'
+  file docs/store.yml 'prefix: acme\nformat: "4"\n'
   file docs/records/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-k3q7-one "id: acme-k3q7\ntitle: One\nkind: plan\nstate: ready\nname: falcon\nunit_id: alpha\ncreated_at: \"2026-12-01T00:00:00+00:00\"\n" "# One\n"
   project acme "source: {type: docs, path: ~/docs}\nprefix: acme\n"

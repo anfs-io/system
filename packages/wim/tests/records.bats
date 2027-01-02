@@ -389,7 +389,7 @@ STUB
   [ "$status" -eq 1 ]
   [[ "$output" == *"not cloned here"* ]]
   # a store is told by its store.yml (anfs-89xei: never by a directory of another's kind)
-  mkdir -p more && printf 'format: "3.1"\n' > more/store.yml
+  mkdir -p more && printf 'format: "4"\n' > more/store.yml
   run wim ls --space two
   [ "$status" -eq 2 ]
   [[ "$output" == *"two/docs, two/more"* ]]

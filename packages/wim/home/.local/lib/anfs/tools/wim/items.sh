@@ -99,7 +99,8 @@ _wim_unit_blocks() {
     if [[ -n "$st" && "$st" == "$WM_QUEUE" ]]; then rank=1
     else case "${WM_CATEGORY[${st:-?}]:-}" in open|active) rank=2 ;; done) rank=3 ;; dropped) rank=4 ;; *) rank=5 ;; esac
     fi
-    line="- [$id](../${I_FILE[$id]}) ${I_KIND[$id]:-?}, ${st:-?}: ${I_TITLE[$id]}"
+    # (the unit and its items beside each other in records/, FORMAT.md 1: the link its file's name)
+    line="- [$id](${I_FILE[$id]##*/}) ${I_KIND[$id]:-?}, ${st:-?}: ${I_TITLE[$id]}"
     rows+=("${I_UNIT[$id]}$US$rank$US${I_CREATED[$id]:-9999}$US$US$id$US$line")
   done
   [[ ${#rows[@]} -gt 0 ]] || return 0
@@ -1251,7 +1252,7 @@ _wim_decisions() {
 
 # wim list --kind decision [dir]: every unit's D<n>, newest first: DECISION DATE STATUS UNIT TITLE;
 # --json adds ref, kind (decision), path, line, by, supersedes, superseded_by, part_id (its id:
-# the store engine's, given by dsm migrate --to 3.3; D<n> is its label in its unit)
+# the store engine's, given by dsm migrate --to 4; D<n> is its label in its unit)
 _wim_cmd_decision() {
   local k rows=()
   _wim_source "${1:-}"

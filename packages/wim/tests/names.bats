@@ -5,7 +5,7 @@
 # update, log, ask: the one item that has it); shown in list (NAME), show and --json; set by update
 # name=; a closed item made active again keeps its word (one with none is given one); the name rows
 # of dsm validate (ids and names are dsm's store layer's, by the kind's alias:).
-# The fixture: project acme, its source ~/docs (format 3.1), its code ~/code.
+# The fixture: project acme, its source ~/docs (format 4), its code ~/code.
 # Run: bats packages/wim/tests/names.bats </dev/null
 
 load helper
@@ -18,9 +18,9 @@ setup() {
   export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   repo code
   git init -q -b main "$HOME/docs"
-  file docs/store.yml 'prefix: acme\nformat: "3.1"\n'
-  file docs/records/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
-  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\ncreated_at: 2026-12-01\n" "# One\n"
+  file docs/store.yml 'prefix: acme\nformat: "4"\n'
+  file docs/records/u000000001-alpha.md "---\ntype: document\nkind: unit\nid: u000000001\nname: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: u000000001\nname: falcon\ncreated_at: 2026-12-01\n" "# One\n"
   item acme-d0n1-old-heron "id: acme-d0n1\ntitle: Old heron\nkind: idea\nstate: done\nname: heron\nclosed_at: \"2026-12-02T09:00:00+00:00\"\n" "# Old heron\n"
   item acme-d0n2-closed-unnamed "id: acme-d0n2\ntitle: Closed, no name\nkind: idea\nstate: dropped\nclosed_at: \"2026-12-10T09:00:00+00:00\"\n" "# Closed\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
@@ -88,7 +88,7 @@ setup() {
   [[ "$output" == *"Name: falcon"* ]]
   # the list: ITEM NAME KIND ...; --name filters
   run wim ls --state ready
-  [ "$output" = $'acme-k3q7\tfalcon\tplan\tready\t-\talpha\tBuild the one' ]
+  [ "$output" = $'acme-k3q7\tfalcon\tplan\tready\t-\tu000000001\tBuild the one' ]
   [ "$(wim ls --name falcon --json | jq -r '.[].id')" = acme-k3q7 ]
   [ "$(wim ls --json | jq -c '[.[] | select(.id == "acme-k3q7") | .name]')" = '["falcon"]' ]
   # heron: the closed item that has it, nothing said
@@ -161,7 +161,7 @@ setup() {
   [ "$status" -eq 1 ]
   [[ "$output" == *$'name\tfail\tname falcon is acme-'*"'s too"* ]]
   [[ "$output" == *$'name\tfail\tname heron is acme-'*"'s too: a name is one item's, never reused"* ]]
-  [[ "$output" == *$'name\tfail\tname alpha is a unit\'s id'* ]]
+  # (a unit's id is the engine's, never a word; an item named as a unit is not flagged yet: spigot asks)
   [[ "$output" == *$'name\twarn\tno name: an active item has a word'* ]]
   [[ "$output" == *$'name\tfail\tname x01: a word of the letters a-z, or two or three joined by -'* ]]
   [[ "$output" != *"name quiet-otter"* ]]
@@ -171,9 +171,9 @@ setup() {
 }
 
 @test "create --from a catalog's row: the item's name a word (the row's Item cell names it)" {
-  file docs/records/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Features\n\n| P | Feature | What | Item |\n|---|---|---|---|\n| P1 | Login | A login | |\n"
+  file docs/records/u000000001-alpha.md "---\ntype: document\nkind: unit\nid: u000000001\nname: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Features\n\n| P | Feature | What | Item |\n|---|---|---|---|\n| P1 | Login | A login | |\n"
   git add -A && git commit -qm catalog
-  _DSM_ALIAS_TRY=osprey run wim create --from 'alpha#login'
+  _DSM_ALIAS_TRY=osprey run wim create --from 'u000000001#login'
   [ "$status" -eq 0 ]
   grep -q '^name: osprey$' records/*-login.md
 }

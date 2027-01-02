@@ -2,8 +2,9 @@
 # dsm migrate --to 3.1: a format 3 store's after_ids made blocked_by_ids and its **Blocked by:**
 # markers **Waiting on:** (hawk, anfs-2zt2u), by the one name map's 3.1 rows (format/names3.tsv);
 # --to 3.2: its documents written before Quire 3 (type: <kind>) made Quire's document (type:
-# document, kind: <kind>; okra, anfs-blxeo); --to 3.3: its units, documents and decisions given
-# ids of the engine's, every reference to them the id (thistle, anfs-mdzl4). -n prints what it would do and changes nothing. Sourced by dsm for its migrate command only,
+# document, kind: <kind>; okra, anfs-blxeo); --to 4: a 3.2 store's store.yml and records/ (spigot,
+# 43zj1tmiuo), its units, documents and decisions given ids of the engine's (what --to 3.3 was,
+# thistle, anfs-mdzl4), every reference and link rewritten. -n prints what it would do and changes nothing. Sourced by dsm for its migrate command only,
 # after format.sh. (The moves to 2.1, the documents typed by front matter, to 2.6, the items'
 # aliases, and to 3, format 3's names, were done by every store: gone, anfs-rp3dk Q7, anfs-gzh5w,
 # anfs-89xei. The map's format 3 rows stay: the history indexer reads old commits through them.)
@@ -22,7 +23,7 @@ _mg_trailers() {
 _mg_items_check() {
   local t
   [[ -n "${CLI_OPT[item]:-}" ]] || return 0
-  [[ "${CLI_OPT[commit]:-false}" == true ]] || anfs_fail 2 "--item names the commits' item: give --commit too"
+  [[ "${CLI_OPT[commit]:-false}" == true || "${CLI_OPT[to]:-}" == 4 ]] || anfs_fail 2 "--item names the commits' item: give --commit too"
   while IFS= read -r t; do
     [[ -z "$t" || "$t" =~ $FMT_ID_RE || "$t" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*#[a-z0-9][a-z0-9-]*$ ]] ||
       anfs_fail 2 "--item $t: not an item id or a catalog row (<unit>#<slug>)"
@@ -64,12 +65,15 @@ MGD_HEAD="# The document store's id and its own settings (dsm, FORMAT.md 2.6): i
 # --- The command ------------------------------------------------------------------------------
 
 _mg_cmd() {
+  # a store of an earlier format is read to migrate it (_fmt_require_v2), by dsm and by the tools
+  # it asks (wim list --kind decision: its dsm)
+  export _DSM_MIGRATING=1
   _mg_items_check
   case "${CLI_OPT[to]:-}" in
     3.1) _mg31_cmd "$@" ;;
     3.2) _mg32_cmd "$@" ;;
-    3.3) _mg33_cmd "$@" ;;
-    *) cli_usage_err "--to 3.1 (a format 3 store: blocked_by_ids, Waiting on), 3.2 (a 3.1 store's documents: type: document, kind) or 3.3 (a 3.2 store's units, documents and decisions given ids; FORMAT.md 11)" ;;
+    4) _mg4_cmd "$@" ;;
+    *) cli_usage_err "--to 3.1 (a format 3 store: blocked_by_ids, Waiting on), 3.2 (a 3.1 store's documents: type: document, kind) or 4 (a 3.2 store: store.yml, every record in records/ with an id; FORMAT.md 1, 11)" ;;
   esac
 }
 
@@ -231,17 +235,16 @@ _mg32_cmd() {
   $MG_DRY || anfs_next "dsm validate $(anfs_display "$FMT_SRC") && wim migrate -n"
 }
 
-# --- To 3.3: every record has an id of the engine's (FORMAT.md 11; thistle, anfs-mdzl4) ------------
+# --- To 4: store.yml and records/ (FORMAT.md 1, 11; spigot, 43zj1tmiuo Q5) ----------------------
 
-# (the kinds of a standalone document given an id, and those renamed: docs.sh's DOC_ID_KINDS,
-# DOC_ID_RENAMED)
+# (the kinds of a standalone document given a name with its id: docs.sh's DOC_ID_KINDS)
 
-# A fresh id no record, no document and no id given in this run (MG33_TAKEN) has, into REPLY
-_mg33_id() {
+# A fresh id no record, no document and no id given in this run (MG4_TAKEN) has, into REPLY
+_mg4_id() {
   local try
   for try in 1 2 3 4 5 6 7 8; do
     _rec_new_id
-    [[ -n "${MG33_TAKEN[$REPLY]:-}" ]] || { MG33_TAKEN[$REPLY]=1; return 0; }
+    [[ -n "${MG4_TAKEN[$REPLY]:-}" ]] || { MG4_TAKEN[$REPLY]=1; return 0; }
     # a test's _DSM_ID_TRY gives its ids in order: the next one
     [[ -z "${_DSM_ID_TRY:-}" ]] || _DSM_ID_TRY="${_DSM_ID_TRY#* }"
   done
@@ -250,29 +253,32 @@ _mg33_id() {
 
 # A name for a document no record or document of the store has, nor one given in this run, into
 # REPLY: <word>, else <alt>, else <word>-2, -3, ...
-_mg33_name() {
+_mg4_name() {
   local w="$1" alt="$2" n=2 c
   for c in "$w" "$alt"; do
-    [[ -n "$c" && -z "${MG33_NAMES[$c]:-}" ]] || continue
-    _rec_alias_taken "$c" "" "" || { MG33_NAMES[$c]=1; REPLY="$c"; return 0; }
+    [[ -n "$c" && -z "${MG4_NAMES[$c]:-}" ]] || continue
+    _rec_alias_taken "$c" "" "" || { MG4_NAMES[$c]=1; REPLY="$c"; return 0; }
   done
   while :; do
     c="$w-$n"
-    if [[ -z "${MG33_NAMES[$c]:-}" ]] && ! _rec_alias_taken "$c" "" ""; then MG33_NAMES[$c]=1; REPLY="$c"; return 0; fi
+    if [[ -z "${MG4_NAMES[$c]:-}" ]] && ! _rec_alias_taken "$c" "" ""; then MG4_NAMES[$c]=1; REPLY="$c"; return 0; fi
     n=$(( n + 1 ))
   done
 }
 
-# awk: every .md file given, its references rewritten by the map (MAP, a file of kind TAB old TAB
-# new lines): in the front matter, a reference field's value (unit_id, decision_ids,
-# superseded_ids, refs, record_id) that is an old ref made the new id; in the body, a **Decided:**
-# paragraph's and a bare unit decision's ref (units/<unit>.md#d<n>) its part's id, and a
-# Markdown link to a moved file (path kind) its new path (the directory kept: a move renames
-# within it). Fenced code is kept. Each file changed is written to <file>.mg33 and said (its path
-# and the count) on stdout
+# awk: every .md file given, its references rewritten by the map (MAP: kind TAB old TAB new lines;
+# kinds unit, ref, part: an old reference and its id; path: a moved file or directory and its new
+# path). In the front matter, a reference field's value (unit_id a unit's; decision_ids,
+# superseded_ids, refs, record_id a unit's, a document's path or a decision) made the id; in the
+# body, a **Decided:** paragraph's and a bare decision's ref (units/<unit>.md#d<n>) its part's id;
+# anywhere, a path of a moved file written from the store's root (a backticked path, prose:
+# items/<id>-<slug>.md, an #anchor kept; not in a title, a name) its new path; a Markdown link relative to its file made
+# relative again from where the file is now, to where its target is now. Fenced code is kept. A
+# reference is a whole token (letters, digits and _ . / # -): no substring of a longer one. Each
+# file changed is written to OUT/<n> and said (<n> TAB its path TAB the count) on stdout
 # shellcheck disable=SC2016
-_MG33_AWK='
-function norm(p,   n, i, a, out, k) {
+_MG4_AWK='
+function norm(p,   n, i, a, out, k, st) {
   n = split(p, a, "/"); k = 0
   for (i = 1; i <= n; i++) {
     if (a[i] == "" || a[i] == ".") continue
@@ -282,60 +288,64 @@ function norm(p,   n, i, a, out, k) {
   out = ""; for (i = 1; i <= k; i++) out = out (i > 1 ? "/" : "") st[i]
   return out
 }
-function isb(c) { return c == "" || c !~ /[A-Za-z0-9_.\/#-]/ }
-# s with each whole token equal to a key of the kinds ks (" unit ref part ") made its new value; a
-# link target is never one (links: its path)
-function subst(s, ks,   key, i, j, out, rest, L, hit) {
-  for (key in NEW) {
-    if (index(ks, " " KIND[key] " ") == 0) continue
-    L = length(key); out = ""; rest = s; hit = 0
-    while ((i = index(rest, key)) > 0) {
-      if (isb(substr(rest, i - 1, 1)) && isb(substr(rest, i + L, 1)) && substr(out substr(rest, 1, i - 1), length(out) + i - 2, 2) != "](") {
-        out = out substr(rest, 1, i - 1) NEW[key]; hit = 1
-      } else out = out substr(rest, 1, i - 1 + L)
-      rest = substr(rest, i + L)
-    }
-    if (hit) { s = out rest; n++ }
+# where a path of the store is now: a moved file, else one in a moved directory, else itself
+function mapp(p,   pre, suf) {
+  if (p in MOVE) return MOVE[p]
+  pre = p; suf = ""
+  while (match(pre, /\/[^\/]*$/)) {
+    suf = substr(pre, RSTART) suf; pre = substr(pre, 1, RSTART - 1)
+    if (pre in MOVE) return MOVE[pre] suf
   }
-  return s
+  return p
 }
-# s with each path of a moved file written bare (a backticked path, prose: units/<unit>.md, an
-# #anchor after it kept) made its new path; a link target is links()
-function substp(s,   key, i, out, rest, L, hit, c) {
-  for (key in MOVE) {
-    L = length(key); out = ""; rest = s; hit = 0
-    while ((i = index(rest, key)) > 0) {
-      c = substr(rest, i + L, 1)
-      if (isb(substr(rest, i - 1, 1)) && (isb(c) || c == "#") && substr(out substr(rest, 1, i - 1), length(out) + i - 2, 2) != "](") {
-        out = out substr(rest, 1, i - 1) MOVE[key]; hit = 1
-      } else out = out substr(rest, 1, i - 1 + L)
-      rest = substr(rest, i + L)
+# <to> (from the store root) relative to the directory <from> ("" the root)
+function relp(from, to,   nf, nt, a, b, i, k, out) {
+  nf = (from == "" ? 0 : split(from, a, "/")); nt = split(to, b, "/")
+  k = 0; while (k < nf && k < nt - 1 && a[k + 1] == b[k + 1]) k++
+  out = ""; for (i = k + 1; i <= nf; i++) out = out "../"
+  for (i = k + 1; i <= nt; i++) out = out b[i] (i < nt ? "/" : "")
+  return out
+}
+# s with each whole token a key of the map of the kinds ks (" unit ref part path ") made its new
+# value; a link target (after "](") is links()
+function retok(s, ks,   out, rest, pre, t, tr, p, anc, k, m, r, sl) {
+  out = ""; rest = s
+  while (match(rest, /[A-Za-z0-9_.\/#-]+/)) {
+    pre = substr(rest, 1, RSTART - 1); t = substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART + RLENGTH)
+    out = out pre; r = t
+    if (substr(out, length(out) - 1) != "](") {
+      tr = ""; while (length(t) > 1 && substr(t, length(t), 1) == ".") { tr = "." tr; t = substr(t, 1, length(t) - 1) }
+      if ((t in NEW) && index(ks, " " KIND[t] " ")) { r = NEW[t] tr; n++ }
+      else if (index(ks, " path ") && index(t, "/")) {
+        p = t; anc = ""
+        if ((k = index(p, "#")) > 0) { anc = substr(p, k); p = substr(p, 1, k - 1) }
+        sl = ""; if (p ~ /.\/$/) { sl = "/"; p = substr(p, 1, length(p) - 1) }
+        m = mapp(p)
+        if (m != p) { r = m sl anc tr; n++ }
+      }
     }
-    if (hit) { s = out rest; n++ }
+    out = out r
   }
-  return s
+  return out rest
 }
-# s with each Markdown link to a moved file (a path key, its new path) made its new one
-function links(s, dir,   out, rest, i, j, t, anc, full, nb, ob, pre, k, suf, sl) {
+# s with each relative Markdown link made relative from the file where it is now (NDIR) to where
+# its target is now
+function links(s,   out, rest, i, j, t, anc, k, sl, full, m, nt) {
   out = ""; rest = s
   while ((i = index(rest, "](")) > 0) {
     out = out substr(rest, 1, i + 1); rest = substr(rest, i + 2)
     j = index(rest, ")"); if (j == 0) break
-    t = substr(rest, 1, j - 1); anc = ""
-    if (t !~ /^[a-z]+:/ && t !~ /^\//) {
-      if ((k = index(t, "#")) > 0) { anc = substr(t, k); t = substr(t, 1, k - 1) }
-      # a link to a directory (`archive/adrs/`): its slash kept aside, put back
+    t = substr(rest, 1, j - 1)
+    if (t != "" && t !~ /^[a-zA-Z][a-zA-Z0-9+.-]*:/ && t !~ /^[\/#<]/ && t !~ /[ \t]/) {
+      anc = ""; if ((k = index(t, "#")) > 0) { anc = substr(t, k); t = substr(t, 1, k - 1) }
       sl = ""; if (t ~ /.\/$/) { sl = "/"; t = substr(t, 1, length(t) - 1) }
-      full = norm(dir "/" t)
-      # the file moved, or a directory it is in (the one beside a note): that part renamed
-      pre = full; suf = ""
-      while (pre != "" && !(pre in MOVE)) {
-        if (!match(pre, /\/[^\/]*$/)) { pre = ""; break }
-        suf = substr(pre, RSTART) suf; pre = substr(pre, 1, RSTART - 1)
-      }
-      if (t != "" && pre != "") {
-        ob = pre; sub(/.*\//, "", ob); nb = MOVE[pre]; sub(/.*\//, "", nb)
-        if (substr(t, length(t) - length(ob suf) + 1) == ob suf) { t = substr(t, 1, length(t) - length(ob suf)) nb suf; n++ }
+      full = norm(ODIR == "" ? t : ODIR "/" t)
+      m = mapp(full)
+      # a link to a directory of a kind that the move emptied: records/
+      if (m == full && (full in DIR)) m = DIR[full]
+      if (t != "" && full !~ /^\.\.(\/|$)/ && (m != full || NDIR != ODIR)) {
+        nt = relp(NDIR, m)
+        if (nt != t) { t = nt; n++ }
       }
       t = t sl anc
     }
@@ -348,22 +358,26 @@ BEGIN {
   while ((getline l < MAP) > 0) {
     split(l, a, "\t")
     if (a[1] == "path") MOVE[a[2]] = a[3]
+    else if (a[1] == "dir") DIR[a[2]] = a[3]
     else { NEW[a[2]] = a[3]; KIND[a[2]] = a[1] }
   }
   FS = " "
 }
 FNR == 1 {
   if (f != "") done()
-  f = FILENAME; rel = substr(f, length(SRC) + 2); dir = rel; if (!sub(/\/[^\/]*$/, "", dir)) dir = ""
-  n = 0; fm = ($0 ~ /^---[ \t]*$/); fence = 0; infield = 0; dec = 0; out = ""
+  f = FILENAME; rel = substr(f, length(SRC) + 2)
+  ODIR = rel; if (!sub(/\/[^\/]*$/, "", ODIR)) ODIR = ""
+  NDIR = mapp(rel); if (!sub(/\/[^\/]*$/, "", NDIR)) NDIR = ""
+  n = 0; fm = ($0 ~ /^---[ \t]*$/); fence = 0; infield = 0; unitf = 0; dec = 0; gen = 0; out = ""
   if (fm) { out = $0 "\n"; next }
 }
 fm && /^(---|\.\.\.)[ \t]*$/ { fm = 0; out = out $0 "\n"; next }
 fm {
   line = $0
-  if (line ~ /^[A-Za-z_]/) { infield = (line ~ /^(decision_ids|superseded_ids|refs)[ \t]*:/); unitf = (line ~ /^unit_id[ \t]*:/) }
-  if (unitf) line = subst(line, " unit ")
-  else if (infield || line ~ /record_id[ \t]*:/) line = subst(line, " unit ref part ")
+  if (line ~ /^[A-Za-z_]/) { infield = (line ~ /^(decision_ids|superseded_ids|superseded_by|refs)[ \t]*:/); unitf = (line ~ /^unit_id[ \t]*:/) }
+  if (unitf) line = retok(line, " unit ")
+  else if (infield || line ~ /record_id[ \t]*:/) line = retok(line, " unit ref part path ")
+  else if (index(line, "/") && line !~ /^title[ \t]*:/) line = retok(line, " path ")
   out = out line "\n"; next
 }
 /^[ \t]*(```|~~~)/ { fence = !fence; out = out $0 "\n"; next }
@@ -372,99 +386,182 @@ fence { out = out $0 "\n"; next }
   line = $0
   if (line ~ /^[ \t]*$/) dec = 0
   if (line ~ /^[ \t]*(- )?\*\*Decided:\*\*/) dec = 1
-  line = links(line, dir)
-  if (dec) line = subst(line, " ref part ")
-  else line = subst(line, " part ")
-  line = substp(line)
+  # the generated list of items of a unit (wim render): its links moved, its titles kept as the records have them
+  if (line ~ /^<!-- dsm:items/) gen = 1
+  else if (line ~ /^<!-- \/dsm:items/) gen = 0
+  if (index(line, "](")) line = links(line)
+  if (!gen && index(line, "/")) line = retok(line, dec ? " ref part path " : " part path ")
   out = out line "\n"
 }
 function done() {
-  if (n > 0) { printf "%s", out > (f ".mg33"); close(f ".mg33"); print rel "\t" n }
+  if (n > 0) { fn = rel; gsub(/\//, "%", fn); printf "%s", out > (OUT "/" fn); close(OUT "/" fn); print fn "\t" rel "\t" n }
   f = ""
 }
 END { if (f != "") done() }'
 
 # awk: a file's front matter with id: and name: after its kind: line (else last), an id: it had (a
-# unit's, its name) dropped (ID, NAME); the decisions' ids at the lines given (AT: "<line> <id> <h|l>,..."): a heading's
-# "<!-- id: <id> -->" line under it (h), a list's decision (written before format 2) the same at its
-# line's end (l)
+# unit's, its name) dropped (ID, NAME); created_at: CAT last, when it has none; the decisions' ids
+# at the lines given (AT: "<line> <id> <h|l>,..."): a heading's "<!-- id: <id> -->" line under it
+# (h), a list's decision (written before format 2) the same at its line's end (l)
 # shellcheck disable=SC2016
-_MG33_FM_AWK='
+_MG4_FM_AWK='
 BEGIN { na = split(AT, a, ","); for (i = 1; i <= na; i++) if (a[i] != "") { split(a[i], b, " "); ADD[b[1]] = b[2]; HOW[b[1]] = b[3] } }
 (NR in ADD) && HOW[NR] == "l" { sub(/[ \t]+$/, ""); print $0 " <!-- id: " ADD[NR] " -->"; next }
 NR == 1 && /^---[ \t]*$/ { fm = 1; print; next }
 fm && /^(---|\.\.\.)[ \t]*$/ {
   if (ID != "" && !put) { print "id: " ID; if (NAME != "") print "name: " NAME }
+  if (CAT != "" && !hascat) print "created_at: \"" CAT "\""
   fm = 0; print; next
 }
+fm && /^created_at[ \t]*:/ { hascat = 1 }
 fm && ID != "" && /^id[ \t]*:/ { next }
+fm && ID != "" && NAME != "" && /^name[ \t]*:/ { next }
 fm && ID != "" && !put && /^kind[ \t]*:/ { print; print "id: " ID; if (NAME != "") print "name: " NAME; put = 1; next }
 { print }
 (NR in ADD) && HOW[NR] == "h" { print ""; print "<!-- id: " ADD[NR] " -->" }'
 
-# dsm migrate --to 3.3 [dir] [-n] [--commit] [--item id]: a format 3.2 store's units, standalone
-# documents and units' decisions given ids of the engine's (thistle, anfs-mdzl4): a unit named
-# before units had ids (units/<name>.md, its name its id) id: <id> and name: <name>, its file
-# units/<id>-<name>.md and its attachments beside it renamed with it; a standalone document (an
-# ADR, a standard, a guide, a note, the glossary, a roadmap, a deliverable) id: and name: (its
-# file's name, else its path's, made unique), a standard's, a guide's and a note's file
-# <id>-<name>.md; a decision (### D<n>. under a unit's ## Decisions, as the units' tool gives
-# them: decisions:) its id's line under its heading. Then every reference to them, in every .md
-# file of the store, rewritten to the id (a front matter's reference fields, **Decided:**, a bare
-# unit decision's ref; a Markdown link its new path); format: "3.3"; one commit with --commit. A
-# decision written as a list before format 2 gets its id at its line's end. Refused below 3.2
-# (--to 3.2 first); again: nothing to do
-_mg33_cmd() {
-  local commit=${CLI_OPT[commit]:-false} tmp u stem id nm p f b d k ln json kind left=0
-  local n_units=0 n_docs=0 n_parts=0 n_refs=0 n_files=0
-  local -a changed=() moved=() all=()
-  local -A fmid=() fmname=() at=() mv=()
-  declare -gA MG33_TAKEN=() MG33_NAMES=()
+# awk over git log --reverse -M --name-status (each commit a "\001<date>" line): each path's first
+# commit, a rename carrying it to the new path; then each path of the list FILES (a line each)
+# that has one, TAB its date
+# shellcheck disable=SC2016
+_MG4_BORN_AWK='
+FILENAME == FILES { want[$0] = 1; next }
+/^\001/ { d = substr($0, 2); next }
+/^A\t/ { p = substr($0, 3); if (!(p in born)) born[p] = d; next }
+/^R[0-9]*\t/ { split($0, a, "\t"); born[a[3]] = (a[2] in born) ? born[a[2]] : d; next }
+/^C[0-9]*\t/ { split($0, a, "\t"); if (!(a[3] in born)) born[a[3]] = d; next }
+END { for (p in want) if (p in born) print p "\t" born[p] }'
+
+# The front matter's id, name, kind and whether it has created_at of each file <path>... (relative),
+# a line each: <path> US <id> US <name> US <kind> US <1 created_at> US <1 front matter>
+# shellcheck disable=SC2016
+_MG4_FM_READ_AWK='
+function val(s) { sub(/^[^:]*:[ \t]*/, "", s); sub(/[ \t]+#.*$/, "", s); gsub(/^["\047]|["\047]$/, "", s); return s }
+function out() { if (f != "") print substr(f, length(SRC) + 2) US id US nm US kd US cat US hasfm }
+FNR == 1 { out(); f = FILENAME; id = nm = kd = cat = ""; hasfm = ""; fm = ($0 ~ /^---[ \t]*$/); if (fm) hasfm = 1; if (!fm) nextfile; next }
+fm && /^(---|\.\.\.)[ \t]*$/ { fm = 0; nextfile }
+fm && /^id[ \t]*:/ { id = val($0) }
+fm && /^name[ \t]*:/ { nm = val($0) }
+fm && /^kind[ \t]*:/ { kd = val($0) }
+fm && /^type[ \t]*:/ && kd == "" { tp = val($0); if (tp != "document") kd = tp }
+fm && /^created_at[ \t]*:/ { cat = 1 }
+END { out() }'
+
+# dsm migrate --to 4 [dir] [-n] [--item id]: a format 3.2 store moved to format 4 in one commit
+# (FORMAT.md 1, 11): what --to 3.3 was (thistle, anfs-mdzl4: a unit named before units had ids
+# id: <id> and name: <name>; a standalone document id: and name:; a decision its id's line under its
+# heading) with the new layout: every record, item or document (items/, units/, reports/,
+# releases/, context/, notices/, a document of dsm's wherever it is but the root's glossary,
+# roadmaps and deliverable), is records/<id>-<slug>.md (a record with no id given one), its
+# attachments (its files and directories named after it) and its questions (<id>.qa.yml) beside
+# it; a notice records/<id>.yml. .anfs/id and .anfs/store.yml become store.yml (id: first,
+# format: "4"; docs.<kind>.dir gone, every document's home being records/), .anfs/commits-map.tsv
+# commits-map.tsv, and .anfs/ goes. Every record that has front matter and no created_at gets its
+# first commit's date (else its creation would read as the migration's). Then every reference and
+# link, in every .md file of the store, rewritten (the ids, the new paths). Refused below 3.2 (--to
+# 3.2 first) and on a store with changes not committed; everything is worked out and read before
+# the first write, and a step that fails after it puts the store back as it was (its last commit,
+# clean: nothing of the person's is lost); again: nothing to do
+_mg4_cmd() {
+  local tmp u stem id nm p f b d k ln json kind left=0 rel newstem cat born
+  local n_ids=0 n_units=0 n_docs=0 n_parts=0 n_refs=0 n_files=0 n_born=0 n_moved=0
+  local -a mains=() all=() changed=()
+  local -A fmid=() fmname=() fmcat=() at=() mv=() recid=() oldname=() seen=()
+  declare -gA MG4_TAKEN=() MG4_NAMES=()
   MG_DRY=${CLI_OPT[dry-run]:-false}
   _fmt_source "${1:-}"
   git -C "$FMT_SRC" rev-parse --git-dir >/dev/null 2>&1 ||
     anfs_fail 1 "$(anfs_display "$FMT_SRC"): not a git repository"
-  _fmt_require_v2
   _doc_declared
-  [[ -n "$FMT_DECLARED" ]] && _fmt_at_least "$FMT_DECLARED" 3.2 ||
-    anfs_fail_next 1 "dsm migrate --to 3.2 $(anfs_display "$FMT_SRC") --commit" "$(anfs_display "$FMT_SRC") is format ${FMT_DECLARED:-unsaid}: --to 3.3 moves a 3.2 store"
-  if _fmt_at_least "$FMT_DECLARED" 3.3; then
-    anfs_info "$(anfs_display "$FMT_SRC"): format $FMT_DECLARED already, every record with an id: nothing to do"
+  if [[ -f "$FMT_SRC/$DSM_STORE_FILE" ]] && _fmt_at_least "${FMT_DECLARED:-0}" 4; then
+    anfs_info "$(anfs_display "$FMT_SRC"): format $FMT_DECLARED already, store.yml and records/: nothing to do"
     return 0
   fi
-  if $commit && ! $MG_DRY; then
-    [[ -z "$(git -C "$FMT_SRC" status --porcelain 2>/dev/null)" ]] ||
-      anfs_fail 1 "the source has changes not committed: commit or put them aside first (--commit commits only what it changes)"
-  fi
+  [[ -f "$FMT_SRC/$DSM_OLD_FILE" && ! -f "$FMT_SRC/$DSM_STORE_FILE" ]] ||
+    anfs_fail 1 "$(anfs_display "$FMT_SRC") has no $DSM_OLD_FILE: not a store dsm migrate --to 4 moves"
+  [[ "$FMT_DECLARED" == 3.2 ]] || {
+    local to=3.2
+    _fmt_at_least "${FMT_DECLARED:-0}" 3.1 || to=3.1
+    _fmt_at_least "${FMT_DECLARED:-0}" 3.2 && anfs_fail 1 "$(anfs_display "$FMT_SRC") is format $FMT_DECLARED: --to 4 moves a 3.2 store"
+    anfs_fail_next 1 "dsm migrate --to $to $(anfs_display "$FMT_SRC") --commit" "$(anfs_display "$FMT_SRC") is format ${FMT_DECLARED:-unsaid}: --to 4 moves a 3.2 store"
+  }
+  [[ -f "$FMT_SRC/$DSM_OLD_ID_FILE" ]] && id=$(tr -d ' \t\r\n' < "$FMT_SRC/$DSM_OLD_ID_FILE") && [[ -n "$id" ]] ||
+    anfs_fail 1 "$(anfs_display "$FMT_SRC") has no $DSM_OLD_ID_FILE: its id is what names its index and its references from other stores (wsm repo show --new wrote it)"
+  local sid="$id"
+  [[ -z "$(git -C "$FMT_SRC" status --porcelain 2>/dev/null)" ]] ||
+    anfs_fail 1 "the source has changes not committed: commit or put them aside first (the move is one commit of the whole store)"
+  [[ ! -e "$FMT_SRC/$DSM_RECORDS_DIR" ]] || anfs_fail 1 "$(anfs_display "$FMT_SRC/$DSM_RECORDS_DIR") is there already: a store before format 4 has none"
   _fmt_load
   _doc_ready
   _index_lib
   _idx_ready
-  _dsm_tmpdir dsm-mg33; tmp="$REPLY"
+  _rec_scan
+  _dsm_tmpdir dsm-mg4; tmp="$REPLY"
+  mkdir -p "$tmp/out"
   : > "$tmp/map"
-  # the units: an id each, its name its old id; its file and attachments renamed (where the unit's
-  # file is: a store before format 4 is read where its files are)
-  local ud
-  local -A udirs=()
-  for u in "${UNITS[@]}"; do udirs[${U_FILE[$u]%/*}]=1; done
-  for u in "${UNITS[@]}"; do
-    stem="${U_FILE[$u]##*/}" stem="${stem%.md}" ud="${U_FILE[$u]%/*}"
-    # one named before units had ids: its file units/<its id>.md (a unit given one is
-    # units/<id>-<slug>.md), whatever its name looks like (foundation: ten letters)
-    [[ "$u" == "$stem" ]] || continue
-    _mg33_id; id="$REPLY"
-    MG33_NAMES[$stem]=1
-    n_units=$(( n_units + 1 ))
-    fmid[${U_FILE[$u]}]="$id" fmname[${U_FILE[$u]}]="$stem"
-    printf 'unit\t%s\t%s\n' "$stem" "$id" >> "$tmp/map"
-    shopt -s nullglob
-    for f in "$FMT_SRC/$ud/$stem.md" "$FMT_SRC/$ud/$stem".*.md "$FMT_SRC/$ud/$stem"; do
-      [[ -e "$f" ]] || continue
-      p="${f#"$FMT_SRC"/}" b="${f##*/}"
-      mv[$p]="$ud/$id-$stem${b#"$stem"}"
-      printf 'path\t%s\t%s\n' "$p" "${mv[$p]}" >> "$tmp/map"
+  # what moves: every record of a tool's kind or of dsm's one directory below the root (records.sh
+  # reads a store before 4 where its files are), with front matter; every other document of dsm's
+  # with its type in its front matter, but an attachment (it moves with its record) and the root's
+  # glossary, roadmaps and deliverable; every notice
+  for rel in "${_REC_ALL[@]}"; do
+    [[ "${_REC_TK[$FMT_SRC/$rel]:-/}" != / ]] || continue
+    mains+=("$rel") seen[$rel]=1
+  done
+  for p in "${DOCS[@]}"; do
+    [[ -z "${seen[$p]:-}" && -n "${D_TYPED[$p]}" && -z "${D_ATT[$p]:-}" ]] || continue
+    if [[ "$p" != */* ]]; then
+      case "${D_TYPE[$p]}" in glossary|roadmap|deliverable) continue ;; esac
+      # the old migration's record (chorus's): read by the ids' checks where it is, never rewritten
+      [[ "$p" != MIGRATION.md ]] || continue
+    fi
+    mains+=("$p") seen[$p]=1
+  done
+  # a document in the directory beside another that moves (notes/dev-speed/ beside
+  # notes/dev-speed.md) moves with that directory, not by itself
+  local -A isdir=()
+  for p in "${mains[@]}"; do [[ ! -d "$FMT_SRC/${p%.md}" ]] || isdir[${p%.md}]=1; done
+  local -a keep=()
+  for p in "${mains[@]}"; do
+    d="${p%/*}" b=""
+    while [[ "$d" != "$p" && -n "$d" ]]; do
+      [[ -z "${isdir[$d]:-}" ]] || { b=1; break; }
+      [[ "$d" == */* ]] || break
+      d="${d%/*}"
     done
-    shopt -u nullglob
+    [[ -n "$b" ]] || keep+=("$p")
+  done
+  mains=("${keep[@]}")
+  # each one's id, name, kind and created_at, read at once
+  local -A fid=() fname=() fkind=() fcat=() fhas=()
+  if [[ ${#mains[@]} -gt 0 ]]; then
+    while IFS="$US" read -r p id nm kind cat b; do
+      fid[$p]="$id" fname[$p]="$nm" fkind[$p]="$kind" fcat[$p]="$cat" fhas[$p]="$b"
+    done < <(printf '%s\0' "${mains[@]/#/$FMT_SRC/}" | LC_ALL=C xargs -0 awk -v US="$US" -v SRC="$FMT_SRC" "$_MG4_FM_READ_AWK")
+  fi
+  # the ids: a unit named before units had ids (its name its id) a new id, its name its old id; a
+  # record with none a new one (a standalone document of DOC_ID_KINDS a name too: its file's, else
+  # its path's, made unique)
+  for p in "${mains[@]}"; do
+    stem="${p##*/}" stem="${stem%.md}" id="${fid[$p]}" kind="${fkind[$p]}"
+    if [[ "${_REC_KIND[$p]:-}" == "$REC_UTYPE" && ( -z "$id" || "$id" == "$stem" ) ]]; then
+      _mg4_id; id="$REPLY"
+      MG4_NAMES[$stem]=1
+      n_units=$(( n_units + 1 ))
+      fmid[$p]="$id" fmname[$p]="$stem" oldname[$p]="$stem"
+      printf 'unit\t%s\t%s\n' "$stem" "$id" >> "$tmp/map"
+    elif [[ -z "$id" ]]; then
+      _mg4_id; id="$REPLY"
+      n_docs=$(( n_docs + 1 ))
+      fmid[$p]="$id"
+      if [[ -z "${_REC_KIND[$p]:-}" ]] && _fmt_in "$kind" "$DOC_ID_KINDS" && [[ -z "${fname[$p]}" ]]; then
+        _fmt_slug "$stem"; nm="$REPLY"
+        [[ "$kind" != adr ]] || nm="${nm#[0-9][0-9][0-9][0-9]-}"
+        _fmt_slug "${p%.md}"; _mg4_name "$nm" "$REPLY"; fmname[$p]="$REPLY"
+      fi
+    fi
+    recid[$p]="$id"
+    # a document's path, the reference to it before ids: its id
+    [[ -n "${_REC_KIND[$p]:-}" ]] || printf 'ref\t%s\t%s\n' "$p" "$id" >> "$tmp/map"
   done
   # the decisions: the units' tool's (path, line, ref, part_id), one under a ### heading each
   if [[ -n "${_DSM_DECISIONS+x}" ]]; then
@@ -473,6 +570,7 @@ _mg33_cmd() {
     _fmt_ask ANFS_KIND_DECISIONS decisions
   fi
   _fmt_json_list "$REPLY"; json="$REPLY"
+  local -a parts=()
   if [[ -n "$json" ]]; then
     while IFS="$US" read -r p ln k id; do
       [[ -n "$p" && -z "$id" ]] || continue
@@ -483,116 +581,263 @@ _mg33_cmd() {
       elif [[ "$lt" =~ ^[0-9]+\.\ \*\* && "$lt" != *"<!-- id: "* ]]; then how=l
       else left=$(( left + 1 )); continue
       fi
-      _mg33_id; id="$REPLY"
+      _mg4_id; id="$REPLY"
       n_parts=$(( n_parts + 1 ))
       at[$p]+="$ln $id $how,"
-      k="${k,,}"
-      printf 'part\t%s\t%s\n' "$k" "$id" >> "$tmp/map"
-      # its ref by the unit's new path too (a link written after the move)
-      [[ -z "${mv[${k%%#*}]:-}" ]] || printf 'part\t%s\t%s\n' "${mv[${k%%#*}]}#${k#*#}" "$id" >> "$tmp/map"
+      printf 'part\t%s\t%s\n' "${k,,}" "$id" >> "$tmp/map"
+      parts+=("${k,,}"$'\t'"$id")
     done < <(jq -r --arg us "$US" '.[] | [(.path // ""), (.line // "" | tostring), (.ref // ""), (.part_id // "")] | join($us)' <<< "$json")
   fi
-  # the standalone documents: an id and a name each; a standard's, a guide's, a note's file renamed
-  for p in "${DOCS[@]}"; do
-    kind="${D_TYPE[$p]}"
-    _fmt_in "$kind" "$DOC_ID_KINDS" || continue
-    [[ -z "${D_ATT[$p]:-}" ]] || continue
-    [[ -z "${udirs[${p%/*}]:-}" && -z "${udirs[${p%/*/*}]:-}" ]] || continue
-    grep -q '^id:' <(awk 'NR == 1 && !/^---/ { exit } NR > 1 && /^(---|\.\.\.)/ { exit } NR > 1' "$FMT_SRC/$p") && continue
-    stem="${p##*/}" stem="${stem%.md}"
-    _fmt_slug "$stem"; nm="$REPLY"
-    [[ "$kind" != adr ]] || { nm="${nm#[0-9][0-9][0-9][0-9]-}"; }
-    _fmt_slug "${p%.md}"; _mg33_name "$nm" "$REPLY"; nm="$REPLY"
-    _mg33_id; id="$REPLY"
-    n_docs=$(( n_docs + 1 ))
-    fmid[$p]="$id" fmname[$p]="$nm"
-    printf 'ref\t%s\t%s\n' "$p" "$id" >> "$tmp/map"
-    if _fmt_in "$kind" "$DOC_ID_RENAMED" && [[ "$stem" != index && "$stem" != *[A-Z]* ]]; then
-      d="${p%/*}"; [[ "$d" != "$p" ]] || d=""
-      mv[$p]="${d:+$d/}$id-$stem.md"
-      printf 'path\t%s\t%s\n' "$p" "${mv[$p]}" >> "$tmp/map"
-      if [[ -d "$FMT_SRC/${p%.md}" ]]; then
-        mv[${p%.md}]="${d:+$d/}$id-$stem"
-        printf 'path\t%s\t%s\n' "${p%.md}" "${mv[${p%.md}]}" >> "$tmp/map"
-      fi
-    fi
+  n_ids=$(( n_units + n_docs + n_parts ))
+  # the moves: each one to records/<id>-<slug>.md (its file's name when it starts with its id),
+  # then what is named after it in its directory (<stem>.<part>.md, <stem>/, <stem>.<part>/, its
+  # <id>.qa.yml): beside it, renamed with it
+  local -A target=() claimed=()
+  _mv_add() {
+    [[ -z "${target[$2]:-}" ]] || { rm -rf -- "$tmp"; anfs_fail 1 "$1 and ${target[$2]} would both be $2: nothing written"; }
+    target[$2]="$1" mv[$1]="$2" claimed[$1]=1
+    printf 'path\t%s\t%s\n' "$1" "$2" >> "$tmp/map"
+  }
+  local -a tracked=()
+  mapfile -t tracked < <(git -C "$FMT_SRC" -c core.quotepath=off ls-files)
+  # each directory's entries (a file, or a directory holding files), by the part of the name
+  # before its first dot: group[<dir>/<that part>], a line each
+  local -A group=() gseen=()
+  _mg4_entry() {
+    local e="${2%/}"
+    local key="$1/${e%%.*}"
+    [[ -z "${gseen[$1/$2]:-}" ]] || return 0
+    gseen[$1/$2]=1 group[$key]+="$2"$'\n'
+  }
+  for f in "${tracked[@]}"; do
+    d="."; [[ "$f" != */* ]] || d="${f%/*}"
+    _mg4_entry "$d" "${f##*/}"
+    while [[ "$d" != . ]]; do
+      local par="."; [[ "$d" != */* ]] || par="${d%/*}"
+      _mg4_entry "$par" "${d##*/}/"
+      d="$par"
+    done
   done
-  if [[ $(( n_units + n_docs + n_parts )) -eq 0 ]]; then
-    anfs_info "$(anfs_display "$FMT_SRC"): every unit, document and decision has an id"
+  for p in "${mains[@]}"; do
+    stem="${p##*/}" stem="${stem%.md}" id="${recid[$p]}" d="."
+    [[ "$p" != */* ]] || d="${p%/*}"
+    if [[ "$stem" == "$id" || "$stem" == "$id"-* ]]; then newstem="$stem"
+    else
+      _fmt_slug "${fmname[$p]:-$stem}"; newstem="$id-$REPLY"
+    fi
+    _mv_add "$p" "$DSM_RECORDS_DIR/$newstem.md"
+    local e
+    while IFS= read -r e; do
+      [[ -n "$e" ]] || continue
+      e="${e%/}"
+      local src="$e"; [[ "$d" == . ]] || src="$d/$e"
+      [[ "$src" != "$p" && -z "${claimed[$src]:-}" ]] || continue
+      if [[ "$e" == "$stem" || "$e" == "$stem".* ]]; then
+        if [[ "$e" == *.qa.yml ]]; then _mv_add "$src" "$DSM_RECORDS_DIR/$id.qa.yml"
+        else _mv_add "$src" "$DSM_RECORDS_DIR/$newstem${e#"$stem"}"
+        fi
+      elif [[ "$e" == "$id".* && "$id" != "$stem" ]]; then
+        _mv_add "$src" "$DSM_RECORDS_DIR/$e"
+      fi
+    done <<< "${group[$d/${stem%%.*}]:-}${group[$d/${id%%.*}]:-}"
+  done
+  # what else in a moved record's directory starts with its id (<id>-<other slug>.research.md,
+  # written before its title changed): its attachment, beside it, its name kept
+  local -A recmain=() maindir=()
+  for p in "${mains[@]}"; do
+    d="."; [[ "$p" != */* ]] || d="${p%/*}"
+    recmain[$d/${recid[$p]}]="$p" maindir[$d]=1
+  done
+  for f in "${tracked[@]}"; do
+    d="$f" b=""
+    while [[ "$d" == */* ]]; do
+      [[ -z "${mv[$d]:-}" ]] || { b=1; break; }
+      d="${d%/*}"
+    done
+    [[ -z "$b" && -z "${mv[$d]:-}" ]] || continue
+    # the entry of a directory holding moved records it is in (a file, or a directory below it)
+    local D="." e="$f" r
+    [[ "$f" != */* ]] || { D="${f%%/*}" e="${f#*/}"; }
+    [[ -n "${maindir[$D]:-}" ]] || continue
+    e="${e%%/*}"
+    [[ "$e" =~ ^($FMT_ID_PAT)[-.] ]] || continue
+    r="${recmain[$D/${BASH_REMATCH[1]}]:-}"
+    [[ -n "$r" ]] || continue
+    [[ "$D" == . ]] && src="$e" || src="$D/$e"
+    [[ -z "${claimed[$src]:-}" ]] || continue
+    _mv_add "$src" "$DSM_RECORDS_DIR/$e"
+  done
+  # the notices and their responses: records/<id>.yml, <id>.qa.yml
+  for f in "${tracked[@]}"; do
+    [[ "$f" == notices/*.yml && "$f" != notices/*/* ]] || continue
+    _mv_add "$f" "$DSM_RECORDS_DIR/${f#notices/}"
+  done
+  # a unit's decisions, by its new path too (a link written after the move); every ref map line
+  # written: the reference rewrite reads them
+  for e in "${parts[@]}"; do
+    k="${e%%$'\t'*}" id="${e#*$'\t'}"
+    [[ -z "${mv[${k%%#*}]:-}" ]] || printf 'part\t%s\t%s\n' "${mv[${k%%#*}]}#${k#*#}" "$id" >> "$tmp/map"
+  done
+  n_moved=${#mv[@]}
+  # a kind's directory the moves empty: a link to it (a README's [units/](units/)) is to records/
+  local -A dleft=() dall=()
+  for f in "${tracked[@]}"; do
+    [[ "$f" == */* ]] || continue
+    dall[${f%%/*}]=1
+    d="$f" b=""
+    while [[ -n "$d" ]]; do [[ -z "${mv[$d]:-}" ]] || { b=1; break; }; [[ "$d" == */* ]] || break; d="${d%/*}"; done
+    [[ -n "$b" ]] || dleft[${f%%/*}]=1
+  done
+  for d in "${!dall[@]}"; do
+    [[ -z "${dleft[$d]:-}" && "$d" != .anfs ]] || continue
+    printf 'dir\t%s\t%s\n' "$d" "$DSM_RECORDS_DIR" >> "$tmp/map"
+  done
+  # what is left in a kind's old directory that is no record's (a README): said, left where it is
+  local -a lefts=()
+  for f in "${tracked[@]}"; do
+    case "$f" in items/*|units/*|reports/*|releases/*|context/*|notices/*) ;; *) continue ;; esac
+    d="$f"; b=""
+    while [[ -n "$d" ]]; do [[ -z "${mv[$d]:-}" ]] || { b=1; break; }; [[ "$d" == */* ]] || break; d="${d%/*}"; done
+    [[ -n "$b" || "${f##*/}" == .keep || "${f##*/}" == .gitkeep ]] || lefts+=("$f")
+  done
+  # created_at where none is written: its first commit's date, its history through renames (one
+  # pass over the log)
+  local -a need=()
+  for p in "${mains[@]}"; do
+    [[ -n "${fhas[$p]}" && -z "${fcat[$p]}" ]] || continue
+    need+=("$p")
+  done
+  if [[ ${#need[@]} -gt 0 ]]; then
+    printf '%s\n' "${need[@]}" > "$tmp/need"
+    while IFS=$'\t' read -r p born; do
+      [[ -n "$born" ]] || continue
+      fmcat[$p]="$born"; n_born=$(( n_born + 1 ))
+    done < <(git -C "$FMT_SRC" -c core.quotepath=off log --reverse -M --name-status --format=$'\001%cI' HEAD 2>/dev/null |
+      LC_ALL=C awk -v FILES="$tmp/need" "$_MG4_BORN_AWK" "$tmp/need" -)
   fi
-  # the references, in every .md file (MIGRATION.md and dot directories left as they are)
-  while IFS= read -r -d '' f; do all+=("$f"); done < <(find "$FMT_SRC" -path "$FMT_SRC/.*" -prune -o -name '*.md' ! -name MIGRATION.md -type f -print0 2>/dev/null)
-  local -A refn=()
+  # the references, in every .md file (MIGRATION.md and dot directories left as they are): read
+  # now, written below (bytes, never characters, LC_ALL=C: macOS's awk fails a regex on half a
+  # character in a UTF-8 locale); an awk that fails stops the migration before anything is written
+  while IFS= read -r -d '' f; do all+=("$f"); done < <(find "$FMT_SRC" -path "$FMT_SRC/.*" -prune -o -name '*.md' ! -name MIGRATION.md -type f -print0 2>/dev/null | LC_ALL=C sort -z)
+  local -A refn=() refout=()
   if [[ ${#all[@]} -gt 0 && -s "$tmp/map" ]]; then
-    # bytes, never characters (LC_ALL=C): a reference's neighbours are one byte each, and macOS's
-    # awk fails a regex on half a character in a UTF-8 locale (towc: §, ×). An awk that fails
-    # stops the migration before anything is written
-    if ! printf '%s\0' "${all[@]}" | LC_ALL=C xargs -0 awk -v MAP="$tmp/map" -v SRC="$FMT_SRC" "$_MG33_AWK" > "$tmp/refs"; then
-      for f in "${all[@]}"; do rm -f -- "$f.mg33"; done
+    if ! printf '%s\0' "${all[@]}" | LC_ALL=C xargs -0 awk -v MAP="$tmp/map" -v SRC="$FMT_SRC" -v OUT="$tmp/out" "$_MG4_AWK" > "$tmp/refs"; then
       rm -rf -- "$tmp"
       anfs_fail 1 "the references of $(anfs_display "$FMT_SRC") could not be read: nothing written"
     fi
-    while IFS=$'\t' read -r p k; do refn[$p]="$k" n_refs=$(( n_refs + k )); done < "$tmp/refs"
+    while IFS=$'\t' read -r k p b; do refn[$p]="$b" n_refs=$(( n_refs + b )); done < "$tmp/refs"
   fi
-  # the plan: each file that changes, once
-  local -A seen=()
-  for p in "${!fmid[@]}" "${!at[@]}" "${!refn[@]}"; do
-    [[ -z "${seen[$p]:-}" ]] || continue
-    seen[$p]=1
-    n_files=$(( n_files + 1 ))
+  # the plan: each file that changes, once, and each move
+  local -A said=()
+  for p in "${mains[@]}" "${!at[@]}" "${!refn[@]}"; do
+    [[ -z "${said[$p]:-}" ]] || continue
+    said[$p]=1
     local what=""
-    [[ -z "${fmid[$p]:-}" ]] || what+="id: ${fmid[$p]}, name: ${fmname[$p]}; "
+    [[ -z "${fmid[$p]:-}" ]] || what+="id: ${fmid[$p]}${fmname[$p]:+, name: ${fmname[$p]}}; "
+    [[ -z "${fmcat[$p]:-}" ]] || what+="created_at: ${fmcat[$p]}; "
     [[ -z "${at[$p]:-}" ]] || what+="$(tr -cd ',' <<< "${at[$p]}" | wc -c | tr -d ' ') decision id(s); "
     [[ -z "${refn[$p]:-}" ]] || what+="${refn[$p]} reference(s); "
-    [[ -z "${mv[$p]:-}" ]] || what+="renamed ${mv[$p]}; "
+    [[ -z "${mv[$p]:-}" ]] || what+="moved ${mv[$p]}; "
     what="${what%; }"
-    if $MG_DRY; then anfs_item "$p" "would write" "$what"; continue; fi
-    f="$FMT_SRC/$p"
-    [[ ! -f "$f.mg33" ]] || mv -f -- "$f.mg33" "$f" || anfs_fail 1 "cannot write $(anfs_display "$f")"
-    if [[ -n "${fmid[$p]:-}" || -n "${at[$p]:-}" ]]; then
-      LC_ALL=C awk -v ID="${fmid[$p]:-}" -v NAME="${fmname[$p]:-}" -v AT="${at[$p]:-}" "$_MG33_FM_AWK" "$f" > "$tmp/fm" &&
-        mv -f -- "$tmp/fm" "$f" || anfs_fail 1 "cannot write $(anfs_display "$f")"
-    fi
-    changed+=("$p")
-    anfs_item "$p" written "$what"
+    [[ -n "$what" ]] || continue
+    n_files=$(( n_files + 1 ))
+    if $MG_DRY; then anfs_item "$p" "would write" "$what"; else changed+=("$p"$'\t'"$what"); fi
   done
-  # the moves, after the writes (git mv: the history follows)
-  for p in "${!mv[@]}"; do
-    [[ -z "${seen[$p]:-}" ]] && $MG_DRY && anfs_item "$p" "would write" "renamed ${mv[$p]}"
-    $MG_DRY && continue
-    [[ -e "$FMT_SRC/$p" ]] || continue
-    if git -C "$FMT_SRC" ls-files --error-unmatch -- "$p" >/dev/null 2>&1 || [[ -d "$FMT_SRC/$p" ]]; then
-      git -C "$FMT_SRC" mv -- "$p" "${mv[$p]}" 2>/dev/null || mv -- "$FMT_SRC/$p" "$FMT_SRC/${mv[$p]}" || anfs_fail 1 "cannot rename $p"
-    else
-      mv -- "$FMT_SRC/$p" "$FMT_SRC/${mv[$p]}" || anfs_fail 1 "cannot rename $p"
-    fi
-    moved+=("$p" "${mv[$p]}")
-  done
-  # what the awk wrote and the plan did not take (a dry run): gone
-  for f in "${all[@]}"; do rm -f -- "$f.mg33"; done
-  rm -rf -- "$tmp"
+  if $MG_DRY; then
+    for p in "${!mv[@]}"; do [[ -n "${said[$p]:-}" ]] || anfs_item "$p" "would move" "${mv[$p]}"; done
+    anfs_item "$DSM_STORE_FILE" "would write" "id: $sid, format: \"4\" (from $DSM_OLD_ID_FILE and $DSM_OLD_FILE)"
+  fi
+  (( ${#lefts[@]} == 0 )) || anfs_note "${#lefts[@]} file(s) no record's left where they are: ${lefts[*]:0:5}"
   (( left == 0 )) || anfs_note "$left decision(s) at no line of theirs the units' tool gave: no id given them"
-  _mgd_store_rel
-  if $MG_DRY; then anfs_item "$REPLY" "would write" 'format: "3.3"'
-  else _mgd_set_format 3.3; anfs_item "$REPLY" written 'format: "3.3"'
+  if $MG_DRY; then
+    rm -rf -- "$tmp"
+    _mg4_result
+    anfs_summary "would migrate $(anfs_display "$FMT_SRC") to format 4: $n_moved moved to $DSM_RECORDS_DIR/, $n_ids ids given ($n_units units, $n_docs records and documents, $n_parts decisions), created_at given $n_born, $n_refs references rewritten in $n_files files"
+    return 0
   fi
-  changed+=("$REPLY")
-  if $commit && ! $MG_DRY; then
-    # the moves are staged (git mv); the rest added where it is now (a moved path is gone), then
-    # the commit of what is staged (the source was clean)
-    local -a now=()
-    for p in "${changed[@]}" "${moved[@]}"; do [[ ! -e "$FMT_SRC/$p" ]] || now+=("$p"); done
-    git -C "$FMT_SRC" add -A -- "${now[@]}" || anfs_fail 1 "git add failed"
-    local -a args=(-q -m "dsm migrate --to 3.3: every record has an id ($n_units units, $n_docs documents, $n_parts decisions)")
-    local tr; tr=$(_mg_trailers)
-    [[ -z "$tr" ]] || args+=(-m "$tr")
-    git -C "$FMT_SRC" commit "${args[@]}" || anfs_fail 1 "git commit failed"
-    anfs_item "$(git -C "$FMT_SRC" log -1 --format='%h %s' | cut -c1-90)" committed
-  fi
-  $MG_DRY || dsm index "$FMT_SRC" >/dev/null 2>&1 </dev/null || true
-  if anfs_json_on; then
-    anfs_result units# "$n_units" documents# "$n_docs" decisions# "$n_parts" references# "$n_refs" files# "$n_files" renamed# "${#mv[@]}" left# "$left"
-  fi
-  anfs_summary "$($MG_DRY && echo "would migrate" || echo migrated) $(anfs_display "$FMT_SRC") to format 3.3: $n_units units, $n_docs documents, $n_parts decisions given ids; $n_refs references rewritten in $n_files files; ${#mv[@]} renamed"
-  $MG_DRY || anfs_next "dsm validate $(anfs_display "$FMT_SRC") && wim validate $(anfs_display "$FMT_SRC")"
+  # --- the writes: every one after everything above was read; one that fails puts the store back
+  # as its last commit has it (it was clean: nothing else is lost)
+  MG4_SRC="$FMT_SRC" MG4_HEAD=$(git -C "$FMT_SRC" rev-parse HEAD)
+  _mg4_write "$tmp" || { _mg4_undo; rm -rf -- "$tmp"; anfs_fail 1 "dsm migrate --to 4 failed: $(anfs_display "$FMT_SRC") is as it was (its last commit)"; }
+  MG4_SRC=""
+  rm -rf -- "$tmp"
+  dsm index "$FMT_SRC" >/dev/null 2>&1 </dev/null || true
+  _mg4_result
+  anfs_summary "migrated $(anfs_display "$FMT_SRC") to format 4: $n_moved moved to $DSM_RECORDS_DIR/, $n_ids ids given ($n_units units, $n_docs records and documents, $n_parts decisions), created_at given $n_born, $n_refs references rewritten in $n_files files"
+  # (a unit's generated list is its tool's: its order reads created_at, which records may have now)
+  anfs_next "dsm validate $(anfs_display "$FMT_SRC") && wim render && wim validate"
+}
+
+_mg4_result() {
+  anfs_json_on || return 0
+  anfs_result moved# "$n_moved" ids# "$n_ids" units# "$n_units" documents# "$n_docs" decisions# "$n_parts" \
+    created_at# "$n_born" references# "$n_refs" files# "$n_files" left# "${#lefts[@]}"
+}
+
+# The store put back as its last commit (MG4_HEAD) has it, when a write failed: the migration's
+# files gone (the store was clean before it)
+_mg4_undo() {
+  [[ -n "${MG4_SRC:-}" ]] || return 0
+  [[ "$(git -C "$MG4_SRC" rev-parse HEAD 2>/dev/null)" == "$MG4_HEAD" ]] || git -C "$MG4_SRC" reset -q --soft "$MG4_HEAD"
+  git -C "$MG4_SRC" reset -q --hard "$MG4_HEAD" && git -C "$MG4_SRC" clean -fdq
+  MG4_SRC=""
+}
+
+# The writes of _mg4_cmd (its locals read: changed, refn, fmid, fmname, fmcat, at, mv, oldname),
+# then one commit; 1 when one fails
+_mg4_write() {
+  local tmp="$1" e p f k b
+  # the references: each file as the awk wrote it
+  while IFS=$'\t' read -r k p b; do
+    cp -- "$tmp/out/$k" "$FMT_SRC/$p" || return 1
+  done < <([[ -f "$tmp/refs" ]] && cat "$tmp/refs")
+  # ids, names, decisions' ids, created_at
+  for e in "${changed[@]}"; do
+    p="${e%%$'\t'*}" f="$FMT_SRC/$p"
+    [[ -n "${fmid[$p]:-}${at[$p]:-}${fmcat[$p]:-}" ]] || continue
+    LC_ALL=C awk -v ID="${fmid[$p]:-}" -v NAME="${fmname[$p]:-}" -v CAT="${fmcat[$p]:-}" -v AT="${at[$p]:-}" "$_MG4_FM_AWK" "$f" > "$tmp/fm" &&
+      cat -- "$tmp/fm" > "$f" || return 1
+  done
+  # a renamed unit's questions: their record_id its id
+  for p in "${!oldname[@]}"; do
+    for f in "${!mv[@]}"; do
+      [[ "$f" == *.qa.yml && "${mv[$f]}" == "$DSM_RECORDS_DIR/${fmid[$p]}.qa.yml" ]] || continue
+      O="${oldname[$p]}" N="${fmid[$p]}" yq -i 'with(select(.record_id == strenv(O)); .record_id = strenv(N))' "$FMT_SRC/$f" || return 1
+    done
+  done
+  # the moves (git mv: each a rename git sees), deepest first so a directory moves after what
+  # is in it would (none is: a directory moves whole)
+  mkdir -p -- "$FMT_SRC/$DSM_RECORDS_DIR" || return 1
+  for p in "${!mv[@]}"; do
+    [[ -e "$FMT_SRC/$p" ]] || continue
+    git -C "$FMT_SRC" mv -k -- "$p" "${mv[$p]}" 2>/dev/null
+    [[ ! -e "$FMT_SRC/$p" ]] || mv -- "$FMT_SRC/$p" "$FMT_SRC/${mv[$p]}" || return 1
+  done
+  # the kinds' directories the moves emptied: gone
+  for p in "${!mv[@]}"; do
+    k="${p%/*}"
+    while [[ "$k" != "$p" && -n "$k" && -d "$FMT_SRC/$k" ]]; do
+      rmdir -- "$FMT_SRC/$k" 2>/dev/null || break
+      [[ "$k" == */* ]] || break
+      k="${k%/*}"
+    done
+  done
+  # store.yml: its id first, then the settings (format 4; a document's home is records/, so
+  # docs.<kind>.dir goes); the commits' map beside it; .anfs/ gone
+  # (the header dsm wrote in .anfs/store.yml, which names .anfs/id, made the one it writes now)
+  { printf '%s\nid: %s\n' "$MGD_HEAD" "$sid"
+    awk 'NR == 1 && /^# The docs store.s own settings \(dsm, FORMAT.md 2.6\)/ { skip = 1 }
+         skip && /^#/ { next } { skip = 0; print }' "$FMT_SRC/$DSM_OLD_FILE"
+  } > "$FMT_SRC/$DSM_STORE_FILE" || return 1
+  yq -i '.format = "4" | del(.docs.[].dir) | del(.docs | select(length == 0))' "$FMT_SRC/$DSM_STORE_FILE" || return 1
+  [[ ! -f "$FMT_SRC/$DSM_OLD_MAP_FILE" ]] || git -C "$FMT_SRC" mv -- "$DSM_OLD_MAP_FILE" "$DSM_MAP_FILE" || return 1
+  git -C "$FMT_SRC" rm -rqf -- .anfs >/dev/null 2>&1 || return 1
+  rm -rf -- "$FMT_SRC/.anfs"
+  # one commit: the whole store (it was clean)
+  git -C "$FMT_SRC" add -A -- . || return 1
+  local -a args=(-q -m "dsm migrate --to 4: store.yml and records/ ($n_moved moved, $n_ids ids, $n_refs references)")
+  local tr; tr=$(_mg_trailers)
+  [[ -z "$tr" ]] || args+=(-m "$tr")
+  git -C "$FMT_SRC" commit "${args[@]}" || return 1
+  anfs_item "$(git -C "$FMT_SRC" log -1 --format='%h %s' | cut -c1-90)" committed
 }

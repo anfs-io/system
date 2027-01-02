@@ -5,7 +5,7 @@
 # state's category, never its name (open, closed_at, blocked, what can start, a unit's counts);
 # a move not listed refused; a tag none declared matches a warning; the words a name is given
 # from (dsm record create --words); validate's quire rows.
-# The fixture: project acme, its source ~/docs (format 3.1), its code ~/code; the store's states
+# The fixture: project acme, its source ~/docs (format 4), its code ~/code; the store's states
 # idea, triage (open), doing (active), shipped (done), dropped (dropped).
 # Run: bats packages/wim/tests/workflow.bats </dev/null
 
@@ -19,7 +19,7 @@ setup() {
   export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   repo code
   git init -q -b main "$HOME/docs"
-  file docs/store.yml 'prefix: acme\nformat: "3.1"\n'
+  file docs/store.yml 'prefix: acme\nformat: "4"\n'
   file docs/quire.yml 'item:
   states:
     - {name: idea, category: open}

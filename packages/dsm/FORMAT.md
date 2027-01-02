@@ -1151,11 +1151,21 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
   `notices/`, are gone); a notice is `records/<id>.yml`, questions `records/<id>.qa.yml`. A typed
   file outside `records/` fails validate but the root's glossary, roadmap and deliverable. A
   directory with its own `store.yml` is a child store (1.1). The kinds register's `quire:` says
-  which tool keeps a record. A store still in `.anfs/` is read for `dsm migrate` alone. The
-  index's schema is 20: its records' tables are generated from the schemas (a table per type and per kind, every
+  which tool keeps a record. A store still in `.anfs/` is read for `dsm migrate` alone.
+  The index's schema is 20: its records' tables are generated from the schemas (a table per type and per kind, every
   field a column, lists and maps in child tables, `x_keys`; no front matter kept as JSON;
   `created_at` and `updated_at` from git: dsm's README, The index).
-- **3.3**, 2027-01-01 (thistle anfs-mdzl4): ids are opaque, the store engine's for every record
+  `dsm migrate --to 4` moves a 3.2 store once, one commit (its tree clean; `--item` its trailer):
+  3.3's ids (below: a unit's, a standalone document's, a decision's), every record and its
+  attachments and questions to `records/` (a file that starts with its id keeps its name, else
+  `<id>-<slug>`), a notice to `records/<id>.yml`, `.anfs/id` and `.anfs/store.yml` made `store.yml`
+  (`id:` first; `docs.<kind>.dir` dropped), `.anfs/commits-map.tsv` made `commits-map.tsv`, every
+  reference rewritten (a Markdown link its new relative path, a path in prose or front matter its
+  new path, a link to an emptied kind's directory `records/`; a title kept as written), and each
+  moved record lacking `created_at:` given its first commit's date; `format: "4"`. A 3.1 store is
+  moved to 3.2 first (`--to 3.2`).
+- **3.3**, 2027-01-01 (thistle anfs-mdzl4; spigot Q5: no store is written in it, its migration
+  folded into `--to 4`'s): ids are opaque, the store engine's for every record
   (2.4): ten of `0-9a-z`, no prefix, unique across the stores, a record's store found through the
   stores' indexes (the prefix lookup is gone); one given before stays valid, never rewritten. A
   name is unique in its store across types; an address (`<org>/<space>/<type>/<name>`) is taken

@@ -276,10 +276,10 @@ SH
 }
 
 # dsm validate [args] on a store before format 4 (its settings in .anfs/): its one fail is [lint:
-# migrate]'s (not migrated: dsm migrate --to 4); output the rest, as validate says them
+# migrate]'s (not migrated: dsm migrate --to <its next format>); output the rest, as validate says them
 old_validate() {
   run dsm validate "$@"
-  [ "$status" -eq 1 ] && [[ "$output" == *$'\tmigrate\tfail\t'*"dsm migrate --to 4"* ]] || { echo "$output" >&2; return 1; }
+  [ "$status" -eq 1 ] && [[ "$output" == *$'\tmigrate\tfail\t'*"dsm migrate --to "* ]] || { echo "$output" >&2; return 1; }
   output=$(grep -v $'\tmigrate\tfail\t' <<< "$output" || true)
   [[ "$output" != *$'\tfail\t'* ]] || { echo "$output" >&2; return 1; }
 }

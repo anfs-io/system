@@ -96,12 +96,12 @@ properties:
     x-quire-association: {class_name: item, inverse_of: documents}
     x-quire-kinds: [feature, decision, report, release, context, glossary, adr, standard, guide, note, research, review, findings, roadmap, deliverable]
   decision_ids:
-    description: What justifies it, ADRs and units' decisions, by their ids (a path, units/<unit>.md#d<n>, before dsm migrate --to 3.3).
+    description: What justifies it, ADRs and units' decisions, by their ids (a path, units/<unit>.md#d<n>, before dsm migrate --to 4).
     type: array
     items: {$ref: "#/$defs/id"}
     x-quire-kinds: [standard, guide]
   superseded_ids:
-    description: The documents it replaces, on the newer one, by their ids (their paths before dsm migrate --to 3.3).
+    description: The documents it replaces, on the newer one, by their ids (their paths before dsm migrate --to 4).
     type: array
     items: {$ref: "#/$defs/id"}
     x-quire-kinds: [adr, standard]
