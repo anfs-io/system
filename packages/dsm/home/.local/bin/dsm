@@ -315,7 +315,7 @@ path, then its link in the anfs ui; --json: id, type, name, path, url, commit." 
   --opt "--source dir: The source (default: the current directory's)" \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store"
-cli_cmd "record update" "Change a record: its front matter keys, its body, or its text whole
+cli_cmd "record update" "Change a record: its front matter, its body, or its text whole
 
 KEY=VALUE sets a front matter key (VALUE as YAML: done, \"a: b\", [a, b],
 JSON; written in dsm's form: flow lists and maps, a reference's map
@@ -727,6 +727,67 @@ named, the count); the core is never removed." \
   --opt "--trailer text...: A trailer for the commit's message (give it once per trailer)" \
   --opt "-n --dry-run: Say what it would do; change nothing" \
   --changes --example "dsm schema remove anfs anfs/release" --result text
+# The facts of a space's window (facts/: beret Decided 29, rsm's facts, reconcile and activity moved): what a
+# report states, gathered with no AI, for the report skills and the routines that run them
+_FACT_OPTS=(--opt "--entry name: The reports it continues (where the last ended)"
+  --opt "--definition address: The report's definition (a skill)"
+  --opt "--reads what: space, subspaces, or both (default space)"
+  --opt "--since when: The start (default: the last end, else 7d)"
+  --opt "--until when: The end (default now)"
+  --opt "--since-first when: The start with no report yet (default 7d)"
+  --opt "--release text: A release's window: '<name> <version>'"
+  --opt "--repos names: Only these repos: names or paths"
+  --opt "--subspaces names: Only these spaces below"
+  --opt "--subspace-report addr: Only their reports of this definition"
+  --opt "--severity list: Weights: <check>=blocking|minor,..."
+  --opt "--store store: The store: its id or label"
+  --space "id: The document store of this space")
+cli_group fact "The facts of a window: what a report states, with no AI"
+cli_cmd "fact list" "The facts of an entry's window: claims, evidence, the reconcile, the draft
+
+What a report of the window states, with no AI: what the store claims (items
+done, dropped, added, decisions, what waits on the owner), what the repos show
+(commits by their Dsm-Item: trailer, versions, branches not merged, events),
+the reconcile of the two (findings, each with its fix, and the counted
+scores), and the report's draft: report (its front matter, the fields
+anfs/report declares), heading and appendix. The window starts where the
+entry's last report ended (--since-first with none) and ends now; with no
+--entry, --since (default 7d) to now: what a space did (the context keeper
+reads it). nothing: true when nothing was done. --json: what a report skill
+reads (skills/weekly-summary)." \
+  "${_FACT_OPTS[@]}" \
+  --opt "--title text: The report's title (default: the entry)" \
+  --opt "--appendix what: findings, counts or none (default findings)" \
+  --detail text \
+  --example "dsm fact list --entry weekly-summary --definition anfs/weekly-summary --json"
+cli_cmd "fact reconcile" "The reconcile of an entry's window: findings and counted scores
+
+The claims of the window's records against the evidence of its repos, each
+difference a finding with one fix (claim, untrailered, unknown-item,
+undocumented, silent), weighted blocking or minor. Exit 1 when a finding
+--fail-on counts (blocking, the default; all; none). vrm's gate reads it." \
+  "${_FACT_OPTS[@]}" \
+  --opt "--fail-on what: blocking (default), all or none" \
+  --detail text \
+  --example "dsm fact reconcile --since 2026-12-15 --until 2026-12-22 --json"
+_facts_lib() {
+  [[ -z "${_DSM_FACTS:-}" ]] || return 0
+  anfs_require jq "ppm install anfs/core"
+  anfs_require yq "ppm install anfs/core"
+  anfs_require git
+  # a repo's default branch (repo.sh's anfs_repo_default_branch)
+  declare -F anfs_repo_default_branch >/dev/null || source "$_ANFS_LIB_DIR/repo.sh"
+  # shellcheck source=/dev/null
+  source "$ANFS_DSM_LIB_HOME/facts/facts.sh"
+  # shellcheck source=/dev/null
+  source "$ANFS_DSM_LIB_HOME/facts/window.sh"
+  # shellcheck source=/dev/null
+  source "$ANFS_DSM_LIB_HOME/facts/commands.sh"
+  _DSM_FACTS=1
+}
+cmd_fact_list() { _facts_lib; _fa_cmd_list "$@"; }
+cmd_fact_reconcile() { _facts_lib; _fa_cmd_reconcile "$@"; }
+
 # dsm's block of a new space.yml, dsm: (the space-sections contract, lib/anfs/sections.sh;
 # package.yml meta: section:, its schema section.schema.yml): its own docs store, or the parent's
 # (left out: read up the tree). The default in force is the block ({stores, notices}, or null):

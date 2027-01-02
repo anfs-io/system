@@ -449,7 +449,7 @@ _sch_cmd_add() {
   _sch_store_arg "$store"; store="$REPLY"
   [[ -f "$FMT_SRC/store.yml" ]] || anfs_fail_next 1 "dsm migrate --to 4" "$store: no store.yml (a store before format 4)"
   _sch_store_list "$FMT_SRC"
-  $SCH_LISTS || anfs_fail_next 1 "dsm migrate --to 5 --store $store" "$store names no schemas: yet (format 4): its migration writes them from its records' kinds"
+  $SCH_LISTS || anfs_fail_next 1 "dsm migrate --to 5 $(anfs_display "$FMT_SRC")" "$store names no schemas: yet (format 4): its migration writes them from its records' kinds"
   [[ -z "$SCH_LIST_PROB" ]] || anfs_fail 1 "$SCH_LIST_PROB"
   for a in "$@"; do
     core=false
@@ -478,7 +478,7 @@ _sch_cmd_remove() {
   _sch_store_arg "$store"; store="$REPLY"
   for x in "${SCH_CORE[@]}"; do [[ "$x" != "$a" ]] || anfs_fail 64 "$a: the core, always the store's: never removed"; done
   _sch_store_list "$FMT_SRC"
-  $SCH_LISTS || anfs_fail_next 1 "dsm migrate --to 5 --store $store" "$store names no schemas: yet (format 4)"
+  $SCH_LISTS || anfs_fail_next 1 "dsm migrate --to 5 $(anfs_display "$FMT_SRC")" "$store names no schemas: yet (format 4)"
   jq -e --arg a "$a" 'has($a)' <<< "$SCH_ENTRIES" >/dev/null || { anfs_item "$a" "not one of $store's schemas"; return 0; }
   # the kinds that leave with it: the set's now, less the set's without it
   _sch_load "$FMT_SRC" || anfs_fail 1 "${SCH_WHY:-the schemas could not be read}"

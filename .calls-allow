@@ -23,3 +23,4 @@ packages/vrm/home/.local/bin/vrm:dsm:call anfs-1jel4 # a release's notes and rec
 packages/vrm/home/.local/lib/anfs/tools/vrm/release.sh:dsm:call anfs-1jel4 # a release's record is a dsm document
 packages/wsm/home/.local/bin/wsm:agm:call anfs-1jel4 # wsm ls's agents section: agm __section_check, when installed (agm depends on wsm)
 packages/wsm/home/.local/bin/wsm:psm:call anfs-1jel4 # wsm skill show's SKILL.md: psm __skill_md, when installed
+packages/dsm/home/.local/lib/anfs/tools/dsm/facts/facts.sh:wim:call 1z8u88k7lm # the facts' items and units (wim stats show, wim list --at) until beret's stage 6 makes them dsm item commands: wim depends on dsm

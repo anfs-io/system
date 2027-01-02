@@ -103,6 +103,7 @@ freeze       action  write    yes  -           frozen       -     own       fix 
 overlap      action  read     -    -           -            -     own       say which files two or more jobs change: the work that may conflict as they merge
 record       action  write    yes  -           recorded     -     own       record a frozen release as published
 gather       action  write    yes  -           gathered     -     own       collect a context's sources into its records
+reconcile    action  read     -    -           -            -     own       a window's claims against its evidence: the findings, each with its fix
 discover     action  write    yes  -           discovered   -     own       find the devices and hosts on a site
 define       action  write    yes  -           defined      -     own       write a device's definition from what was found
 prepare      action  write    yes  -           prepared     -     own       make a device ready to enroll

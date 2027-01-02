@@ -83,6 +83,9 @@ meta:
     - {name: stores, class: state, noun: store}
     # the tools' views of the records (dsm view list, record list --view): a package's meta.dsm.view
     - {name: views, class: state, noun: view}
+    # the facts of a space's window (dsm fact list|reconcile: facts/; beret Decided 29, rsm's
+    # moved): the claims of its records, the evidence of its repos, their reconcile
+    - {name: facts, class: state, noun: fact}
     # the schemas (beret, 1z8u88k7lm; sage Q7, Q11): a resource, schemas/<name>/ in a source, its
     # manifest schema.yml (the head and the behaviours) beside schema.json (its fields, JSON
     # Schema); found by address, read in place (a definition, never installed), named by a store's

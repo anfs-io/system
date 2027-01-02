@@ -68,9 +68,9 @@ _doc_home() {
   REPLY=""
   case "$1" in
     glossary) REPLY=. ;;
-    adr|standard|guide|note|release|context) REPLY="$DSM_RECORDS_DIR" ;;
+    adr|standard|guide|note|release|context|report) REPLY="$DSM_RECORDS_DIR" ;;
     # a project's own kind (its store.yml's docs:): records/ too; any other (a roadmap, a kind a
-    # tool keeps as its record: a unit, a report; an attachment's) none
+    # tool keeps as its record: a unit; an attachment's) none
     *) [[ -n "${CFG_HOME[$1]:-}" ]] || return 1; REPLY="$DSM_RECORDS_DIR" ;;
   esac
 }
