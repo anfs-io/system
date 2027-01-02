@@ -15,7 +15,7 @@
 #
 # Needs dsm.sh's functions (_read_docs, _val, _stores_load, _locate, ...). The bash floor.
 
-FMT_VERSION=4
+FMT_VERSION=5
 # Ids (FORMAT.md 2.4): random characters of lowercase base36, DSM_ID_LEN of them, no prefix
 FMT_ALPHABET=0123456789abcdefghijklmnopqrstuvwxyz
 # (the grammar dsm.sh's: DSM_ID_PAT)
@@ -134,11 +134,12 @@ _fmt_require_3() {
 }
 
 # The migration that moves a store of format <version> on, into REPLY: 3 to 3.1, 3.1 to 3.2,
-# 3.2 to 4 (FORMAT.md 11)
+# 3.2 to 4, 4 to 5 (FORMAT.md 11)
 _fmt_next_migration() {
   case "$1" in
     3|3.0) REPLY=3.1 ;;
     3.1) REPLY=3.2 ;;
+    4|4.*) REPLY=5 ;;
     *) REPLY=4 ;;
   esac
 }
@@ -945,6 +946,27 @@ _fmt_lint_project() {
   done
 }
 
+# The store's schemas (beret, 1z8u88k7lm; FORMAT.md 2.6): a quire.yml left is its migration's
+# (dsm migrate --to 5 moves it into store.yml's schemas:); each schema its store.yml names found in
+# the catalog with what it needs, none of two declaring a kind (a store.yml naming none reads the
+# core and SCH_UNNAMED: no row)
+_fmt_lint_schemas() {
+  local p a
+  [[ -f "$FMT_SRC/$DSM_STORE_FILE" ]] || return 0
+  [[ ! -e "$FMT_SRC/quire.yml" ]] ||
+    _lint quire.yml 0 migrate error "quire.yml: what a store adds to its schemas is its $DSM_STORE_FILE's schemas: (anfs/item:, anfs/document:): dsm migrate --to 5"
+  _sch_load "$FMT_SRC" || { _lint "$DSM_STORE_FILE" 0 schemas error "${SCH_WHY:-its schemas could not be read}"; return 0; }
+  for a in "${SCH_MISSING[@]}"; do _lint "$DSM_STORE_FILE" 0 schemas error "${SCH_MISSING_WHY[$a]}"; done
+  while IFS= read -r p; do [[ -z "$p" ]] || _lint "$DSM_STORE_FILE" 0 schemas error "$p"; done <<< "$SCH_PROBLEMS"
+  # what it adds to them (its declarations over anfs/item and anfs/document: never fields)
+  local t
+  for t in item document; do
+    DSM_SCHEMA_STORE="$FMT_SRC"
+    dsm_schema_load "$t" 2>/dev/null || continue
+    while IFS= read -r p; do [[ -z "$p" ]] || _lint "$DSM_STORE_FILE" 0 schemas error "$p"; done <<< "${DS_PROB[$t]:-}"
+  done
+}
+
 # Each record's id, by the rule its type declares (the kinds register's id:, records.sh's
 # REC_IDRULE), into LINT: engine, an id of the store engine's grammar (FORMAT.md 2.4: it says
 # nothing, its parts never read) that its file's name starts with; name, its file's name. One awk
@@ -1004,10 +1026,11 @@ _fmt_lint() {
   if [[ -n "$FMT_DECLARED" ]] && ! _fmt_at_least "$FMT_DECLARED" "$FMT_VERSION"; then
     local to
     _fmt_next_migration "$FMT_DECLARED"; to="$REPLY"
-    [[ "$to" == 4 ]] || to+=" --commit"
+    [[ "$to" == 4 || "$to" == 5 ]] || to+=" --commit"
     _fmt_store_file || REPLY="$DSM_STORE_FILE"
     _lint "$REPLY" 0 migrate error "format $FMT_DECLARED: dsm reads format $FMT_VERSION (FORMAT.md 11): dsm migrate --to $to"
   fi
+  _fmt_lint_schemas
   # what the caller adds (a tool above dsm: its own findings of the store)
   local hook
   for hook in "${FMT_LINT_HOOKS[@]}"; do "$hook"; done

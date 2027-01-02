@@ -716,23 +716,31 @@ _rec_aliases_fix() {
 
 # --- dsm record create ----------------------------------------------------------------------------
 
-# The record kind <t>'s place in Quire (its noun a type of Quire's, item; else a kind of the
-# document type, unit), through core's reflection library: RQ_TYPE the type: its records are
+# The record kind <t>'s place in the store's schemas (its noun a type, item; else a kind of the
+# document type, unit), through dsm's schemas (schema/reflect.sh): RQ_TYPE the type: its records are
 # written with, RQ_KIND their kind: when the noun is a kind ("" when it is a type: its records'
-# kind is theirs, kind=), once a process per type; a noun Quire has neither of: its own, as declared
+# kind is theirs, kind=), once a process per type; a noun the schemas have neither of: its own, as
+# declared, but a kind of a schema of the catalog the store has not: refused (dsm schema add)
 _rec_quire_of() {
   local t="$1" noun="${REC_NOUN[$1]}" rc=0
   [[ "$(declare -p _RQ_TYPE 2>/dev/null)" == "declare -A"* ]] || declare -gA _RQ_TYPE=() _RQ_KIND=()
   if [[ -n "${_RQ_TYPE[$t]+x}" ]]; then RQ_TYPE="${_RQ_TYPE[$t]}" RQ_KIND="${_RQ_KIND[$t]}"; return 0; fi
   RQ_TYPE="$noun" RQ_KIND=""
-  ANFS_QUIRE_STORE="${FMT_SRC:-}"
-  anfs_quire_load "$noun" || rc=$?
+  DSM_SCHEMA_STORE="${FMT_SRC:-}"
+  dsm_schema_load "$noun" || rc=$?
   if (( rc == 1 )); then
     rc=0
-    if anfs_quire_kind_type "$noun" document; then RQ_TYPE=document RQ_KIND="$noun"; else rc=$?; fi
+    if dsm_schema_kind_type "$noun" document; then RQ_TYPE=document RQ_KIND="$noun"; else rc=$?; fi
+    # a kind a schema of the catalog declares that the store's schemas have not: refused (beret,
+    # sage Q11), naming the command that adds it
+    if (( rc == 1 )) && _sch_kind_schema "$noun"; then
+      local ks="$REPLY"
+      _sch_store_name "${FMT_SRC:-}"
+      anfs_fail_next 1 "dsm schema add $REPLY $ks" "kind $noun: in no schema of the store's (its store.yml's schemas:): its schema is $ks"
+    fi
     (( rc != 1 )) || rc=0
   fi
-  (( rc != 69 )) || anfs_fail 69 "${ANFS_QUIRE_WHY:-quire is not installed}: dsm writes a record's type and kind as Quire has them"
+  (( rc != 69 )) || anfs_fail 69 "${DSM_SCHEMA_WHY:-the schemas could not be read}: dsm writes a record's type and kind as its schemas have them"
   _RQ_TYPE[$t]="$RQ_TYPE" _RQ_KIND[$t]="$RQ_KIND"
 }
 

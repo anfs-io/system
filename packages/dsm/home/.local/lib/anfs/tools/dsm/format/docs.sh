@@ -18,47 +18,47 @@
 # shellcheck disable=SC2034 # the globals here are read by format.sh, migrate.sh and dsm
 # A document is Quire's document type (type: document, kind: <its kind>; quire show document): its
 # kinds, their fields, lifecycles and capabilities are read from it at run time through core's
-# reflection library (lib/anfs/quire.sh), never listed here. dsm keeps where each lives (its place,
+# reflection library (schema/reflect.sh), never listed here. dsm keeps where each lives (its place,
 # its home) and what it does with them: the store engine's behaviour, never their fields.
 #
-# _doc_quire, once a process (after _fmt_source: the store's quire.yml is its model over Quire's):
+# _doc_schemas, once a process (after _fmt_source: the store's schemas, its store.yml's additions):
 #   FMT_DOC_TYPES      the kinds dsm keeps as documents: every kind of the document type but a
 #                      unit's and its parts' (the index and part capabilities: wim's)
 #   FMT_DOC_RAW        the kinds kept as written (raw: logs, transcripts): never checked, listed
 #                      only when asked for
 #   FMT_ATTACH_TYPES   the kinds an attachment is written as (attached: research, review, findings)
-#   FMT_DOC_DATED      the kinds created_at is required on (x-quire-required)
+#   FMT_DOC_DATED      the kinds created_at is required on (x-anfs-required)
 #   FMT_DOC_GENERATED  the kinds a tool writes whole (generated: rsm's, vrm's, cxm's)
 #   FMT_DOC_FROZEN, FMT_DOC_FROZEN_WHEN  the kinds whose body is frozen, and at which of their
 #                      lifecycle's values (frozen: an accepted ADR)
 #   FMT_DOC_NEW        the kinds a person or an agent writes with dsm doc create: those with a
 #                      home here (_doc_home), not generated
 #   FMT_DOC_TOOLS      the generated kinds with a home here: written whole (dsm doc create --from)
-_doc_quire() {
-  [[ -z "${_DOC_QUIRE_DONE:-}" ]] || return 0
+_doc_schemas() {
+  [[ -z "${_DOC_SCHEMAS_DONE:-}" ]] || return 0
   local k rc=0
-  ANFS_QUIRE_STORE="${FMT_SRC:-}"
-  anfs_quire_load document || rc=$?
-  (( rc == 0 )) || anfs_fail "$(( rc == 1 ? 69 : rc ))" "${ANFS_QUIRE_WHY:-quire is not installed}: dsm reads a document's kinds from Quire"
+  DSM_SCHEMA_STORE="${FMT_SRC:-}"
+  dsm_schema_load document || rc=$?
+  (( rc == 0 )) || anfs_fail "$(( rc == 1 ? 69 : rc ))" "${DSM_SCHEMA_WHY:-the schemas could not be read}: dsm reads a document's kinds from the store's schemas"
   FMT_DOC_TYPES="" FMT_DOC_RAW="" FMT_ATTACH_TYPES="" FMT_DOC_GENERATED="" FMT_DOC_FROZEN="" FMT_DOC_NEW="" FMT_DOC_TOOLS=""
-  anfs_quire_kinds document
+  dsm_schema_kinds document
   for k in $REPLY; do
-    ! anfs_quire_capable document index "$k" && ! anfs_quire_capable document part "$k" || continue
+    ! dsm_schema_capable document index "$k" && ! dsm_schema_capable document part "$k" || continue
     FMT_DOC_TYPES+="${FMT_DOC_TYPES:+ }$k"
-    ! anfs_quire_capable document raw "$k" || FMT_DOC_RAW+="${FMT_DOC_RAW:+ }$k"
-    ! anfs_quire_capable document attached "$k" || FMT_ATTACH_TYPES+="${FMT_ATTACH_TYPES:+ }$k"
-    ! anfs_quire_capable document frozen "$k" || FMT_DOC_FROZEN+="${FMT_DOC_FROZEN:+ }$k"
-    if anfs_quire_capable document generated "$k"; then
+    ! dsm_schema_capable document raw "$k" || FMT_DOC_RAW+="${FMT_DOC_RAW:+ }$k"
+    ! dsm_schema_capable document attached "$k" || FMT_ATTACH_TYPES+="${FMT_ATTACH_TYPES:+ }$k"
+    ! dsm_schema_capable document frozen "$k" || FMT_DOC_FROZEN+="${FMT_DOC_FROZEN:+ }$k"
+    if dsm_schema_capable document generated "$k"; then
       FMT_DOC_GENERATED+="${FMT_DOC_GENERATED:+ }$k"
       ! _doc_home "$k" || FMT_DOC_TOOLS+="${FMT_DOC_TOOLS:+ }$k"
     elif _doc_home "$k"; then
       FMT_DOC_NEW+="${FMT_DOC_NEW:+ }$k"
     fi
   done
-  anfs_quire_attr document created_at required; FMT_DOC_DATED="$REPLY"
+  dsm_schema_attr document created_at required; FMT_DOC_DATED="$REPLY"
   FMT_DOC_FROZEN_WHEN=""
-  if anfs_quire_capability document frozen when; then FMT_DOC_FROZEN_WHEN="$REPLY"; fi
-  _DOC_QUIRE_DONE=1
+  if dsm_schema_capability document frozen when; then FMT_DOC_FROZEN_WHEN="$REPLY"; fi
+  _DOC_SCHEMAS_DONE=1
 }
 
 # Where a new document of <kind> goes, into REPLY: records/ (FORMAT.md 1: every record, item or
@@ -235,7 +235,7 @@ _doc_load() {
       _val "$i" type
       if [[ "$REPLY" == document ]]; then
         typed=1; _val "$i" kind; type="$REPLY"
-        [[ -n "$type" ]] || type="${_DC_PLACE[$rel]:-${QQ_KIND_DEFAULT[document]:-}}"
+        [[ -n "$type" ]] || type="${_DC_PLACE[$rel]:-${DS_KIND_DEFAULT[document]:-}}"
       elif [[ "$REPLY" == item ]]; then
         # an item is a record of records/ (FORMAT.md 1): one elsewhere is said by validate
         DOC_MISPLACED+=("$rel"); continue
@@ -504,7 +504,7 @@ _doc_find() {
 # How many documents there are into REPLY, those kept as written (raw: logs, transcripts) left out
 _doc_count() {
   local p n=0
-  _doc_quire
+  _doc_schemas
   for p in "${DOCS[@]}"; do _fmt_in "${D_TYPE[$p]}" "$FMT_DOC_RAW" || n=$(( n + 1 )); done
   REPLY=$n
 }
@@ -512,7 +512,7 @@ _doc_count() {
 # Whether document <path> is frozen: of a kind whose body is frozen at its lifecycle's value (the
 # frozen capability: an accepted ADR's body is not edited, FORMAT.md 2.9.4)
 _doc_frozen() {
-  _doc_quire
+  _doc_schemas
   _fmt_in "${D_TYPE[$1]}" "$FMT_DOC_FROZEN" && [[ -n "${D_STATUS[$1]}" ]] && _fmt_in "${D_STATUS[$1]}" "$FMT_DOC_FROZEN_WHEN"
 }
 
@@ -539,7 +539,7 @@ _doc_ref_ok() {
 }
 
 # FORMAT.md 2.9's rules over the documents, into LINT (after _doc_load, _doc_relations). A
-# document's own rules are Quire's, by reflection (core's anfs_quire_record_rules over its front
+# document's own rules are Quire's, by reflection (core's dsm_schema_record_rules over its front
 # matter: its type and kind, the fields its kind has and requires, each value's check, its
 # lifecycle's values): their rows named as dsm's (doc-type, doc-required, field, enum). One written
 # before Quire 3 (type: <its kind>) is read as moved, with a warning (an error in a store at 3.2:
@@ -547,7 +547,7 @@ _doc_ref_ok() {
 # what it references (ref), and its lifecycle's history (frozen, superseded)
 _doc_lint() {
   local p t i a typed place rel wt f rule lvl msg fm moved=false
-  _doc_quire
+  _doc_schemas
   ! _fmt_at_least "${FMT_DECLARED:-0}" 3.2 || moved=true
   local -A named_sup=()
   local -a withfm=()
@@ -612,6 +612,14 @@ _doc_lint() {
     if [[ -n "${CFG_STATUS[$t]:-}" && -n "${D_STATUS[$p]}" ]] && ! _fmt_in "${D_STATUS[$p]}" "${CFG_STATUS[$t]}"; then
       _lint "$p" 1 enum error "status: ${D_STATUS[$p]} is not one of ${CFG_STATUS[$t]}"
     fi
+    # a kind a schema of the catalog declares that the store's schemas have not (beret, sage Q11):
+    # the record stays, indexed as a record, a warning naming the command that adds its schema
+    if [[ -n "$t" ]] && ! _fmt_in "$t" "${DS_KINDS[document]:-}" && ! _fmt_in "$t" "${_CFG_TYPES:-}" && _sch_kind_schema "$t"; then
+      local ks="$REPLY"
+      _sch_store_name "$FMT_SRC"
+      _lint "$p" 1 doc-type warning "kind $t: its schema $ks is not one of the store's (store.yml schemas:): dsm schema add $REPLY $ks"
+      continue
+    fi
     while IFS="$US" read -r f rule lvl msg; do
       [[ -n "$f" ]] || continue
       if ! _fmt_in "$t" "$FMT_DOC_TYPES" && _fmt_in "$t" "${_CFG_TYPES:-}"; then
@@ -625,7 +633,7 @@ _doc_lint() {
         required) rule=doc-required ;;
       esac
       _lint "$p" 1 "$rule" "$lvl" "$msg"
-    done < <(anfs_quire_record_rules document "$fm")
+    done < <(dsm_schema_record_rules document "$fm")
     # [lint: ref]
     [[ -z "${D_UNIT[$p]:-}" || -n "${U_FILE[${D_UNIT[$p]}]:-}" ]] || _lint "$p" 1 ref error "unit_id: ${D_UNIT[$p]} is no unit of the store"
     for a in ${D_ITEMS[$p]}; do
@@ -780,7 +788,7 @@ _doc_body_text() {
 _doc_ready() {
   [[ -z "${_DOC_READY:-}" ]] || return 0
   _fmt_config
-  _doc_quire
+  _doc_schemas
   _doc_load
   _doc_relations "${1:-}"
   _DOC_READY=1
@@ -876,7 +884,7 @@ _doc_show_documents() {
       for p in ${DOCS_OF[$it]:-}; do [[ " ${ps[*]} " == *" $p "* ]] || ps+=("$p"); done
     done
   fi
-  [[ ${#ps[@]} -eq 0 ]] || _doc_quire
+  [[ ${#ps[@]} -eq 0 ]] || _doc_schemas
   for p in "${ps[@]}"; do
     ! _fmt_in "${D_TYPE[$p]}" "$FMT_DOC_RAW" || continue
     if [[ "${D_ATT[$p]}" == "$id" ]]; then rel=attached
@@ -1113,7 +1121,14 @@ _fmt_cmd_new_doc() {
   _fmt_require_v2
   _fmt_load
   _fmt_config
-  _doc_quire
+  _doc_schemas
+  # a kind a schema of the catalog declares that the store's schemas have not: refused (beret,
+  # sage Q11), naming the command that adds it
+  if ! _fmt_in "$type" "$FMT_DOC_TYPES ${_CFG_TYPES:-}" && _sch_kind_schema "$type"; then
+    local ks="$REPLY"
+    _sch_store_name "$FMT_SRC"
+    anfs_fail_next 1 "dsm schema add $REPLY $ks" "kind $type: in no schema of the store's (its store.yml's schemas:): its schema is $ks"
+  fi
   if [[ -n "$from" ]] || $dry; then
     _fmt_in "$type" "$FMT_DOC_NEW $FMT_DOC_TOOLS ${_CFG_TYPES:-}" || cli_usage_err "--kind: one of $FMT_DOC_NEW $FMT_DOC_TOOLS${_CFG_TYPES:+ (or of the project: $_CFG_TYPES)}"
   else
@@ -1216,7 +1231,7 @@ _fmt_cmd_new_doc() {
     if _fmt_in "$type" "$FMT_DOC_DATED"; then _now; _rp_iso_now "$REPLY"; body+="created_at: \"$REPLY\""$'\n'; fi
     case "$type" in
       adr|standard|guide)
-        if anfs_quire_lifecycle document "$type" && [[ "$REPLY" == status ]]; then body+="status: ${QL_VALUES%% *}"$'\n'; fi ;;
+        if dsm_schema_lifecycle document "$type" && [[ "$REPLY" == status ]]; then body+="status: ${QL_VALUES%% *}"$'\n'; fi ;;
     esac
     [[ -z "$unit" ]] || body+="unit_id: $unit"$'\n'
     [[ -z "$ids" ]] || body+="item_ids: [${ids// /, }]"$'\n'
@@ -1250,7 +1265,7 @@ _fmt_cmd_new_doc() {
 # (written first when missing; another type or kind refused, 65: one written before Quire 3,
 # type: <kind>, too); a dated kind's created_at: now when missing; <description> its description:
 # when it has none (one there and one given: 64). Then Quire's rules for its kind (core's
-# anfs_quire_record_rules: the fields its kind has and requires, their values): an error refused
+# dsm_schema_record_rules: the fields its kind has and requires, their values): an error refused
 # (65), and for a kind a person writes (not generated) a field its kind has not too (a generated
 # kind's tool writes the fields Quire declares for it). No front matter: one is made (type, kind,
 # title, description, date, generated). The title: <title>, else its title:, else its first #
@@ -1312,8 +1327,8 @@ _doc_from() {
     [[ "$f" != status || -z "${CFG_STATUS[$type]:-}" ]] || continue
     [[ "$rule" != field || "$f" != x-* ]] || continue
     [[ "$lvl" == error ]] || { [[ "$rule" == field ]] && ! _fmt_in "$type" "$FMT_DOC_GENERATED"; } || continue
-    anfs_fail 65 "--from: $msg (a $type: quire show document --kind $type)"
-  done < <(anfs_quire_record_rules document "$json")
+    anfs_fail 65 "--from: $msg (a $type: dsm schema show anfs/document --kind $type)"
+  done < <(dsm_schema_record_rules document "$json")
   while [[ "$rest" == *$'\n' ]]; do rest="${rest%$'\n'}"; done
   REPLY="---"$'\n'"$fm"$'\n'"---"$'\n'
   [[ -z "$rest" ]] || REPLY+=$'\n'"$rest"$'\n'
@@ -1364,7 +1379,7 @@ _fmt_cmd_new_attach() {
   _fmt_source "${CLI_OPT[source]:-}" "$ref"
   _fmt_require_v2
   _fmt_config
-  _doc_quire
+  _doc_schemas
   _fmt_in "$type" "$FMT_ATTACH_TYPES" || cli_usage_err "--attach: one of $FMT_ATTACH_TYPES"
   _fmt_load
   _fmt_find "$ref" && [[ "$FOUND" == item ]] || anfs_fail_next 1 "dsm list" "$ref: no such item"

@@ -30,7 +30,7 @@ setup() {
 
 @test "dsm record create: the id it gives has a digit and a letter" {
   git init -q -b main "$HOME/docs"
-  file docs/store.yml 'prefix: acme\nformat: "4"\n'
+  file docs/store.yml 'prefix: acme\nformat: "5"\n'
   mkdir -p "$HOME/docs/records"
   cd "$HOME/docs" && git add -A && git commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"

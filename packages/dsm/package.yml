@@ -2,12 +2,11 @@ version: 0.52.0
 author: rjayroach
 description: "dsm, the document store manager: a space's records, documents and register"
 categories: [ai]
-# anfs: its library and shell helpers; wsm: the spaces the stores are found through; quire: the
-# document type its documents are (quire show document, read through core's lib/anfs/quire.sh)
+# anfs: its library and shell helpers; wsm: the spaces the stores are found through. The schemas
+# its records are of are the catalog's (schemas/, the kind it declares below), never a package's
 depends:
   - core
   - wsm
-  - quire
 # ~/.local/lib/anfs/tools/dsm is one link: dsm's own library (dsm.sh, stores.sh, format/, index/), no other
 # tool's: a tool above dsm reads the stores through dsm's commands (--json; anfs-860hm Q5: commands
 # only, core's library the only shared one). Its commit-msg check is dsm git check commit-msg,
@@ -64,8 +63,8 @@ meta:
     - {name: records, class: state, noun: record}
     # the questions asked of the person about a record (FORMAT.md 2.10): <id>.qa.yml beside it
     - {name: questions, class: record, noun: question, files: ["records/*.qa.yml"]}
-    # the documents: Quire's document type (type: document, its kinds, their fields, lifecycles and
-    # capabilities: quire show document, read through core's lib/anfs/quire.sh), each in records/
+    # the documents: the document type (type: document, its kinds, their fields, lifecycles and
+    # capabilities: the store's schemas, dsm schema show anfs/document --store), each in records/
     # with every record (FORMAT.md 1), the glossary at the root; none of them listed here
     - name: docs
       class: record
@@ -84,6 +83,11 @@ meta:
     - {name: stores, class: state, noun: store}
     # the tools' views of the records (dsm view list, record list --view): a package's meta.dsm.view
     - {name: views, class: state, noun: view}
+    # the schemas (beret, 1z8u88k7lm; sage Q7, Q11): a resource, schemas/<name>/ in a source, its
+    # manifest schema.yml (the head and the behaviours) beside schema.json (its fields, JSON
+    # Schema); found by address, read in place (a definition, never installed), named by a store's
+    # store.yml schemas: (dsm schema add)
+    - {name: schemas, noun: schema, manifest: schema.yml, summary: "Schemas: what a document store's records are"}
   keeps:
     state: [dsm]
     files: {store: [store.yml, commits-map.tsv]}

@@ -49,8 +49,7 @@ if [[ ! -f "$_ANFS_LIB_DIR/table.sh" ]]; then
   echo "dsm: $_ANFS_LIB_DIR is out of date: upgrade anfs, or set ANFS_LIB" >&2
   exit 69
 fi
-# quire: Quire by reflection (a document's kinds, fields, lifecycles, capabilities; their checks)
-for _dsm_lib in log cli table files quire; do
+for _dsm_lib in log cli table files; do
   # shellcheck source=/dev/null
   source "$_ANFS_LIB_DIR/$_dsm_lib.sh"
 done
@@ -64,6 +63,12 @@ ANFS_DSM_LIB_HOME="${BASH_SOURCE[0]%/bin/dsm}/lib/anfs/tools/dsm"
 [[ -f "$ANFS_DSM_LIB_HOME/dsm.sh" ]] || { echo "dsm: $ANFS_DSM_LIB_HOME is missing; install anfs/dsm again" >&2; exit 69; }
 # shellcheck source=/dev/null
 source "$ANFS_DSM_LIB_HOME/dsm.sh"
+# the schemas (schema/: the catalog's, a store's set, composed) and by reflection (a record's
+# kinds, fields, lifecycles, capabilities; their checks)
+# shellcheck source=/dev/null
+source "$ANFS_DSM_LIB_HOME/schema/catalog.sh"
+# shellcheck source=/dev/null
+source "$ANFS_DSM_LIB_HOME/schema/reflect.sh"
 
 CLI_TOOL=dsm
 # --store names the store a command reads, on a list too: not a filter of its rows' store (cli.sh)
@@ -77,8 +82,8 @@ CLI_COMMON="list show search doc validate"
 cli_group doc "The source's documents" --default list
 cli_cmd "doc list" "The source's documents: DOCUMENT KIND DATE STATUS UNIT TITLE
 
-Every document of the source (FORMAT.md 2.9): a .md file of Quire's document
-type (type: document; quire show document), its kind in its front matter or
+Every document of the source (FORMAT.md 2.9): a .md file of the document
+type (type: document; dsm schema show anfs/document), its kind in its front matter or
 by its place (an item's .research.md, adr/, standards/, notes/). Logs and
 transcripts (kept as written: raw) only when --kind names them, or with
 --all. Filter by any key, a comma list each: --kind review --unit records
@@ -95,7 +100,7 @@ only), frozen (an accepted ADR), file and url (its page in the anfs ui);
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
   --table "DOCUMENT:path KIND:kind DATE:date STATUS:status UNIT:unit_id TITLE:title :created_at :description :item_ids[] :attached_to :attached_kind :decision_ids[] :superseded_ids[] :superseded_by[] :justifies[] :linked_from[] :updated :generated :verified :tags[] :typed? :frozen? :file :url :fields{}"
-cli_group attachment "The files of the records' attachments and the documents' directories"
+cli_group attachment "The records' attachments' files and the documents' directories"
 cli_cmd "attachment show" "One file of a record or a document: its type, size and bytes
 
 PATH is a file inside the store (relative to it, or absolute in it) that a
@@ -573,13 +578,17 @@ attachments and questions beside it (a record with no id given one, a unit's
 and a document's name its old one, each decision an id), created_at where a
 record has none (its first commit's), every reference and link rewritten; one
 commit of the whole store (it must be clean), its trailers --item's and
---trailer's; a step that fails puts the store back as it was. Again: nothing
-to do. -n says what it would do." \
-  --opt "--to version: 3.1 (blocked by), 3.2 (a document is Quire's) or 4 (store.yml and records/)" \
+--trailer's; a step that fails puts the store back as it was. --to 5, on a 4
+store: store.yml's schemas: from the kinds its records hold (each kind's
+schema in the catalog; anfs/unit always), a quire.yml's item: and document:
+moved under schemas: anfs/item and anfs/document and the file removed, and
+format: \"5\"; one commit (the store clean). Again: nothing to do. -n says
+what it would do." \
+  --opt "--to version: 3.1 (blocked by), 3.2 (a document is Quire's), 4 (store.yml and records/) or 5 (store.yml's schemas:)" \
   --opt "-n --dry-run: Say what it would do; change nothing" --changes \
   --opt "--commit: Commit it, one commit of only the paths it changed" \
   --opt "--trailer text...: A trailer for the commit's message (give it once per trailer)" \
-  --opt "--item id...: With --commit (--to 4: always one commit): the item the migration is done for, as the commit's Dsm-Item: trailer (give it once per item)" \
+  --opt "--item id...: With --commit (--to 4 and 5: always one commit): the item the migration is done for, as the commit's Dsm-Item: trailer (give it once per item)" \
   --arg "[dir]"
 
 cli_group store "Document stores dsm finds: each space's docs and register" --default list
@@ -606,8 +615,9 @@ cli_cmd "store create" "Make a space's document store: its repository, store.yml
 Make SPACE's document store (FORMAT.md 1): its repository REPO (default
 store) declared and cloned by wsm repo create, its remote the space's
 source's host and owner, named store-<its id> (--url another; nothing is
-sent to it: you make it, then push); in it store.yml (its id, format 4,
-its prefix: --prefix, else the space's name when it is one), index.md
+sent to it: you make it, then push); in it store.yml (its id, format 5,
+its prefix: --prefix, else the space's name when it is one; its schemas:
+anfs/unit and --schemas', each found first), index.md
 (OKF's bundle, with its license), GLOSSARY.md and records/, one commit;
 then the space's dsm block names it (wsm section set ... --commit). A
 repository the space has already, no store yet, is made one in place. A
@@ -616,6 +626,7 @@ space with a store already is refused" \
   --opt "--url URL: The store's remote (default: the space's source's host and owner, store-<id>)" \
   --opt "--prefix prefix: Its store prefix (default: the space's name, when it is one)" \
   --opt "--license license: index.md's license (default proprietary)" \
+  --opt "--schemas address,...: Its schemas beside anfs/unit (dsm schema list)" \
   --opt "--item id...: The item it is made for, as the commit's Dsm-Item: trailer (give it once per item)" \
   --opt "--trailer text...: A trailer for the commit's message (give it once per trailer)" \
   --opt "-n --dry-run: Say what it would do; change nothing" --changes \
@@ -651,6 +662,67 @@ Where dsm store path says, through the shell function core's shell init
 gives dsm: a program cannot change its shell's directory. None: the
 current directory's store" --arg "[store]: A store's name, or a space" \
   --example "dsm store cd cnfs"
+cli_group schema "Schemas: what a store's records are (the catalog's schemas kind)" --default list
+cli_cmd "schema list" "The catalog's schemas: SCHEMA VERSION KINDS
+
+Each schemas/<name>/ of the sources (anfs source ls) with a schema.yml and
+a schema.json, addressed <org>/<name>. --store: the store's set instead,
+what it reads: the core (anfs/record, anfs/item, anfs/document), those its
+store.yml's schemas: names and what they depend on, each with STATUS ok, or
+missing (no source here has it) and HOW (core, listed, depends; unnamed: a
+store.yml with no schemas: reads the core and anfs/unit, report, release,
+context and adr)." \
+  --opt "--store store: The store's set: its id, wsm repository id or label" \
+  --table "SCHEMA:schema VERSION:version KINDS:kinds[] STATUS:status HOW:how :source :dir"
+cli_cmd "schema show" "One schema: its head, kinds, states, capabilities and fields
+
+Its fields merged down what it builds on (depends:), kept to its kinds (or
+--kind's): a kind's own fields, the record's and its type's. --store: as the
+store applies it (what its store.yml's schemas: adds). --json: the whole." \
+  --arg "address: The schema (<org>/<name>: dsm schema list)" \
+  --opt "--kind kind: One kind of it" \
+  --opt "--store store: As this store applies it" \
+  --example "dsm schema show anfs/item --kind plan" \
+  --detail "address:Schema version description type source kind default_kind default_state depends[] kinds[] states[name,category] categories[] lifecycles{} tags[tag,on,means] capabilities{} store{} schemas[] required[] fields[] schema{}:-"
+cli_cmd "schema resolve" "The schemas an address needs, in dependency order: SCHEMA DIR
+
+Each one's depends: through the sources' catalog (anfs_resolve, the packages'
+rule): a cycle refused; one no source here has: its name and the sources
+searched." \
+  --arg "address...: The schemas (<org>/<name>)" \
+  --table "SCHEMA:schema DIR:dir :source"
+cli_cmd "schema create" "Make a schema in a source: schemas/<name>/schema.yml and schema.json
+
+Built on --on (default anfs/document): its depends: and schema.json's allOf
+\$ref name it, the head to fill in (dsm schema validate). Nothing is added to
+a store: dsm schema add does, once it is written." \
+  --arg "name: Its name (a-z, 0-9, ., _ and -)" \
+  --opt "--source org/label: The source to write it in (anfs source ls)" \
+  --opt "--on address: The schema it builds on (default anfs/document)" \
+  --opt "-n --dry-run: Say what it would do; write nothing" --changes \
+  --example "dsm schema create meeting --source acme/acme --on anfs/document" --result text
+cli_cmd "schema add" "Add schemas to a store: its store.yml's schemas:, one commit
+
+Each resolved first (refused when a source here lacks it, or one it needs);
+one the store has, or the core: said, nothing done. The store.yml alone is
+committed (--item: a Dsm-Item: trailer each). A store of format 4 (no
+schemas: yet) is refused: dsm migrate --to 5 writes them." \
+  --arg "store: The store (its id, wsm repository id or label), or a space" \
+  --arg "address...: The schemas (<org>/<name>)" \
+  --opt "--item id...: An item the commit is for (give it once per item)" \
+  --opt "--trailer text...: A trailer for the commit's message (give it once per trailer)" \
+  --opt "-n --dry-run: Say what it would do; change nothing" \
+  --changes --example "dsm schema add anfs anfs/report" --result text
+cli_cmd "schema remove" "Take a schema out of a store: its store.yml's schemas:, one commit
+
+Refused while a record of a kind that leaves with it remains (the first ten
+named, the count); the core is never removed." \
+  --arg "store: The store (its id, wsm repository id or label), or a space" \
+  --arg "address: The schema (<org>/<name>)" \
+  --opt "--item id...: An item the commit is for (give it once per item)" \
+  --opt "--trailer text...: A trailer for the commit's message (give it once per trailer)" \
+  --opt "-n --dry-run: Say what it would do; change nothing" \
+  --changes --example "dsm schema remove anfs anfs/release" --result text
 # dsm's block of a new space.yml, dsm: (the space-sections contract, lib/anfs/sections.sh;
 # package.yml meta: section:, its schema section.schema.yml): its own docs store, or the parent's
 # (left out: read up the tree). The default in force is the block ({stores, notices}, or null):
@@ -722,6 +794,18 @@ page. Exit 1 on a fail (--strict: a warn too)." --arg "[dir]" \
   --example "dsm validate  # the current directory's store: what is not ok, the counts, next:" \
   --example "dsm validate --space acme --json  # every row, for a program" \
   --table "THING:thing RULE:rule STATUS:status DETAIL:detail :file :line# :field :fix :tool"
+# schema validate (the schemas kind's, cli_standard's; schema/commands.sh)
+CLI_VALIDATE_HELP[schema]="Schemas against their rules: those named, or every one of the catalog
+
+Each one named (<org>/<name>, or its directory), or every one: the head
+(name its directory's, a semantic version, a description, depends: as
+addresses), its behaviours' keys, capabilities the engine has, schema.json
+JSON core's schema library reads, its \$id its address, allOf \$ref and
+depends: naming the same, every schema it needs found and no cycle, its
+store: declarations equal the kinds register's (until the fold), and a
+warning for each JSON Schema key dsm's readers do not read."
+CLI_VALIDATE_ARG[schema]="[schema...]"
+CLI_VALIDATE_EXAMPLES[schema]="dsm schema validate anfs/item"
 cli_git_repo() { _format_lib; _fmt_git_repo "$@"; }
 cli_git_history_list() { _format_lib; _fmt_git_history "$@"; }
 cli_git_show_records() { _format_lib; _fmt_git_show_records "$@"; }
@@ -919,6 +1003,21 @@ cmd_doc_create() {
   _format_lib
   if [[ -n "${CLI_OPT[attach]:-}" ]]; then _fmt_cmd_new_attach "$@"; else _fmt_cmd_new_doc "$@"; fi
 }
+# the schema group (schema/commands.sh)
+_schema_lib() {
+  _format_lib
+  anfs_require jq "ppm install anfs/core"
+  anfs_require yq "ppm install anfs/core"
+  # shellcheck source=/dev/null
+  source "$ANFS_DSM_LIB_HOME/schema/commands.sh"
+}
+cmd_schema_list() { _schema_lib; _sch_cmd_list "$@" | anfs_table; }
+cmd_schema_show() { _schema_lib; _sch_cmd_show "$@"; }
+cmd_schema_resolve() { _schema_lib; _sch_cmd_resolve "$@" | anfs_table; }
+cmd_schema_create() { _schema_lib; _sch_cmd_new "$@"; }
+cli_validate_schema() { _schema_lib; _sch_validate "$@"; }
+cmd_schema_add() { _schema_lib; _sch_cmd_add "$@"; }
+cmd_schema_remove() { _schema_lib; _sch_cmd_remove "$@"; }
 cmd_doc_list() { _format_lib; _fmt_cmd_doc "$@"; }
 cmd_attachment_show() { _format_lib; _fmt_cmd_attachment_show "$@"; }
 cmd_decision_list() { _format_lib; _fmt_cmd_decision "$@"; }
@@ -1132,6 +1231,17 @@ complete_assignment() {
 }
 
 # the stores' names, then the spaces' (store path, cd, show take either)
+# the catalog's schemas, by address (schema show, resolve, validate, add, remove)
+complete_schema() {
+  local f
+  _schema_lib 2>/dev/null
+  _sch_files 2>/dev/null
+  for f in "${SCH_FILES[@]}"; do
+    _sch_address_of "${f%/*}" && printf '%s\tschema\n' "$REPLY"
+  done
+}
+complete_address() { complete_schema; }
+
 complete_store() {
   local i k
   local -A seen=()

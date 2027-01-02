@@ -9,7 +9,7 @@
 #                            field the type declares as a column, as written (text); a list field
 #                            its <field>_count (0 for [], NULL when the record has none)
 #   <kind>s                  a table per kind for the fields the schema gives that kind alone
-#                            (x-quire-kinds of one kind: reports, units, features, ...)
+#                            (x-anfs-kinds of one kind: reports, units, features, ...)
 #   <owner>_<field>          a list field's entries (<owner>_id, <value>, position: item_blocked_by's
 #                            blocked_by_id; document_items' item_id; item_tags' value), a map's
 #                            (<owner>_id, key, value: item_generated), a list of maps'
@@ -22,10 +22,13 @@
 #   record_fields            a view: each record's fields as one JSON object, built from the
 #                            tables above (dsm show's and list's fields, --where's rows)
 #
-# A new kind or field is a table or a column, never code: the tables are the schemas' (the store's
-# quire.yml merged: anfs_quire_load), and the index's version holds a hash of the schemas' files
-# (_idx_schema_key), so a change of them builds it again. The spec (the tables, their columns, the
-# SQL) is kept in dsm's cache under that hash: a read never runs quire.
+# A new kind or field is a table or a column, never code: the tables are the store's schemas'
+# (its store.yml's schemas: and the core, composed, its additions merged: schema/catalog.sh,
+# reflect.sh), and the index keeps each schema's address, path and content hash (_idx_types_key,
+# its internal_metadata types), its tables' key the hash of the types they are made from
+# (_idx_schema_key), so a change of a schema builds it again, and a change of one the store does
+# not read does not. The spec (the tables, their columns, the SQL) is kept in dsm's cache under
+# that hash: a read composes nothing.
 
 # The schema types the store's records are of (the kinds register's quire:, records.sh), into REPLY
 # (space-separated, sorted)
@@ -41,25 +44,24 @@ _idx_schema_types() {
   REPLY="${REPLY% }"
 }
 
-# The hash of what the records' tables are generated from, into REPLY: the schemas' files (beside the quire
-# command: <type>.schema.yml, <type>.yml) and the store's quire.yml; "" when quire is not here
+# The hash of what the records' tables are generated from, into REPLY: the index's schema, the
+# types, the content hashes of the schemas each is made of and what the store adds to them; ""
+# when the schemas cannot be read
 _IDX_SKEY_FOR="" _IDX_SKEY=""
 _idx_schema_key() {
-  local d f
-  local -a files=()
+  local t types
   if [[ -n "$_IDX_SKEY_FOR" && "$_IDX_SKEY_FOR" == "$FMT_SRC" ]]; then REPLY="$_IDX_SKEY"; return 0; fi
   REPLY=""
-  anfs_quire_bin_dir || return 0
-  d="${REPLY%/bin}/share/anfs/tools/quire"
-  for f in "$d"/*.yml "$FMT_SRC/quire.yml"; do [[ ! -f "$f" ]] || files+=("$f"); done
-  REPLY=""
-  [[ ${#files[@]} -gt 0 ]] && REPLY=$({ _idx_schema_types; printf '%s\n%s\n' "$IDX_SCHEMA" "$REPLY"; cat -- "${files[@]}"; } | git hash-object --stdin 2>/dev/null)
+  _sch_load "$FMT_SRC" 2>/dev/null || return 0
+  _idx_schema_types; types="$REPLY"
+  REPLY=$({ printf '%s\n%s\n%s\n' "$IDX_SCHEMA" "$types" "$SCH_ENTRIES"
+    for t in $types; do printf '%s %s\n' "$t" "${SCH_TYPE_HASH[$t]:-}"; done; } | git hash-object --stdin 2>/dev/null)
   REPLY="${REPLY:0:16}"
   _IDX_SKEY_FOR="$FMT_SRC" _IDX_SKEY="$REPLY"
 }
 
 # The spec of the records' tables into IDX_SPEC (JSON): from dsm's cache under the hash
-# (_idx_schema_key), else made from the schemas (anfs_quire_load: the store's quire.yml merged) and
+# (_idx_schema_key), else made from the schemas (dsm_schema_load: the store's additions merged) and
 # kept there. 1 (the reason on stderr) when the schemas cannot be read
 # shellcheck disable=SC2016
 _IDX_SPEC_JQ='
@@ -96,9 +98,9 @@ def table($name; $sing; $fields; $defs; $props):
    | ($in.kinds[$ty] // []) as $kinds
    | ($props | keys_unsorted) as $all
    # a field of one kind alone is that kind table s; the others (every kind s, or several) the type s
-   | [$all[] | select((($props[.]["x-quire-kinds"] // []) | length) != 1)] as $tf
+   | [$all[] | select((($props[.]["x-anfs-kinds"] // []) | length) != 1)] as $tf
    | {type: $ty, declared: $all, table: (table($ty | plural; $ty; $tf; $defs; $props) + {main: true}),
-      kinds: [$kinds[] | . as $k | [$all[] | select(($props[.]["x-quire-kinds"] // []) == [$k])] as $kf
+      kinds: [$kinds[] | . as $k | [$all[] | select(($props[.]["x-anfs-kinds"] // []) == [$k])] as $kf
         | select(($kf | length) > 0)
         | ($k | plural) as $n | (if ([$n] | inside(reserved)) then $ty + "_" + $n else $n end) as $n
         | {kind: $k, table: table($n; $k; $kf; $defs; $props)}]}]
@@ -124,12 +126,12 @@ _idx_schema_spec() {
   fi
   _idx_schema_types; types="$REPLY"
   for t in $types; do
-    ANFS_QUIRE_STORE="$FMT_SRC"
-    anfs_quire_load "$t" "$FMT_SRC" || rc=$?
-    (( rc == 0 )) || { anfs_warn "dsm index: ${ANFS_QUIRE_WHY:-the schemas could not be read}: the records' tables are the schemas'"; return 1; }
+    DSM_SCHEMA_STORE="$FMT_SRC"
+    dsm_schema_load "$t" "$FMT_SRC" || rc=$?
+    (( rc == 0 )) || { anfs_warn "dsm index: ${DSM_SCHEMA_WHY:-the schemas could not be read}: the records' tables are the schemas'"; return 1; }
     # the schemas by stdin, never as arguments (ARG_MAX)
-    schemas=$(printf '%s\n%s\n' "$schemas" "${QQ_SCHEMA[$t]}" | jq -c -s --arg t "$t" '.[0] + {($t): .[1]}')
-    anfs_quire_kinds "$t"
+    schemas=$(printf '%s\n%s\n' "$schemas" "${DS_SCHEMA[$t]}" | jq -c -s --arg t "$t" '.[0] + {($t): .[1]}')
+    dsm_schema_kinds "$t"
     kinds=$(jq -c --arg t "$t" --arg k "$REPLY" '. + {($t): ($k | split(" ") | map(select(. != "")))}' <<< "$kinds")
   done
   IDX_SPEC=$(printf '%s\n%s\n' "$schemas" "$kinds" | jq -c -s --arg t "$types" \

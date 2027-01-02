@@ -3,8 +3,9 @@
 # Q14): a space's document store made. Its repository declared through wsm (wsm repo create: the
 # entry in the space's space.yml, its clone, an empty repository on main), unless the space has it
 # already (a repository of the space that is no store yet is made one in place); in it what makes a
-# directory a store (FORMAT.md 1): store.yml (its id, the engine's; its format, 4; its prefix when
-# one is given or the space's name is one), index.md (OKF's bundle: its fields and license),
+# directory a store (FORMAT.md 1): store.yml (its id, the engine's; its format, 5; its prefix when
+# one is given or the space's name is one; its schemas: anfs/unit, beret Q5, and --schemas'),
+# index.md (OKF's bundle: its fields and license),
 # GLOSSARY.md (its developers' glossary) and records/, one commit; then the space's dsm block
 # names it (wsm section set: wsm alone writes space.yml, judge Q5). Its remote is named by its id,
 # store-<id>, on the space's source's host and owner (--url another); nothing is sent to it.
@@ -90,12 +91,23 @@ _sc_cmd() {
     prefix="${space##*/}" prefix="${prefix,,}"
     [[ "$prefix" =~ ^$DSM_PREFIX_PAT$ ]] || prefix=""
   fi
+  # its schemas (beret Q5): anfs/unit, and --schemas' (a comma list), each found in the catalog
+  # with what it needs before anything is written; the core is every store's, never named
+  local a x
+  local -a schemas=("${SCH_DEFAULT[@]}")
+  local list="${CLI_OPT[schemas]:-}"
+  for a in ${list//,/ }; do
+    for x in "${SCH_CORE[@]}"; do [[ "$x" != "$a" ]] || continue 2; done
+    _sch_find "$a" || anfs_fail_next 1 "dsm schema list" "--schemas: $SCH_WHY"
+    _sch_resolve "$a" || anfs_fail 1 "--schemas: $a: $SCH_WHY"
+    [[ " ${schemas[*]} " == *" $a "* ]] || schemas+=("$a")
+  done
   local value
   value=$(jq -c --arg r "$repo" '.stores = ((.stores // {}) + {docs: $r})' <<< "$block")
   if $dry; then
     if $existing; then anfs_item "$space/$repo" "would write" "made a store in place ($(anfs_display "$d"))"
     else anfs_item "$space/$repo" "would write" "wsm repo create $space $repo --url $url --commit"; fi
-    anfs_item "$repo/$DSM_STORE_FILE" "would write" "id: $id${prefix:+, prefix: $prefix}, format: \"4\""
+    anfs_item "$repo/$DSM_STORE_FILE" "would write" "id: $id${prefix:+, prefix: $prefix}, format: \"5\", schemas: ${schemas[*]}"
     anfs_item "$repo/index.md" "would write" "OKF's bundle: okf_version, title, description, license: $license"
     anfs_item "$repo/GLOSSARY.md" "would write" "the developers' glossary (id: $gid)"
     anfs_item "$repo/$DSM_RECORDS_DIR/" "would write" "every record's directory"
@@ -117,8 +129,10 @@ _sc_cmd() {
     printf '# The document store'"'"'s id and its own settings (dsm, FORMAT.md 2.6)\n'
     printf 'id: %s\n' "$id"
     [[ -z "$prefix" ]] || printf 'prefix: %s\n' "$prefix"
-    printf 'format: "4"\n'
+    printf 'format: "5"\n'
+    printf '# the schemas of its records, each with its declarations over it (dsm schema add; FORMAT.md 2.6.1)\n'
   } > "$d/$DSM_STORE_FILE" || anfs_fail 1 "cannot write $(anfs_display "$d/$DSM_STORE_FILE")"
+  _sch_store_write "$d/$DSM_STORE_FILE" "${schemas[@]}" || anfs_fail 1 "cannot write $(anfs_display "$d/$DSM_STORE_FILE")"
   T="$title" L="$license" S="$space" yq -n '.okf_version = "0.3" | .title = strenv(T)
     | .description = "The records (items, units, questions, notices) and documents of " + strenv(S) + ", as dsm keeps them (FORMAT.md)."
     | .license = strenv(L)' > "$d/index.tmp" || anfs_fail 1 "cannot write $(anfs_display "$d/index.md")"

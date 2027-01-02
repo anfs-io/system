@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 # The index's records tables, the schemas' (spigot, 43zj1tmiuo Q13): no front matter kept as JSON; a
 # table per type and per kind with every field a column, a list's and a map's entries in child
-# tables, x_keys; created_at and updated_at from git; the tables follow the schemas (the store's
-# quire.yml too), which a read never runs quire for.
+# tables, x_keys; created_at and updated_at from git; the tables follow the store's schemas (what
+# its store.yml's schemas: adds too), which a read never composes.
 # Run: bats packages/dsm/tests/schema-index.bats </dev/null
 
 load helper
@@ -86,18 +86,23 @@ setup() {
   [ "$(DB "SELECT created_at || ' ' || coalesce(updated_at, '-') FROM records WHERE id = 'x9z2w8v7u6'")" = "2026-12-10T10:00:00Z -" ]
 }
 
-@test "a field the store declares (quire.yml) is a column; a change of the schemas builds the index again; the tables kept under their hash" {
+@test "a store adds no fields (beret Q13): its fields: refused, the key an x_key; a change of its declarations builds the index again; the tables kept under their hash" {
   dsm index >/dev/null
-  [ "$(DB "SELECT count(*) FROM pragma_table_info('items') WHERE name = 'effort'")" = 0 ]
-  printf 'item:\n  fields:\n    effort: {type: integer, description: "The effort, in days."}\n' > quire.yml
+  printf 'schemas:\n  anfs/item:\n    fields:\n      effort: {type: integer, description: "The effort, in days."}\n  anfs/unit: {}\n' >> store.yml
   sed -i.bak 's/^priority: 1$/priority: 1\neffort: 3/' records/k3q7m2p9x1-build-the-one.md && rm -f records/*.bak
   commit_docs effort
   run dsm index
   [ "$status" -eq 0 ]
-  [ "$(DB "SELECT effort FROM items WHERE id = 'k3q7m2p9x1'")" = 3 ]
-  [ "$(DB "SELECT count(*) FROM x_keys WHERE key = 'effort'")" = 0 ]
-  [ "$(dsm show k3q7m2p9x1 --json | jq -r '.fields.effort')" = 3 ]
-  # the tables' spec is kept in dsm's cache under the schemas' hash (a read runs no quire): one
-  # for each quire.yml the store had
-  [ "$(ls "$HOME"/.cache/anfs/tools/dsm/schema-*.json | wc -l | tr -d ' ')" = 2 ]
+  [ "$(DB "SELECT count(*) FROM pragma_table_info('items') WHERE name = 'effort'")" = 0 ]
+  [ "$(DB "SELECT count(*) FROM x_keys WHERE key = 'effort'")" = 1 ]
+  run dsm validate
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"anfs/item: fields: a store changes a schema's declarations"*"never its fields"* ]]
+  # a change of what it declares over its schemas (validates): the index built again, its tables'
+  # spec kept in dsm's cache under the new hash (a read composes nothing): one a set
+  yq -i 'del(.schemas["anfs/item"].fields) | .schemas["anfs/item"].validates = {"priority": {"inclusion": [0, 1, 2]}}' store.yml
+  commit_docs validates
+  n=$(ls "$HOME"/.cache/anfs/tools/dsm/schema-*.json | wc -l | tr -d ' ')
+  dsm index >/dev/null
+  [ "$(ls "$HOME"/.cache/anfs/tools/dsm/schema-*.json | wc -l | tr -d ' ')" = $(( n + 1 )) ]
 }

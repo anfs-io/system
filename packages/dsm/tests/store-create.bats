@@ -51,7 +51,9 @@ EOF
   d="$HOME/spaces/ops/store"
   [ "$(sed -n 's/^id: //p' "$d/store.yml")" = s000000001 ]
   grep -qxF 'prefix: ops' "$d/store.yml"
-  grep -qxF 'format: "4"' "$d/store.yml"
+  grep -qxF 'format: "5"' "$d/store.yml"
+  # its schemas: anfs/unit, what every store is given (beret Q5)
+  [ "$(yq -o=json -I0 '.schemas' "$d/store.yml")" = '{"anfs/unit":{}}' ]
   [ "$(yq --front-matter=extract -r '.license' "$d/index.md")" = proprietary ]
   [ "$(yq --front-matter=extract -r '.okf_version' "$d/index.md")" = 0.3 ]
   [ "$(yq --front-matter=extract -r '.kind' "$d/GLOSSARY.md")" = glossary ]
@@ -61,7 +63,7 @@ EOF
   git -C "$d" log -1 --format=%B | grep -qxF 'Dsm-Item: acme-k3q7'
   [ "$(git -C "$d" remote get-url origin)" = git@github.com:acme/store-s000000001.git ]
   [ "$(yq -r '.dsm.stores.docs' "$HOME/src/ops/space.yml")" = store ]
-  # a store dsm finds, format 4, clean
+  # a store dsm finds, format 5, clean
   run --separate-stderr dsm store show acme/ops --json
   [ "$status" -eq 0 ] || { echo "$stderr"; false; }
   [ "$(jq -r '.result.id // .id' <<< "$output")" = s000000001 ]
@@ -131,4 +133,17 @@ EOF
   _sc_url ssh://git@host:22/acme/ops.git abc && [ "$REPLY" = ssh://git@host:22/acme/store-abc.git ]
   ! _sc_url /some/path abc
   ! _sc_url "" abc
+}
+
+@test "store create --schemas: each added beside anfs/unit in the one commit; one no source has refused before anything is written" {
+  run --separate-stderr dsm store create acme/ops --schemas anfs/report,anfs/adr,anfs/item
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  d="$HOME/spaces/ops/store"
+  [ "$(yq -o=json -I0 '.schemas | keys' "$d/store.yml")" = '["anfs/adr","anfs/report","anfs/unit"]' ]
+  [ "$(git -C "$d" rev-list --count HEAD)" -eq 1 ]
+  rm -rf "$d" "$STUB/wsm.calls"
+  run --separate-stderr dsm store create acme/ops --schemas acme/nothing
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"acme/nothing"* ]]
+  not grep -q "^repo create" "$STUB/wsm.calls"
 }

@@ -23,7 +23,7 @@ _mg_trailers() {
 _mg_items_check() {
   local t
   [[ -n "${CLI_OPT[item]:-}" ]] || return 0
-  [[ "${CLI_OPT[commit]:-false}" == true || "${CLI_OPT[to]:-}" == 4 ]] || anfs_fail 2 "--item names the commits' item: give --commit too"
+  [[ "${CLI_OPT[commit]:-false}" == true || "${CLI_OPT[to]:-}" == 4 || "${CLI_OPT[to]:-}" == 5 ]] || anfs_fail 2 "--item names the commits' item: give --commit too"
   while IFS= read -r t; do
     [[ -z "$t" || "$t" =~ $FMT_ID_RE || "$t" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*#[a-z0-9][a-z0-9-]*$ ]] ||
       anfs_fail 2 "--item $t: not an item id or a catalog row (<unit>#<slug>)"
@@ -73,7 +73,8 @@ _mg_cmd() {
     3.1) _mg31_cmd "$@" ;;
     3.2) _mg32_cmd "$@" ;;
     4) _mg4_cmd "$@" ;;
-    *) cli_usage_err "--to 3.1 (a format 3 store: blocked_by_ids, Waiting on), 3.2 (a 3.1 store's documents: type: document, kind) or 4 (a 3.2 store: store.yml, every record in records/ with an id; FORMAT.md 1, 11)" ;;
+    5) _mg5_cmd "$@" ;;
+    *) cli_usage_err "--to 3.1 (a format 3 store: blocked_by_ids, Waiting on), 3.2 (a 3.1 store's documents: type: document, kind), 4 (a 3.2 store: store.yml, every record in records/ with an id) or 5 (a 4 store: store.yml's schemas:; FORMAT.md 1, 11)" ;;
   esac
 }
 
@@ -840,4 +841,95 @@ _mg4_write() {
   [[ -z "$tr" ]] || args+=(-m "$tr")
   git -C "$FMT_SRC" commit "${args[@]}" || return 1
   anfs_item "$(git -C "$FMT_SRC" log -1 --format='%h %s' | cut -c1-90)" committed
+}
+
+# --- To 5: the store's schemas (beret, 1z8u88k7lm; FORMAT.md 2.6, 11) ----------------------------
+
+# dsm migrate --to 5 [dir] [-n] [--item id]: a format 4 store moved to format 5 in one commit of
+# its store.yml (and its quire.yml, removed): schemas: written from the kinds its records hold
+# (each kind's schema, found in the catalog by the kinds it declares; anfs/unit always, what dsm
+# store create gives every store), a quire.yml's item: and document: moved under schemas:
+# anfs/item and anfs/document (one that holds words:, or fields:, is refused: words have no place
+# in a schema yet, and a store adds no fields, beret Q13), format: "5". A kind no schema of the catalog declares and the store's docs.types
+# do not: said, its records kept (dsm validate warns). The store must be clean. Refused below 4
+# (its migration named); again: nothing to do
+_mg5_cmd() {
+  local p k a f="$DSM_STORE_FILE" q=quire.yml qf rel n=0
+  local -a want=("${SCH_DEFAULT[@]}") paths=()
+  local -A seen=() unknown=()
+  MG_DRY=${CLI_OPT[dry-run]:-false}
+  _fmt_source "${1:-}"
+  git -C "$FMT_SRC" rev-parse --git-dir >/dev/null 2>&1 || anfs_fail 1 "$(anfs_display "$FMT_SRC"): not a git repository"
+  _fmt_require_v2
+  [[ -f "$FMT_SRC/$f" ]] ||
+    anfs_fail_next 1 "dsm migrate --to 4 $(anfs_display "$FMT_SRC")" "$(anfs_display "$FMT_SRC") has no $f: a store before format 4"
+  _doc_declared
+  if [[ -n "$FMT_DECLARED" ]] && ! _fmt_at_least "$FMT_DECLARED" 4; then
+    _fmt_next_migration "$FMT_DECLARED"
+    anfs_fail_next 1 "dsm migrate --to $REPLY $(anfs_display "$FMT_SRC")" "$(anfs_display "$FMT_SRC") is format $FMT_DECLARED: --to 5 moves a format 4 store"
+  fi
+  qf="$FMT_SRC/$q"
+  _sch_store_list "$FMT_SRC"
+  [[ -z "$SCH_LIST_PROB" ]] || anfs_fail 1 "$SCH_LIST_PROB"
+  if $SCH_LISTS && [[ ! -e "$qf" ]] && [[ -n "$FMT_DECLARED" ]] && _fmt_at_least "$FMT_DECLARED" 5; then
+    anfs_info "$(anfs_display "$FMT_SRC"): format $FMT_DECLARED already, its schemas named: nothing to do"
+    return 0
+  fi
+  if [[ -e "$qf" ]]; then
+    yq -e 'type == "!!map"' "$qf" >/dev/null 2>&1 || anfs_fail 1 "$(anfs_display "$qf"): not a YAML map"
+    ! yq -e 'has("words")' "$qf" >/dev/null 2>&1 ||
+      anfs_fail 1 "$(anfs_display "$qf"): its words: have no place in a store's schemas yet (beret): move them by hand first"
+    k=$(yq -r 'keys | map(select(. != "item" and . != "document")) | join(", ")' "$qf")
+    [[ -z "$k" ]] || anfs_fail 1 "$(anfs_display "$qf"): $k: not item: or document:, what a store adds to its schemas"
+    # a store changes a schema's declarations, never its fields (beret Q13): a field of its own is
+    # a schema of its own, made by hand first (dsm schema create --on anfs/item)
+    k=$(yq -r '[(.item.fields // {} | keys | map("item.fields." + .)), (.document.fields // {} | keys | map("document.fields." + .))] | flatten | join(", ")' "$qf")
+    [[ -z "$k" ]] || anfs_fail_next 1 "dsm schema create <name> --source <org>/<label> --on anfs/item" \
+      "$(anfs_display "$qf"): $k: a store adds no fields (a new field is a new schema that depends on the type's): move them into a schema of the store's first"
+  fi
+  if ! $MG_DRY; then
+    [[ -z "$(git -C "$FMT_SRC" status --porcelain 2>/dev/null)" ]] ||
+      anfs_fail 1 "the store has changes not committed: commit or put them aside first (--to 5 commits only its store.yml)"
+  fi
+  # the kinds its records hold: its documents' (docs.sh), its units (anfs/unit, always)
+  _fmt_load
+  _doc_ready
+  for p in "${DOCS[@]}"; do
+    k="${D_TYPE[$p]}"
+    [[ -n "$k" && -z "${seen[$k]:-}" ]] || continue
+    seen[$k]=1
+    if _sch_kind_schema "$k"; then
+      a="$REPLY"
+      case " ${SCH_CORE[*]} ${want[*]} " in *" $a "*) ;; *) want+=("$a") ;; esac
+    elif ! _fmt_in "$k" "${_CFG_TYPES:-}"; then
+      unknown[$k]=1
+    fi
+  done
+  for k in "${!unknown[@]}"; do anfs_warn "kind $k: no schema of the catalog declares it: its records stay (dsm validate warns)"; done
+  # the schemas named already kept (a store.yml written by hand)
+  for a in "${SCH_LISTED[@]}"; do case " ${want[*]} " in *" $a "*) ;; *) want+=("$a") ;; esac; done
+  mapfile -t want < <(printf '%s\n' "${want[@]}" | LC_ALL=C sort -u)
+  if $MG_DRY; then
+    anfs_item "$f" "would write" "schemas: ${want[*]}; format: \"5\""
+    [[ ! -e "$qf" ]] || anfs_item "$q" "would move" "its item: and document: under schemas: anfs/item, anfs/document; then remove it"
+    anfs_summary "would migrate $(anfs_display "$FMT_SRC") to format 5: ${#want[@]} schemas"
+    return 0
+  fi
+  _sch_store_write "$FMT_SRC/$f" "${want[@]}" || anfs_fail 1 "cannot write $(anfs_display "$FMT_SRC/$f")"
+  paths=("$f")
+  if [[ -e "$qf" ]]; then
+    Q="$qf" yq -i 'load(strenv(Q)) as $q
+      | (select($q | has("item")) | .schemas["anfs/item"]) = $q.item
+      | (select($q | has("document")) | .schemas["anfs/document"]) = $q.document
+      | .schemas |= sort_keys(.) | (.schemas[] | select(length == 0)) style="flow"' "$FMT_SRC/$f" ||
+      { git -C "$FMT_SRC" checkout -q -- "$f"; anfs_fail 1 "cannot move $(anfs_display "$qf") into $f"; }
+    if git -C "$FMT_SRC" ls-files --error-unmatch -- "$q" >/dev/null 2>&1; then paths+=("$q"); fi
+    rm -f -- "$qf"
+    anfs_item "$q" moved "under $f's schemas: anfs/item, anfs/document; removed"
+  fi
+  _mgd_set_format 5
+  anfs_item "$f" written "schemas: ${want[*]}; format: \"5\""
+  _mg_commit "dsm migrate --to 5: store.yml's schemas: (${#want[@]})" "${paths[@]}"
+  anfs_summary "migrated $(anfs_display "$FMT_SRC") to format 5: ${want[*]}"
+  anfs_next "dsm validate $(anfs_display "$FMT_SRC")"
 }

@@ -16,7 +16,7 @@ setup() {
   dsm_setup
   git init -q -b main "$HOME/docs"
   file docs/README.md "# Docs\n"
-  file docs/store.yml "format: \"4\"\n"
+  file docs/store.yml "format: \"5\"\n"
   file docs/records/u000000001-alpha.md "---\ntype: unit\nid: u000000001\nname: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\nWhat alpha is.\n\n## Decisions\n\n### D1. Files, not a database\n\n*Decided 2026-12-01 by human:person.*\n\n### D2. Plain files\n\n*Decided 2026-12-10 by human:person; supersedes D1.*\n"
   file docs/records/u000000002-beta.md "---\ntype: unit\nid: u000000002\nname: beta\nobjective: The second\nstate: idea\n---\n\n# Beta\n\n## Decisions (with the person, 2026-11-20)\n\n1. **Beta waits.** Not before alpha.\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: u000000001\nname: falcon\n" "# One\n\nThe rules: [the standard](../records/std0000001-files.md).\n"
@@ -93,7 +93,7 @@ setup() {
 @test "validate: clean; then doc-type, doc-required, enum, ref, untyped, superseded and field" {
   run dsm validate
   [ "$status" -eq 0 ]
-  [[ "$output" == *"format 4, clean (4 records, 6 documents)"* ]]
+  [[ "$output" == *"format 5, clean (4 records, 6 documents)"* ]]
   file docs/records/adr0000003-acme-003-x.md "---\ntype: document\nkind: note\nid: adr0000003\ntitle: X\n---\n\n# X\n"
   file docs/records/note000005-bad.md "---\ntype: document\nkind: standard\nid: note000005\ntitle: Bad\nstatus: final\nunit_id: nope\nitem_ids: [acme-zzzz]\ndecision_ids: [records/u000000001-alpha.md#d9]\ncolour: red\nx-mine: 1\n---\n\n# Bad\n"
   file docs/records/note000004-odd.md "---\ntype: document\nkind: canon\nid: note000004\n---\n\nNo heading.\n"
@@ -108,8 +108,8 @@ setup() {
   [ "$status" -eq 1 ]
   # a typed document outside records/ (FORMAT.md 1)
   [[ "$output" == *$'releases/acme-0.2.0.md\tdoc-type\tfail\ttype: document outside records/'* ]]
-  # Quire's rules, by reflection: the kind, the fields its kind requires, has and their values
-  [[ "$output" == *$'records/note000004-odd.md\tdoc-type\tfail\tkind: canon is not one of unit, '* ]]
+  # the schemas' rules, by reflection: the kind (one of the store's schemas' kinds, in their order), the fields its kind requires, has and their values
+  [[ "$output" == *$'records/note000004-odd.md\tdoc-type\tfail\tkind: canon is not one of '* ]]
   [[ "$output" == *$'records/note000004-odd.md\tdoc-required\twarn\tno title and no # heading'* ]]
   [[ "$output" == *$'records/acme-k3q7-build-the-one.findings.md\tdoc-type\twarn\tkind: research, and its part name says findings'* ]]
   [[ "$output" == *$'records/acme-k3q7-build-the-one.findings.md\tdoc-required\tfail\tno created_at'* ]]

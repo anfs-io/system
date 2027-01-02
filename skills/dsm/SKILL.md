@@ -49,8 +49,8 @@ ask` read and ask about them as any record.
 
 ## Documents
 
-What you write down that is not work is a document, Quire's (`type: document` and its `kind:` in
-its front matter: `quire show document`; FORMAT.md 2.9). A
+What you write down that is not work is a document (`type: document` and its `kind:` in its
+front matter: `dsm schema show anfs/document`; FORMAT.md 2.9). A
 review or an evaluation done for an item is its attachment: `dsm doc create --attach
 research|review|findings <id> "<what it concluded>"`, then the text under it (its `description`
 is the conclusion, one sentence). An ADR, a standard, a guide or a note: `dsm doc create --kind
@@ -60,6 +60,20 @@ supersedes it.
 A long proposal, review or evaluation is written as an item or an attachment, never only in the
 conversation: the person reads it in the anfs ui, on a phone too. Report it in one line, its
 link, then the numbered decisions or questions the person must answer, not a summary.
+
+## Schemas
+
+What a store's records are is its schemas: catalog resources (`schemas/<name>/schema.yml` and
+`schema.json` in a source, addressed `<org>/<name>`), the core (`anfs/record`, `anfs/item`,
+`anfs/document`) and those its `store.yml` `schemas:` names (FORMAT.md 2.6.1). `dsm schema list
+[--store s]`, `dsm schema show <address> [--kind k]` read them; a record of a kind none of the
+store's schemas has is refused on write, naming `dsm schema add <store> <address>` (the person's
+call: it changes the store; `remove` is refused while records of its kinds remain).
+
+A schema is the migration (`db/schema.rb`): it fixes a kind's fields and tables. A store changes
+only the model's declarations over it (`validates:`, states, moves, tags, defaults: crag Q15, beret
+Q13), never its fields; a new field is a new schema that depends on the old (`dsm schema create
+<name> --source <org>/<label> --on <address>`).
 
 ## Questions for the person
 

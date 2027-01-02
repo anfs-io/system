@@ -5,7 +5,7 @@
 # update, log, ask: the one item that has it); shown in list (NAME), show and --json; set by update
 # name=; a closed item made active again keeps its word (one with none is given one); the name rows
 # of dsm validate (ids and names are dsm's store layer's, by the kind's alias:).
-# The fixture: project acme, its source ~/docs (format 4), its code ~/code.
+# The fixture: project acme, its source ~/docs (format 5), its code ~/code.
 # Run: bats packages/wim/tests/names.bats </dev/null
 
 load helper
@@ -18,7 +18,7 @@ setup() {
   export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   repo code
   git init -q -b main "$HOME/docs"
-  file docs/store.yml 'prefix: acme\nformat: "4"\n'
+  file docs/store.yml 'prefix: acme\nformat: "5"\n'
   file docs/records/u000000001-alpha.md "---\ntype: document\nkind: unit\nid: u000000001\nname: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: u000000001\nname: falcon\ncreated_at: 2026-12-01\n" "# One\n"
   item acme-d0n1-old-heron "id: acme-d0n1\ntitle: Old heron\nkind: idea\nstate: done\nname: heron\nclosed_at: \"2026-12-02T09:00:00+00:00\"\n" "# Old heron\n"

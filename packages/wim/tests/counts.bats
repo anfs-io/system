@@ -17,7 +17,7 @@ store() {
   local s="$1" p="$2" id="$3" d="spaces/$1/docs"
   shift 3
   repo "$d"
-  file "$d/store.yml" "id: $id\nprefix: $p\nformat: \"4\"\n"
+  file "$d/store.yml" "id: $id\nprefix: $p\nformat: \"5\"\n"
   file "$d/README.md" "# $s\n"
   mkdir -p "$HOME/$d/records"
   while [[ $# -ge 2 ]]; do file "$d/$1" "$2"; shift 2; done

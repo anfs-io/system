@@ -15,7 +15,7 @@ setup() {
   wim_setup
   export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   git init -q -b main "$HOME/docs"
-  file docs/store.yml 'prefix: acme\nformat: "4"\n'
+  file docs/store.yml 'prefix: acme\nformat: "5"\n'
   file docs/records/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-k3q7-one "id: acme-k3q7\ntitle: One\nkind: plan\nstate: ready\nname: falcon\nunit_id: alpha\ncreated_at: \"2026-12-01T00:00:00+00:00\"\n" "# One\n"
   project acme "source: {type: docs, path: ~/docs}\nprefix: acme\n"
@@ -79,7 +79,7 @@ no_quire() {
   grep -q '^state: ready$' "$f"
 }
 
-@test "no quire: create, update's state, validate, item validate and list exit 69 saying so; show and graph too (the index is Quire's)" {
+@test "no quire: create, update's state, validate, item validate and list exit 69 saying so; show and graph read the index (dsm's schemas)" {
   no_quire
   run --separate-stderr wim create "No quire"
   [ "$status" -eq 69 ]
@@ -95,12 +95,12 @@ no_quire() {
   run --separate-stderr wim list
   [ "$status" -eq 69 ]
   [[ "$stderr" == *"ppm install anfs/quire"* ]]
-  # the index's tables are Quire's (spigot, 43zj1tmiuo Q13): no read without it, said
+  # the index's tables are dsm's schemas' (beret, 1z8u88k7lm: the catalog's, not quire's): a read
+  # through the index needs no quire
   run --separate-stderr wim show acme-k3q7
-  [ "$status" -eq 69 ]
-  [[ "$stderr" == *"its records' tables are the schemas': quire is not installed: ppm install anfs/quire"* ]]
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
   run --separate-stderr wim graph show --json
-  [ "$status" -eq 69 ]
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
   # a change: its fields are Quire's schema's (cove), so none without it
   run --separate-stderr wim update acme-k3q7 priority=1
   [ "$status" -eq 69 ]

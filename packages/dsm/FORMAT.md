@@ -1,11 +1,11 @@
 ---
 type: document
 kind: note
-title: Format 4
-format: "4"
+title: Format 5
+format: "5"
 ---
 
-# Format 4
+# Format 5
 
 The one source of the rules for a document store that dsm reads (its *source*): its units, items,
 documents, questions, notices and the progress derived from git. Version 2, decided 2026-12-15
@@ -48,13 +48,12 @@ front matter.
 
 ```
 <store>/
-  store.yml                       the store's id and every setting of it: prefix, format, docs, ... (2.6)
+  store.yml                       the store's id and every setting of it: prefix, format, schemas, docs, ... (2.6)
   commits-map.tsv                 written once by `dsm migrate`: commits from before dsm, to their items (7)
   index.md                        OKF's bundle fields (okf_version, title, description, license) and a short body (1)
   README.md                       what the project is
   GLOSSARY.md                     optional: the developers' glossary, one a store (2.13)
   ROADMAP.md DELIVERABLE.md       optional: the order, the milestones (5)
-  quire.yml                       optional: the store's own fields (QUIRE.md)
   records/<id>-<slug>.md          a record: an item (type: item), a unit (type: document, kind: unit), a
                                   report, an ADR (<id>-NNNN-<slug>.md), a standard, a guide, a note, ...
   records/<id>-<slug>.<part>[.<ext>]  its attachments: its log, research, a review, findings, a
@@ -394,6 +393,46 @@ glossary:                       # optional: its glossaries (2.13)
   shape there; **[lint: adr]** the directory exists (error) and a `.md` in it that does not match
   the pattern is a warning (a README or index.md aside). Anything else in `docs` that is not a map
   is **[lint: project]** an error.
+
+#### 2.6.1 The store's schemas (format 5)
+
+What a store's records are is its schemas (beret, 1z8u88k7lm; sage Q7, Q11): each a catalog
+resource of the kind `schemas` (dsm's), `schemas/<name>/` in a source with `schema.yml` (its head:
+`name`, `version`, a semantic version, `description`, `depends`; its behaviours: `kinds`, `states`,
+`categories`, `lifecycles`, `capabilities`, `tags`, and `store`, its record kinds' declarations)
+and `schema.json` (its fields, plain JSON Schema: `$id` its address `<org>/<name>`, what it builds
+on `allOf: [{$ref: <address>}]`, named the same as `depends`). `schemas/README.md` says more.
+
+```yaml
+# the store's store.yml
+format: "5"
+schemas:                        # its schemas by address, each with its declarations over it
+  anfs/item:                    # (the core, anfs/record, anfs/item, anfs/document, is every store's:
+    validates:                  #  named only to declare over it)
+      priority: {inclusion: [0, 1, 2]}
+  anfs/report: {}               # {}: it adds nothing
+  anfs/unit: {}                 # every store is made with it (dsm store create)
+```
+
+- A store's set is the core and the schemas its `schemas:` names, with what each depends on, found
+  in the catalog by address (`dsm schema list --store`), never copied or linked; the same
+  `store.yml` gives the same set on every host that has the sources. It is written by `dsm schema
+  add|remove <store> <address>` alone (sorted, comments kept, that file one commit); `remove` is
+  refused while a record of a kind that leaves with it remains.
+- A schema is the migration (`db/schema.rb`): it fixes a kind's fields and tables. A store changes
+  only the model's declarations over it (`validates:`, states, moves, tags, defaults: crag Q15,
+  beret Q13), never its fields; a new field is a new schema that depends on the old. What a store
+  declares is under `anfs/item` and `anfs/document` (`states:`, `default_state:`, `moves:`, `tags:`,
+  `validates:`: QUIRE.md's "A store's model", moved from the `quire.yml` of format 4); a `fields:`
+  there is a **[lint: schemas]** error, left out.
+- **[lint: schemas]** a schema named that no source here has, one it depends on, a cycle, or a kind
+  two schemas of the set declare, is an error; a `store.yml` with no `schemas:` (one with no
+  `format:`, written by hand) reads the core and anfs/unit, report, release, context and adr. **[lint: migrate]** a `quire.yml` left is an error naming `dsm migrate --to 5`.
+- **[lint: doc-type]** a record of a kind that a schema of the catalog declares and no schema of
+  the store's does is a warning naming `dsm schema add` (the record kept, indexed); writing one
+  (`dsm record create`, `dsm doc create`) is refused, naming it.
+- The index keeps each schema's path and content hash; a change of the set or of a schema builds
+  it again (dsm's README, The index).
 
 ### 2.7 Feature catalogs
 
@@ -1143,6 +1182,15 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
 
 ## 11. Changes
 
+- **5**, 2027-01-02 (beret 1z8u88k7lm): a store's schemas are its `store.yml`'s `schemas:`
+  (2.6.1): the catalog's schemas by address, each with what the store adds to it; `quire.yml` is
+  gone, its `item:` and `document:` under `schemas: anfs/item` and `anfs/document`, never a field
+  (beret Q13: a store's `fields:` is an error; a field is a schema's). A store of
+  format 4 is refused by every reader, naming `dsm migrate --to 5`, which moves it once, one commit
+  of its `store.yml` (and its `quire.yml`, removed; the store clean; `--item` its trailer):
+  `schemas:` from the kinds its records hold (each kind's schema in the catalog; `anfs/unit`
+  always), a `quire.yml` holding `words:` or `fields:` refused, `format: "5"`. `dsm store create` makes a store
+  in format 5 with `schemas: {anfs/unit: {}}` (and `--schemas`').
 - **4**, 2027-01-02 (spigot 43zj1tmiuo, judge anfs-836z7): a store is a directory with `store.yml`
   at its root, its id (`id:`, was `.anfs/id`) and every setting (was `.anfs/store.yml`);
   `commits-map.tsv` beside it. Every record, item or document, is `records/<id>-<slug>.md`, its

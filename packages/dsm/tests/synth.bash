@@ -49,10 +49,10 @@ synth_store() {
     U = int(N / 18); if (U < 3) U = 3
     system("mkdir -p " D "/records")
     # the store: its settings, its glossary
-    printf "id: syn0store1\nprefix: syn\nformat: \"4\"\nglossary:\n  vocabulary: info\n" > (D "/store.yml")
+    printf "id: syn0store1\nprefix: syn\nformat: \"5\"\nglossary:\n  vocabulary: info\n" > (D "/store.yml")
     printf "---\ntype: document\nkind: glossary\ntitle: Glossary\ndescription: The words of the synthetic store\n---\n\n# Glossary\n\n## Words\n\n### store\n\nWhere the items are.\n\n- Avoid: repository of docs, the backlog database\n\n### unit\n\nA part of the work.\n\n- Avoid: epic, workstream\n" > (D "/GLOSSARY.md")
     close(D "/store.yml"); close(D "/GLOSSARY.md")
-    ops = "M 100644 :" blob("id: syn0store1\nprefix: syn\nformat: \"4\"\nglossary:\n  vocabulary: info\n") " store.yml\n"
+    ops = "M 100644 :" blob("id: syn0store1\nprefix: syn\nformat: \"5\"\nglossary:\n  vocabulary: info\n") " store.yml\n"
     commit(DS, "the store", ops)
     for (u = 1; u <= U; u++) {
       f = D "/records/u" u ".md"

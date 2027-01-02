@@ -275,10 +275,13 @@ _idx_types_key() {
   for t in "${REC_TYPES[@]}"; do
     REPLY+="$t ${REC_DIR[$t]} ${REC_GLOB[$t]} ${REC_PLACE[$t]} ${REC_IDRULE[$t]} ${REC_LINKS[$t]} ${REC_AFIELDS[$t]} ${REC_QUIRE[$t]:-}"$'\n'
   done
-  # and Quire's schemas the records' tables are made from (schema.sh)
-  local k="$REPLY"
+  # and the schemas the records' tables are made from (schema.sh): each one's address, path and
+  # content hash, and the tables' key
+  local k="$REPLY" a
   _idx_schema_key
-  REPLY="${k}schemas $REPLY"$'\n'
+  k+="schemas $REPLY"$'\n'
+  for a in "${SCH_SET[@]}"; do k+="schema $a ${SCH_DIR[$a]} ${SCH_HASH[$a]}"$'\n'; done
+  REPLY="$k"
 }
 
 # The records' times, once the commits are in: updated_at the last commit that changed the file,
@@ -481,9 +484,9 @@ _idx_refresh_locked() {
     [[ -z "$full" ]] || IDX_OK=false
     _idx_now || return 1
     ! _idx_current || { IDX_UNCHANGED=1; return 0; }
-    # its tables are the schemas' (spigot Q13): none without it (dsm depends on quire)
+    # its tables are the schemas' (spigot Q13): none without them (the catalog's, schema/catalog.sh)
     _idx_schema_spec 2>/dev/null ||
-      anfs_fail 69 "the index of $(anfs_display "$FMT_SRC"): its records' tables are the schemas': ${ANFS_QUIRE_WHY:-the schemas could not be read}"
+      anfs_fail 69 "the index of $(anfs_display "$FMT_SRC"): its records' tables are the schemas': ${DSM_SCHEMA_WHY:-the schemas could not be read}"
     # (a refresh of the same index within one, this process's: under its lock already)
     if [[ -z "$IDX_LOCK" && "${_IDX_HELD:-}"$'\n' != *$'\n'"$IDX_DB.lock"$'\n'* ]]; then
       anfs_lock "$IDX_DB.lock" $(( wait * 10 + 1 )) || {

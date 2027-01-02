@@ -14,7 +14,7 @@ item() { file "docs/records/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 setup() {
   dsm_setup
   git init -q -b main "$HOME/docs"
-  file docs/store.yml "format: \"4\"\n"
+  file docs/store.yml "format: \"5\"\n"
   # D1 and D2 in the file; the tool knows D1 only: its answer, not the file, decides
   file docs/records/u000000001-alpha.md "---\ntype: unit\nid: u000000001\nname: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Decisions\n\n### D1. One\n\n*Decided 2026-12-01 by human:p.*\n\n### D2. Two\n\n*Decided 2026-12-02 by human:p.*\n"
   # the file says ready, the tool done: not read; the file says done, the tool draft: read

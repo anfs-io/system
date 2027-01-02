@@ -54,9 +54,12 @@ dsm_setup() {
   ln -s "$PKG/home/.local/bin/dsm" "$HOME/.local/bin/dsm"
   DSM="$HOME/.local/bin/dsm"
   stubs
-  # quire, the document type dsm's documents are (quire show document), linked as ppm links it,
-  # and found on the test's PATH
+  # quire, the document types wim, rsm, vrm and cxm still read (quire show), linked as ppm links
+  # it, and found on the test's PATH
   dsm_quire_link "${QUIRE_TEST_PKG:-$PKG/../quire}"
+  # the catalog dsm finds its schemas in (schemas/): this checkout as organisation anfs's kernel
+  # source, as anfs source update links it
+  dsm_catalog
   PATH="$BATS_TEST_TMPDIR/bin:$(dirname "$(command -v bash)"):$(dirname "$(command -v git)"):$(dirname "$(command -v yq)"):$(dirname "$(command -v jq)"):/usr/bin:/bin:/usr/sbin:/sbin"
   export PATH
   # the kinds register's cache, as ppm's installs write it: dsm's kinds, and the record types a
@@ -69,6 +72,28 @@ dsm_setup() {
 }
 
 dsm() { "$DSM" "$@"; }
+
+# The sources: dsm's own checkout (its schemas/) as organisation anfs's kernel source, and
+# <org> <dir>... more, each a source <org>/<its directory's name> (its schemas/ a test's own), as
+# anfs source update lists and links them (the machine's defaults and its machine.yml)
+dsm_catalog() {
+  local core org d y
+  core=$(cd -P "$_DSM_TESTS/../../.." && pwd -P)
+  mkdir -p "$HOME/.local/share/anfs/sources/anfs" "$HOME/.config/anfs"
+  printf 'organizations:\n  anfs: {origin: anfs-io, resolve: auto, sources: {kernel: {origin: "%s"}}}\n' "$core" > "$HOME/default-machine.yml"
+  export _ANFS_MACHINE_DEFAULT="$HOME/default-machine.yml"
+  ln -sfn "$core" "$HOME/.local/share/anfs/sources/anfs/kernel"
+  (( $# )) || return 0
+  y="organizations:"$'\n'
+  while (( $# >= 2 )); do
+    org="$1" d="$2"; shift 2
+    [[ "$d" == /* ]] || d="$HOME/$d"
+    mkdir -p "$d/schemas" "$HOME/.local/share/anfs/sources/$org"
+    y+="  $org: {resolve: auto, sources: {${d##*/}: {origin: \"$d\"}}}"$'\n'
+    ln -sfn "$d" "$HOME/.local/share/anfs/sources/$org/${d##*/}"
+  done
+  printf '%s' "$y" > "$HOME/.config/anfs/machine.yml"
+}
 
 # quire's command and its data, from the package <dir>, into the test's HOME as ppm links them,
 # and on the stubs' PATH a link to the HOME's command (its data beside it, as quire finds it by

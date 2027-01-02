@@ -115,10 +115,17 @@ setup() {
   [ "$status" -eq 0 ] && [ "$(jf "$output" .path)" = "$HOME/docs/records/acme-k3q7-build-the-one.md" ]
   # the units' tool gives the parts' ids now (wim list --kind decision's part_id)
   printf '[{"id":"D2","ref":"records/u000000001-alpha.md#d2","path":"records/u000000001-alpha.md","line":21,"part_id":"p000000001"},{"id":"D1","ref":"records/u000000001-alpha.md#d1","path":"records/u000000001-alpha.md","line":15,"part_id":"p000000002"},{"id":"D1","ref":"records/u000000002-beta.md#d1","path":"records/u000000002-beta.md","line":14,"part_id":"p000000003"}]\n' > "$_DSM_DECISIONS"
+  # format 4: its one fail the next migration's (format 5, beret); moved on, clean
   run dsm validate
-  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$status" -eq 1 ]
+  [ "$(grep -c $'\tfail\t' <<< "$output")" -eq 1 ]
+  [[ "$output" == *$'store.yml\tmigrate\tfail\tformat 4: dsm reads format 5'*"dsm migrate --to 5"* ]]
   run dsm migrate --to 4
   [ "$status" -eq 0 ] && [[ "$output" == *"nothing to do"* ]]
+  run dsm migrate --to 5
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  run dsm validate
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
 }
 
 @test "a store not at 3.2 is refused, naming its migration; changes not committed refused" {

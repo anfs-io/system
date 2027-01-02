@@ -38,7 +38,7 @@ the index off, use it.
 | `dsm doc list [--kind k] [--unit u] [--status s]` | The store's documents: `DOCUMENT KIND DATE STATUS UNIT TITLE` |
 | `dsm attachment show <path>` | One file of a record's attachment or a document's directory (an image a document links), inside the store only: its media type by its extension, its size (at most `ANFS_DSM_ATTACHMENT_MAX`), its bytes base64 in `--json` |
 | `dsm decision list` | The ADRs, newest first (the units' decisions, `### D<n>.`: `wim list --kind decision`) |
-| `dsm doc create --kind adr\|standard\|guide\|glossary\|note "<title>"` | A new document of Quire's (`type: document`, its kind) at its kind's home |
+| `dsm doc create --kind adr\|standard\|guide\|glossary\|note "<title>"` | A new document (`type: document`, its kind: one of the store's schemas'; another schema's kind refused, naming `dsm schema add`) at its kind's home |
 | `dsm doc create --attach research\|review\|findings <id> ["<description>"]` | An attachment of a record, beside it (`<id>-<slug>.<kind>.md`); `--from <file>` writes the document given, its front matter merged; `-n`, `--replace`, `--commit` as a document's |
 | `dsm record create\|update\|commit\|resolve` | The store layer a tool writes its records through (wim's items and units): a record placed, given its id and name by its kind's declaration; its front matter's values (`KEY=VALUE`, a list or map as JSON or YAML, written in dsm's one form, a reference a `{store_id, record_id}` map) and its body set; records committed with their `Dsm-Item:` trailers; references resolved across stores |
 | `dsm search <words>` | Look for words in every store you see: `MATCH TYPE STORE SNIPPET`; every match unless `--limit` |
@@ -54,7 +54,11 @@ the index off, use it.
 | `dsm validate [store] [dir] [-a] [--strict]` | Check a store against the format's store rules (its format, its records' files, ids, names and references, renames in git, the documents, the questions, the register, the glossaries, the settings), the validate group's rows: `THING RULE STATUS DETAIL` (THING the file; `file`, `line` in `--json`), an error `fail`, a warning `warn`, an info (a rule the store made info) `ok`, shown with `-a`; exit 0, 1 on a fail (`--strict`: a warn too). What an item's or a unit's fields mean is `wim validate`'s |
 | `dsm migrate [dir] --to 3.1 [-n] [--commit] [--item id]` | A format 3 store's `after_ids` `blocked_by_ids`, its `**Blocked by:**` markers `**Waiting on:**` (the name map's 3.1 rows, `format/names3.tsv`); one commit; a second run does nothing (`--to 3` is gone: anfs-89xei) |
 | `dsm migrate [dir] --to 4 [-n] [--item id]` | A 3.2 store in format 4 (spigot 43zj1tmiuo Q5; FORMAT.md 11): `store.yml` at its root, every record in `records/<id>-<slug>.md` with its attachments, ids where a record had none, `created_at` where it had none (its first commit's), every reference and link rewritten; one commit (the tree clean), nothing written when a step fails; a 3.1 store goes `--to 3.2` first |
-| `dsm store create <space> [<repo>] [--url URL] [--prefix p] [--license l] [--item id] [-n]` | Make a space's document store: its repository (default `store`, its remote the space's source's host and owner, `store-<id>`; nothing is sent) through `wsm repo create`, `store.yml`, `index.md` (OKF, its `license`), `GLOSSARY.md` and `records/` in one commit, then the space's `dsm` block names it (`wsm section set`); a repository the space has, with no store, made one in place |
+| `dsm migrate [dir] --to 5 [-n] [--item id]` | A 4 store in format 5 (beret 1z8u88k7lm; FORMAT.md 2.6.1, 11): its `store.yml`'s `schemas:` from the kinds its records hold (`anfs/unit` always), a `quire.yml`'s `item:` and `document:` moved under `schemas: anfs/item`, `anfs/document` and the file removed; one commit (the store clean) |
+| `dsm schema list [--store s] \| show <address> [--kind k] [--store s] \| resolve <address>...` | The catalog's schemas (the `schemas` kind: `schemas/<name>/schema.yml` and `schema.json` in a source), a store's set (`--store`: each ok or missing, core, listed or depends), one schema's kinds and fields merged down what it builds on, the closure of addresses in dependency order (core's `anfs_resolve`: a cycle refused) |
+| `dsm schema create <name> --source <org>/<label> [--on address] [-n]`, `dsm schema validate [schema...]` | A schema's two files in a source, built on `--on` (default `anfs/document`); a schema's head, behaviours, JSON and store declarations checked (the validate group's rows) |
+| `dsm schema add <store> <address>... \| remove <store> <address> [--item id] [-n]` | A store's `store.yml` `schemas:` written (sorted, comments kept), that file one commit; `remove` refused while records of its kinds remain |
+| `dsm store create <space> [<repo>] [--url URL] [--prefix p] [--license l] [--schemas a,b] [--item id] [-n]` | Make a space's document store (format 5, `schemas:` `anfs/unit` and `--schemas'`): its repository (default `store`, its remote the space's source's host and owner, `store-<id>`; nothing is sent) through `wsm repo create`, `store.yml`, `index.md` (OKF, its `license`), `GLOSSARY.md` and `records/` in one commit, then the space's `dsm` block names it (`wsm section set`); a repository the space has, with no store, made one in place |
 | `dsm config list \| set NAME=value` | dsm's settings |
 
 Every command has `--help`; `dsm help <topic>` (`stores`, `documents`, `notices`) explains the
@@ -144,8 +148,8 @@ references between stores); a past commit's (`--at`) are read from git. A source
 git work tree's top has none: its reads fail, saying so (`dsm search --grep` still reads files). The stores found are cached in
 `~/.cache/anfs/tools/dsm/stores.tsv`, found again when a source, a space or a store's settings change, or when
 a space is installed or its store cloned after it was made.
-Its records' tables are generated from the schemas (spigot, 43zj1tmiuo Q13; the
-store's `quire.yml` merged), no front matter kept as JSON: `records` (path, type, kind, id, name,
+Its records' tables are generated from the store's schemas (spigot, 43zj1tmiuo Q13; beret: its
+`store.yml`'s `schemas:`, what it adds merged; FORMAT.md 2.6.1), no front matter kept as JSON: `records` (path, type, kind, id, name,
 title, `created_at`: the front matter's, else the file's first commit; `updated_at`: the last
 commit that changed it; blob and commit sha), a table per type (`items`, `documents`: every field
 a column, as written; a list's `<field>_count`) and per kind for the fields the schema gives that
@@ -155,8 +159,10 @@ value, position)`, `item_generated(item_id, key, value)`, `item_verified(item_id
 value)`), and `x_keys` (OKF's extension keys, kept, and any key the type does not declare, which
 validate fails). The view `record_fields(path, fields)` gives each record's fields as one JSON
 object (`dsm list --json`'s `fields`). A new kind or field is a table or a column, never code: the
-index's version holds the schemas' hash, so a change of them builds it again; the tables' spec is
-kept in dsm's cache under that hash (`schema-<hash>.json`), so a read never runs `quire`.
+index's version holds the hash of the store's schemas (each one's path and content hash, and what
+the store adds), so a change of them builds it again; the tables' spec is kept in dsm's cache
+under that hash (`schema-<hash>.json`, the composed set `schemas-<hash>.json`), so a read composes
+nothing.
 One process brings the index current at a time (`<store id>.sqlite3.lock`): the others wait up
 to `ANFS_DSM_INDEX_WAIT` seconds (120), then read it as that one left it. It stays in rollback
 (DELETE) journal mode, never WAL (dsmd opens it read-only, which cannot open a WAL database): a
