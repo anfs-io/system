@@ -5,6 +5,8 @@
 # store's record kinds are never lost to an empty register (anfs-vssaf).
 # Run: timeout 120 bats packages/core/tests/kinds-cache.bats </dev/null
 
+load not
+
 unset ANFS_JOB _ANFS_JOB_SAID
 unset ANFS_RUN ANFS_ACTOR ANFS_SPACE ANFS_EVENT_SPOOL_DIR $(for _p in ${_ANFS_TEST_UNSET:-}; do compgen -v "$_p"; done)
 
@@ -154,4 +156,48 @@ manifest_declaring() {
   [ "$status" -eq 0 ]
   grep -qx "#watch $BATS_TEST_TMPDIR/src/hrm/package.yml" "$CACHE"
   ! grep -q notes "$CACHE"
+}
+
+# An empty or malformed cache is no register (vjrs9p6vf0: a test helper run outside its env emptied
+# the real one, newer than ppm's tracker, and every index built from it had no record): with a
+# package installed, a cache with neither a #watch line nor a kind's line is built again
+all_kinds() { bash -c 'source "$1/kinds.sh"; anfs_kinds' _ "$LIB"; }
+
+@test "an empty cache, newer than the tracker and the library: built again from ppm" {
+  declaring
+  : > "$CACHE"
+  touch -t 203001010000 "$CACHE"
+  run all_kinds
+  [ "$status" -eq 0 ]
+  [[ $'\n'"$output"$'\n' == *$'\n'people$'\n'* ]]
+  grep -qx 'people resource person hrm person.yml package=anfs/hrm' "$CACHE"
+}
+
+@test "a cache of no kind's line (malformed), newer than the tracker: built again from ppm" {
+  declaring
+  printf 'garbage\n\n' > "$CACHE"
+  touch -t 203001010000 "$CACHE"
+  run all_kinds
+  [[ $'\n'"$output"$'\n' == *$'\n'people$'\n'* ]]
+  grep -qx 'people resource person hrm person.yml package=anfs/hrm' "$CACHE"
+  not grep -q garbage "$CACHE"
+}
+
+@test "a cache of kinds' lines, newer than the tracker: read as it is, not built again" {
+  declaring
+  touch -t 203001010000 "$CACHE"
+  run all_kinds
+  [[ $'\n'"$output"$'\n' == *$'\n'notes$'\n'* ]]
+  [ "$(cat "$CACHE")" = "$before" ]
+}
+
+@test "an empty cache and nothing installed: read as it is (no kind to build from)" {
+  mkdir -p "$ANFS_STATE_HOME/tools/ppm/installed"
+  : > "$CACHE"
+  touch -t 203001010000 "$CACHE"
+  printf '#!/bin/sh\necho called >> "%s"\necho "[]"\n' "$BATS_TEST_TMPDIR/ppm.log" > "$BATS_TEST_TMPDIR/bin/ppm"
+  run all_kinds
+  [ "$status" -eq 0 ]
+  [ ! -s "$CACHE" ]
+  [ ! -e "$BATS_TEST_TMPDIR/ppm.log" ]
 }

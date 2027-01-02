@@ -262,18 +262,24 @@ _anfs_kinds_ppm() {
 # readable: a library that looks for it elsewhere than ppm keeps it): the cache is read as it is,
 # never built again from nothing
 _anfs_kinds_fresh() {
-  local w f
+  local w f n=0 first="" dir
   _anfs_kinds_ppm || return 0
   ppm_installed_watch
-  [[ -d "$REPLY" && -r "$REPLY" && -x "$REPLY" ]] || return 0
+  dir="$REPLY"
+  [[ -d "$dir" && -r "$dir" && -x "$dir" ]] || return 0
   if ppm_installed_newer "$1"; then return 1; fi
   [[ -f "$1" ]] || return 0
   # a library newer than the cache may read more of a declaration (files:): read them again
   [[ ! "${BASH_SOURCE[0]}" -nt "$1" ]] || return 1
   while read -r w f; do
-    [[ "$w" == "#watch" ]] || break
+    [[ "$w" == "#watch" ]] || { first="$w $f"; break; }
+    n=$((n + 1))
     [[ ! "$f" -nt "$1" ]] || return 1
   done < "$1"
+  # an empty or malformed cache is no register (vjrs9p6vf0: a test's emptied one, newer than the
+  # tracker, emptied every index): with a package installed, a build always writes a #watch line
+  # for each installed package.yml or a kind's line, so a cache with neither is built again
+  (( n > 0 )) || [[ "$first" =~ ^[a-z][a-z0-9-]*\ (resource|record|state)( |$) ]] || ! compgen -G "$dir/*/*.yml" >/dev/null || return 1
 }
 
 # Write the cache from `ppm list --meta kinds`: first a `#watch <file>` line for each installed
