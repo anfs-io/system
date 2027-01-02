@@ -10,8 +10,12 @@ seed_kinds() {
   local repo cache p yml
   repo="$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)"
   cache="${ANFS_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/anfs}/kinds/declared"
-  # a test's own state only: never the person's
-  [[ -n "${BATS_TEST_TMPDIR:-}" && "$cache" == "$BATS_TEST_TMPDIR"/* ]] ||
+  # a test's own state only: never the person's. Compared as canonical paths: a TMPDIR through a
+  # link (/tmp and /var are /private's on macOS; a job's TMPDIR is /tmp/anfs-job-...) and a HOME a
+  # helper made canonical (pwd -P) are the same directory (0ric1quwe8)
+  local tmp real
+  tmp=$(_seed_kinds_canon "${BATS_TEST_TMPDIR:-}") && real=$(_seed_kinds_canon "$cache") &&
+    [[ -n "$tmp" && "$real" == "$tmp"/* ]] ||
     { echo "seed_kinds: $cache is not in the test's temp directory" >&2; return 1; }
   mkdir -p "${cache%/*}"
   local -a pkgs=("$@")
@@ -28,4 +32,20 @@ seed_kinds() {
         sed -E "s| -- | package=anfs/$p -- |; / package=/!s|\$| package=anfs/$p|"
     done
   ) >> "$cache"
+}
+
+# _seed_kinds_canon <path>: the path with its deepest existing directory resolved (cd -P), the
+# rest as given; fails on an empty or relative path, a .. in it or a link that leads nowhere (what
+# they name is not known until it exists)
+_seed_kinds_canon() {
+  local p="$1" rest="" d
+  [[ "$p" == /* && "/$p/" != */../* ]] || return 1
+  p="${p%/}"
+  while [[ -n "$p" && ! -d "$p" ]]; do
+    [[ ! -L "$p" ]] || return 1
+    rest="/${p##*/}$rest"
+    p="${p%/*}"
+  done
+  d=$(cd -P "${p:-/}" && pwd -P) || return 1
+  printf '%s%s\n' "${d%/}" "$rest"
 }
