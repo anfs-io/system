@@ -662,3 +662,27 @@ EOF2
   done
   [ "$(wsm ls --space acme --json --columns space,state | yq -p json -r '.[0].state')" = ok ]
 }
+
+@test "skills: the schemas a linked skill names (skill.yml schemas:) are added to the space's store through psm and dsm; -n says so" {
+  acme_harness
+  mkdir -p "$HOME/.local/bin"
+  ln -s "$BATS_TEST_DIRNAME/../../psm/home/.local/bin/psm" "$HOME/.local/bin/psm"
+  # dsm: a log of what psm asks it (its own suite holds what schema add does)
+  cat > "$BATS_TEST_TMPDIR/bin/dsm" <<'STUB'
+#!/usr/bin/env bash
+echo "dsm $*" >> "$BATS_TEST_TMPDIR/dsm.log"
+[[ "$1 $2" != "schema list" ]] || echo '[]'
+STUB
+  chmod +x "$BATS_TEST_TMPDIR/bin/dsm"
+  src_skill lib hello
+  printf 'kind: original\nschemas: [anfs/report]\n' > "$BATS_TEST_TMPDIR/srcs/lib/skills/hello/skill.yml"
+  src_skill lib plain
+  space_def acme tech <<<'psm: {skills: [lib/hello, lib/plain]}'
+  run wsm install acme/tech -n
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  grep -qxF 'dsm schema add acme/tech anfs/report -n' "$BATS_TEST_TMPDIR/dsm.log"
+  rm "$BATS_TEST_TMPDIR/dsm.log"
+  run wsm install acme/tech
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  grep -qxF 'dsm schema add acme/tech anfs/report' "$BATS_TEST_TMPDIR/dsm.log"
+}

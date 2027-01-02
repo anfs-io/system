@@ -2520,6 +2520,7 @@ _space_skills() {
       row="${row#*|}"
       echo "  would install skills ${row#*|}"
     done
+    _space_skill_schemas "$id" true || true
     [[ $SK_BAD -eq 0 ]]
     return
   fi
@@ -2528,6 +2529,7 @@ _space_skills() {
     return 1
   fi
   [[ ${#SK_LINKS[@]} -eq 0 ]] || _space_skill_links "$id" "$home" || rc=1
+  _space_skill_schemas "$id" false || rc=1
   if [[ ${#SK_ROWS[@]} -gt 0 ]] && _skills_cli_ok; then
     _agents
     if [[ -z "$AGENTS" ]]; then
@@ -2539,6 +2541,28 @@ _space_skills() {
     fi
   fi
   [[ $SK_BAD -eq 0 && $rc -eq 0 ]]
+}
+
+# The schemas space <id>'s skills write (their skill.yml schemas:), added to its store (beret,
+# Decided 7): psm's (psm __schemas, which has dsm add each one the store lacks); the skills the
+# space links (SK_LINKS). <dry> true: what would be added. Without psm: nothing. 1 when psm
+# or dsm refused (said)
+_space_skill_schemas() {
+  local id="$1" dry="$2" psm row name dir addr out rc=0
+  local -a in=()
+  for row in "${SK_LINKS[@]}"; do IFS='|' read -r name dir addr <<< "$row"; in+=("$addr"); done
+  (( ${#in[@]} )) || return 0
+  anfs_tool_bin psm; psm="$REPLY"
+  [[ -x "$psm" ]] || return 0
+  local -a a=(__schemas)
+  ! $dry || a+=(-n)
+  out=$(printf '%s\n' "${in[@]}" | "$psm" "${a[@]}" "$id" 2>&1 >/dev/null) || rc=$?
+  if (( rc )); then
+    warn "$id: the skills' schemas not added to its store: ${out##*$'\n'}"
+    return 1
+  fi
+  [[ -z "$out" ]] || printf '%s\n' "$out" | sed 's/^/  schemas: /'
+  return 0
 }
 
 # --- a source's skills, linked (plan resources/03-skills) ---

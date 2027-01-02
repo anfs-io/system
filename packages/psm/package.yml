@@ -1,8 +1,11 @@
 version: 0.52.0
 author: rjayroach
 description: "Agent skills, user scope: source skills linked live, the rest by the skills CLI"
+# dsm: the schemas a skill's records are (skill.yml schemas:), added to a space's store when the
+# skill is installed into the space (psm __schemas: dsm schema add) and resolved by psm validate
 depends:
   - core
+  - dsm
 # The skills CLI (lib/anfs/skill.sh runs it for every address no source has): Homebrew's formula,
 # which brings node. Its version is the formula's, moved only by an upgrade (ppm upgrade), never
 # npx's per-call registry lookup (anfs-etut4). wsm declares it too.

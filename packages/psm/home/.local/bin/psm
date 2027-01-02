@@ -1102,6 +1102,46 @@ _space_requires() {
   done
 }
 
+# `psm __schemas [-n] <space>` (plumbing, wsm install's; beret Decided 7): the schemas the skills
+# a space has name (their skill.yml schemas:), added to the space's store. The skills are their
+# addresses on stdin, a line each (the ones wsm linked into the space, and those its routines
+# run); each schema not in the store yet is added by dsm (dsm schema add <space> <address>...,
+# one commit of its store.yml), one there already said by dsm and left. None named: nothing asked
+# of dsm. Removing a skill removes nothing (a record of its kind may remain). -n: dsm's plan.
+# A line each: "<address>\t<skill>" for the schemas named; 1 when dsm refused
+cmd___schemas() {
+  local dry=false a s f space
+  local -a want=() args=()
+  local -A seen=() by=()
+  [[ "${1:-}" != -n ]] || { dry=true; shift; }
+  [[ $# -eq 1 && -n "$1" ]] || usage_err "usage: psm __schemas [-n] <space> < addresses"
+  space="$1"
+  while IFS= read -r a; do
+    [[ -n "$a" ]] || continue
+    anfs_skill_parse "$a" 2>/dev/null || continue
+    [[ "$ANFS_SKILL_HOW" == link ]] || continue
+    f="$ANFS_SKILL_DIR/skill.yml"
+    [[ -f "$f" ]] || continue
+    while IFS= read -r s; do
+      [[ -n "$s" ]] || continue
+      [[ -n "${seen[$s]:-}" ]] || { seen[$s]=1; want+=("$s"); }
+      by[$s]+="${by[$s]:+ }$ANFS_SKILL_ADDR"
+    done < <(yq -r '(.schemas // [])[]' "$f" 2>/dev/null)
+  done
+  (( ${#want[@]} )) || return 0
+  for s in "${want[@]}"; do printf '%s\t%s\n' "$s" "${by[$s]}"; done
+  command -v dsm >/dev/null 2>&1 || anfs_fail_next 69 "ppm install anfs/dsm" "the skills name schemas (${want[*]}) and dsm is not installed"
+  # the ones the store has already (dsm schema list --store: its set, resolved) left alone
+  local have
+  have=$(dsm schema list --store "$space" --json </dev/null 2>/dev/null | jq -r '.[] | select(.status == "ok") | .schema' 2>/dev/null) || have=""
+  local -a add=()
+  for s in "${want[@]}"; do grep -qxF -- "$s" <<< "$have" || add+=("$s"); done
+  (( ${#add[@]} )) || return 0
+  args=(schema add "$space" "${add[@]}")
+  ! $dry || args+=(-n)
+  dsm "${args[@]}" >&2 </dev/null
+}
+
 # `psm __skill_md <dir>` (plumbing, wsm skill show's): the SKILL.md of the skill at <dir> as written
 # (a source's skill, or a copy the skills CLI made in a space), for a tool that shows a skill psm
 # did not record; nothing, and 1, when <dir> holds none
@@ -1432,6 +1472,18 @@ _validate_skill() {
         anfs_finding "$thing" upstream fail "a $kind skill names where it came from (upstream: {repo, path, commit})" file="$f" field=upstream
       fi ;;
   esac
+  # the schemas of what it writes: each one dsm resolves (beret Decided 7), when dsm is here
+  local -a schs=()
+  mapfile -t schs < <(yq -r '(.schemas // [])[]' "$f" 2>/dev/null)
+  if (( ${#schs[@]} )); then
+    if ! command -v dsm >/dev/null 2>&1; then
+      anfs_finding "$thing" schemas skip "names ${schs[*]}: dsm is not installed to resolve them" file="$f" field=schemas
+    elif dsm schema resolve "${schs[@]}" >/dev/null 2>&1 </dev/null; then
+      anfs_finding "$thing" schemas ok "${schs[*]}: each resolved" file="$f" field=schemas
+    else
+      anfs_finding "$thing" schemas fail "${schs[*]}: dsm schema resolve refused them" file="$f" field=schemas fix="dsm schema resolve ${schs[*]}"
+    fi
+  fi
   _req_reset
   if _req_walk "$thing" "$dir" "$idx"; then
     n=${#REQ_ORDER[@]}

@@ -13,6 +13,13 @@
 #   requires: [anfs, grilling]      # the skills it needs, installed with it: psm addresses
 #   audience: user                  # who it is for: user (working with anfs in a space) or
 #                                   # developer (building anfs, or a tool on its libraries)
+#   schemas: [anfs/report]          # the schemas of the records it writes (dsm's: beret Q8)
+#   settings: {since: 7d}           # its own settings, read by it and the routines that run it
+#
+# schemas: is what a space gets through the skill (beret, Decided 7): when the skill is installed
+# into a space (its psm.skills, wsm install), psm has dsm add each to the space's store (dsm schema
+# add <space> <address>), one not there yet; removing the skill removes nothing from the store.
+# psm validate checks each resolves (dsm schema resolve), when dsm is here.
 #
 # requires: is resolved by psm install (and psm apply), recursively: each is installed first and
 # claimed for the skill that needs it (skill:<its address>), refused on a cycle, said when no
@@ -93,3 +100,19 @@ properties:
     type: string
     pattern: '^[a-z][a-z0-9-]*$'
     examples: [user, developer]
+  schemas:
+    title: Schemas
+    description: >-
+      The schemas of the records it writes, by address (<org>/<name>: dsm schema list): added to
+      a space's store when the skill is installed into the space (dsm schema add).
+    type: array
+    items:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*$'
+  settings:
+    title: Settings
+    description: >-
+      The skill's own settings, read by it and by the routines that run it (a report skill's
+      reads, checks, since and appendix). Any keys: the skill says what each means.
+    type: object
+    additionalProperties: {}
