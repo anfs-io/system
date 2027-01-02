@@ -126,3 +126,4 @@ protect      action  write    yes  unprotect   protected    -     own       keep
 unprotect    action  write    yes  protect     unprotected  -     own       let a protected file be replaced again
 reload       action  write    yes  -           reloaded     -     own       a running server reads its configuration again
 invite       action  write    yes  -           invited      -     own       ask a device to join
+close        action  write    -    -           closed       -     own       move a record's workflow to its done category (or dropped): its state set, closed_at

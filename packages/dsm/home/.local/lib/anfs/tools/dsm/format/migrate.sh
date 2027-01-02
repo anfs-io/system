@@ -179,7 +179,7 @@ _mg31_cmd() {
     _mg_commit "dsm migrate --to 3.1: blocked_by_ids and Waiting on ($n files)" "${changed[@]}"
   fi
   anfs_summary "$($MG_DRY && echo "would migrate" || echo migrated) $(anfs_display "$FMT_SRC") to format 3.1: $n files"
-  $MG_DRY || anfs_next "dsm index --rebuild $(anfs_display "$FMT_SRC") && dsm validate $(anfs_display "$FMT_SRC") && wim validate"
+  $MG_DRY || anfs_next "dsm index --rebuild $(anfs_display "$FMT_SRC") && dsm validate $(anfs_display "$FMT_SRC")"
 }
 
 # --- To 3.2: a document is Quire's (FORMAT.md 11; okra, anfs-blxeo) -------------------------------
@@ -233,7 +233,7 @@ _mg32_cmd() {
     _mg_commit "dsm migrate --to 3.2: documents are Quire's (type: document, kind) ($n files)" "${changed[@]}"
   fi
   anfs_summary "$($MG_DRY && echo "would migrate" || echo migrated) $(anfs_display "$FMT_SRC") to format 3.2: $n documents"
-  $MG_DRY || anfs_next "dsm validate $(anfs_display "$FMT_SRC") && wim migrate -n"
+  $MG_DRY || anfs_next "dsm validate $(anfs_display "$FMT_SRC")"
 }
 
 # --- To 4: store.yml and records/ (FORMAT.md 1, 11; spigot, 43zj1tmiuo Q5) ----------------------
@@ -766,7 +766,7 @@ _mg4_cmd() {
   _mg4_result
   anfs_summary "migrated $(anfs_display "$FMT_SRC") to format 4: $n_moved moved to $DSM_RECORDS_DIR/, $n_ids ids given ($n_units units, $n_docs records and documents, $n_parts decisions), created_at given $n_born, $n_refs references rewritten in $n_files files"
   # (a unit's generated list is its tool's: its order reads created_at, which records may have now)
-  anfs_next "dsm validate $(anfs_display "$FMT_SRC") && wim render && wim validate"
+  anfs_next "dsm validate $(anfs_display "$FMT_SRC") && dsm document render"
 }
 
 _mg4_result() {

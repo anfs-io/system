@@ -252,6 +252,12 @@ _fmt_meaning() {
     [[ -z "$_DSM_ITEM_TYPE" || ! -f "$_DSM_ITEM_TYPE" ]] || json=$(< "$_DSM_ITEM_TYPE")
   else
     _fmt_ask ANFS_KIND_TYPE type; json="$REPLY"
+    # no kind's tool says it: the item schema, as the store applies it (dsm's own: its engine)
+    if [[ -z "$json" ]] && declare -F dsm_schema_load >/dev/null && dsm_schema_load item "$FMT_SRC" 2>/dev/null; then
+      local -a _fm_st=()
+      for st in ${DS_STATES[item]:-}; do _fm_st+=("$st" "${DS_CATEGORY[item$_DS_US$st]:-}"); done
+      (( ${#_fm_st[@]} )) && json=$(printf '%s\t%s\n' "${_fm_st[@]}" | jq -R -s -c '{states: [split("\n")[] | select(. != "") | split("\t") | {name: .[0], category: .[1]}]}')
+    fi
   fi
   [[ -n "$json" ]] || return 0
   while IFS=$'\t' read -r st cat; do
@@ -277,7 +283,12 @@ _fmt_ask() {
     tool="${ANFS_KIND_TOOL[$t]:-}" cmd="${_fa_decl[$t]}"
     break
   done
-  [[ -n "$tool" && "$tool" != - ]] && command -v "$tool" >/dev/null 2>&1 || return 0
+  [[ -n "$tool" && "$tool" != - ]] || return 0
+  # dsm's own kinds (its engine's: the items, the units): this dsm, as it runs
+  local -a run=("$tool")
+  if [[ "$tool" == dsm && -n "${_DSM_SELF:-}" ]]; then run=("$_DSM_SELF")
+  else command -v "$tool" >/dev/null 2>&1 || return 0
+  fi
   declare -F _idx_usable >/dev/null || _index_lib
   if _idx_usable 2>/dev/null && _idx_refresh 2>/dev/null && _idx_version 2>/dev/null; then
     cache="${IDX_DB%.sqlite3}.$name.json" key="$REPLY $tool $cmd"
@@ -287,7 +298,7 @@ _fmt_ask() {
     fi
   fi
   # shellcheck disable=SC2086 # the declared command's words
-  json=$(cd "$FMT_SRC" && ANFS_JSON= "$tool" $cmd </dev/null 2>/dev/null) || json=""
+  json=$(cd "$FMT_SRC" && ANFS_JSON= "${run[@]}" $cmd </dev/null 2>/dev/null) || json=""
   if [[ -n "$json" && -n "$cache" ]]; then
     { printf '%s\n%s\n' "$key" "$json" > "$cache.$$" && mv -f "$cache.$$" "$cache"; } 2>/dev/null || rm -f "$cache.$$"
   fi
@@ -1165,12 +1176,12 @@ _fmt_lint_aliases() {
     if [[ -n "$a" ]]; then
       [[ "$a" =~ ^$DSM_NAME_PAT$ ]] || _lint "$rel" 1 name error "name $a: a word of the letters a-z, or two or three joined by -"
       if [[ -n "${I_FILE[$a]:-}" ]]; then _lint "$rel" 1 name error "name $a is an item's id: the item is found by it"
-      elif [[ -n "${U_FILE[$a]:-}" ]]; then _lint "$rel" 1 name error "name $a is a unit's id: give the item another (wim set $id name=...)"
-      elif [[ -n "${seen[$a]:-}" ]]; then _lint "$rel" 1 name error "name $a is ${seen[$a]}'s too: a name is one item's, never reused (wim set $id name=...)"
+      elif [[ -n "${U_FILE[$a]:-}" ]]; then _lint "$rel" 1 name error "name $a is a unit's id: give the item another (dsm item update $id name=...)"
+      elif [[ -n "${seen[$a]:-}" ]]; then _lint "$rel" 1 name error "name $a is ${seen[$a]}'s too: a name is one item's, never reused (dsm item update $id name=...)"
       else seen[$a]="$id"
       fi
     elif _fmt_active "$id"; then
-      _lint "$rel" 1 name warning "no name: an active item has a word it is said by (wim set $id name=<word>)"
+      _lint "$rel" 1 name warning "no name: an active item has a word it is said by (dsm item update $id name=<word>)"
     fi
   done
 }

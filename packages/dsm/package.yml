@@ -68,15 +68,44 @@ meta:
     # with every record (FORMAT.md 1), the glossary at the root; none of them listed here
     - name: docs
       class: record
-      noun: doc
+      noun: document
       files: ["records/*.md", GLOSSARY.md]
       # the references only dsm writes (FORMAT.md 2.9), though a report's item_ids is a field of the
       # same name (the store side, lib/anfs/ownership.sh: a field the store tool declares is its own)
       fields: [item_ids, decision_ids, superseded_ids]
     # roles: the fields dsm reads for what they are (a notice's state; anfs-89xei: one way to read
     # a record's state, dsm's own kinds' too)
+    # the work: an item (the item schema's store: declaration, held equal: dsm schema validate),
+    # its engine dsm's (commands/item*.sh, capabilities/); list: what dsm's store layer lists them
+    # by (each one's id and state)
+    - name: items
+      class: record
+      noun: item
+      files: ["records/*.md"]
+      fields: [state, needs, closed_at]
+      store: dsm
+      place: "records/{id}-{slug}.md"
+      quire: {type: item}
+      id: engine
+      alias: {fields: [name]}
+      links: [unit_id, epic_id, parent_id, blocked_by_ids]
+      list: [item, list, --json]
+      roles: {state: state, closed: closed_at, unit: unit_id}
+    # a unit: a document (type: document, kind: unit: the unit schema's), its catalog's rows and
+    # its decisions its parts (the part capability); list, rows, decisions: dsm's own commands
+    # that give them (the store layer asks its engine, never parses a catalog: anfs-1vgw0, anfs-l2a6f)
+    - {name: units, class: record, noun: unit, files: ["records/*.md"], store: dsm, place: "records/{id}-{slug}.md", id: engine,
+       quire: {type: document, kind: unit},
+       alias: {fields: [name]},
+       list: [document, list, --kind, unit, --json], rows: [document, list, --kind, feature, --json],
+       decisions: [document, list, --kind, decision, --json],
+       roles: {state: state}}
     - {name: register, class: record, noun: notice, files: ["records/*.yml"], roles: {state: state}}
     - {name: decisions, class: state, noun: decision}
+    # an item's log, the blocked-by graph and the stats (dsm item log create, item graph show,
+    # item stats show)
+    - {name: logs, class: state, noun: log}
+    - {name: graphs, class: state, noun: graph}
     # the files of a record's attachment or a document's directory (dsm attachment show: an
     # image a document links, which the ui serves; anfs-7hf2x): a part of other kinds' records
     - {name: attachments, class: state, noun: attachment}

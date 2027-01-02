@@ -17,7 +17,7 @@
 
 # shellcheck disable=SC2034 # the globals here are read by format.sh, migrate.sh and dsm
 # A document is Quire's document type (type: document, kind: <its kind>; quire show document): its
-# kinds, their fields, lifecycles and capabilities are read from it at run time through core's
+# kinds, their fields, workflows and capabilities are read from it at run time through core's
 # reflection library (schema/reflect.sh), never listed here. dsm keeps where each lives (its place,
 # its home) and what it does with them: the store engine's behaviour, never their fields.
 #
@@ -30,10 +30,10 @@
 #   FMT_DOC_DATED      the kinds created_at is required on (x-anfs-required)
 #   FMT_DOC_GENERATED  the kinds a tool writes whole (generated: rsm's, vrm's, cxm's)
 #   FMT_DOC_FROZEN, FMT_DOC_FROZEN_WHEN  the kinds whose body is frozen, and at which of their
-#                      lifecycle's values (frozen: an accepted ADR)
-#   FMT_DOC_NEW        the kinds a person or an agent writes with dsm doc create: those with a
+#                      workflow's states (frozen: an accepted ADR)
+#   FMT_DOC_NEW        the kinds a person or an agent writes with dsm document create: those with a
 #                      home here (_doc_home), not generated
-#   FMT_DOC_TOOLS      the generated kinds with a home here: written whole (dsm doc create --from)
+#   FMT_DOC_TOOLS      the generated kinds with a home here: written whole (dsm document create --from)
 _doc_schemas() {
   [[ -z "${_DOC_SCHEMAS_DONE:-}" ]] || return 0
   local k rc=0
@@ -509,7 +509,7 @@ _doc_count() {
   REPLY=$n
 }
 
-# Whether document <path> is frozen: of a kind whose body is frozen at its lifecycle's value (the
+# Whether document <path> is frozen: of a kind whose body is frozen at its workflow's state (the
 # frozen capability: an accepted ADR's body is not edited, FORMAT.md 2.9.4)
 _doc_frozen() {
   _doc_schemas
@@ -541,10 +541,10 @@ _doc_ref_ok() {
 # FORMAT.md 2.9's rules over the documents, into LINT (after _doc_load, _doc_relations). A
 # document's own rules are Quire's, by reflection (core's dsm_schema_record_rules over its front
 # matter: its type and kind, the fields its kind has and requires, each value's check, its
-# lifecycle's values): their rows named as dsm's (doc-type, doc-required, field, enum). One written
+# workflow's states): their rows named as dsm's (doc-type, doc-required, field, enum). One written
 # before Quire 3 (type: <its kind>) is read as moved, with a warning (an error in a store at 3.2:
 # dsm migrate --to 3.2 moves a store's). dsm's own are where a document lives (its place, its home),
-# what it references (ref), and its lifecycle's history (frozen, superseded)
+# what it references (ref), and its workflow's history (frozen, superseded)
 _doc_lint() {
   local p t i a typed place rel wt f rule lvl msg fm moved=false
   _doc_schemas
@@ -794,7 +794,7 @@ _doc_ready() {
   _DOC_READY=1
 }
 
-# dsm doc list [dir]: the documents, DOCUMENT KIND DATE STATUS UNIT TITLE; --json every key. Those
+# dsm document list [dir]: the documents, DOCUMENT KIND DATE STATUS UNIT TITLE; --json every key. Those
 # kept as written (raw: logs and transcripts, by the hundred) only when --kind names them, or with
 # --all. --front-matter: each one's front matter whole in fields (a tool's own keys, nested: vrm's
 # releases), one yq for all
@@ -1066,7 +1066,7 @@ _fmt_cmd_attachment_show() {
   anfs_detail
 }
 
-# --- dsm doc create, doc create --attach -----------------------------------------------------
+# --- dsm document create, doc create --attach -----------------------------------------------------
 
 # The next ADR's file name for <slug> into REPLY: the project's pattern's numbering (docs.adr's
 # pattern: 0008-<slug>.md), else <prefix>-NNN-<slug>.md, one past the highest of the store's ADRs
@@ -1095,7 +1095,7 @@ _doc_adr_name() {
   printf -v REPLY '%s%0*d-%s.md' "$pre" "$width" $(( max + 1 )) "$slug"
 }
 
-# dsm doc create --kind adr|standard|guide|glossary|note <title...>: the document at its kind's home,
+# dsm document create --kind adr|standard|guide|glossary|note <title...>: the document at its kind's home,
 # its front matter written (type: document, its kind; an ADR: the next number, status proposed, and
 # MADR's sections; the
 # glossary: GLOSSARY.md at the root, its shape's first lines, FORMAT.md 2.13). -n: where it would
@@ -1137,7 +1137,7 @@ _fmt_cmd_new_doc() {
     _fmt_in "$type" "$FMT_DOC_NEW ${_CFG_TYPES:-}" || cli_usage_err "--kind: one of $FMT_DOC_NEW${_CFG_TYPES:+ (or of the project: $_CFG_TYPES)} ($FMT_DOC_TOOLS: --from)"
   fi
   [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || unit="${U_BYNAME[$unit]:-$unit}"
-  [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next 1 "wim list --kind unit" "$unit: no such unit"
+  [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next 1 "dsm document list --kind unit" "$unit: no such unit"
   ids="${ids//,/ }"
   for a in $ids; do [[ -n "${I_FILE[$a]:-}" || -n "${ALIAS[$a]:-}" ]] || anfs_fail_next 1 "dsm list" "--items $a: no such item"; done
   _doc_home "$type" || REPLY="$DSM_RECORDS_DIR"
@@ -1211,7 +1211,7 @@ _fmt_cmd_new_doc() {
   fi
   file="$FMT_SRC/$dir/$name"
   [[ "$dir" != . ]] || file="$FMT_SRC/$name"
-  [[ ! -e "$file" || "${CLI_OPT[replace]:-false}" == true ]] || anfs_fail_next 73 "dsm doc create --replace" "$(anfs_display "$file") exists"
+  [[ ! -e "$file" || "${CLI_OPT[replace]:-false}" == true ]] || anfs_fail_next 73 "dsm document create --replace" "$(anfs_display "$file") exists"
   if $dry; then
     local exists=false at="$dir/$name"
     [[ ! -e "$file" ]] || exists=true
@@ -1228,13 +1228,10 @@ _fmt_cmd_new_doc() {
     [[ -z "$did" ]] || body+="id: $did"$'\n'"name: $dname"$'\n'
     body+="title: \"$q\""$'\n'
     if [[ -n "$desc" ]]; then q="${desc//\\/\\\\}"; q="${q//\"/\\\"}"; body+="description: \"$q\""$'\n'; fi
-    # a dated kind's created_at; a lifecycle's first value (an ADR's proposed, a standard's or a
-    # guide's draft; a note is free: its lifecycle starts unsaid)
+    # a dated kind's created_at; its workflow's initial state (the workflow capability's: an
+    # ADR's proposed, a standard's or a guide's draft; a note's is unsaid)
     if _fmt_in "$type" "$FMT_DOC_DATED"; then _now; _rp_iso_now "$REPLY"; body+="created_at: \"$REPLY\""$'\n'; fi
-    case "$type" in
-      adr|standard|guide)
-        if dsm_schema_lifecycle document "$type" && [[ "$REPLY" == status ]]; then body+="status: ${QL_VALUES%% *}"$'\n'; fi ;;
-    esac
+    if dsm_schema_workflow document "$type" && [[ -n "$QL_INITIAL" && "$REPLY" =~ ^[a-z_]+$ ]]; then body+="$REPLY: $QL_INITIAL"$'\n'; fi
     [[ -z "$unit" ]] || body+="unit_id: $unit"$'\n'
     [[ -z "$ids" ]] || body+="item_ids: [${ids// /, }]"$'\n'
     _dsm_generated; [[ -z "$REPLY" ]] || body+="$REPLY"$'\n'
@@ -1347,7 +1344,7 @@ _doc_commit() {
   _dsm_commit "$msg" "$tr" "$rel"
 }
 
-# dsm doc create --attach research|review|findings <id> [description...]: an attachment of an item
+# dsm document create --attach research|review|findings <id> [description...]: an attachment of an item
 # (a kind with the attached capability), items/<id>-<slug>.<kind>.md, its front matter written
 # (type: document, its kind, date, the description: what
 # it concluded). --from: the document whole, its front matter merged or made (_doc_from: type,
@@ -1390,7 +1387,7 @@ _fmt_cmd_new_attach() {
   file="$FMT_SRC/$rel"
   if [[ -n "$from" ]]; then _doc_from "$text" "$type" "" "$desc"; body="$REPLY"; desc="$DOC_FROM_DESC"; fi
   [[ ! -e "$file" ]] || $replace ||
-    anfs_fail_next 73 "dsm doc create --attach $type $id --replace --from <file>" "$(anfs_display "$file") exists: add to it, or write over it"
+    anfs_fail_next 73 "dsm document create --attach $type $id --replace --from <file>" "$(anfs_display "$file") exists: add to it, or write over it"
   if $dry; then
     local exists=false
     [[ ! -e "$file" ]] || exists=true

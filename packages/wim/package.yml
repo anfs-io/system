@@ -16,7 +16,7 @@ depends:
 links: [.local/lib/anfs/tools/wim/]
 # rpc: true lets anfs rpc run wim; which commands are reads is their verbs' (lib/anfs/verbs)
 meta:
-  skill: wim
+  skill: dsm
   # its layer (anfs-k61py; ppm validate checks it against what it depends on)
   layer: agents
   ui: {plugin: ui}
@@ -44,34 +44,9 @@ meta:
   # what dsm chooses items by state from (the glossary's open items: anfs-l2a6f); roles: the fields
   # dsm reads for what they are (the workflow state, when closed, the unit), never by a name of
   # its own (anfs-89xei)
+  # its record kinds (items, units) and their logs and graphs are dsm's (beret, 1z8u88k7lm: the item
+  # engine in dsm); wim reads them from the register, as before, until it is removed
   kinds:
-    - name: items
-      class: record
-      noun: item
-      files: ["records/*.md"]
-      fields: [state, needs, closed_at]
-      store: dsm
-      place: "records/{id}-{slug}.md"
-      quire: {type: item}
-      id: engine
-      alias: {fields: [name]}
-      links: [unit_id, epic_id, parent_id, blocked_by_ids]
-      type: [type, show, --json]
-      list: [list, --json]
-      roles: {state: state, closed: closed_at, unit: unit_id}
-    # a unit: a document of Quire's (type: document, kind: unit), wim's to keep, its catalog's rows
-    # and its decisions its parts (the part capability); list: the command that lists them (wim
-    # list --kind unit); rows: the command that gives a store's catalog rows (each row's slug,
-    # <unit>#<slug>, and its item), the store engine's route to what a row's ref names (dsm asks it,
-    # never parses a catalog: anfs-1vgw0); decisions: the units' decisions (each one's ref,
-    # units/<unit>.md#d<n>), what dsm checks a decision's ref by (anfs-l2a6f)
-    - {name: units, class: record, noun: unit, files: ["records/*.md"], store: dsm, place: "records/{id}-{slug}.md", id: engine,
-       quire: {type: document, kind: unit},
-       alias: {fields: [name]},
-       list: [list, --kind, unit, --json], rows: [list, --kind, feature, --json], decisions: [list, --kind, decision, --json],
-       roles: {state: state}}
-    - {name: logs, class: state, noun: log}
-    - {name: graphs, class: state, noun: graph}
     # a store's document types, Quire's as the store applies them (wim type show [item|document]:
     # hearth Q5; the models' read); quire keeps the standard types, wim this store's view
     - {name: types, class: state, noun: type}

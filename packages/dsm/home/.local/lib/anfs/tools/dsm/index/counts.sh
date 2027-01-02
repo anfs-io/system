@@ -115,8 +115,17 @@ _cn_cmd() {
       if ($e.notices.key // null) == null then .out += [$e]
       elif (.seen | index($e.notices.key)) != null then .out += [$e | .notices = {count: 0, rows: []}]
       else .seen += [$e.notices.key] | .out += [$e] end) | .out | map(if .notices then .notices |= del(.key) else . end)' <<< "[$rows]")
+  # the items waiting on the person (the item engine's count: needs person, not closed), each
+  # store's beside its questions and notices
+  local waiting
+  if declare -F _item_lib >/dev/null; then
+    _item_lib
+    waiting=$(ANFS_JSON=1 _itm_cmd_count 2>/dev/null) || waiting='[]'
+    [[ "$waiting" == \[* ]] || waiting='[]'
+    out=$(jq -c --argjson w "$waiting" 'to_entries | map(.value + (($w[.key].waiting // null) as $x | if $x == null then {} else {waiting: $x} end))' <<< "$out")
+  fi
   if anfs_json_on; then printf '%s\n' "$out"; return 0; fi
   jq -r --arg us "$US" '.[] | [.repo, (.error // ""), (.questions.count // ""), (.notices.count // ""),
-      (.indexed_at // ""), (.version // "")] | join($us)' <<< "$out" |
-    anfs_table "STORE ERROR QUESTIONS NOTICES INDEXED VERSION" "repo error questions notices indexed_at version"
+      (.waiting.count // ""), (.indexed_at // ""), (.version // "")] | join($us)' <<< "$out" |
+    anfs_table "STORE ERROR QUESTIONS NOTICES WAITING INDEXED VERSION" "repo error questions notices waiting indexed_at version"
 }

@@ -56,11 +56,17 @@
 #                         when the type has no such capability (a list of objects: sections')
 #   dsm_schema_generated_by <type> <kind>  REPLY the tool that writes the kind (generated's by:);
 #                         1 when it is not generated
-#   dsm_schema_lifecycle <type> <kind>     REPLY the field that holds the kind's lifecycle, QL_VALUES
-#                         its values in order (space-separated); 1 none
+#   dsm_schema_workflow <type> <kind>      REPLY the field that holds the kind's workflow state,
+#                         QL_VALUES its states in order (space-separated), QL_CATS each
+#                         <state>=<category>: its own (capabilities.workflow.<kind>: a document's),
+#                         else its type's states (an item's, the store's declarations over them:
+#                         field state); QL_INITIAL the state a new one is written in ("" none:
+#                         unsaid; an item's is its default_state); 1 none
+#   dsm_schema_workflow_category <type> <kind> <state>
+#                         REPLY the state's category (open, active, done, dropped); 1 no such state
 #   dsm_schema_values <type> <kind> <field>
 #                         REPLY the values the field may take, as the store applies them
-#                         (space-separated): the kind's lifecycle's, the workflow's states (state:
+#                         (space-separated): the kind's own workflow's, the type's states (state:
 #                         of a type with a workflow), the type's kinds (kind:), the schema's enum;
 #                         "" any
 #
@@ -212,7 +218,8 @@ _DS_JQ_MODEL='
 
 # jq: the merged type's reflection, a line each: K kinds, F fields, Q required, D default kind, S
 # default state, C state=category, V state=moves, A field US attr US value, N field US kinds
-# (x-anfs-kinds), P capability US kinds US its JSON, L kind US field US values (its lifecycle)
+# (x-anfs-kinds), P capability US kinds US its JSON, L kind US field US state=category... (its own
+# workflow: capabilities.workflow.<kind>)
 # shellcheck disable=SC2016
 _DS_JQ_REFLECT='
 def first_sentence: tostring | gsub("[\t\n]"; " ") | (capture("^(?<s>.*?[.;:])(\\s|$)").s // .);
@@ -228,7 +235,8 @@ def first_sentence: tostring | gsub("[\t\n]"; " ") | (capture("^(?<s>.*?[.;:])(\
 ((.states // [])[] | "C\t\(.name)=\(.category)"),
 ((.moves // {}) | to_entries[] | "V\t\(.key)=\(.value | join(" "))"),
 ((.capabilities // {}) | to_entries[] | "P\t\(.key)\u001f\((.value.kinds // []) | join(" "))\u001f\(.value | tojson)"),
-((.lifecycles // {}) | to_entries[] | "L\t\(.key)\u001f\(.value.field // "")\u001f\((.value.values // []) | join(" "))"),
+((.capabilities.workflow // {}) as $w | ($w.kinds // [])[] as $k | ($w[$k] // null) | select(type == "object" and (.field // "") != "")
+  | "L\t\($k)\u001f\(.field)\u001f\(.initial // "")\u001f\((.states // []) | map("\(.name)=\(.category // "")") | join(" "))"),
 ((.schema["x-anfs-summary"] // {}) | to_entries[] | "Y\t\(.key)\u001f\(.value | map(tostring) | join(" "))"),
 ((.schema.properties // {}) | to_entries[] | .key as $f | (.value | res) as $p | ($p["x-anfs-association"] // null) as $a
   | (($p.items // null) | if . == null then null else res end) as $it
@@ -291,7 +299,7 @@ dsm_schema_load() {
       C) DS_STATES[$type]+="${DS_STATES[$type]:+ }${v%%=*}" DS_CATEGORY[$type$_DS_US${v%%=*}]="${v#*=}" ;;
       V) DS_MOVES[$type$_DS_US${v%%=*}]="${v#*=}" ;;
       P) IFS="$_DS_US" read -r f k x <<< "$v"; DS_CAPK[$type$_DS_US$f]="$k" DS_CAPJ[$type$_DS_US$f]="$x" ;;
-      L) IFS="$_DS_US" read -r k f x <<< "$v"; DS_LIFE[$type$_DS_US$k]="$f $x" ;;
+      L) IFS="$_DS_US" read -r k f a x <<< "$v"; DS_LIFE[$type$_DS_US$k]="$f ${a:--} $x" ;;
       Y) DS_SUMMARY[$type$_DS_US${v%%"$_DS_US"*}]="${v#*"$_DS_US"}" ;;
       A) IFS="$_DS_US" read -r f a x <<< "$v"
          DS_ATTR[$type$_DS_US$f$_DS_US$a]="$x"
@@ -399,17 +407,32 @@ dsm_schema_generated_by() {
   dsm_schema_capability "$1" generated "by.$2"
 }
 
-dsm_schema_lifecycle() {
-  local l="${DS_LIFE[$1$_DS_US$2]:-}"
-  REPLY="" QL_VALUES=""
-  [[ -n "$l" ]] || return 1
-  REPLY="${l%% *}" QL_VALUES="${l#* }"
-  [[ "$QL_VALUES" != "$l" ]] || QL_VALUES=""
+dsm_schema_workflow() {
+  local l="${DS_LIFE[$1$_DS_US$2]:-}" w
+  REPLY="" QL_VALUES="" QL_CATS="" QL_INITIAL=""
+  if [[ -z "$l" ]]; then
+    # a kind of a type with states (an item's): the type's, its field the store's state role
+    dsm_schema_capable "$1" workflow "$2" && [[ -n "${DS_STATES[$1]:-}" ]] || return 1
+    REPLY=state QL_VALUES="${DS_STATES[$1]}"
+    for w in ${DS_STATES[$1]}; do QL_CATS+="${QL_CATS:+ }$w=${DS_CATEGORY[$1$_DS_US$w]:-}"; done
+    return 0
+  fi
+  read -r REPLY QL_INITIAL QL_CATS <<< "$l"
+  [[ "$QL_INITIAL" != - ]] || QL_INITIAL=""
+  for w in $QL_CATS; do QL_VALUES+="${QL_VALUES:+ }${w%%=*}"; done
+}
+
+dsm_schema_workflow_category() {
+  local w
+  REPLY=""
+  dsm_schema_workflow "$1" "$2" || return 1
+  for w in $QL_CATS; do [[ "${w%%=*}" != "$3" ]] || { REPLY="${w#*=}"; return 0; }; done
+  return 1
 }
 
 dsm_schema_values() {
   local type="$1" kind="$2" field="$3"
-  if dsm_schema_lifecycle "$type" "$kind" && [[ "$REPLY" == "$field" ]]; then REPLY="$QL_VALUES"; return 0; fi
+  if [[ -n "${DS_LIFE[$type$_DS_US$kind]:-}" ]] && dsm_schema_workflow "$type" "$kind" && [[ "$REPLY" == "$field" ]]; then REPLY="$QL_VALUES"; return 0; fi
   if [[ "$field" == state && -n "${DS_STATES[$type]:-}" ]]; then REPLY="${DS_STATES[$type]}"; return 0; fi
   if [[ "$field" == kind ]]; then REPLY="${DS_KINDS[$type]:-}"; return 0; fi
   REPLY="${DS_ATTR[$type$_DS_US$field${_DS_US}enum]:-}"

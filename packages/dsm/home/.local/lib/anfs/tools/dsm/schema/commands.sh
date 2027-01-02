@@ -9,7 +9,7 @@ _DSM_SCHEMA_COMMANDS_SH=1
 
 # the keys a manifest has: the head (sage Q7), the behaviours, the store's declarations (beret Q1)
 SCH_HEAD_KEYS="name version description depends"
-SCH_BEHAVIOUR_KEYS="kinds default_kind states default_state categories lifecycles capabilities tags store ui"
+SCH_BEHAVIOUR_KEYS="kinds default_kind states default_state categories capabilities tags store ui"
 # the capabilities the engine has (a schema naming another: a fail)
 SCH_CAPABILITIES="workflow log sections rollup progress graph generated attached frozen index part raw"
 # the JSON Schema a schema.json may hold: what lib/anfs/schema.sh reads and what the reflection
@@ -153,7 +153,6 @@ _sch_cmd_show() {
        depends: ($m.depends // []), source: $src, type: ($t.name // ""), kind: (if $k == "" then null else $k end), kinds: $ks,
        default_kind: ($t.default_kind // ""), states: ($t.states // []), default_state: ($t.default_state // ""),
        categories: ($t.categories // []),
-       lifecycles: (($t.lifecycles // {}) | with_entries(select(.key as $x | $ks | index([$x])))),
        capabilities: (($t.capabilities // {}) | with_entries(select(((.value.kinds // []) | map(. as $x | $ks | index([$x]) != null) | any)))),
        moves: ($t.moves // {}), validates: ($t.validates // {}), ui: ($m.ui // {}),
        tags: ($t.tags // []), store: ($m.store // {}), schemas: $mem,
@@ -176,7 +175,6 @@ _sch_cmd_show() {
     "l\tkinds\t\(.kinds | join(" "))",
     (.states[] | "s\t\(.name)\t\(.category)"),
     "l\tcategories\t\(.categories | join(" "))",
-    (select((.lifecycles // {}) != {}) | "b\tlifecycles\t\(.lifecycles | tojson)"),
     (.tags[] | "g\t\(.tag)\t\(.on | gsub("[\t\n]"; " "))\t\(.means | gsub("[\t\n]"; " "))"),
     (select((.capabilities // {}) != {}) | "b\tcapabilities\t\(.capabilities | tojson)"),
     (select((.moves // {}) != {}) | "b\tmoves\t\(.moves | tojson)"),

@@ -3,7 +3,7 @@
 # first), each {address, dir, manifest (schema.yml), schema (schema.json)}. Output: {types:
 # {<type>: <type>}, kind: {<kind>: <address>}, type_of: {<address>: <type>}, problems: [...]},
 # each type what the reflection library reads (schema/reflect.sh): its name, title, version,
-# description, kinds, default_kind, states, default_state, categories, lifecycles, tags,
+# description, kinds, default_kind, states, default_state, categories, tags,
 # capabilities, required, fields and schema (the fields of every schema of it, merged).
 #
 # A type is a schema whose depends: is the record alone (anfs/item, anfs/document); a schema's
@@ -68,7 +68,6 @@ def capmerge($a; $b):
          kinds: $kinds, default_kind: ($root.manifest.default_kind // ""),
          states: ($root.manifest.states // []), default_state: ($root.manifest.default_state // ""),
          categories: ($root.manifest.categories // []),
-         lifecycles: ($mem | map(.manifest.lifecycles // {}) | add),
          tags: ($mem | map(.manifest.tags // []) | add | uniq),
          capabilities: (reduce ($mem[] | .manifest.capabilities // {}) as $c ({}; capmerge(.; $c))),
          required: $req, fields: ($props | keys_unsorted), schema: $schema,
