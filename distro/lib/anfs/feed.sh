@@ -39,6 +39,9 @@
 #   anfs_feed_table <name>             the table's name into REPLY
 #   anfs_feed_meta                     _feeds' rows, US-separated (below)
 #   anfs_feed_refresh_one <spec>       fetch, check, load: one anfs_change row; 1 when it failed
+#   anfs_feed_upsert <table> <address> <rows>
+#                                      a tool's own table (no feed's) in the database, its rows
+#                                      put in by their key: what a search brings (psm search)
 #   anfs_feed_fetch_template           the fetch a new feed starts with (anfs feed create)
 #
 # The commands (anfs feed list|show|refresh|create|remove) are distro/bin/anfs's, over these.
@@ -329,18 +332,8 @@ anfs_feed_refresh_one() {
   etag=""
   [[ ! -f "$work/run/etag" ]] || etag=$(head -n 1 "$work/run/etag")
   # the load: the table made again from the schema, its rows, _feeds' entry; one transaction
-  local cols="" sel="" c name type sqlt key=""
-  for c in "${FEED_COLS[@]}"; do
-    name="${c%%$'\t'*}" type="${c#*$'\t'}"
-    case "$type" in
-      integer|boolean) sqlt=INTEGER ;; number) sqlt=REAL ;; *) sqlt=TEXT ;;
-    esac
-    [[ " ${FEED_REQ[*]} " != *" $name "* ]] || sqlt+=" NOT NULL"
-    cols+="${cols:+, }\"$name\" $sqlt"
-    sel+="${sel:+, }json_extract(value, '\$.\"$name\"')"
-  done
-  for c in "${FEED_KEY[@]}"; do key+="${key:+, }\"$c\""; done
-  [[ -z "$key" ]] || cols+=", PRIMARY KEY($key)"
+  local cols sel
+  _feed_columns; cols="$_FC_COLS" sel="$_FC_SEL"
   secs=$(awk -v a="$t0" -v b="$EPOCHREALTIME" 'BEGIN { printf "%.1f", b - a }')
   local qi qrf qt qs qsv qsrc qe qn
   _feed_q "$id"; qi="$REPLY"; _feed_q "$work/rows.json"; qrf="$REPLY"; _feed_q "$table"; qt="$REPLY"
@@ -367,6 +360,90 @@ EOF
   rm -rf -- "$work"
   secs=$(awk -v a="$t0" -v b="$EPOCHREALTIME" 'BEGIN { printf "%.1f", b - a }')
   anfs_change "$id" update done "$n rows into $table ($FEED_SCHEMA), ${secs}s"
+}
+
+# The table's columns from FEED_COLS, FEED_REQ and FEED_KEY (anfs_feed_schema's): _FC_COLS the
+# CREATE TABLE's list (the primary key last), _FC_SEL the select list of a row from json_each's
+# value, _FC_NAMES the columns' names (quoted), _FC_SET an upsert's SET (each column but the key's:
+# its new value, or the one it had when a row leaves it out)
+_feed_columns() {
+  local c name type sqlt key=""
+  _FC_COLS="" _FC_SEL="" _FC_NAMES="" _FC_SET=""
+  for c in "${FEED_COLS[@]}"; do
+    name="${c%%$'\t'*}" type="${c#*$'\t'}"
+    case "$type" in
+      integer|boolean) sqlt=INTEGER ;; number) sqlt=REAL ;; *) sqlt=TEXT ;;
+    esac
+    [[ " ${FEED_REQ[*]} " != *" $name "* ]] || sqlt+=" NOT NULL"
+    _FC_COLS+="${_FC_COLS:+, }\"$name\" $sqlt"
+    _FC_SEL+="${_FC_SEL:+, }json_extract(value, '\$.\"$name\"')"
+    _FC_NAMES+="${_FC_NAMES:+, }\"$name\""
+    [[ " ${FEED_KEY[*]} " == *" $name "* ]] ||
+      _FC_SET+="${_FC_SET:+, }\"$name\" = coalesce(excluded.\"$name\", \"$name\")"
+  done
+  for c in "${FEED_KEY[@]}"; do key+="${key:+, }\"$c\""; done
+  [[ -z "$key" ]] || _FC_COLS+=", PRIMARY KEY($key)"
+}
+
+# Rows a tool's own searches bring, into a table of its own in the feeds database, by the schema
+# <address> (no feed's fetch: a listing that cannot be fetched whole, psm search's skills_sh):
+# every row checked against it (none put in when one is not its), the table made from its fields
+# when it is missing or its columns are not the schema's any more (a cache: its rows go with it),
+# then each row put in by its key (x-anfs-key: required here), a field a row leaves out keeping
+# the value it had; one transaction. The table is the caller's alone: one a feed loads (_feeds
+# names it) is refused, and anfs feed refresh never touches it. <rows>: a file of one JSON array
+# of objects. 1 with FEED_WHY. Usage: anfs_feed_upsert <table> <address> <rows>
+anfs_feed_upsert() {
+  local table="$1" addr="$2" rows="$3" db work n bad owner ddl have qt qrf err make="" key="" c act
+  FEED_WHY=""
+  [[ "$table" =~ ^[a-z][a-z0-9_]*$ ]] ||
+    { FEED_WHY="$table: a table's name is a-z, 0-9 and _, a letter first"; return 1; }
+  command -v sqlite3 >/dev/null 2>&1 || { FEED_WHY="sqlite3 is not installed"; return 1; }
+  if ! n=$(jq -e 'if type == "array" and all(type == "object") then length else error("no list") end' "$rows" 2>/dev/null); then
+    FEED_WHY="the rows are not one JSON list of objects"
+    return 1
+  fi
+  (( n > 0 )) || return 0
+  anfs_feed_db || { FEED_WHY="no place for the feeds database"; return 1; }
+  db="$REPLY"
+  work=$(mktemp -d "${TMPDIR:-/tmp}/anfs-feed.XXXXXX") || { FEED_WHY="no temporary directory"; return 1; }
+  if ! anfs_feed_schema "$addr" "$work/schema.json"; then rm -rf -- "$work"; return 1; fi
+  if (( ${#FEED_KEY[@]} == 0 )); then
+    rm -rf -- "$work"
+    FEED_WHY="$addr: it names no key (x-anfs-key), so a row cannot be put in by it"
+    return 1
+  fi
+  jq '{type: "array", items: .}' "$work/schema.json" > "$work/rows.schema.json"
+  if ! anfs_schema_check "$work/rows.schema.json" "$rows" . rows; then
+    rm -rf -- "$work"
+    FEED_WHY="the rows cannot be checked: ${ANFS_SCHEMA_F_MSG[0]:-}"
+    return 1
+  fi
+  bad=$(_feed_findings "$rows")
+  rm -rf -- "$work"
+  [[ -z "$bad" ]] || { FEED_WHY="a row is not $addr's: ${bad//$'\n'/; }"; return 1; }
+  _feed_q "$table"; qt="$REPLY"
+  owner=$(_feed_sql "$db" <<< "$_FEED_META_DDL SELECT name FROM _feeds WHERE table_name = $qt;") || owner=""
+  [[ -z "$owner" ]] || { FEED_WHY="the table $table is the feed $owner's"; return 1; }
+  _feed_columns
+  ddl="CREATE TABLE \"$table\"($_FC_COLS)"
+  have=$(_feed_sql "$db" <<< "SELECT coalesce(sql, '') FROM sqlite_master WHERE type = 'table' AND name = $qt;") || have=""
+  [[ "$have" == "$ddl" ]] || make="DROP TABLE IF EXISTS \"$table\";"$'\n'"$ddl;"
+  for c in "${FEED_KEY[@]}"; do key+="${key:+, }\"$c\""; done
+  act=NOTHING
+  [[ -z "$_FC_SET" ]] || act="UPDATE SET $_FC_SET"
+  _feed_q "$rows"; qrf="$REPLY"
+  if ! err=$(_feed_sql "$db" 2>&1 >/dev/null <<EOF
+BEGIN IMMEDIATE;
+$make
+INSERT INTO "$table"($_FC_NAMES) SELECT $_FC_SEL FROM json_each(readfile($qrf)) WHERE true
+  ON CONFLICT($key) DO $act;
+COMMIT;
+EOF
+  ); then
+    FEED_WHY="the rows could not be put in $table: ${err%%$'\n'*}"
+    return 1
+  fi
 }
 
 # Drop a feed's table and its _feeds entry (anfs feed remove); 0 when there was none

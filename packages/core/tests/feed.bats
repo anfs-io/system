@@ -193,6 +193,46 @@ server() {
   [ "$(sql "SELECT status, rows, coalesce(error, '-') FROM _feeds")" = "loaded|1|-" ]
 }
 
+# anfs_feed_upsert <table> <schema> <rows> in a bash of its own, the libraries a tool sources
+upsert() {
+  printf '%s\n' "$2" > "$T/up.json"
+  bash -c 'set -euo pipefail; source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB/log.sh"; source "$ANFS_LIB/sources.sh"
+    source "$ANFS_LIB/resolve.sh"; source "$ANFS_LIB/feed.sh"; anfs_gitsrc_env
+    anfs_feed_upsert "$1" acme/thing "$2" || { echo "$FEED_WHY" >&2; exit 1; }' upsert "$1" "$T/up.json" </dev/null
+}
+
+@test "anfs_feed_upsert: a tool's own table, each row put in by its key, a field left out kept; a wrong row none; a feed's table refused" {
+  acme
+  run --separate-stderr upsert mine '[{"id":"t1","size":3,"tags":["x"]},{"id":"t2"}]'
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  [ "$(sql "SELECT id, size, tags FROM mine ORDER BY id")" = $'t1|3|["x"]\nt2||' ]
+  [[ "$(sql "SELECT sql FROM sqlite_master WHERE name = 'mine'")" == *'PRIMARY KEY("id")'* ]]
+  # again: t1's size and tags stay, its price is new; t3 added; no feed's entry
+  run --separate-stderr upsert mine '[{"id":"t1","price":2.5},{"id":"t3","ok":true}]'
+  [ "$status" -eq 0 ]
+  [ "$(sql "SELECT id, size, price, tags, ok FROM mine ORDER BY id")" = $'t1|3|2.5|["x"]|\nt2||||\nt3||||1' ]
+  [ "$(sql "SELECT count(*) FROM _feeds")" = 0 ]
+  # one row not the schema's: none put in
+  run --separate-stderr upsert mine '[{"id":"t4"},{"id":"t5","size":"big"}]'
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"a row is not acme/thing's: t5 size is a string"* ]] || { echo "$stderr"; false; }
+  [ "$(sql "SELECT count(*) FROM mine")" = 3 ]
+  # a refresh leaves it alone; a feed's table is refused
+  rows '{"id":"f1"}'
+  "$ANFS" feed refresh things </dev/null >/dev/null
+  [ "$(sql "SELECT count(*) FROM mine")" = 3 ]
+  run --separate-stderr upsert things '[{"id":"t1"}]'
+  [ "$status" -eq 1 ]
+  [[ "$stderr" == *"the table things is the feed acme/things's"* ]]
+  [ "$(sql "SELECT group_concat(id) FROM things")" = f1 ]
+  # its columns not the schema's any more: made again
+  sql "DROP TABLE mine; CREATE TABLE mine(id TEXT PRIMARY KEY, old TEXT)"
+  run --separate-stderr upsert mine '[{"id":"t9"}]'
+  [ "$status" -eq 0 ]
+  [ "$(sql "SELECT id FROM mine")" = t9 ]
+  [[ "$(sql "SELECT sql FROM sqlite_master WHERE name = 'mine'")" == *'"kind" TEXT'* ]]
+}
+
 @test "feed refresh: If-None-Match with the last load's ETag; a 304 loads nothing; a 503 keeps the rows" {
   acme
   server

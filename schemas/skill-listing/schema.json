@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "anfs/skill-listing",
+  "title": "Skill listing",
+  "description": "A skill as a public listing lists it: where it is (a repository and the skill's name in it), how often it was installed, and what the listing's auditors said of it. A cache's row, not a record: its id names one.",
+  "type": "object",
+  "x-anfs-key": [
+    "id"
+  ],
+  "required": [
+    "id",
+    "source",
+    "skill_id",
+    "fetched_at"
+  ],
+  "properties": {
+    "id": {
+      "description": "Its address in the listing: the repository and the skill, <owner>/<repo>/<skill> (anthropics/skills/pdf).",
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "description": "The repository it is in, <owner>/<repo> (anthropics/skills): what the skills CLI installs it from.",
+      "type": "string",
+      "minLength": 1
+    },
+    "skill_id": {
+      "description": "Its name in the repository (pdf): owner/repo:<skill> installs it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "name": {
+      "description": "Its name as the listing shows it.",
+      "type": "string"
+    },
+    "installs": {
+      "description": "How often the listing counted it installed.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "duplicate": {
+      "description": "Whether the listing marks it a copy of another skill's content.",
+      "type": "boolean"
+    },
+    "fetched_at": {
+      "description": "When a search last listed it, UTC (2027-01-02T12:00:00Z).",
+      "type": "string",
+      "minLength": 1
+    },
+    "audits": {
+      "description": "What each of the listing's auditors said of it, when they were asked (psm search --audit); none listed is an empty list.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "provider",
+          "status"
+        ],
+        "properties": {
+          "provider": {
+            "description": "The auditor (Socket, Snyk).",
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "description": "Its verdict as given: pass, warn or fail.",
+            "type": "string",
+            "minLength": 1
+          },
+          "risk": {
+            "description": "The risk it gives, as given (NONE, SAFE, LOW, MEDIUM, HIGH, CRITICAL).",
+            "type": "string"
+          },
+          "summary": {
+            "description": "What it found, in its words (untrusted text).",
+            "type": "string"
+          },
+          "categories": {
+            "description": "What it found, as its categories (COMMAND_EXECUTION).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "audited_at": {
+            "description": "When it audited the skill, as it gives it.",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "audited_at": {
+      "description": "When its audits were last asked for, UTC.",
+      "type": "string"
+    }
+  }
+}

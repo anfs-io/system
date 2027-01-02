@@ -113,6 +113,7 @@ columns:
   - AREA
   - AS
   - AUDIENCE
+  - AUDIT
   - BACKEND
   - BEHIND
   - BRANCH
@@ -158,6 +159,7 @@ columns:
   - HOW
   - ID
   - IMPLEMENTATION
+  - INSTALLS
   - INSTANCES
   - IP
   - ITEMS

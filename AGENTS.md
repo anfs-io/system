@@ -646,6 +646,11 @@ commands or code so the two meet later; reading `schemas/` from core is that deb
 - **Commands**: `anfs feed list|show|refresh|create|remove|path|cd|validate`. The schedule is a
   routine, `routines/feeds` (`every 1d`, `anfs feed refresh`). Readers go through anfs's commands,
   never the database file (One tool keeps each kind).
+- **A tool's own table** (no feed's): rows a search brings, for a listing that cannot be fetched
+  whole, go in with `anfs_feed_upsert <table> <schema> <rows>`: checked against the schema, each
+  put in by its `x-anfs-key`, a field a row leaves out keeping its value; the table made again when
+  its columns are not the schema's. A feed's table is refused, and refresh never touches it
+  (psm search's `skills_sh`, the schema `anfs/skill-listing`; herring, anfs-bk802).
 - Shipped: the schemas `anfs/model` and `anfs/huggingface-model` (on it), the feeds `models-dev`
   and `huggingface-mlx`. Tests: `packages/core/tests/feed.bats` (a fixture HTTP server on the
   loopback, `fixtures/feed-server.py`).

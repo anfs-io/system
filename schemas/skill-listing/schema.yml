@@ -1,0 +1,9 @@
+# A skill as a public listing lists it (skills.sh; herring, anfs-bk802): its address, its install
+# count and the audits the listing shows, a row of psm search's cache (the table skills_sh in the
+# feeds database, filled by each search, never by a fetch of the whole list: skills.sh's catalog
+# is not fetchable anonymously). Not a record: it depends on nothing, and no document store names
+# it. Its description is not here: it is the skill's SKILL.md, read when one skill is shown.
+name: skill-listing
+version: 1.0.0
+description: A skill as a public listing lists it, with its install count and its audits.
+depends: []

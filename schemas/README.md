@@ -47,3 +47,5 @@ A schema may describe a feed's rows rather than a record (`anfs/model`, `anfs/hu
 it depends on no record schema (`depends: []`, or another such schema), has no `kinds:`, and no
 store names it. `anfs feed refresh` checks each row against it and makes the feed's table from its
 fields; `x-anfs-key` names the fields that are a row's key (core AGENTS.md, "Feeds").
+`anfs/skill-listing` is such a schema for a tool's own table, filled by searches rather than a
+feed's fetch (psm search's `skills_sh`).
