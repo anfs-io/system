@@ -1110,7 +1110,7 @@ SH
   [ "$(q '[.result.methods[] | select(.name | test("^pcm\\.")) | select(.name | test("[.]git[.]|[.]validate$") | not) | [.name, .["x-anfs-grant"]]]')" = '[["pcm.list","read"],["pcm.show","read"],["pcm.up","write"],["pcm.exec","write"],["pcm.down","write"],["pcm.path","read"],["pcm.run","write"]]' ]
   [ "$(q '[.result.methods[] | select(.name == "ppm.install" or .name == "ppm.list") | .["x-anfs-grant"]]')" = '["read","write"]' ]
   # anfs's own validate family (declared on first use) is listed too
-  [ "$(q '[.result.methods[] | select(.name | test("^anfs\\.[a-z.]*validate$")) | .name] | sort')" = '["anfs.config.validate","anfs.event.validate","anfs.installation.validate","anfs.source.validate","anfs.validate"]' ]
+  [ "$(q '[.result.methods[] | select(.name | test("^anfs\\.[a-z.]*validate$")) | .name] | sort')" = '["anfs.config.validate","anfs.event.validate","anfs.feed.validate","anfs.installation.validate","anfs.source.validate","anfs.validate"]' ]
   # and called: its methods run in anfs's own process
   run rpc <<<"$(req anfs.config.validate)"
   [ "$status" -eq 0 ] && [[ "$output" == *'"result":'* && "$output" != *'"error":'* ]] || { echo "$output"; false; }
