@@ -34,6 +34,9 @@ module Anfs
 
     # A client's cache (Client, cache:): its cached view, changed!, and a call through it
     module CachedReads
+      # A read again that did not reach the API keeps the value served
+      UNREACHED = ->(value) { value.is_a?(ConnectionError) }
+
       # This client, its reads through its cache (the class comment); ArgumentError without one
       def cached
         raise ArgumentError, "this client has no cache (Anfs.client(cache: Anfs::SDK::Cache.new))" unless cache
@@ -60,7 +63,19 @@ module Anfs
         return call(method, params, &) if block_given? || !cache || SDK.grant_of(method, params) != "read"
 
         key = [method, params.to_h.transform_keys(&:to_s).compact].freeze
-        cache.cached(key, stale_if: ->(value) { value.is_a?(ConnectionError) }) { call(method, params) }
+        cache.cached(key, stale_if: UNREACHED) { call(method, params) }
+      end
+
+      # A method's result as call_raw answers it (never typed), kept in the cache as call_cached
+      # keeps a typed one, under its own key (the method, its params, :raw): the models' reads
+      # through client.cached (anfs-model's Gateway: a store's documents, its schemas), which
+      # were read afresh on every page (5vye2sapoc: dsm.doc.list, 5 s each); any other method as
+      # call_raw
+      def call_raw_cached(method, params = {})
+        return call_raw(method, params) if !cache || SDK.grant_of(method, params) != "read"
+
+        key = [method, params.to_h.transform_keys(&:to_s).compact, :raw].freeze
+        cache.cached(key, stale_if: UNREACHED) { call_raw(method, params) }
       end
 
       private
@@ -275,7 +290,8 @@ module Anfs
 
     Client.include(RawCalls)
 
-    # A client whose reads go through its cache (Client#cached): its tools as the client's, and call
+    # A client whose reads go through its cache (Client#cached): its tools as the client's, call and
+    # call_raw (the models' Gateway's reads, each kept as it came)
     class Cached
       include Tools::Accessors
 
@@ -287,7 +303,7 @@ module Anfs
       end
 
       def call(method, params = {}, &) = client.call_cached(method, params, &)
-      def call_raw(...) = client.call_raw(...)
+      def call_raw(method, params = {}) = client.call_raw_cached(method, params)
       def request(...) = client.request(...)
       def cached = self
       def changed! = client.changed!

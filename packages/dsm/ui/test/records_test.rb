@@ -185,4 +185,20 @@ class DsmRecordsHintsTest < DsmRecordsBase
     sidebar = body[%r{<aside id="record-filters".*?</aside>}m]
     assert_has sidebar, 'name="status" value="accepted"'
   end
+
+  # 5vye2sapoc: the models read the store's documents (dsm.doc.list, 5 s on a store of 1600
+  # files) afresh on every page, past the ui's cache; now only what anfsd keeps by the store's
+  # version is asked again (KEPT_BY_VERSION), as on every other page
+  test "a kind's list again: the store's documents and schemas are the ui's cache's, not read again" do
+    get "/admin/records/adr"
+    assert_predicate last_response, :ok?
+    assert_has reads.map(&:first), "dsm.doc.list"
+
+    reads.clear
+    get "/admin/records/adr"
+
+    assert_predicate last_response, :ok?
+    assert_has body, "2 adrs"
+    assert_empty reads.map(&:first) - KEPT_BY_VERSION, "only what anfsd keeps by version is asked again"
+  end
 end
