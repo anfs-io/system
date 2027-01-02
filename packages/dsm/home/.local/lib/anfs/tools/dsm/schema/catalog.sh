@@ -361,7 +361,8 @@ _sch_store_name() {
 _sch_store_write() {
   local f="$1"
   shift
-  (( $# )) || return 0
+  # none: the key, an empty map (the core alone: a store of format 5 names its schemas)
+  (( $# )) || { yq -i '.schemas = (.schemas // {}) | .schemas style="flow"' "$f"; return; }
   L="$(printf '%s\n' "$@")" yq -i '. as $doc | (strenv(L) | split("\n") | .[] | select(. != "")) as $a
       ireduce ($doc; .schemas[$a] = (.schemas[$a] // {}))
     | .schemas style="" | .schemas |= sort_keys(.) | (.schemas[] | select(length == 0)) style="flow"' "$f"

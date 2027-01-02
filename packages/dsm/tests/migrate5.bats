@@ -95,3 +95,14 @@ setup() {
   [ "$status" -eq 0 ] || { echo "$stderr"; false; }
   [ "$(yq -o=json -I0 '.schemas | keys' store.yml)" = '["anfs/adr"]' ]
 }
+
+@test "migrate --to 5: a store of the core's kinds alone: schemas: {}, read clean" {
+  git rm -q records/u1a2b3c4d5-alpha.md records/r000000001-week.md records/a000000001-use-git.md quire.yml
+  sed -i.bak '/^unit_id:/d' records/k3q7m2p9x1-one.md && rm -f records/*.bak
+  git commit -qam "the core alone"
+  run --separate-stderr dsm migrate --to 5
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  [ "$(yq -o=json -I0 '.schemas' store.yml)" = '{}' ]
+  run dsm validate
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+}

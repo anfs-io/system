@@ -910,7 +910,7 @@ _mg5_cmd() {
   for k in "${!unknown[@]}"; do anfs_warn "kind $k: no schema of the catalog declares it: its records stay (dsm validate warns)"; done
   # the schemas named already kept (a store.yml written by hand)
   for a in "${SCH_LISTED[@]}"; do case " ${want[*]} " in *" $a "*) ;; *) want+=("$a") ;; esac; done
-  mapfile -t want < <(printf '%s\n' "${want[@]}" | LC_ALL=C sort -u)
+  (( ${#want[@]} == 0 )) || mapfile -t want < <(printf "%s\n" "${want[@]}" | LC_ALL=C sort -u)
   if $MG_DRY; then
     anfs_item "$f" "would write" "schemas: ${want[*]}; format: \"5\""
     [[ ! -e "$qf" ]] || anfs_item "$q" "would move" "its item: and document: under schemas: anfs/item, anfs/document; then remove it"
