@@ -1,0 +1,22 @@
+# rollup (beret, 1z8u88k7lm, Decided 27): a space's week with its subspaces' (their stores read
+# too: --reads subspaces). Its facts (dsm fact list), the rollup the skill anfs/rollup writes from
+# them, then anfs report check over what it wrote. A space runs it by naming it in its agm.routines.
+name: rollup
+version: 1.0.0
+description: A space's week with its subspaces', written from their stores' facts and checked against them
+tags: [reports]
+on:
+  schedule: weekly mon 06:00
+audience: owner
+limits: {timeout: 30m}
+steps:
+  - id: facts
+    name: The week's facts, from the space's and its subspaces' stores
+    run: [dsm, fact, list, --entry, rollup, --definition, anfs/rollup, --title, Rollup, --since-first, 7d, --appendix, findings, --reads, subspaces, --json]
+  - id: write
+    name: The rollup, written from the facts
+    skill: anfs/rollup
+    with: {facts: "${steps.facts.output}"}
+  - id: check
+    name: The rollup against its facts
+    run: [anfs, report, check, "${steps.write.path}", --facts, "${steps.facts.output}", --checks, trace]

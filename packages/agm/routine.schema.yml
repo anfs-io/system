@@ -1,0 +1,155 @@
+# A routine's routine.yml (beret, 1z8u88k7lm, Decided 27, 28; swallow anfs-9h15d Q3, Q4, Q6): a
+# catalog definition, routines/<name>/routine.yml in a source, addressed <org>/<name>, one copy,
+# never linked or copied. Its triggers and its steps, as a GitHub Actions workflow:
+#
+#   name: weekly-summary            # its directory's name (checked)
+#   version: 1.0.0
+#   description: A space's weekly summary for its owner
+#   tags: [reports]
+#   on:                             # any of
+#     schedule: weekly mon 06:00    # lib/anfs/schedule.sh's grammar (none, every 6h, daily 06:00)
+#     event: report.written         # a type glob, or {type, subject, space, data: {k: glob}}
+#     manual: true                  # agm routine run by hand (every routine can be)
+#   inputs:                         # what a run is given (--input k=v, a space's inputs:)
+#     release: {description: The release, required: true}
+#   audience: owner                 # the seat its output is for (publishing waits: caddy Q16, Q17)
+#   limits: {timeout: 30m, budget_usd: 2}
+#   steps:                          # in order; a failed run: stops the run
+#     - id: facts
+#       run: [dsm, fact, list, --json]            # a command's argv, in the space's directory
+#     - id: write
+#       skill: anfs/weekly-summary                # the agent step, headless, in the space
+#       with: {facts: "${steps.facts.output}"}    # its inputs
+#     - id: go
+#       approval: Publish it?                     # the person's go; the run waits for it
+#
+# A step's words may name ${inputs.<name>}, ${space}, ${routine}, ${run}, and of an earlier step
+# ${steps.<id>.output} (the file of its output), ${steps.<id>.id} and ${steps.<id>.path} (what a
+# skill step wrote: its output's last line, dsm doc create --json's {"result": {"path": ...}}, the
+# id its front matter's or its file name's). A space runs it by naming it in its space.yml
+# agm.routines (agm's section schema), with what it changes there.
+#
+# JSON Schema (draft 2020-12), written in YAML, the part lib/anfs/schema.sh reads; `agm routine
+# validate` checks a routine against it, then the rules a schema cannot say (the name its
+# directory's, one kind of step each, unique ids, a ${steps.x} an earlier step's, every skill:
+# resolving, every run: command on PATH).
+$schema: https://json-schema.org/draft/2020-12/schema
+$id: https://raw.githubusercontent.com/anfs-io/kernel/main/packages/agm/routine.schema.yml
+title: a routine, its triggers and its steps
+type: object
+additionalProperties: false
+required: [name, description, steps]
+properties:
+  name:
+    title: Name
+    description: Its directory's name.
+    type: string
+    pattern: '^[a-z0-9][a-z0-9._-]*$'
+  version:
+    title: Version
+    description: Its version, x.y.z.
+    type: string
+    pattern: '^[0-9]+\.[0-9]+\.[0-9]+$'
+  description:
+    title: Description
+    description: One sentence, what it does.
+    type: string
+    minLength: 1
+  tags:
+    title: Tags
+    description: Lowercase words, / for a namespace (agm routine list --tag).
+    type: array
+    items:
+      type: string
+      pattern: '^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$'
+  on:
+    title: On
+    description: What starts it. schedule (none, every <n>m|h|d, daily HH:MM, weekly <day> HH:MM), event (a type glob or a map), manual.
+    type: object
+    additionalProperties: false
+    properties:
+      schedule:
+        title: Schedule
+        description: When it is due (lib/anfs/schedule.sh).
+        type: string
+        pattern: '^(none|every [0-9]+[mhd]|daily ([01][0-9]|2[0-3]):[0-5][0-9]|weekly (mon|tue|wed|thu|fri|sat|sun) ([01][0-9]|2[0-3]):[0-5][0-9])$'
+      event:
+        title: Event
+        description: >-
+          An event of the bus that starts it, as agm's routes match one: a type glob
+          (report.written, run.*), or a map of type, subject, space and data globs ({type:
+          message.sent, data: {kind: report}}). Its shape is agm routine validate's to check.
+        additionalProperties: {}
+      manual:
+        title: Manual
+        description: Run by hand only (every routine can be run by hand).
+        type: boolean
+  inputs:
+    title: Inputs
+    description: What a run is given, by name.
+    type: object
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      properties:
+        description: {type: string}
+        default: {type: string}
+        required: {type: boolean}
+  audience:
+    title: Audience
+    description: The seat its output is written for (owner by default).
+    type: string
+    pattern: '^[a-z][a-z0-9-]*$'
+  limits:
+    title: Limits
+    description: A run's limits.
+    type: object
+    additionalProperties: false
+    properties:
+      timeout:
+        title: Timeout
+        description: How long a run may take (30m, 2h).
+        type: string
+        pattern: '^[0-9]+[smh]$'
+      budget_usd:
+        title: Budget (USD)
+        description: What its agent steps may spend, a run.
+        type: number
+  steps:
+    title: Steps
+    description: In order, each one of run, skill or approval.
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required: [id]
+      properties:
+        id:
+          title: Id
+          description: The step's name, what later steps read it by.
+          type: string
+          pattern: '^[a-z][a-z0-9_-]*$'
+        name:
+          title: Name
+          description: What it does, in a few words.
+          type: string
+        run:
+          title: Run
+          description: A command, its argv; its first word a tool on PATH.
+          type: array
+          items: {type: string}
+        skill:
+          title: Skill
+          description: A skill's address, run headless in the space (agm's ANFS_AGM_SKILL_COMMAND).
+          type: string
+          pattern: '^[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*$'
+        with:
+          title: With
+          description: A skill step's inputs.
+          type: object
+          additionalProperties: {type: string}
+        approval:
+          title: Approval
+          description: What the person is asked; the run waits for their go (agm routine run --resume).
+          type: string
+          minLength: 1

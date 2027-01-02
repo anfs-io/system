@@ -71,7 +71,12 @@ meta:
   projection: {run: [agm, route, apply]}
   # and a change made outside wsm and agm job merge (a pull, the lander's merge, an edit) published
   # within its every: anfsd's clock runs it (anfs-qn379)
-  schedule: {name: routes, every: 5m, run: [agm, route, apply], timeout: 2m}
+  # and the spaces' routines (beret, Decided 28): every 5 minutes anfsd's clock asks agm which are
+  # due, on their home host (agm routine dispatch -a: a schedule due or an event since, the claim in
+  # agm's bucket), and agm runs them; a routine starts no agent while dispatch is paused
+  schedule:
+    - {name: routes, every: 5m, run: [agm, route, apply], timeout: 2m}
+    - {name: routines, every: 5m, run: [agm, routine, dispatch, -a], timeout: 1h}
   ui: {plugin: ui}
   rpc: true
   section: {schema: section.schema.yml, command: true}
@@ -96,6 +101,11 @@ meta:
     - {name: guards, class: state, noun: guard}
     - {name: skips, class: state, noun: skip}
     - {name: hooks, class: state, noun: hook}
+    # the routines (beret, Decided 27, 28): a definition of a source, routines/<name>/routine.yml,
+    # addressed <org>/<name>, never installed (a resource the register reads; its schema
+    # routine.schema.yml); a space runs one by naming it in its agm.routines. Its runs are agm's
+    # state (agm routine show: the last runs)
+    - {name: routines, noun: routine, manifest: routine.yml, summary: "Routines: timed and triggered work, steps a space runs"}
   # keeps: what only it reads and writes, its jobs and leases among them (core AGENTS.md, "One
   # tool keeps each kind")
   keeps: {state: [agm]}

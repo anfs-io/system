@@ -1,0 +1,26 @@
+# release-notes (beret, 1z8u88k7lm, Decided 27): a release's notes, by hand, the release given
+# (agm routine run release-notes --input release=<release>). Its facts (dsm fact list), the notes
+# the skill anfs/release-notes writes from them, then anfs report check over what it wrote.
+name: release-notes
+version: 1.0.0
+description: A release's notes, written from the store's facts since the last release and checked against them
+tags: [reports]
+on:
+  manual: true
+inputs:
+  release:
+    description: "The release the notes are for: <name> <version>, as its release record says (anfs 0.53.0)"
+    required: true
+audience: owner
+limits: {timeout: 30m}
+steps:
+  - id: facts
+    name: The release's facts, from the store
+    run: [dsm, fact, list, --entry, release-notes, --definition, anfs/release-notes, --title, Release notes, --since-first, 30d, --appendix, findings, --release, "${inputs.release}", --json]
+  - id: write
+    name: The notes, written from the facts
+    skill: anfs/release-notes
+    with: {facts: "${steps.facts.output}", release: "${inputs.release}"}
+  - id: check
+    name: The notes against their facts
+    run: [anfs, report, check, "${steps.write.path}", --facts, "${steps.facts.output}", --checks, trace]

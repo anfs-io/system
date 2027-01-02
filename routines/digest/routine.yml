@@ -1,0 +1,22 @@
+# digest (beret, 1z8u88k7lm, Decided 27): a space's findings of the last 30 days, by hand. Its
+# facts (dsm fact list), the digest the skill anfs/digest writes from them, then anfs report check
+# over what it wrote. A space runs it by naming it in its agm.routines.
+name: digest
+version: 1.0.0
+description: A space's findings of the last 30 days, written from the store's facts and checked against them
+tags: [reports]
+on:
+  manual: true
+audience: owner
+limits: {timeout: 30m}
+steps:
+  - id: facts
+    name: The findings, from the store
+    run: [dsm, fact, list, --entry, digest, --definition, anfs/digest, --title, Digest, --since-first, 30d, --appendix, findings, --json]
+  - id: write
+    name: The digest, written from the facts
+    skill: anfs/digest
+    with: {facts: "${steps.facts.output}"}
+  - id: check
+    name: The digest against its facts
+    run: [anfs, report, check, "${steps.write.path}", --facts, "${steps.facts.output}", --checks, trace]

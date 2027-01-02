@@ -557,6 +557,9 @@ source "$ANFS_AGM_LIB_HOME/upgrade.sh"
 source "$ANFS_AGM_LIB_HOME/save.sh"
 # shellcheck source=/dev/null
 source "$ANFS_AGM_LIB_HOME/interaction.sh"
+# the routines: timed and triggered work a space runs (beret, 1z8u88k7lm)
+# shellcheck source=/dev/null
+source "$ANFS_AGM_LIB_HOME/routine.sh"
 
 cli_topic coordinators "A space's coordinator: its one standing position, held by a session"
 cli_topic harnesses "What makes a package a harness: meta.harness and its adapter"

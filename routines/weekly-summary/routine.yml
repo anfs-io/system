@@ -1,0 +1,23 @@
+# weekly-summary (beret, 1z8u88k7lm, Decided 27): a space's week, for its owner. Its facts (dsm
+# fact list), the report the skill anfs/weekly-summary writes from them, then anfs report check
+# over what it wrote. A space runs it by naming it in its agm.routines (agm routine run
+# weekly-summary -n: the plan).
+name: weekly-summary
+version: 1.0.0
+description: A space's week for its owner, written from the store's facts and checked against them
+tags: [reports]
+on:
+  schedule: weekly mon 06:00
+audience: owner
+limits: {timeout: 30m}
+steps:
+  - id: facts
+    name: The week's facts, from the store
+    run: [dsm, fact, list, --entry, weekly-summary, --definition, anfs/weekly-summary, --title, Weekly summary, --since-first, 7d, --appendix, counts, --json]
+  - id: write
+    name: The summary, written from the facts
+    skill: anfs/weekly-summary
+    with: {facts: "${steps.facts.output}"}
+  - id: check
+    name: The summary against its facts
+    run: [anfs, report, check, "${steps.write.path}", --facts, "${steps.facts.output}", --checks, "trace,internals"]
