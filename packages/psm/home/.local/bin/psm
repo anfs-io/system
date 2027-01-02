@@ -90,6 +90,24 @@ and every installed harness's folder) with the link's state, and its
 SKILL.md as written. A skill is its address, an address it was asked
 for by, or its name." --arg "skill" \
   --detail "skill:Name status how by[] name path asked[] ref kind requires[] links[path,state] skill_md:SKILL.md"
+cli_cmd "skill search" "Find skills on skills.sh: SKILL INSTALLS AUDIT, the most installed first
+
+Ask skills.sh's search (one anonymous request) for the words; each row
+is kept in this machine's feeds database (the table skills_sh), with
+when it was fetched. SKILL is the address psm install takes
+(owner/repo:<skill>). --owner: one GitHub owner's repositories only.
+--audit asks for each row's audits too, one request a row in turn
+(audits asked in the last day are kept): AUDIT is the worst verdict and
+how many of the auditors gave it (fail 1/5), none when none listed it.
+--cached reads the rows kept here only, offline: each word in the
+skill's name or address. skills.sh gives at most 100 rows a search." \
+  --arg "word..." \
+  --opt "--owner OWNER: Only the skills of this GitHub owner's repositories" \
+  --opt "--audit: Ask for each row's audits too (a request a row)" \
+  --opt "--cached: Read the rows kept here only; ask skills.sh nothing" \
+  --example "psm search grilling" --example "psm search pdf --owner anthropics --audit" \
+  --example "psm search --cached pdf --json" \
+  --table "SKILL:skill INSTALLS:installs# AUDIT:verdict :name :source :skill_id :id :duplicate? :fetched_at :audited_at :audits{}"
 cli_cmd "skill remove" "Let go of skills; removed once nobody asks for them
 
 Drop the claim --by names from each skill; one nobody else asks for is
@@ -183,7 +201,8 @@ cli_before_command() {
     exit 75
   fi
 }
-trap '[[ -z "$PSM_RUN_LOCK" ]] || anfs_record_unlock "$PSM_RUN_LOCK"' EXIT
+_PSM_SEARCH_WORK=""
+trap '[[ -z "$PSM_RUN_LOCK" ]] || anfs_record_unlock "$PSM_RUN_LOCK"; [[ -z "$_PSM_SEARCH_WORK" ]] || rm -rf -- "$_PSM_SEARCH_WORK"' EXIT
 
 # The manual is in help topics (psm help topics); --help only points there (units/cli/06, H4)
 cli_help_epilogue() {
@@ -1769,6 +1788,166 @@ _psm_lock() {
     echo "psm: another psm run is changing the skills ($_ANFS_LOCK_WHY); run this again once it is done" >&2
     exit 75
   fi
+}
+
+# --- psm search: skills.sh's search, its rows kept in the feeds database (herring, anfs-bk802) ----
+#
+# skills.sh's whole catalog is not fetchable anonymously (its v1 listing needs a Vercel token; its
+# robots.txt keeps crawlers off /api/), so it is no feed: each search is one anonymous GET of
+# /api/search?q=<words>[&owner=<owner>] (what the skills CLI's find asks), its rows put in the
+# table skills_sh of the feeds database by their id (lib/anfs/feed.sh's anfs_feed_upsert, the
+# schema anfs/skill-listing), with when they were fetched; its terms encourage caching results.
+# --audit: /api/v1/skills/audit/<source>/<skill> for each row, one after another, stopping at the
+# first 429. No credentials, no cookie, no ~/.curlrc, curl's own User-Agent: nothing of who asks.
+# _ANFS_PSM_SKILLS_URL: the tests' fixture server in place of https://skills.sh.
+PSM_SEARCH_TABLE=skills_sh PSM_SEARCH_SCHEMA=anfs/skill-listing
+# a row's audits asked for within this long are not asked for again (SQLite's modifier)
+PSM_SEARCH_AUDIT_KEPT="-1 day"
+
+# One anonymous GET of <url> into <file>: its status into REPLY; 1 when there was no answer
+_psm_get() {
+  local code
+  code=$(curl -q -sS -L --compressed --max-time 30 --proto '=https,http' -H 'Accept: application/json' \
+    -o "$2" -w '%{http_code}' "$1" </dev/null 2>/dev/null) || { REPLY="${code:-000}"; return 1; }
+  REPLY="$code"
+}
+
+# sqlite3 on the feeds database, the SQL on stdin
+_psm_sql() { sqlite3 -bail -batch -cmd '.timeout 15000' "$@"; }
+
+# <text> as the inside of an SQL LIKE pattern's string (' doubled; %, _ and \ escaped by \) into REPLY
+_psm_like() {
+  REPLY="${1//\\/\\\\}"
+  REPLY="${REPLY//%/\\%}" REPLY="${REPLY//_/\\_}" REPLY="${REPLY//\'/\'\'}"
+}
+
+# The list's rows from the table, US-separated in its --table's order, the most installed first:
+# those <where> (SQL) selects
+_psm_search_rows() {
+  local db="$1" where="$2"
+  _psm_sql -separator "$ANFS_US" "$db" <<SQL
+SELECT source || ':' || skill_id, coalesce(installs, ''),
+  CASE WHEN audits IS NULL THEN ''
+    WHEN json_array_length(audits) = 0 THEN 'none'
+    ELSE (SELECT CASE WHEN f > 0 THEN 'fail ' || f WHEN w > 0 THEN 'warn ' || w ELSE 'pass ' || p END || '/' || n
+      FROM (SELECT sum(s = 'fail') AS f, sum(s = 'warn') AS w, sum(s = 'pass') AS p, count(*) AS n
+        FROM (SELECT lower(json_extract(value, '\$.status')) AS s FROM json_each(audits)))) END,
+  coalesce(name, ''), source, skill_id, id,
+  CASE duplicate WHEN 1 THEN 'true' WHEN 0 THEN 'false' ELSE '' END,
+  fetched_at, coalesce(audited_at, ''), coalesce(audits, '')
+FROM "$PSM_SEARCH_TABLE" WHERE $where ORDER BY coalesce(installs, -1) DESC, id;
+SQL
+}
+
+# --audit: each row of <rows> (a JSON list, rewritten) with its audits, unless they were asked for
+# within PSM_SEARCH_AUDIT_KEPT (the table's stand); one request at a time, none after a 429
+_psm_search_audit() {
+  local rows="$1" db="$2" work="$3" base="$4" now="$5" id idj path url out asked=0 failed=0
+  local -A kept=()
+  if [[ -f "$db" ]]; then
+    while IFS= read -r id; do [[ -z "$id" ]] || kept[$id]=1; done < <(_psm_sql "$db" 2>/dev/null <<SQL || true
+SELECT id FROM "$PSM_SEARCH_TABLE" WHERE audits IS NOT NULL
+  AND audited_at >= strftime('%Y-%m-%dT%H:%M:%SZ', 'now', '$PSM_SEARCH_AUDIT_KEPT');
+SQL
+)
+  fi
+  : > "$work/audits.jsonl"
+  # each row's id, its id as JSON and its audit URL's path (each part of it encoded), in one jq
+  while IFS=$'\t' read -r id idj path; do
+    [[ -n "$id" && -z "${kept[$id]:-}" ]] || continue
+    url="$base/api/v1/skills/audit/$path"
+    out="$work/audit.json"
+    asked=$(( asked + 1 ))
+    if ! _psm_get "$url" "$out"; then failed=$(( failed + 1 )); continue; fi
+    case "$REPLY" in
+      200) ;;
+      404) printf '{"id":%s,"audits":[]}\n' "$idj" >> "$work/audits.jsonl"; continue ;;
+      429) anfs_note "skills.sh asked to slow down (429) after $asked audit request(s): the rest not audited; psm search --audit again later"; break ;;
+      *) failed=$(( failed + 1 )); continue ;;
+    esac
+    jq -c --arg id "$id" '
+      def str: if type == "string" and length > 0 then gsub("[\u0000-\u001f\u007f]"; "") else null end;
+      {id: $id, audits: [(.audits // [])[]? | select(type == "object" and (.provider | type) == "string" and (.status | type) == "string") |
+        {provider: (.provider | str), status: (.status | ascii_downcase | str), risk: (.riskLevel | str),
+         summary: (.summary | str), audited_at: (.auditedAt | str),
+         categories: (if (.categories | type) == "array" then [.categories[] | str | select(. != null)] else null end)} |
+        with_entries(select(.value != null)) | select(.provider != null and .status != null)]}' "$out" \
+      >> "$work/audits.jsonl" 2>/dev/null || failed=$(( failed + 1 ))
+  done < <(jq -r '.[] | [.id, (.id | tojson), ((.source | split("/") | map(@uri) | join("/")) + "/" + (.skill_id | @uri))] | @tsv' "$rows")
+  (( failed == 0 )) || anfs_warn "$failed audit request(s) got no answer: those rows keep the audits they had"
+  # each row its audits and when they were asked for (jq: the rows, then the audits by id)
+  jq -c --arg now "$now" --slurpfile a "$work/audits.jsonl" \
+    '($a | map({(.id): .audits}) | add // {}) as $m | map(if $m[.id] then . + {audits: $m[.id], audited_at: $now} else . end)' \
+    "$rows" > "$rows.new" && mv -- "$rows.new" "$rows"
+}
+
+cmd_search() {
+  local words="$*" owner="${CLI_OPT[owner]:-}" audit=${CLI_OPT[audit]:-false} cached=${CLI_OPT[cached]:-false}
+  local db base now q url n w where ids
+  local -a list=()
+  [[ -n "${words//[[:space:]]/}" ]] || cli_usage_err "psm search <word...>: what to look for"
+  if [[ -n "$owner" ]]; then
+    owner="${owner,,}"
+    [[ "$owner" =~ ^[a-z0-9][a-z0-9-]{0,38}$ ]] || cli_usage_err "--owner $owner: a GitHub owner is letters, digits and -"
+  fi
+  ! { $audit && $cached; } || cli_usage_err "--audit asks skills.sh; --cached asks nothing: one or the other"
+  command -v sqlite3 >/dev/null 2>&1 || anfs_fail 69 "sqlite3 is not installed: the feeds database needs it"
+  # shellcheck source=/dev/null
+  declare -F anfs_feed_upsert >/dev/null || source "$_ANFS_LIB_DIR/feed.sh"
+  anfs_feed_db || anfs_fail 1 "no place for the feeds database (anfs path show feeds)"
+  db="$REPLY"
+  local _ANFS_TABLE_EMPTY="no skill on skills.sh matches: $words" _ANFS_TABLE_EMPTY_NEXT=""
+  if $cached; then
+    _ANFS_TABLE_EMPTY="no skill kept here matches: $words" _ANFS_TABLE_EMPTY_NEXT="psm search $words"
+    where="1"
+    read -ra list <<< "$words"
+    for w in "${list[@]}"; do
+      _psm_like "${w,,}"
+      where+=" AND (lower(id) LIKE '%$REPLY%' ESCAPE '\\' OR lower(coalesce(name, '')) LIKE '%$REPLY%' ESCAPE '\\')"
+    done
+    [[ -z "$owner" ]] || where+=" AND lower(source) LIKE '$owner/%'"
+    if [[ ! -f "$db" ]] || [[ -z "$(_psm_sql "$db" <<< "SELECT name FROM sqlite_master WHERE type = 'table' AND name = '$PSM_SEARCH_TABLE';")" ]]; then
+      : | anfs_table
+      return 0
+    fi
+    _psm_search_rows "$db" "$where" | anfs_table
+    return 0
+  fi
+  command -v curl >/dev/null 2>&1 || anfs_fail 69 "curl is not installed: psm search asks skills.sh with it"
+  base="${_ANFS_PSM_SKILLS_URL:-https://skills.sh}" base="${base%/}"
+  _PSM_SEARCH_WORK=$(mktemp -d "${TMPDIR:-/tmp}/psm-search.XXXXXX") || anfs_fail 1 "no temporary directory"
+  now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+  q=$(jq -rn --arg q "$words" '$q | @uri')
+  url="$base/api/search?q=$q${owner:+&owner=$owner}"
+  if ! _psm_get "$url" "$_PSM_SEARCH_WORK/search.json"; then
+    anfs_fail_next 69 "psm search --cached $words" "skills.sh did not answer (offline?)"
+  fi
+  case "$REPLY" in
+    200) ;;
+    429) anfs_fail_next 69 "psm search --cached $words" "skills.sh asked to slow down (429): search again later" ;;
+    *) anfs_fail_next 69 "psm search --cached $words" "skills.sh answered $REPLY" ;;
+  esac
+  # its rows as anfs/skill-listing's: a value of the wrong type left out, control characters dropped
+  if ! jq -c --arg now "$now" '
+      def str: if type == "string" and length > 0 then gsub("[\u0000-\u001f\u007f]"; "") else null end;
+      if (.skills | type) != "array" then error("no skills") else . end |
+      [.skills[] | select(type == "object") |
+        {id: (.id | str), source: (.source | str), skill_id: (.skillId | str), name: (.name | str),
+         installs: (if (.installs | type) == "number" and .installs >= 0 then (.installs | floor) else null end),
+         duplicate: (.isDuplicate == true), fetched_at: $now} |
+        select(.id != null and .source != null and .skill_id != null) | with_entries(select(.value != null))]' \
+      "$_PSM_SEARCH_WORK/search.json" > "$_PSM_SEARCH_WORK/rows.json" 2>/dev/null; then
+    anfs_fail 1 "skills.sh's answer is not its search's JSON (a list of skills)"
+  fi
+  n=$(jq 'length' "$_PSM_SEARCH_WORK/rows.json")
+  (( n < 100 )) || anfs_note "skills.sh gives at most $n rows a search: more words narrow it"
+  ! $audit || (( n == 0 )) || _psm_search_audit "$_PSM_SEARCH_WORK/rows.json" "$db" "$_PSM_SEARCH_WORK" "$base" "$now"
+  anfs_feed_upsert "$PSM_SEARCH_TABLE" "$PSM_SEARCH_SCHEMA" "$_PSM_SEARCH_WORK/rows.json" ||
+    anfs_fail 1 "its rows could not be kept: $FEED_WHY"
+  (( n > 0 )) || { : | anfs_table; return 0; }
+  jq -c '[.[].id]' "$_PSM_SEARCH_WORK/rows.json" > "$_PSM_SEARCH_WORK/ids.json"
+  ids="'${_PSM_SEARCH_WORK//\'/\'\'}/ids.json'"
+  _psm_search_rows "$db" "id IN (SELECT value FROM json_each(readfile($ids)))" | anfs_table
 }
 
 # psm path [skill]: a recorded skill's directory (cmd_show's: a link's source, npx's copy, a moved

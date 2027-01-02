@@ -119,6 +119,7 @@ its `SKILL.md`.
 | `install <address>...` (`add`) | install skills and record who asked (`--by <claim>`, else `manual`) |
 | `list` (`ls`, `status`) | every recorded skill and its status |
 | `show <skill>` | one recorded skill (by its address, an address it was asked for by, or its name) |
+| `search <word>...` | skills.sh's skills for the words, `SKILL INSTALLS AUDIT` (below) |
 | `remove <address>...` (`rm`) | let go of a claim; the skill goes once nobody asks for it |
 | `sync` | put every recorded skill in place for every harness installed now |
 | `update` (`set`) | update the skills CLI's skills, then sync |
@@ -136,6 +137,23 @@ When something is in the way of a link (a copy of the skill made before psm, at
 `~/.claude/skills/<name>`), psm moves it aside to `~/.local/state/anfs/tools/psm/backup/<time>/` only when
 every file in it is a version of the source's own; anything else stays where it is, and the
 install fails naming the file.
+
+## Finding skills: psm search
+
+`psm search <word>...` asks skills.sh's search for the words (`https://skills.sh/api/search?q=`,
+what the skills CLI's `find` asks; one anonymous request, no npx, nothing of who asks) and lists
+`SKILL INSTALLS AUDIT`, the most installed first; `SKILL` is the address `psm install` takes
+(`owner/repo:<skill>`). Each row is kept in this machine's feeds database (`anfs path show feeds`),
+in the table `skills_sh`, by the schema `anfs/skill-listing`, with when it was fetched (skills.sh's
+terms encourage caching results). `--owner <o>` asks for one GitHub owner's repositories;
+`--audit` asks for each row's audits too (`/api/v1/skills/audit/<source>/<skill>`, one request a
+row, one at a time, stopping at a 429; audits asked within the day are not asked again): `AUDIT`
+is the worst verdict and how many auditors gave it (`fail 1/5`), `none` when none listed it.
+`--cached` reads the table alone, offline. `--json` adds name, source, skill_id, id, duplicate,
+fetched_at, audited_at and audits. Over RPC: `psm.skill.search`, a read.
+
+skills.sh's whole catalog is not a feed: its listing needs a Vercel token, and its robots.txt
+keeps crawlers off `/api/`, so the table holds what searches brought (herring, anfs-bk802).
 
 ## Harnesses
 
