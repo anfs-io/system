@@ -122,7 +122,7 @@ setup() { quire_setup; }
   run --separate-stderr quire show --kind report --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.name, .kind' <<< "$output")" = $'document\nreport' ]
-  [ "$(jq -c '.capabilities' <<< "$output")" = '{"generated":{"kinds":["report"],"by":{"report":"rsm","release":"vrm","context":"cxm"}}}' ]
+  [ "$(jq -c '.capabilities' <<< "$output")" = '{"generated":{"kinds":["report"],"by":{"report":"dsm","release":"vrm","context":"dsm"}}}' ]
 }
 
 @test "quire show document: every kind, each kind's lifecycle, the capabilities; no workflow" {
@@ -137,7 +137,7 @@ setup() { quire_setup; }
   [ "$(jq -c '.lifecycles.unit' <<< "$j")" = '{"field":"state","values":["idea","active","paused","dropped"]}' ]
   [ "$(jq -c '.lifecycles.adr.values' <<< "$j")" = '["proposed","accepted","rejected","deprecated","superseded"]' ]
   [ "$(jq -c '.capabilities | keys_unsorted' <<< "$j")" = '["generated","attached","frozen","index","part","raw"]' ]
-  [ "$(jq -c '.capabilities.generated.by' <<< "$j")" = '{"report":"rsm","release":"vrm","context":"cxm"}' ]
+  [ "$(jq -c '.capabilities.generated.by' <<< "$j")" = '{"report":"dsm","release":"vrm","context":"dsm"}' ]
   [ "$(jq -c '.required' <<< "$j")" = '["type","kind"]' ]
   [ "$(jq -cS '.schema' <<< "$j")" = "$(schema_json document | jq -cS .)" ]
 }

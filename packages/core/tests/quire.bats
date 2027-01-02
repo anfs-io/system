@@ -193,7 +193,7 @@ real() { PATH="$QUIRE_PKG/home/.local/bin:$(dirname "$(command -v jq)"):$(dirnam
   anfs_quire_required document unit; [ "$REPLY" = "type kind state objective" ]
   anfs_quire_check document unit state paused
   not anfs_quire_check document unit state ready
-  anfs_quire_generated_by document context; [ "$REPLY" = cxm ]
+  anfs_quire_generated_by document context; [ "$REPLY" = dsm ]
   anfs_quire_capable document part feature
   anfs_quire_capability document index by; [ "$REPLY" = unit_id ]
   [ -z "${QQ_STATES[document]}" ]

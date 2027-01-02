@@ -9,8 +9,9 @@
 # rank, state and progress from its item, a report's name and findings, a context's summary_by).
 #
 # A kind's lifecycle (its field and values) is document.yml's, never an enum here, as an item's
-# states are item.yml's. The keys a generated kind's tool writes (report: rsm; release: vrm;
-# context: cxm) are as that tool writes them today: a record's keys change only by a migration.
+# states are item.yml's. The keys a generated kind's tool writes (report: dsm, its fact list's draft;
+# release: vrm; context: dsm) are as that tool writes them today: a record's keys change only by a
+# migration.
 $schema: https://json-schema.org/draft/2020-12/schema
 $id: https://anfs.io/quire/3/document.schema.json
 title: Document
@@ -193,16 +194,16 @@ properties:
     type: array
     items: {type: string, minLength: 1}
     x-quire-kinds: [decision]
-  # --- a report's (rsm's; QUIRE.md, "The report") ---
+  # --- a report's (dsm fact list's draft, a report skill's; QUIRE.md, "The report") ---
   report_definition:
     description: >-
-      The report definition it ran, <source>/<name> (anfs/release-notes): a source's resource, a
-      plain value.
+      The report definition it ran, <source>/<name> (anfs/release-notes): a report skill's
+      address, a plain value.
     type: string
     minLength: 1
     x-quire-kinds: [report]
   entry:
-    description: The entry of its space's rsm.reports it ran for (a row of space.yml, a plain value).
+    description: The entry it ran for (the routine whose reports it continues, a plain value).
     type: string
     minLength: 1
     x-quire-kinds: [report]
@@ -372,7 +373,7 @@ properties:
     format: date-time
     x-quire-kinds: [release]
     x-quire-required: [release]
-  # --- a context's (cxm's), as cxm writes it ---
+  # --- a context's, as dsm context gather writes it ---
   space:
     description: The space it is the context of, by its id.
     type: string

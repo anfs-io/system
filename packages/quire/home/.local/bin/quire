@@ -6,7 +6,7 @@
 # command is its one way out. It reads its files beside itself (<home>/.local/share/anfs/tools/quire:
 # <type>.schema.yml, the JSON Schema of a type's stored front matter; <type>.yml, its values: kinds,
 # workflow states each in a category, defaults, tags), one yq, and names no store: a store's own
-# values (its quire.yml, egret) are applied by the tool that keeps the type (wim for items, rsm for
+# values (its quire.yml, egret) are applied by the tool that keeps the type (wim for items, dsm for
 # reports).
 #
 # Exit codes: 0 done; 1 no such document type; 64 usage; 69 its files are missing.

@@ -19,7 +19,7 @@ Q13). A new sort of record is an item kind when it moves through the workflow, a
 it does not; either costs a line of `<type>.yml` and its fields in the schema, never code: the
 tools read (type, kind) by reflection, through core's library (`lib/anfs/quire.sh`) and its SDK
 twin (`Anfs::Model`). A report is the document type's kind report (`type: document, kind:
-report`, rsm's: treasure, anfs-ax51s; a store's written before moved once by `rsm migrate`); the
+report`: treasure, anfs-ax51s; a store's written before were moved once by rsm's migrate, retired with rsm, beret); the
 documents' other records move onto the document type with their tools (okra, garden, daybreak;
 units with wim: `wim migrate`).
 
@@ -183,9 +183,10 @@ The store engine's view read (dsmd's) keeps Quire's state names until rocket (an
 ## The report
 
 A report is what a space did in a window, accounted from its records and its repos: a document of
-kind report (`type: document, kind: report`), written once by rsm (the kind's `generated`
-capability) from a **report definition** (a source's `report-definitions/<name>/report.md`) for an
-entry of its space's `rsm.reports`, a snapshot (FORMAT.md 2.9.1's class): no lifecycle. The keys
+kind report (`type: document, kind: report`), written once through dsm (the kind's `generated`
+capability: `dsm fact list`'s draft, a report skill's narrative, `dsm doc create --kind report`)
+for a **report definition** (a report skill, `<source>/<name>`) and its entry (the routine it
+continues), a snapshot (FORMAT.md 2.9.1's class): no lifecycle. The keys
 follow the naming standard (acorn, anfs-gzh5w; cowboy, anfs-stvz8): no nested map of our own.
 Beside every document's fields (its `id`, given by the store engine when it is written, no meaning
 in it; its `title`, its report definition's; `description`, one sentence of its counts;
@@ -196,7 +197,7 @@ in it; its `title`, its report definition's; `description`, one sentence of its 
 | `type`, `kind` | yes | always `document` and `report` |
 | `item_ids` | no | the items done and dropped in its window; their inverse is an item's documents |
 | `report_definition` | no | the definition it ran, `<source>/<name>` (a plain value) |
-| `entry` | no | the entry of its space's `rsm.reports` it ran for (a plain value) |
+| `entry` | no | the entry it ran for: the routine whose reports it continues (a plain value) |
 | `space_id`, `store_id` | no | the space it is about; the store it is written in (the store's id) |
 | `audience` | no | the role its narrative is written for |
 | `window_from_at`, `window_from_commits` | no | its window's start, each repository's commit there |
@@ -212,7 +213,7 @@ in it; its `title`, its report definition's; `description`, one sentence of its 
 | `docs_checked` | no | the documents its checks read |
 | `child_report_ids` | no | a rollup's: the reports of its child spaces it read, each `{store_id, record_id}` |
 
-rsm writes every key, each checked by Quire before it is written (core's library); only `type` and
+Its report skill writes every key (`dsm fact list`'s draft), each checked before it is written; only `type` and
 `kind` are required, so a report written by hand holds what it has. A finding's `check` is one of
 the reconcile's (`claim`, `untrailered`, `unknown-item`, `undocumented`, `silent`, `narrative`) and
 its `severity` `blocking` or `minor`: enums of the schema, since a store cannot add a check.
@@ -221,7 +222,7 @@ its `severity` `blocking` or `minor`: enums of the schema, since a store cannot 
 the date of `generated.at` ("Release notes, 2026-12-29"); its file's slug is the name's
 (`records/<id>-release-notes-2026-12-29.md`).
 
-**Derived, never stored** (rsm's): its name; an item's reports (the reports whose `item_ids`
+**Derived, never stored** (dsm's): its name; an item's reports (the reports whose `item_ids`
 name it). A report with recipients, and anything about people, waits with hrm (scholar Q2).
 
 **Associations**: `item_ids` `{class_name: item, inverse_of: documents}`; `done_item_ids`,
@@ -231,7 +232,7 @@ and `audience` name no record of a store: plain values.
 
 ## What is not Quire's
 
-- **Derived, never stored**, by the tool that reads Quire (wim for items, rsm for reports):
+- **Derived, never stored**, by the tool that reads Quire (wim for items, dsm for reports):
   `blocks`, blocked, depth, unblocks, progress (active, merged: the commits whose `Dsm-Item:` names
   the item), backlinks; a report's name, an item's reports.
 - **The store engine's**: `path`, `sections`, `url`, `files`, `links_to`, the id's grammar, where a
@@ -249,9 +250,9 @@ those of `document.schema.yml` its kind has (`x-quire-kinds`), its lifecycle (wh
 | `unit` | `objective`, `state` | `state`: idea, active, paused, dropped | `index` (its items, by `unit_id`) |
 | `feature` | `slug`, `item_id`, `priority`, `area`, `what`, `ref`, `deferred`, `done`, `unit_id` | | `part` of a unit |
 | `decision` | `date`, `by`, `supersedes`, `ref`, `unit_id` | `status`: accepted, superseded | `part` of a unit |
-| `report` | the report's (below) | | `generated` by rsm |
+| `report` | the report's (below) | | `generated` by dsm |
 | `release` | `release`, `version`, `tag`, `resource`, `window`, `parts`, `gate`, `artifacts`, `steps`, `frozen` (all but `resource` and `artifacts` required) | | `generated` by vrm |
-| `context` | `space`, `space_id`, `store`, `definition`, `window`, `digest`, `summary`, `facts` | | `generated` by cxm |
+| `context` | `space`, `space_id`, `store`, `definition`, `window`, `digest`, `summary`, `facts` | | `generated` by dsm |
 | `adr` | `decision_makers`, `superseded_ids`, `superseded_by` | `status`: proposed, accepted, rejected, deprecated, superseded | `frozen` when accepted |
 | `standard` | `decision_ids`, `superseded_ids`, `superseded_by` | `status`: draft, stable, deprecated | |
 | `guide` | `decision_ids` | `status`: draft, stable, deprecated | |
@@ -315,8 +316,8 @@ The item's:
 
 The document's:
 
-- `generated` (`by:` each kind's tool): written by its tool alone (report: rsm, release: vrm,
-  context: cxm); the generic verbs refuse to change one, naming the tool (yardstick Q1).
+- `generated` (`by:` each kind's tool): written by its tool alone (report: dsm, release: vrm,
+  context: dsm); the generic verbs refuse to change one, naming the tool (yardstick Q1).
 - `attached`: a snapshot of the work it serves, an item's or a unit's attachment (FORMAT.md 2.9.1).
 - `frozen` (`when:` its lifecycle's values): its body is not edited once there (an accepted ADR).
 - `index` (`type:`, `by:`): the records of that type naming it in that field (a unit's items, by

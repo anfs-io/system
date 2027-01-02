@@ -46,7 +46,7 @@ categories: []
 capabilities:
   generated:
     kinds: [report, release, context]
-    by: {report: rsm, release: vrm, context: cxm}
+    by: {report: dsm, release: vrm, context: dsm}
   attached:
     kinds: [research, review, findings]
   frozen:
