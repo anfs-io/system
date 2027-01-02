@@ -10,6 +10,7 @@ ppm install anfs/ui     # Homebrew's Ruby, the gems, a user service on http://12
 anfs ui status          # the service, the app, the Ruby, the bundle, the plugins
 anfs ui restart         # after a plugin is installed or removed: the menu is read at start
 anfs ui logs -f
+anfs ui shell anfs/technical  # IRB on the ui's models: store.items.where(state: "ready")
 anfs ui plugin list         # the installed packages' plugins, their layers and directories
 anfs ui collection list     # the installed collections, in the menu's order
 anfs ui config set ANFS_UI_HOSTS=box.tail.ts.net
@@ -41,6 +42,28 @@ ppm remove anfs/ui      # the service, the bundle and its state go; the Ruby whe
   so `anfs ui restart` keeps every open page's writes working. A write that is refused or fails
   says so beside its form; a page that is out of date offers Reload. `ppm remove anfs/ui` takes the
   secret with the state.
+
+## The console
+
+`anfs ui shell [<space>] [--write]` is IRB with what the ui loads: the SDK, the models, the installed
+plugins and its client of the toolkit API (`containers/ui/bin/console`, `Anfs::Console`). It runs the
+app's code in a process of its own, on the service's Ruby and bundle with the plugins the service
+loads, so it needs the bundle, not the service running.
+
+- **The space** is the argument (a space path or id), else `ANFS_SPACE`, else the current
+  directory's, as every tool resolves it; with none, the helpers take a name each time.
+- **The helpers:** `space` (the SDK's `Anfs::Space`), `store` (its store's models: `store.items`,
+  `store.units`, `store.reports`; `item.unit`, `item.blocked_by`), `registry`, `rpc` (the client:
+  `rpc.read { it.wim.item.list(store: "anfs") }`), `app` (the ui: `app.opts[:plugins]`), `reload!`
+  (forget the registries and the reads kept) and `help`.
+- **Read only** by default: the client is the read grant's, and a write through it (a model's
+  `save`, a write method) is refused before it is sent, naming `--write`. With `--write` the grant
+  is the person's and a write goes to its tool (wim, dsm: a commit to the real store).
+- **Without a terminal** it reads its input: `echo 'store.items.count' | anfs ui shell anfs/technical`.
+- Its history is `console_history` in the ui's state (never `~/.irb_history`); `ppm remove anfs/ui`
+  takes it with the state.
+- A bundle that is not the app's lock (a gem added, as irb was for the console) says to run `anfs ui
+  restart`, which installs it; no bundle, `ppm install anfs/ui`.
 
 ## A job's ui, in the foreground
 
@@ -76,6 +99,8 @@ because each listens on 9292.
 
 ## Test
 
-- **The package and the CLI:** `bats packages/ui/tests/ui.bats`. It uses stubs for launchctl,
-  systemctl, ppm, the Ruby and its bundle.
+- **The package and the CLI:** `bats packages/ui/tests/ui.bats` and `bats
+  packages/ui/tests/shell.bats` (the console's command). They use stubs for launchctl, systemctl,
+  ppm, the Ruby and its bundle.
+- **The console's helpers:** containers/ui's `test/console_test.rb` (the read-only guard, `--write`).
 - **The app:** containers/ui's README, "Test".

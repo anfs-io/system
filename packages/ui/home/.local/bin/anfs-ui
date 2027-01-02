@@ -20,6 +20,9 @@
 #   collections            the installed collections (ppm list --meta ui.collection: a door
 #                          package's), in their order: the menu's sections, each with its
 #                          dashboard's tiles (--json)
+#   shell [<space>]        the app's console (containers/ui/bin/console: IRB with what the ui
+#                          loads, a space's store's models), on its Ruby, bundle and plugins; read
+#                          only unless --write
 #
 # Internal (the package's hooks and the service): __serve (the service's program: the app in the
 # foreground), __install (the bundle, the unit, loaded), __uninstall (the reverse), __check (what
@@ -61,7 +64,7 @@ anfs_tool_paths anfs-ui
 # settings' name is anfs-ui (~/.config/anfs/tools/anfs-ui: _CLI_SETTINGS)
 CLI_TOOL="anfs ui" _CLI_SETTINGS=anfs-ui
 CLI_DESCRIPTION="anfs's dashboard: core's app, its plugins and collections, as a service of yours"
-CLI_COMMON="status restart logs plugin collection"
+CLI_COMMON="status restart logs shell plugin collection"
 
 cli_cmd status "The service, where it listens and whether it answers
 
@@ -85,6 +88,24 @@ anfs-ui.env, and the Ruby there is now (its bundle checked first)" --changes --h
   --opt "-n --dry-run: Say what would be written and loaded; change nothing"
 cli_cmd logs "The service's log: the file (macOS) or the journal (Linux)" \
   --opt "-f --follow: Keep printing" --result text --grant-write-if follow
+# The console (banner, rdhmn0j5j2): the app's code in a process of its own, not the service's, so
+# it needs the bundle and the toolkit API, never the service running
+cli_cmd shell "An IRB console on the ui's models: a space's store, read only
+
+IRB with what the ui loads (the SDK, the models, the installed plugins, its
+client of the toolkit API), run on the service's Ruby and bundle with the
+plugins it loads (containers/ui/bin/console). SPACE (a space path or id;
+default: ANFS_SPACE, else the current directory's) is what its helpers open
+by default: space, the space; store, its store's models (store.items.where(
+state: \"ready\"), item.unit, item.blocked_by, store.reports); registry, rpc,
+app, reload! and help. Read only: a write (a model's save, a write call) is
+refused unless --write, which sends it to its tool (wim, dsm: a commit to
+the store). The history is in the ui's state" \
+  --arg "[space]: A space path or id (default: ANFS_SPACE, else the directory's)" \
+  --opt "--write: Let writes through: a save commits to the real store" \
+  --example "anfs ui shell anfs/technical" \
+  --example "echo 'store.items.count' | anfs ui shell anfs/technical  # one answer, no terminal" \
+  --example "anfs ui shell --write  # this directory's space, writes allowed"
 cli_group plugin "The installed packages' ui plugins"
 cli_cmd "plugin list" "The installed packages' ui plugins the dashboard loads
 
@@ -417,17 +438,12 @@ _ui_bundle() {
   PATH="$bin:$PATH" "$bin/bundle" install --quiet
 }
 
-# The service's program: the app in the foreground, on its Ruby and bundle, with its settings and
-# its plugins (the installed packages', as `anfs ui plugin list` lists them, in _ANFS_UI_PLUGINS)
-cmd___serve() {
+# The app's environment (exported), on the Ruby $1: its settings and its plugins (the installed
+# packages', as `anfs ui plugin list` lists them, in _ANFS_UI_PLUGINS); __serve's and shell's
+_ui_app_env() {
+  local ruby="$1" pkg dirs=""
   # launchd and systemd start it with no LANG: Ruby would read text as ASCII (anfs-0ha10)
   export LANG="${LANG:-en_US.UTF-8}" LC_ALL="${LC_ALL:-${LANG:-en_US.UTF-8}}"
-  local app ruby pkg dirs=""
-  _ui_app || anfs_fail 69 "no app at $(anfs_display "$REPLY") (_ANFS_UI_APP, or the source's containers/ui)"
-  app="$REPLY"
-  _ui_ruby || anfs_fail 69 "no Ruby for the dashboard: brew install ruby (ppm install -r anfs/ui), or set ANFS_UI_RUBY"
-  ruby="$REPLY"
-  _ui_bundle "$app" "$ruby" || anfs_fail 1 "its bundle could not be installed ($(anfs_display "$BUNDLE_PATH"))"
   _ui_plugin_rows
   for pkg in "${UI_PLUGINS[@]}"; do
     [[ -z "${UI_PLUGIN_DIR[$pkg]}" ]] || dirs+="${dirs:+:}${UI_PLUGIN_DIR[$pkg]}"
@@ -451,10 +467,56 @@ cmd___serve() {
     export SENTRY_DSN="$ANFS_UI_SENTRY_DSN" SENTRY_ENVIRONMENT="${ANFS_UI_ENVIRONMENT:-local}"
   fi
   export PATH="${ruby%/*}:$PATH" TMPDIR="${TMPDIR:-$ANFS_UI_STATE_HOME}"
+}
+
+# The service's program: the app in the foreground, on its Ruby and bundle (installed when the lock
+# changed), in its environment (_ui_app_env)
+cmd___serve() {
+  local app ruby
+  _ui_app || anfs_fail 69 "no app at $(anfs_display "$REPLY") (_ANFS_UI_APP, or the source's containers/ui)"
+  app="$REPLY"
+  _ui_ruby || anfs_fail 69 "no Ruby for the dashboard: brew install ruby (ppm install -r anfs/ui), or set ANFS_UI_RUBY"
+  ruby="$REPLY"
+  _ui_bundle "$app" "$ruby" || anfs_fail 1 "its bundle could not be installed ($(anfs_display "$BUNDLE_PATH"))"
+  _ui_app_env "$ruby"
   mkdir -p -- "$ANFS_UI_STATE_HOME"
   cd "$app"
   "$ruby" bin/tailwind >/dev/null 2>&1 || echo "anfs-ui: bin/tailwind failed; the styles are what they were" >&2
   exec "${ruby%/*}/bundle" exec puma --pidfile "$ANFS_UI_STATE_HOME/puma.pid"
+}
+
+# The console (containers/ui/bin/console) on the service's Ruby and bundle, in the app's
+# environment, the space resolved here (the argument, ANFS_SPACE, the directory: scope.sh's
+# anfs_active_space); the bundle checked, never installed (the service's start installs it)
+cmd_shell() {
+  local app ruby space="" rc=0 bin
+  declare -F anfs_active_space >/dev/null || source "$_ANFS_LIB_DIR/scope.sh"
+  if [[ -n "${1:-}" ]]; then anfs_active_space --space "$1" --quiet || rc=$?
+  else anfs_active_space --quiet || rc=$?
+  fi
+  case "$rc" in
+    0) space="$_ANFS_ACTIVE_SPACE" ;;
+    2) anfs_fail_next 66 "wsm ls" "$_ANFS_ACTIVE_WHY" ;;
+    *) anfs_note "no space here: the console opens none by default (store \"<space>\" in it)" ;;
+  esac
+  _ui_app || anfs_fail 69 "no app at $(anfs_display "$REPLY") (_ANFS_UI_APP, or the source's containers/ui)"
+  app="$REPLY"
+  _ui_ruby || anfs_fail 69 "no Ruby for the dashboard: brew install ruby (ppm install -r anfs/ui), or set ANFS_UI_RUBY"
+  ruby="$REPLY"
+  bin="${ruby%/*}"
+  _ui_bundle_env "$app"
+  [[ -d "$BUNDLE_PATH" ]] ||
+    anfs_fail_next 69 "ppm install anfs/ui" "the dashboard's bundle is not installed ($(anfs_display "$BUNDLE_PATH"))"
+  PATH="$bin:$PATH" "$bin/bundle" check >/dev/null 2>&1 ||
+    anfs_fail_next 69 "anfs ui restart" "the dashboard's bundle is not the app's lock (a gem was added: the console's irb)"
+  _ui_app_env "$ruby"
+  mkdir -p -- "$ANFS_UI_STATE_HOME"
+  export _ANFS_UI_CONSOLE_HISTORY="$ANFS_UI_STATE_HOME/console_history"
+  cd "$app"
+  local -a args=()
+  [[ -z "$space" ]] || args+=("$space")
+  ! ${CLI_OPT[write]:-false} || args+=(--write)
+  exec "$ruby" bin/console "${args[@]}"
 }
 
 # For ppm install -n (read-only): what __install would put on the machine
