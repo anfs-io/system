@@ -116,10 +116,19 @@ SH
 }
 
 @test "the items' directory is the kind's with a meaning (type:), not the first of id: engine (a report's)" {
-  # rsm's reports are of id: engine too, and come first in the register (as on a host that has
-  # both: the register's order is the packages')
+  # another package's record kind of id: engine, in records/ too, first in the register (the
+  # register's order is the packages')
+  local repo; repo=$(cd "$BATS_TEST_DIRNAME/../../.." && pwd)
   : > "$XDG_STATE_HOME/anfs/kinds/declared"
-  BATS_TEST_TMPDIR=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P) seed_kinds dsm rsm wim
+  BATS_TEST_TMPDIR=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P) seed_kinds dsm
+  (
+    # shellcheck source=/dev/null
+    source "$repo/distro/lib/anfs/kinds.sh"
+    printf 'meta:\n  kinds:\n    - {name: notes, class: record, noun: note, files: ["records/*.md"], store: dsm, place: "records/{id}-{slug}.md", id: engine}\n' |
+      P=notes yq -r '(.meta.kinds // []) as $v | strenv(P) as $p | '"$_ANFS_KINDS_EXPR" | sed -E 's| -- | package=anfs/notes -- |; / package=/!s|$| package=anfs/notes|'
+  ) >> "$XDG_STATE_HOME/anfs/kinds/declared"
+  BATS_TEST_TMPDIR=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P) seed_kinds wim
+  grep -q '^notes record note ' "$XDG_STATE_HOME/anfs/kinds/declared"
   item acme-r2d2-three "id: acme-r2d2\ntitle: Three\nkind: plan\nstate: triage\nunit_id: alpha\nname: robot\n" "# Three\n\nAfter acme-k3q7 and [two](acme-x9z2-two.md).\n"
   git add -A && git commit -qm three
   run dsm validate

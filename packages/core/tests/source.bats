@@ -534,7 +534,7 @@ evdata() { cat "$ANFS_STATE_HOME"/events/machine/*.jsonl | yq -p json -r "select
 declared() {
   mkdir -p "$ANFS_STATE_HOME/kinds"
   printf '%s\n' "people resource person hrm person.yml package=anfs/hrm" \
-    "report-definitions resource definition rsm report.md package=anfs/rsm" "releases resource release vrm release.yml package=anfs/vrm" \
+    "field-guides resource guide acme guide.md package=anfs/acme" "releases resource release vrm release.yml package=anfs/vrm" \
     "blueprints resource blueprint acme blueprint.yml package=anfs/acme" \
     "targets resource target acme target.yml package=anfs/acme" "items record item wim - store=dsm package=anfs/wim" \
     >> "$ANFS_STATE_HOME/kinds/declared"
@@ -546,11 +546,11 @@ declared() {
   kinds=$(bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB/sources.sh"
     anfs_gitsrc_env; echo "$GITSRC_DIRS"')
   # core's two, then the declared by their order: (anfs-k61py: pcm's, pmm's, psm's, wsm's, iso's too)
-  [ "$kinds" = "packages stacks skills containers machines images people report-definitions releases blueprints targets spaces isos" ]
+  [ "$kinds" = "packages stacks skills containers machines images people field-guides releases blueprints targets spaces isos" ]
   cloned a
   for k in $kinds; do
     mkdir -p "$SOURCES/a/anfs/$k/x"
-    for m in package.yml compose.yml machine.yml image.yml SKILL.md space.yml stack.yml report.md \
+    for m in package.yml compose.yml machine.yml image.yml SKILL.md space.yml stack.yml guide.md \
       release.yml device.yml blueprint.yml target.yml person.yml; do : > "$SOURCES/a/anfs/$k/x/$m"; done
     n=$(( n + 1 ))
   done
@@ -558,10 +558,10 @@ declared() {
   run --separate-stderr "$ANFS" source show a/anfs </dev/null
   [ "$status" -eq 0 ]
   [ -z "$stderr" ]
-  [[ "$output" == *$'\n\nResources:\n  Packages: 3\n'*"  Report definitions: 1"*"  Releases: 1"* ]]
+  [[ "$output" == *$'\n\nResources:\n  Packages: 3\n'*"  Field guides: 1"*"  Releases: 1"* ]]
   run --separate-stderr "$ANFS" source show a/anfs --json </dev/null
   [ "$status" -eq 0 ]
-  # a kind's - is its key's _ (report-definitions: report_definitions)
+  # a kind's - is its key's _ (field-guides: field_guides)
   [ "$(yq -p json -r '.counts | keys | join(" ")' <<< "$output")" = "${kinds//-/_}" ]
   [ "$(yq -p json -r '[.counts | del(.packages, .spaces) | .[] | select(. == 1)] | length' <<< "$output")" = $(( n - 2 )) ]
   [ "$(yq -p json -r '.counts.packages' <<< "$output")" = 3 ]

@@ -270,7 +270,7 @@ _cx_facts() {
   _cx_iso "$end"; e="$REPLY"
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/dsm-context.XXXXXX")
   repos=$(jq -r '.repos | if type == "array" then join(",") else "" end' <<< "$CX_DEF")
-  # what the space did in the window: dsm fact list with no --entry (rsm activity show's, moved)
+  # what the space did in the window: dsm fact list with no --entry (rsm's activity, moved)
   local -a fa=(fact list --json --store "$CX_STORE_LABEL" --since "$s" --until "$e")
   [[ -z "$repos" ]] || fa+=(--repos "$repos")
   if ! (cd "$CX_STORE_DIR" && dsm "${fa[@]}") > "$tmp/activity.json" 2> "$tmp/err" </dev/null; then

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # dsm's fact commands (beret, 1z8u88k7lm, Decided 29: rsm's facts, reconcile and activity moved):
-# dsm fact list and dsm fact reconcile (rsm activity show is fact list with no entry). Sourced by dsm (_facts_lib) after
+# dsm fact list and dsm fact reconcile (rsm's activity is fact list with no entry). Sourced by dsm (_facts_lib) after
 # facts/facts.sh and facts/window.sh. The bash floor.
 
 # The facts of FA_ENTRY's window [FA_START, FA_END) into <file>, with the misses: the last

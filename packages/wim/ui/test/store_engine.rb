@@ -9,9 +9,9 @@
 # `wim type show --json`). A store is named by its id
 # (the models') or its wsm repository id (the pages'), dsm.store.list's fixture saying which is
 # which. A test that changes a fixture (a list, an item) changes what the models read too. A
-# report is the document type's kind report: its reports (dsm record list --view rsm, rsm report
-# list's rows) the test's rsm.report.list of the store, none by default: an item's reports are
-# their item_ids' inverse.
+# report is the document type's kind report: its reports (the vendored models' view of them, rsm's
+# name kept until the models are regenerated: beret stage 8) the test's rsm.report.list of the
+# store, none by default: an item's reports are their item_ids' inverse.
 module StoreEngine
   # The schema's fields an item's front matter holds (fixtures/item-type.json's fields)
   FIELDS = %w[type id title kind state unit_id blocked_by_ids external_blocked_by needs created_at closed_at
@@ -191,8 +191,8 @@ module DocumentEngine
   end
 end
 
-# The store's reports, the document type's kind report (the test's rsm.report.list of it: rsm list's
-# rows, the view's), as the view's rows or as records with their front matter (type: document,
+# The store's reports, the document type's kind report (the test's rsm.report.list of it: the
+# view's rows), as the view's rows or as records with their front matter (type: document,
 # kind: report, the kind's fields), those the where's match
 module ReportEngine
   module_function

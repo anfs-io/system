@@ -53,7 +53,7 @@ setup() {
   [ "$status" -eq 0 ]
   [ "$(jf "$output" 'map(select(.store == "reg")) | .[0].kind')" = register ]
   # each store's spaces: the installed spaces that read it as their docs, with the register theirs
-  # resolves to (what cxm finds a space by); the register is no space's docs
+  # resolves to (what dsm context finds a space by); the register is no space's docs
   [ "$(jq -c '[.[] | {store, spaces: (.spaces | map_values(.register))}]' <<< "$output")" = '[{"store":"acme","spaces":{"acme":"acme/reg"}},{"store":"reg","spaces":{}}]' ]
   [ "$(jq -r '.[0].spaces.acme.dir' <<< "$output")" = "$HOME" ]
   run dsm store show --space acme --json

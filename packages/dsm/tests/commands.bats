@@ -98,7 +98,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   run dsm doc create --json --kind context --name r.md --from - <<< $'# The weekly\n\nText.\n'
   [ "$status" -eq 0 ]
   [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind, .title, .created_at]' "$(rec r.md)")" = '["document","context","The weekly","2026-12-15T00:00:00+00:00"]' ]
-  # Quire 3's shape (type: document, its kind --kind's: cxm's context): read as its kind
+  # Quire 3's shape (type: document, its kind --kind's: a context): read as its kind
   run dsm doc create --kind context --name q.md --from - <<< $'---\ntype: document\nkind: context\ntitle: Q\n---\n\n# Q\n'
   [ "$status" -eq 0 ]
   [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind]' "$(rec q.md)")" = '["document","context"]' ]
@@ -106,9 +106,10 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   run dsm doc create --kind context --name k.md --from - <<< $'---\ntype: document\nkind: release\ntitle: K\n---\n'
   [ "$status" -eq 64 ]
   [[ "$output" == *"its kind: is release, not --kind's context"* ]]
-  # a report is no document: rsm's record kind (dsm record create)
-  run dsm doc create --kind report --name r.md --from - <<< $'# R\n'
-  [ "$status" -eq 64 ]
+  # a report is a document of kind report (anfs/report's; no record kind of its own: beret)
+  run dsm doc create --json --kind report --name rep.md --from - <<< $'# R\n'
+  [ "$status" -eq 0 ]
+  [ "$(dsm doc list --kind report --json | jq -r '.[].path')" = "$(rec rep.md)" ]
   # without --from a tool's type is not made
   run dsm doc create --kind release 'x'
   [ "$status" -eq 64 ]
@@ -186,7 +187,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 64 ]
   w=$(rec weekly.md)
   [ "$(cat "$w")" = "$(printf -- '---\ntype: document\nkind: context\nid: %s\ntitle: "W"\ncreated_at: "2026-12-15T00:00:00+00:00"\n---\n\n# W' "$(basename "$w" | cut -c1-10)")" ]
-  # its grant is the command's: a write (cli.sh has no read-if); the reads rsm calls are reads
+  # its grant is the command's: a write (cli.sh has no read-if); the reads the report skills make are reads
   [ "$(dsm __grant doc create -n --kind context --name x.md | tr '\0' ' ')" = "write doc create " ]
   for c in "doc list --front-matter" "list --at HEAD" "store show" "git history list acme-k3q7"; do
     [ "$(dsm __grant $c | tr '\0' ' ')" = "read $(sed -E 's/ (-|acme-).*//' <<< "$c") " ]

@@ -54,7 +54,7 @@ dsm_setup() {
   ln -s "$PKG/home/.local/bin/dsm" "$HOME/.local/bin/dsm"
   DSM="$HOME/.local/bin/dsm"
   stubs
-  # quire, the document types wim, rsm, vrm and cxm still read (quire show), linked as ppm links
+  # quire, the document types wim and vrm still read (quire show), linked as ppm links
   # it, and found on the test's PATH
   dsm_quire_link "${QUIRE_TEST_PKG:-$PKG/../quire}"
   # the catalog dsm finds its schemas in (schemas/): this checkout as organisation anfs's kernel

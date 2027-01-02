@@ -839,8 +839,8 @@ gitsrc_dry_run() {
 
 # show's keys (--detail): the fixed ones, then counts.<kind> for each kind in GITSRC_DIRS (the
 # kinds register's resource kinds: paths.sh, anfs_gitsrc_env), so a kind added there is
-# declared and counted by the same list; a kind's - is the key's _ (report-definitions:
-# counts.report_definitions), as a key is a word. `cli_cmd ... --detail "$(gitsrc_show_detail)"`
+# declared and counted by the same list; a kind's - is the key's _ (field-guides:
+# counts.field_guides), as a key is a word. `cli_cmd ... --detail "$(gitsrc_show_detail)"`
 # shellcheck disable=SC2034 # the command's declaration
 GITSRC_SHOW_DETAIL="source:Name status branch ahead# behind# fetched_ago:- url:URL origin ref clone? layer organization resolve priority# ui? provides[] upstream \
 fetched path linked?:- link:Links_to hooks:Git_hooks changed#:- untracked#:- \
