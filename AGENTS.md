@@ -2031,9 +2031,9 @@ aligned, on stderr with the counts and `next:` (nothing when all are ok); a `fai
   own process, on the records the index changes (a resource whose manifest is deleted alone too:
   `ppm validate` fails it, "no package.yml"; one removed whole is not looked at). ppm's
   are its packages' manifests (`ppm validate`: a YAML map, categories a list,
-  description one line); wim's its items' and units' own rules (`wim item|unit validate`: front
-  matter, type, id, title, kind, state, objective, fields; the store's, refs and git, are `dsm
-  validate`'s and `wim validate`'s, which was `dsm lint`). A tool's rules are its `cli_validate_<noun>`;
+  description one line); dsm's its items' and units' own rules (`dsm item|unit validate`: front
+  matter, type, id, title, kind, state, objective, fields) with the store's, refs and git (`dsm
+  validate`, which was `dsm lint`). A tool's rules are its `cli_validate_<noun>`;
   pre-commit's budget is a second, so they stay static.
 - `dsm git check commit-msg`: in a repo a document store counts (its source or one of its repos, a
   worktree included), a message whose `Dsm-Item:` is in a paragraph above the last is refused
@@ -2600,7 +2600,7 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   the command that changes it takes `--if <version>` and, when the record is no longer at that
   version, changes nothing and exits **75**, "changed since it was read" (an SDK's `Stale`, a
   model's stale-object error). dsm's store layer has its own: `blob`, `dsm record update --if
-  <blob>` (its `version` is the store's); wim's items (`wim update --if`) and wsm's spaces (their
+  <blob>` (its `version` is the store's); wim's items (`dsm item update --if`) and wsm's spaces (their
   space.yml; no command rewrites one for a caller yet) carry `version`.
 - **Each method is stable or experimental**: `rpc.discover` gives it `"x-anfs-stability"`,
   `stable` when its declaration says `cli_cmd ... --stable`, else `experimental`; the API's own
@@ -3392,7 +3392,7 @@ cmd_device_list() { { anfs_row "$name" "$status" "$tags" "$serial"; ... } | anfs
 `anfs_table "<HEADERS>" "<keys>"` is only for a command that prints several tables (a status
 screen).
 
-A list whose rows may be of several kinds (wim list: items, and `--kind unit|feature|decision`)
+A list whose rows may be of several kinds (dsm item list: items, and `--kind unit|feature|decision`)
 declares each other kind's columns beside its own, `--table-kind <kind>=<columns>` (repeatable):
 the declaration is every kind's keys (the filters, the schema's rows, `x-anfs-kinds` each kind's
 for a client's models), and the command picks one at run time with `cli_table_as <kind>
@@ -3439,7 +3439,7 @@ sort** (cli.sh and table.sh have the detail):
   (the parsed filters: key, column, values), its WHERE with bound parameters, then
   `anfs_list_filtered` or `anfs_list_paged <next>` so anfs_table does not do them again, and
   `_ANFS_LIST_ORDER` (the key of its ORDER BY) so a page anfs_table makes has the same cursor
-  (wim list and dsm search).
+  (dsm item list and dsm search).
 - Reserved keys: sort, columns, json, help, yes, debug, trace, interactive. An `--opt` named like
   a key is refused at load (64); an unknown key flag, or key in `--sort`/`--columns`, at run time
   (64, listing the keys).
@@ -3494,7 +3494,7 @@ is a change to that file. No list is exempt:
    `REPORT`, `RELEASE`); any other list with its rows' noun (`rows:`: `ITEM`, `UNIT`, `QUESTION`,
    `NOTICE`, `DECISION`, `DOCUMENT`, `REPO`, `SERVICE`, `CHECK`, `STAGE`, `ENTRY`, `FILE`,
    `SNAPSHOT`, `SETTING`...). Never a field's name (`ID`, `NAME`, `PATH`, `DATE`) nor a sign
-   (`#`, `P`): `wim list` is `ITEM`, its key `id`.
+   (`#`, `P`): `dsm item list` is `ITEM`, its key `id`.
 2. **A resource carries its source in the first column**, as `<org>/<name>`; there is no
    separate `SOURCE` column. Its JSON key is the kind in lower case (`container`, `skill`,
    `report`), the qualified value.
@@ -3536,7 +3536,7 @@ The keys, which are the interface:
 | `pmm network list` | `network` (`<org>/<name>`; the plain name: made with `network create`, or the resource is gone), `status` (`active`, `inactive`, `missing`, `defined`, `shadowed`), `kind`, `subnet` (a bridged network: its bridge), `machines` (comma-separated) |
 | `psm skill list` (typed `psm list`) | `skill` (the address as recorded, canonical: `<source>/<name>`, `owner/repo`, `owner/repo:<name>`), `status` (`ok`, `partial`, `missing`, `replaced`, `moved`: its skill is elsewhere now, `psm apply` links it; `missing src`, `waiting`, `unknown`; with `--all` also null: a source's skill not installed, and `shadowed`), `how` (`link`, `npx`), `by` (`manual`, `stack:<org>/<stack>`, comma-separated), `name`, `path` (the skill's directory as last linked, or the npx repo), `asked` (a list: the addresses it was asked for by), `ref` (a link: the source's commit; npx: its version; null: unknown) (the last four `--json` only) |
 | `psm show <skill>` | `psm list`'s keys for one recorded skill (`by` and `asked` lists), then `links` (a list of objects: `path`, each place it is linked at, and `state`: `ok`, `missing`, `wrong`, `in the way`, `missing src`) and `skill_md` (its SKILL.md as written; null: none) |
-| `vrm list` | `release` (`<org>/<name>`), `version` (`release.yml`'s), `parts` (a list: the parts' names, in order), `path` (its `release.yml`), `shadowed` (a boolean: a higher-priority source has the name) (the last two `--json` only) |
+| `vrm release definition list` | `release` (`<org>/<name>`), `version` (`release.yml`'s), `parts` (a list: the parts' names, in order), `path` (its `release.yml`), `shadowed` (a boolean: a higher-priority source has the name) (the last two `--json` only) |
 | `wsm space list` (typed `wsm list`) | `space` (the id: `lgat`, `lgat/tech/web`), `state` (`ok`, `not installed`, `incomplete`, `stale`, `invalid`, `not in the source`: wsm ls's STATE), `harness` (the `coordinator` lease's holder's kind, live, expired or dead; null: none), `lease_summary` and `next_summary` (the LEASE and NEXT cells), `status` (`ok`, `partial`, `not in the source`, `invalid`: space.yml refused (a key of the old shape or a dropped one, `links:` among them), the note its first error; null: not installed), `dir` (null: not installed), `note` (`2 missing, 1 leftover`: the counts of `missing`, `wrong`, `in the way` and `leftover`, then `coordinator outdated`; then `no id`, `invalid id`, `duplicate id (also <space>)`), `missing`, `wrong`, `in_the_way`, `leftover` (counts, `--json` only), `id` (the space's `id:`; null: none), `coordinator` (the policy `wsm install` recorded against space.yml's: `ok`, `outdated`; null: no id), `coordinator_kind` and `coordinator_holder` (the live holder of the `coordinator` lease: its kind, and `{kind, session, pid}`; null: free, expired or dead), `lease` (`{state, last, kind}`: `live`, `expired` or `dead`, its last renewal, its holder's kind; null: never held or free), `next` (the commands that fix the row, `; `-separated; null: none) and `reason` (theirs, `; `-separated); `wsm list <id> --json` adds `files` (`[{file, status}]`), `links` (`[{dest, src, status}]`: `ok`, `missing`, `missing src`, `wrong`, `in the way`, `invalid`), `containers` and `machines` (the names as written); every row has `file` (its space.yml; `""` vanished), `parent` (the nearest space above it; null at a root), `stamp` (its space.yml's git blob hash: a reader caches on it; null vanished), `sources` (the sources it works on, its `source:` entries, by path: `{source, name, dir, status}`, `dir` the source's clone, `status` the link's; `{}` none: how agm's guard finds them) and `sections` (what other tools read of its space.yml: every block but wsm's, by package, as written, documents merged: `psm`, `dsm` (`stores`, `notices`), `pcm`, `pmm`, `agm` (`coordinator`, `routes`, `hooks`, `mcp`), `anfsd` (`approvals`, `access`, `routes`, `post_merge`, `dispatcher`), `rsm`, `cxm`, `hrm` and any other block, each absent when the file has none; `{}` none: a tool reads `.sections.<its package>`, never the file, anfs-860hm, anfs-98gdy); `wsm show --json` has `parent`, `stamp` and `sections` too |
 | `wsm space show <space>` (typed `wsm show`) | `wsm list <id> --json`'s keys for one space (`space`, `state`, `status`, `dir`, `note`, `id`, `coordinator`, `next`, `reason`, `parent`, `stamp`, `sections`; not a prefix: `files`, `links`), then `skills` (`wsm skill list`'s rows for it: `skill`, `status`, `repo`, `name`), `repos` (`wsm repo list`'s: `repository`, `status`, `url`, `ahead`, `path`, `dir`, `name`; wsm 0.23.0: no `roles` or `policy`, the other tools' keys), `merged` (its policy, `coordinator` (`agm.coordinator`) and `anfs` (`wsm.anfs`), merged: lib/anfs/layers.sh's object: `values`, `provenance` (each value's path: its layer, `default` (wsm's), `machine` (`ANFS_WSM_ANFS`) or `space` (space.yml)), `layers` (`name`, `label`, `file`)), `settings` (its settings, `wsm:`, merged down the spaces the same way: each value's layer `default` (wsm's), `machine` (`ANFS_WSM_ON_ENTER`), a space's id, or `override` (`ANFS_WSM_ON_ENTER_OVERRIDE`)), `recorded` (an installed space's coordinator policy as `wsm install` recorded it, against that policy: `what` (`coordinator`, `anfs`), `recorded` (null: nothing), `wanted` (what the policy asks now; differing: `coordinator outdated`)) and `space_yml` (its space.yml as written); anfs-ui's space page reads it |
 | `wsm skill list` | `skill` (`<space id>/<name>`; `<space id>/*` for a whole remote repo), `status` (`ok`, `partial`, `missing`, `waiting`: no agent yet, `*`; a linked one `replaced`, `missing src`; null: the space is not installed), `repo` (as the CLI is given it: a path resolved; a linked skill's address), `space`, `name` (the last three `--json` only) |
@@ -3650,10 +3650,10 @@ Every tool has a `git` group, from cli.sh as it has `--json` (`cli_standard` dec
   commits of a store's repos and the items each names, which was `dsm commits`), and
   `cli_git_check_<hook>` (its check at a git hook but pre-commit, which is core's: its kinds'
   `validate --staged`; rows through `anfs_finding`; listed in its package.yml, `meta: {git:
-  {checks: [commit-msg]}}`, which the hook runner reads: "Git hooks"). `wim log create` is no git
+  {checks: [commit-msg]}}`, which the hook runner reads: "Git hooks"). `dsm item log create` is no git
   command: it writes a line in an item's log.
-- `--at <rev>` (the records as at a commit) is each read's own, where a tool has it (`wim list
-  --at`, `wim list --kind unit --at`).
+- `--at <rev>` (the records as at a commit) is each read's own, where a tool has it (`dsm item list
+  --at`, `dsm document list --kind unit --at`).
 
 ### Is it right: the validate group (lib/anfs/validate.sh)
 
@@ -3685,7 +3685,7 @@ anfs validate                                              # every installed too
   `validate` is typed without it (`ppm validate pcm` is `ppm package validate pcm`, the method
   `ppm.package.validate`); a tool whose `validate` is its whole domain's (`dsm validate`, `wim
   validate`, `anfs validate`, `anfs tool validate`: anfs-gptfs Q27, no noun) has its first kind's
-  declared in full (`wim item validate`), and a tool that declares a kind's `validate` itself (wsm's
+  declared in full (`dsm item validate`), and a tool that declares a kind's `validate` itself (wsm's
   `space validate`) keeps its own.
 - **`config validate`** is core's, for every tool with a shipped `<tool>.env`: a name in
   `<tool>.local.env` the file does not declare (a typo, a setting gone; fix `<tool> config remove`)
@@ -3827,7 +3827,7 @@ cli_dispatch "$@"
   `--cache store`: a read whose result depends only on the stores it names (its `--store`,
   `--space`, the stores above for `--up`), which a resident server may keep while each store is
   at the version it was read at: its method says `"x-anfs-cache": "store"` (anfsd's cache,
-  anfs-klmu0). Declared on `wim count`, `graph show` and `type show`, and `dsm count`, `question list`, `record list`, `record show` and `record resolve`.
+  anfs-klmu0). Declared on `dsm count`, `graph show` and `type show`, and `dsm count`, `question list`, `record list`, `record show` and `record resolve`.
 - **Every tool's schema** (lib/anfs/methods.sh, read only when asked): `<tool> __schema` is its
   commands as JSON-RPC methods (OpenRPC's, with each command's grant), `<tool> __argv <words>`
   maps a method's params (JSON on stdin) to the argv, and `<tool> __grant <argv>` answers read,
@@ -3979,11 +3979,12 @@ is its verb's, and its short form (`ls` list, `rm` remove, `new` create, `set` u
 `cp` copy) is typed beside it in every scope where no command has that name; no tool declares
 one. A new verb is added to the file, in core, before a command uses it; first look for one that
 means the same (a verb that would mean what one there means is that one). The tool's first kind's
-noun is implicit on the command line: it sets `CLI_NOUN=item` before its declarations, declares
-`cli_cmd "item list"`, and the command is typed `wim list` (or `wim item list`), runs `cmd_list`,
-and is the method `wim.item.list`, the noun in full. A resource inside another is a noun of its
-own, one deep, its parent the first argument: `cli_cmd "log create"` is `wim log create <item>`,
-the method `wim.log.create`.
+noun is implicit on the command line: dsm sets `CLI_NOUN=record` before its declarations, declares
+`cli_cmd "record list"`, and the command is typed `dsm list` (or `dsm record list`), runs `cmd_list`,
+and is the method `dsm.record.list`, the noun in full. Another kind's noun is typed: `cli_cmd "item
+list"` is `dsm item list`, the method `dsm.item.list`. A resource inside another is a noun of its
+own, one deep, its parent the first argument: `cli_cmd "item log create"` is `dsm item log create
+<item>`, the method `dsm.item.log.create`.
 `anfs tool validate`'s `grammar` row holds a tool to it: the last word a verb (not its short form),
 every noun one its package's kinds name, one noun deep (Q28; the git family outside), no
 `--alias`, no `--grant read`, a `-n` verb `--changes`, `CLI_NOUN` its first kind's noun, and
@@ -5954,16 +5955,16 @@ code by path under a temp `HOME`, and `agm job run`/`env` and every test helper 
 
 The work is in the anfs space's document store, [anfs-io/docs](https://github.com/anfs-io/docs)
 (cloned as `<spaces>/anfs/docs`): units (`units/<unit>.md`), items (`items/<id>-<slug>.md`)
-and documents, written to dsm's [FORMAT.md](packages/dsm/FORMAT.md) (the `wim` and `dsm` skills are
-the short form): the items and units are wim's, the store and its documents dsm's.
-1. Read the unit for its objective and decisions (`wim show <unit>`), then the item you work on
-   (`wim show <id>`: its spec, plan, tasks, what it waits on, its documents). Take new work from
-   `wim list --unblocked`.
+and documents, written to dsm's [FORMAT.md](packages/dsm/FORMAT.md) (the `dsm` skill is the short
+form): the store, its items, units and documents, all dsm's.
+1. Read the unit for its objective and decisions (`dsm item show <unit>`), then the item you work on
+   (`dsm item show <id>`: its spec, plan, tasks, what it waits on, its documents). Take new work from
+   `dsm item list --unblocked`.
 2. Implement and test.
 3. Every commit for the item, in any repo, carries the trailer `Dsm-Item: <id>`: that is how its
    progress is known, never written by hand.
 4. Write what happened in the item's `## Log` (or `<id>-<slug>.log.md` beside it), file what you
-   found as new items (`wim create`), and `wim set <id> state=done` when it is done. In the docs
+   found as new items (`dsm item create`), and `dsm item set <id> state=done` when it is done. In the docs
    store commit only your paths, `git commit --only -m ... -- <paths>`, and run `dsm validate`.
 
 **Never `git reset --hard` or `reset --keep` a clone onto an upstream with unpushed commits** (a

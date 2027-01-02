@@ -1,4 +1,0 @@
-kind: original
-version: 0.1.0
-requires: [anfs, dsm]
-audience: user

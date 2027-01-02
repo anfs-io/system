@@ -48,8 +48,8 @@ requires: [anfs]         # the skills it needs: every skill requires the umbrell
 needs it (`skill:<address>`), and taken away with the last skill that needed it. A name or
 `<org>/<name>` is found in the skill's own organisation or a lower-priority one; an outside one is
 `owner/repo:<skill>`. A cycle, or a requirement no source has, refuses the install. Name only what
-the skill says to load with it (orient requires dsm and wim), never a loop (dsm and wim name each
-other in prose; only wim requires dsm).
+the skill says to load with it (orient requires dsm), never a loop (two skills may name each
+other in prose; only one of them requires the other).
 
 ## How it reaches agents: who asks
 
@@ -65,7 +65,7 @@ A skill is installed because someone asks; it goes when nobody does (`psm ls`'s 
 - **The user scope is the person's**: what they choose (their own skills), never anfs's tool
   skills by default. A space states the skills its agents need, and gets the umbrella anyway.
 - **A space selects as psm list does** (anfs-2fev4): an entry of `psm.skills` is an address
-  (`anfs/wim`, `owner/repo:<skill>`) or a selector, `<org>/`, a glob, a `!<glob>`, and any of
+  (`anfs/dsm`, `owner/repo:<skill>`) or a selector, `<org>/`, a glob, a `!<glob>`, and any of
   the list's filters, a `skill.yml` field among them: `anfs/ --audience user` (every anfs skill
   for working in a space), `anfs/ --audience developer` (for building on anfs), `anfs/pim-*`.
   `psm ls --all <selector>` shows what one selects. A skill the user scope has is left to it.

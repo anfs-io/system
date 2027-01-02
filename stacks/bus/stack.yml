@@ -16,8 +16,7 @@ stacks: [anfs/system]
 # socket (without its program it writes no service, and the reads run the tools)
 packages: [anfs/nats, anfs/anfsd, anfs/dsmd, anfs/agm]
 # The skills an agent working here needs, linked from this source (live), not copies: agm's (the
-# hooks, the guard, skips), dsm's and wim's (the records, the work items; anfs/system asks for them
-# too) and orient (how an agent learns a space: its store, the stores above it, then dsm search:
+# hooks, the guard, skips), dsm's (the records, the work items; anfs/system asks for it too) and orient (how an agent learns a space: its store, the stores above it, then dsm search:
 # anfs-hw0r8). A skill only
 # some spaces use (anfs-ui-page, project-eval) is the space's: its space.yml's skills:.
-skills: [anfs/agm, anfs/dsm, anfs/wim, anfs/orient]
+skills: [anfs/agm, anfs/dsm, anfs/orient]

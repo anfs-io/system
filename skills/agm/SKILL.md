@@ -60,9 +60,9 @@ your choice: no `~/work/`, `~/scratch/`, `/tmp/<name>` or a directory of your ow
 
 ## Records
 
-The space's records (questions, notices, reports, documents) are dsm's, its items and units wim's:
-load the `dsm` and `wim` skills. Commits for an item carry `Dsm-Item: <id>`; findings go to the
-store as new items (`wim create`), not only into the conversation.
+The space's records (items, units, questions, notices, reports, documents) are dsm's:
+load the `dsm` skill. Commits for an item carry `Dsm-Item: <id>`; findings go to the
+store as new items (`dsm item create`), not only into the conversation.
 
 ## Never drop a commit when you sync
 

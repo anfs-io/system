@@ -1,6 +1,6 @@
 ---
 name: orient
-description: Learn a space or project you have never seen before you work in it - its document store and the stores above it, what each unit is for, what is open, what waits on the person, what was decided - with dsm and wim, then search it for what you need instead of reading it whole. Use at the start of work in an unfamiliar space or repo, when asked "what is this project", "where are we", "get up to speed", "what is going on here", or before planning in a space whose items you have not read; not for a directory no space's document store covers (dsm store show says so there).
+description: Learn a space or project you have never seen before you work in it - its document store and the stores above it, what each unit is for, what is open, what waits on the person, what was decided - with dsm, then search it for what you need instead of reading it whole. Use at the start of work in an unfamiliar space or repo, when asked "what is this project", "where are we", "get up to speed", "what is going on here", or before planning in a space whose items you have not read; not for a directory no space's document store covers (dsm store show says so there).
 ---
 
 # Orienting in a space
@@ -8,7 +8,7 @@ description: Learn a space or project you have never seen before you work in it 
 You never hold a store whole: years of items and documents are retrieval, not reading. Learn the
 shape, then ask. Information flows down the tree: what a space's parent spaces' docs say holds in
 it too, so read your store, then the stores above it, nearest first. The `dsm` skill is how to
-read and write them, the `wim` skill their items and units; load them with this one.
+read and write them, their items and units too; load it with this one.
 
 Run each step in the directory you will work in; add `--json` where you read the output with a
 program.
@@ -32,19 +32,19 @@ program.
 
 ## 2. What it is for
 
-2. `wim list --kind unit`: each unit's objective and state, the store's map. For a store above:
-   `wim list --kind unit --store <its source id>`.
-3. `wim list --kind decision` (the units' decisions, newest first), `dsm decision list` (the
-   ADRs) and `dsm doc list --kind adr,standard,guide`: what was settled and how things are done. Read a decision before you work against it.
-4. The latest report or digest, when the store keeps them (`dsm doc list --kind report`, the
-   last row; `dsm show <id>`): what happened recently, in a page.
+2. `dsm document list --kind unit`: each unit's objective and state, the store's map. For a store above:
+   `dsm document list --kind unit --store <its source id>`.
+3. `dsm document list --kind decision` (the units' decisions, newest first), `dsm decision list` (the
+   ADRs) and `dsm document list --kind adr,standard,guide`: what was settled and how things are done. Read a decision before you work against it.
+4. The latest report or digest, when the store keeps them (`dsm document list --kind report`,
+   the last row; `dsm show <id>`): what happened recently, in a page.
 
 ## 3. What is open
 
-5. `wim list --up --state ready,draft`: the open items here and above (STORE says whose), the
+5. `dsm item list --up --state ready,draft`: the open items here and above (STORE says whose), the
    most urgent with `--sort=priority`. `--needs person` is what waits on the person; `dsm
    question list` what was asked of them and not answered.
-6. `wim list --up --unit <unit>` for the unit you will touch; `wim show <id>` for an item (an id
+6. `dsm item list --up --unit <unit>` for the unit you will touch; `dsm item show <id>` for an item (an id
    with the prefix of a store above is read from that store; `dsm show <ref> --up` finds any
    record or document above too).
 

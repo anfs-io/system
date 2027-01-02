@@ -1,6 +1,6 @@
 ---
 name: wsm-spaces
-description: Read a space and its space.yml with wsm - what a space is (root space, child space, its directory under ~/.local/share/anfs/organizations/<org>/spaces), its blocks (repositories and source links, psm's skills and inherit, dsm's stores, agm's coordinator, hooks and guard, anfsd's approvals, hrm, pcm, pmm), the schemas that say each key, and the rule that restructuring spaces is the person's. Use when reading or changing a space.yml or a space's blocks, asked which skills a space has, about a new space, or "where does this space's X come from"; not for the document store's records (dsm, wim).
+description: Read a space and its space.yml with wsm - what a space is (root space, child space, its directory under ~/.local/share/anfs/organizations/<org>/spaces), its blocks (repositories and source links, psm's skills and inherit, dsm's stores, agm's coordinator, hooks and guard, anfsd's approvals, hrm, pcm, pmm), the schemas that say each key, and the rule that restructuring spaces is the person's. Use when reading or changing a space.yml or a space's blocks, asked which skills a space has, about a new space, or "where does this space's X come from"; not for the document store's records (dsm).
 ---
 
 # Spaces (wsm)
@@ -85,7 +85,7 @@ come under them all and its overrides over them all.
   layers.
 - **Skills**: a space's own `psm.skills` plus, while `psm.inherit` is true (the default), the
   space above's as that one has them, and the umbrella `anfs` without stating it. An entry is an
-  address (`anfs/wim`) or a selector as `psm ls --all` takes one (`anfs/ --audience user`,
+  address (`anfs/dsm`) or a selector as `psm ls --all` takes one (`anfs/ --audience user`,
   `anfs/pim-*`); what a linked skill requires comes with it. `wsm skill ls --json`'s `from`
   names the space. What the person put at **the user scope** (`psm ls`) is met there, never
   linked again. Writing a skill and how it reaches agents: the `psm-skills` skill.
@@ -102,7 +102,7 @@ themselves, as the end-to-end test of wsm. An agent:
   `skill rm`, `file adopt`, `id create`, `migrate`, `mcp apply`, `implode`) unless the person or
   the brief says so for that run. Pushing (`wsm repo push`) is the person's too.
 - **never edits a `space.yml`'s structure by hand**: no repository entry added, moved or
-  removed, no space made by writing a file. A gap in a command is filed (`wim create`) and the
+  removed, no space made by writing a file. A gap in a command is filed (`dsm item create`) and the
   command proposed, never worked around.
 - **may propose a block's change on a branch** of the source that holds the `space.yml` (`wsm
   path -s <space>` says which; for `anfs/technical`, the source `anfs`): in a job's worktree

@@ -31,7 +31,7 @@ flowchart LR
     ALERT["alert rules<br/>(not built yet)"] -.-> BUS
   end
   subgraph W["work: wim"]
-    AG["an agent<br/>dedupes"] -->|"wim create"| ITEMS[("items")]
+    AG["an agent<br/>dedupes"] -->|"dsm item create"| ITEMS[("items")]
   end
   VM -.-> ALERT
   VL -.-> ALERT
@@ -145,7 +145,7 @@ every host's events, so nothing comes twice. `anfs bus test` checks the whole pa
 
 Work is written down where people and agents both find it:
 
-- **Items** in a space's document store (`wim create`), one file per piece of work: wim keeps their
+- **Items** in a space's document store (`dsm item create`), one file per piece of work: wim keeps their
   fields, dsm their files. See [Keep your work in a document store](../guides/dsm.md).
 
 An agent files the work, and it dedupes: it checks the open items for the same cause before it
@@ -155,7 +155,7 @@ files, and files one item per cause, not one per alert.
 
 | Where it happens | The sensor | How it becomes work |
 | --- | --- | --- |
-| **In a terminal**: an agent runs a tool and it fails | the agent itself | it files directly: `wim create` in its space's document store. No telemetry is needed |
+| **In a terminal**: an agent runs a tool and it fails | the agent itself | it files directly: `dsm item create` in its space's document store. No telemetry is needed |
 | **In a web app**: a request fails and nobody is watching | automatic sensors: traces, logs, metrics | signal, then an alert rule, then an event on the bus, then an agent that looks at the signals behind it and files one item |
 
 A web app's bug can be silent. A route that answers 404 for a valid id raises no exception: the

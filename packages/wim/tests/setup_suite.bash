@@ -1,1 +1,0 @@
-../../core/tests/setup_suite.bash

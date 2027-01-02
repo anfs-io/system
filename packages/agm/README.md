@@ -210,7 +210,7 @@ agm sandbox show [--job <job>]              the job's sandbox: on in this shell?
 agm sandbox remove [-n] [--job <job>]       delete the sandbox's homes
 ```
 
-- **A job is for an item** (anfs-6koq4, chipmunk): `new --item <id>` (wim show's: an id or an
+- **A job is for an item** (anfs-6koq4, chipmunk): `new --item <id>` (dsm item show's: an id or an
   alias) takes every argument as a repo and names the job `<alias>-<word>`, the item's first alias
   and `--name`'s word (`-i` asks for it): `agm job create --item anfs-pfjaa --name workflow kernel
   docs` is `venture-workflow`. With no word it is the alias alone, then `<alias>-2` and on when a

@@ -2,9 +2,10 @@
 
 A space's records and documents, kept as Markdown in a git repository and read by people and
 agents alike. dsm keeps the store: the records' files, ids and names, documents, questions, the
-register, search and the store's rules. The work in it, the items and units with their fields,
-progress and graph, is [wim](../wim/README.md)'s (anfs-rp3dk): wim reads and writes them through
-dsm's `record` commands.
+register, search and the store's rules, and the work in it (beret, 1z8u88k7lm): the items and
+units with their fields, workflow, log, progress and graph, one engine over the schemas'
+capabilities (`commands/item*.sh`, `capabilities/*.sh`: workflow, log, sections, rollup, progress,
+graph, index, part; no kind's name in the code).
 
 A **document store** is the repository a space's `space.yml` names in `dsm.stores.docs`. It holds
 **units** (`records/<id>-<slug>.md`, kind unit: a part of the project, its decisions, its feature catalog), **items**
@@ -12,7 +13,7 @@ A **document store** is the repository a space's `space.yml` names in `dsm.store
 (ADRs, standards, guides, research, notes), each typed in its front matter. Whether an item is
 being worked on or merged is never written by hand: dsm reads it from git, from the trailer
 `Dsm-Item: <id>` on the commits in the space's repositories. The rules are
-[FORMAT.md](FORMAT.md) (format 2.5); `dsm validate` checks the store's, `wim validate` the
+[FORMAT.md](FORMAT.md) (format 2.5); `dsm validate` checks the store's, `dsm validate` the
 work's.
 
 dsm finds the stores on your machine through wsm: nothing is registered, and every host gets the
@@ -33,16 +34,24 @@ the index off, use it.
 
 | Command | What it does |
 | --- | --- |
-| `dsm list [dir] [--kind k] [--where key=values...] [--keys k] [--up] [--at rev]` | The records of the types dsm keeps (every kind a tool declares `store: dsm`: wim's items and units among them): `RECORD TYPE ALIAS TITLE`; `--json` every field, with what git says of each (`dsm record list`). The work's list, with its progress and what `after:` derives, is `wim list` |
-| `dsm show <id\|name\|path> [--url]` | One record (by its id or its name: `falcon`) or document: its fields, its files, its documents, what it names and what names it (`dsm record show`); an item's progress and graph: `wim show` |
-| `dsm doc list [--kind k] [--unit u] [--status s]` | The store's documents: `DOCUMENT KIND DATE STATUS UNIT TITLE` |
+| `dsm list [dir] [--kind k] [--where key=values...] [--keys k] [--up] [--at rev]` | The records of the types dsm keeps (every kind declared `store: dsm`: the items and units among them): `RECORD TYPE ALIAS TITLE`; `--json` every field, with what git says of each (`dsm record list`). The work's list, with its progress and what `after:` derives, is `dsm item list` |
+| `dsm show <id\|name\|path> [--url]` | One record (by its id or its name: `falcon`) or document: its fields, its files, its documents, what it names and what names it (`dsm record show`); an item's progress and graph: `dsm item show` |
+| `dsm document list [--kind k] [--unit u] [--status s]` | The store's documents: `DOCUMENT KIND DATE STATUS UNIT TITLE` |
 | `dsm attachment show <path>` | One file of a record's attachment or a document's directory (an image a document links), inside the store only: its media type by its extension, its size (at most `ANFS_DSM_ATTACHMENT_MAX`), its bytes base64 in `--json` |
-| `dsm decision list` | The ADRs, newest first (the units' decisions, `### D<n>.`: `wim list --kind decision`) |
-| `dsm doc create --kind adr\|standard\|guide\|glossary\|note "<title>"` | A new document (`type: document`, its kind: one of the store's schemas'; another schema's kind refused, naming `dsm schema add`) at its kind's home |
-| `dsm doc create --attach research\|review\|findings <id> ["<description>"]` | An attachment of a record, beside it (`<id>-<slug>.<kind>.md`); `--from <file>` writes the document given, its front matter merged; `-n`, `--replace`, `--commit` as a document's |
-| `dsm record create\|update\|commit\|resolve` | The store layer a tool writes its records through (wim's items and units): a record placed, given its id and name by its kind's declaration; its front matter's values (`KEY=VALUE`, a list or map as JSON or YAML, written in dsm's one form, a reference a `{store_id, record_id}` map) and its body set; records committed with their `Dsm-Item:` trailers; references resolved across stores |
+| `dsm decision list` | The ADRs, newest first (the units' decisions, `### D<n>.`: `dsm document list --kind decision`) |
+| `dsm document create --kind adr\|standard\|guide\|glossary\|note "<title>"` | A new document (`type: document`, its kind: one of the store's schemas'; another schema's kind refused, naming `dsm schema add`) at its kind's home |
+| `dsm document create --attach research\|review\|findings <id> ["<description>"]` | An attachment of a record, beside it (`<id>-<slug>.<kind>.md`); `--from <file>` writes the document given, its front matter merged; `-n`, `--replace`, `--commit` as a document's |
+| `dsm record create\|update\|commit\|resolve` | The store layer a tool writes its records through (the item engine's too): a record placed, given its id and name by its kind's declaration; its front matter's values (`KEY=VALUE`, a list or map as JSON or YAML, written in dsm's one form, a reference a `{store_id, record_id}` map) and its body set; records committed with their `Dsm-Item:` trailers; references resolved across stores |
+| `dsm item list [--unit u] [--state s] [--kind k] [--needs person] [--unblocked] [--blocked-by id] [--up]` | The items: `ITEM NAME KIND STATE PROGRESS UNIT TITLE` (progress from git; `--up` the stores above) |
+| `dsm item show <id\|name>` | One item: its fields, progress, commits, documents, what blocks it and what it blocks |
+| `dsm item create --kind k [--unit u] [--blocked-by id] [--from <unit>#<slug>] "<title>"` | A new item, one commit; its name given, its ui link printed |
+| `dsm item update <id> <field>=<value>... [--note]` (typed `dsm item set`) | Fields changed in one commit; a state only by a move the store declares (store.yml `schemas:` `anfs/item` `moves:`), done refused while its commits are on an unmerged branch, `closed_at` set, a Log line |
+| `dsm item close <id> [--drop] [--note]` | The item to its workflow's done state (`--drop`: dropped) |
+| `dsm item log create <id> "<line>" [--more file]`, `dsm item graph show [id]`, `dsm item stats show` | An item's log line (one commit); the item graph; the store's statistics |
+| `dsm document update <ref> <field>=<value>...`, `dsm document render` | A document's fields (a kind's own workflow: an ADR's status, a unit's state) in one commit; the units' generated lists of items |
+| `dsm item validate`, `dsm unit validate [--staged]` | The work's own rules (the hook runner's on a commit of items or units); `dsm validate` runs them with the store's |
 | `dsm search <words>` | Look for words in every store you see: `MATCH TYPE STORE SNIPPET`; every match unless `--limit` |
-| `dsm count --store <store>... [--limit n]` | What waits on the person in many stores, in one call: per store the open questions and the notices owed, each a count (`count(*)` on its index) and its first rows, with the store's version (`src_head`, then a hash of what differs from it and of the repos' branches) and `indexed_at`; the ui's rail and Home read it (anfs-tfja3). The items waiting are `wim count`'s |
+| `dsm count --store <store>... [--limit n]` | What waits on the person in many stores, in one call: per store the open questions and the notices owed, each a count (`count(*)` on its index) and its first rows, with the store's version (`src_head`, then a hash of what differs from it and of the repos' branches) and `indexed_at`; the ui's rail and Home read it (anfs-tfja3). The items waiting are `dsm count`'s |
 | `dsm index [stats]` | Bring the store's index current; `stats`, what it holds |
 | `dsm ask <id> --question TEXT [--kind k]` | Ask the person questions about a record, answered beside it in the ui (`dsm record ask`) |
 | `dsm answer <id> <Q> [value]` | Answer one (the ui's answer panel writes through this too) |
@@ -51,7 +60,7 @@ the index off, use it.
 | `dsm notice post\|list\|show\|respond\|finalize\|withdraw` | The register's notices: what the organisation is expected to know (FORMAT.md 2.12) |
 | `dsm store list \| show` | The stores found here (`STORE SPACE KIND SOURCE REPOS`); one store |
 | `dsm store path [store]`, `dsm store cd [store]` | A store's directory (its clone, `SOURCE`): the store by its name (`anfs`) or a space (`cnfs/technical`: the store it reads), none the current directory's; `cd` changes into it through the shell function core's shell init gives dsm (`_anfs_cd`) |
-| `dsm validate [store] [dir] [-a] [--strict]` | Check a store against the format's store rules (its format, its records' files, ids, names and references, renames in git, the documents, the questions, the register, the glossaries, the settings), the validate group's rows: `THING RULE STATUS DETAIL` (THING the file; `file`, `line` in `--json`), an error `fail`, a warning `warn`, an info (a rule the store made info) `ok`, shown with `-a`; exit 0, 1 on a fail (`--strict`: a warn too). What an item's or a unit's fields mean is `wim validate`'s |
+| `dsm validate [store] [dir] [-a] [--strict]` | Check a store against the format's store rules (its format, its records' files, ids, names and references, renames in git, the documents, the questions, the register, the glossaries, the settings), the validate group's rows: `THING RULE STATUS DETAIL` (THING the file; `file`, `line` in `--json`), an error `fail`, a warning `warn`, an info (a rule the store made info) `ok`, shown with `-a`; exit 0, 1 on a fail (`--strict`: a warn too). What an item's or a unit's fields mean is `dsm validate`'s |
 | `dsm migrate [dir] --to 3.1 [-n] [--commit] [--item id]` | A format 3 store's `after_ids` `blocked_by_ids`, its `**Blocked by:**` markers `**Waiting on:**` (the name map's 3.1 rows, `format/names3.tsv`); one commit; a second run does nothing (`--to 3` is gone: anfs-89xei) |
 | `dsm migrate [dir] --to 4 [-n] [--item id]` | A 3.2 store in format 4 (spigot 43zj1tmiuo Q5; FORMAT.md 11): `store.yml` at its root, every record in `records/<id>-<slug>.md` with its attachments, ids where a record had none, `created_at` where it had none (its first commit's), every reference and link rewritten; one commit (the tree clean), nothing written when a step fails; a 3.1 store goes `--to 3.2` first |
 | `dsm migrate [dir] --to 5 [-n] [--item id]` | A 4 store in format 5 (beret 1z8u88k7lm; FORMAT.md 2.6.1, 11): its `store.yml`'s `schemas:` from the kinds its records hold (`anfs/unit` when it holds units), a `quire.yml`'s `item:` and `document:` moved under `schemas: anfs/item`, `anfs/document` and the file removed; one commit (the store clean) |
@@ -86,7 +95,7 @@ glossary:             # optional (FORMAT.md 2.13)
 ```
 
 **Glossaries** (FORMAT.md 2.13): one per audience, each term in one only. The developers' is the
-store's `GLOSSARY.md` (`dsm doc create --kind glossary`); the consumers' is a page of the user docs
+store's `GLOSSARY.md` (`dsm document create --kind glossary`); the consumers' is a page of the user docs
 of a repository in the store's tree, `docs/concepts/glossary.md` (or `glossary.consumers`). `dsm
 validate` checks their shape (`glossary`: one or two sentences a term, `- Avoid:`, `- Old names:`,
 `- Decided:`, `- See:`, a term defined once, in one glossary, no avoided word a term) and warns
@@ -119,7 +128,7 @@ reads only the last, and `dsm git check commit-msg` (the hook runner's) refuses 
 a repo a store counts. `dsm git history ls [ITEM]` lists the commits of the store's repos and
 the items each names (core's git group, dsm's own); `--trailer KEY[=VALUE]` finds them by any
 trailer (`Claude-Session=...`, `Co-Authored-By`) through the index, which keeps them all, and
-`dsm git history show <commit>` names a commit's items. (`wim log create` is not git's: it writes a line
+`dsm git history show <commit>` names a commit's items. (`dsm item log create` is not git's: it writes a line
 in an item's log.)
 
 A register can be a store of its own with no items: a repository with `store.yml`, its
@@ -132,11 +141,11 @@ notices `records/<id>.yml`. `dsm validate` checks only its notices.
 
 | Setting | What |
 | --- | --- |
-| `ANFS_DSM_UI_URL` | The anfs ui's base URL: `dsm record create` (so `wim create`), `dsm doc create` and `dsm show --url` print a record's page, `--json` carries it as `url` |
+| `ANFS_DSM_UI_URL` | The anfs ui's base URL: `dsm record create` (so `dsm item create`), `dsm document create` and `dsm show --url` print a record's page, `--json` carries it as `url` |
 | `ANFS_DSM_ATTACHMENT_MAX` | The largest file `dsm attachment show` reads, in bytes (5242880): a larger one is refused |
 
 `ANFS_ACTOR` and `ANFS_ACTOR` are set in an agent's shell by the layer that runs it: what the
-agent writes is marked as generated by it, and the person's review (`wim update <id> verified=`) is
+agent writes is marked as generated by it, and the person's review (`dsm item update <id> verified=`) is
 refused.
 
 ## The index
@@ -167,7 +176,7 @@ One process brings the index current at a time (`<store id>.sqlite3.lock`): the 
 to `ANFS_DSM_INDEX_WAIT` seconds (120), then read it as that one left it. It stays in rollback
 (DELETE) journal mode, never WAL (dsmd opens it read-only, which cannot open a WAL database): a
 reader's read delays a refresh's commit, under a 10 s busy wait, never fails it. A batch of
-writes (`dsm record update --no-refresh`, `record commit --no-refresh`: `wim migrate`'s) finds
+writes (`dsm record update --no-refresh`, `record commit --no-refresh`: `dsm migrate`'s) finds
 its records in the index as it is and brings it current once after (`dsm index`).
 `dsm list --json` is SQLite's JSON (`json_object`), filtered or not and with `--up`: bash only
 passes it through (and asks the list's filters once per distinct value). `dsm show <ref>` answers
@@ -186,19 +195,19 @@ A package declares its tool's view so other readers run the same SQL (anfs-klmu0
 {view: {sql: <its file in the package>, rows: <the view whose rows are its list's>}}}` (wim's:
 `views.sql`, `wim_list_json`, columns `n`, `id`, `json`), named for the package; `kinds: {<kind>:
 <view>}` adds the same SQL's view of another kind it keeps, named `<package>.<kind>` (wim's
-`units: wim_unit_list_json`: `wim.units`, wim list --kind unit's rows; anfs-a58qo). `dsm view list`
+`units: wim_unit_list_json`: `wim.units`, dsm document list --kind unit's rows; anfs-a58qo). `dsm view list`
 gives the declared ones (`--json`: `tool`, `package`, `rows`, `file`, the SQL's path), and `dsm
 record list --view <tool> --json` their rows as one array, store by store, in `n`'s order, run
 as `--sql` runs a tool's SQL; `--where` and `--keys` apply over each row's JSON as over a
 record's front matter, the same SQL (`--where id=a,b` the ids; `true` is `1`; `--keys` those
 keys alone, in the order asked). The view's SQL has no other store: an entry of another store
-reads as wim's would before it resolves it (wim list does, `wim_ext`). What each commit changed of
+reads as wim's would before it resolves it (dsm item list does, `wim_ext`). What each commit changed of
 a record is `record_changes` (record, commit, field, old and new value, the commit's time): its
 default branch's first-parent history of the records' files read once and then from the last
 commit read on (`changes_head`), each top-level front matter field as the store's format names it
 now (the 3 and 3.1 renames: `format/names3.tsv`), a file's appearance its every field from none, a
 removal every field to none; a rename and a format's migration (the commit that moves
-`.anfs/store.yml`'s format) record nothing. wim stats show counts when items were created and
+`.anfs/store.yml`'s format) record nothing. dsm item stats show counts when items were created and
 closed from it (anfs-m8uj0 Q16 c). dsmd (anfs/dsmd) runs
 the same declared SQL over its snapshot. `dsm validate` reads the references the files make and (from `<store id>.renames` beside
 it, read on from the last validate's commit) the renames in git's history from there.
@@ -223,7 +232,7 @@ repo's trailers), each in a temp HOME, the median of `-r` runs.
 
 A tool above dsm (a workflow: a guard, a session brief, reports) reads the records through dsm's
 commands with `--json`, and writes them through its commands too (`dsm record create|update|commit`,
-`dsm doc create --from -`; wim is one, its items and units): never its files, and never its library.
+`dsm document create --from -`; wim is one, its items and units): never its files, and never its library.
 It hands dsm values, not text (zinc, anfs-o3ny7): `dsm record create --type <t> KEY=VALUE...
 --body-from -` and `dsm record update <id> KEY=VALUE... [--body-from -]`, dsm writing the front
 matter (its key order, its quoting), so the write boundary is one, the engine's. The engine reads
@@ -258,7 +267,7 @@ list`, `store list`, `notice show` and the like, each read by its verb: core's `
 under either grant, every other command under the write grant only. The plugin reads and writes
 through the ui's Ruby SDK, by typed method (`plugin.read { it.dsm.doc.list(store: repo) }`; an action
 answers `anfs.dsm.record.answer(...)` or `anfs.dsm.notice.respond(...)`); the Decisions page also
-reads `wim.item.list` with `kind: decision` (the units' decisions) through anfs rpc, the ADRs alone where wim is not
+reads `dsm.item.list` with `kind: decision` (the units' decisions) through anfs rpc, the ADRs alone where wim is not
 installed. Its routes are the Roda conventions' (the anfs space's `standards/roda-apps.md`): the
 documents are a top-level resource of their own, documents' paths a Roda named matcher
 (`:doc_path`) and every URL one of Roda's paths (`docs_path`, `decisions_path`, `doc_path`),
@@ -269,8 +278,8 @@ it (`/acme/docs`, its stores only; anfs-ky0g6).
 | Page | Path | What |
 |---|---|---|
 | Search | `/docs/search?q=` | `dsm search` over the store and those above it: Ref, what was found (its title, the snippet under it, what matched marked), Type, Store; each linked to its page in its own store (a commit or an event has none); a sidebar of what it found (Type, Store when there are two, Kind, State, Unit), the words kept by Clear; the top bar's box sends its words here |
-| Documents | `/docs` | `dsm doc list`: a row per document (logs left out), its title and under it its description, then type, date, status, unit; newest first, paged; a select per filter (type, status, unit, tag, month: the choices the documents have) and a search over the title, description and path, in the URL |
-| Decisions | `/docs/decisions` | `dsm decision list` (the ADRs) and `wim list --kind decision` (the units'), newest first: date, the decision (`<unit> D<n>`, ADR), status, unit, title (superseded by what); filtered by kind, status, unit, month; each opens where it is written (the ADR's page; the unit's page at `#d<n>`) |
+| Documents | `/docs` | `dsm document list`: a row per document (logs left out), its title and under it its description, then type, date, status, unit; newest first, paged; a select per filter (type, status, unit, tag, month: the choices the documents have) and a search over the title, description and path, in the URL |
+| Decisions | `/docs/decisions` | `dsm decision list` (the ADRs) and `dsm document list --kind decision` (the units'), newest first: date, the decision (`<unit> D<n>`, ADR), status, unit, title (superseded by what); filtered by kind, status, unit, month; each opens where it is written (the ADR's page; the unit's page at `#d<n>`) |
 | Document | `/docs/<path>` | `dsm show <path>`: type, status, date, the title and its description, superseded by what, then its text on the left and its relations on the right, both ways (unit, attached to, items, decisions, justifies, supersedes, superseded by, linked from, links to: each a link to its page) |
 | A document's image | `/docs/<path>.<png\|jpg\|gif\|webp\|svg>` | `dsm attachment show <path>`: the image a document links by a relative path (its attachment's directory's), its bytes typed; an SVG sandboxed; what dsm refuses a 404 |
 | Questions | `/questions` | every project's open questions (`dsm question list`, FORMAT.md 2.10), the oldest asked first, beside the shared filter sidebar (state: open by default, project, unit, item, type, asked by) and sortable by question, item, type, asker and age; each opens its item's page at its form (`#qa-Q1`). Its count is the rail's under Items, and the questions are a section of Home (the plugin's `attention`). It reads the files through dsm now; the index once anfs-adru2 lands |
@@ -345,9 +354,9 @@ anfs/ui's, tested there).
   schema 18 (its columns by the same rules, `record_changes`); the JSON follows the names.
 - **0.52.0-dev.1**, 2026-12-26 (anfs-rp3dk): the work half is wim's (`packages/wim`): the items,
   units, features, the `after:` graph, an item's log, promote and verify, the units' decisions,
-  the items waiting (`wim count`) and the work's rules (`wim validate`), with their ui pages
+  the items waiting (`dsm count`) and the work's rules (`dsm validate`), with their ui pages
   (wim's plugin). dsm keeps the store: its noun is the record (`dsm list` and `dsm show` read any
-  record; `dsm record create|update|commit|resolve`, methods `dsm.record.*`), documents (`dsm doc
+  record; `dsm record create|update|commit|resolve`, methods `dsm.record.*`), documents (`dsm document
   create --attach` for `dsm create --attach`), the ADRs (`dsm decision list`), the questions
   (`dsm.record.ask|answer|wait|question.*`), the register, search, `dsm count` (the questions and
   notices) and `dsm validate` (the store's rules). `dsm migrate` keeps only `--to 2.1`: the
@@ -376,7 +385,7 @@ anfs/ui's, tested there).
   no body read; `bench/scale` and `tests/synth.bash`; the index's schema 8 (`afters`, `ref_bad`,
   the documents' `unit` and `items`).
 - **0.51.0-dev.5**, 2026-12-23 (anfs-ix0ql): glossaries (FORMAT.md 2.13): the type `glossary`
-  (`GLOSSARY.md` at a store's root, `dsm doc create --kind glossary`), the consumers' glossary of the
+  (`GLOSSARY.md` at a store's root, `dsm document create --kind glossary`), the consumers' glossary of the
   tree (`glossary.consumers`), `[lint: glossary]` and `[lint: vocabulary]`
   (`glossary.vocabulary`); the `info` severity and `dsm lint --info`.
 - **0.51.0-dev.4**, 2026-12-22 (anfs-lpqdz): `bench/profile`; `dsm list --json` with filters and

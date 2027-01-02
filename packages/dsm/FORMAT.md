@@ -120,7 +120,7 @@ a document is).
 |---|---|---|
 | `type` | `unit`, `item`; a document's type (2.9) | required on a unit and an item **[lint: type]**: `item` an item, `document` with `kind: unit` a unit, in `records/`; on a document, 2.9 |
 | `generated` | map `{by: <actor>, at: <datetime>}` | SHOULD when an agent wrote the document; actor `<harness>/<version>` (`claude-code/2.3.1`), `human:<id>`, `process:<id>`. `at` is OKF's: the last meaningful change to the content (a format, whitespace or link fix does not move it); the creation is `created_at` (2.3, 2.9.2). OKF's map, kept as a map: the standard's named exception |
-| `verified` | list of `{by, at}` | MAY: a person's review, OKF's list of events (each kept as history; a map, not flattened). A report marks a claim that rests on a document an agent generated and nobody verified since (`verified[].at` ≥ `generated.at`). `wim update <id> verified=true` adds one (the person's; refused for an agent) |
+| `verified` | list of `{by, at}` | MAY: a person's review, OKF's list of events (each kept as history; a map, not flattened). A report marks a claim that rests on a document an agent generated and nobody verified since (`verified[].at` ≥ `generated.at`). `dsm item update <id> verified=true` adds one (the person's; refused for an agent) |
 | `tags` | list of strings | MAY; the namespaces dsm reads are 2.8's |
 | `status` | `draft`, `stable`, `deprecated` | MAY: OKF's meaning (settledness), never work state |
 | `x-<name>` | any | MAY: OKF's extension prefix, never checked, kept by every writer (Quire's `patternProperties: {"^x-": {}}`); a key another tool shares is `x-anfs-<name>` |
@@ -129,7 +129,7 @@ a document is).
 
 | Field | Type | Req | Rule |
 |---|---|---|---|
-| `type` | `document` | yes | Quire 3 (cove, anfs-cfjg3): a unit is a document of Quire's, of kind `unit`; one written `type: unit` before it is a warning, `wim migrate` moves a store's |
+| `type` | `document` | yes | Quire 3 (cove, anfs-cfjg3): a unit is a document of Quire's, of kind `unit`; one written `type: unit` before it is a warning, `dsm migrate` moves a store's |
 | `kind` | `unit` | yes | |
 | `id` | the store engine's (2.4) | yes | **[lint: id]** the file starts with it; a unit named before units had ids (`units/<name>.md`, its name its id) is read as it is, said (an ok row, `-a`; an error at 3.3): `dsm migrate --to 3.3` gives it one |
 | `name` | its words | yes | what it is called, unique in the store across types (2.4); its file's slug |
@@ -151,7 +151,7 @@ it is done when they all are: derived from Quire's `rollup` capability, never wr
 DELIVERABLE.md's milestones (5) fold into epics (crag Q8).
 
 Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `## Decisions` (3);
-`## Open questions`; `## Completion criteria`; and the generated list of its items, between two comment lines that `wim render` rewrites (the marker's words are the format's, from before the command's name changed):
+`## Open questions`; `## Completion criteria`; and the generated list of its items, between two comment lines that `dsm document render` rewrites (the marker's words are the format's, from before the command's name changed):
 
 ```
 ## Items
@@ -161,7 +161,7 @@ Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `##
 <!-- /dsm:items -->
 ```
 
-**[lint: items-list]** a unit's list differs from what `wim render` would write (warning).
+**[lint: items-list]** a unit's list differs from what `dsm document render` would write (warning).
 
 ### 2.3 Items: `records/<id>-<slug>.md`, type item
 
@@ -178,7 +178,7 @@ Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `##
 | `blocked_by_ids` | list of item ids: the store's own, or another store's (an id another store has, or `<store id>:<id>`: 2.11) | no | the items it is blocked by, done first **[lint: ref]**; its inverse `blocks` and what it derives (blocked, depth, unblocks) and its checks (**[lint: cycle]**, **[lint: blocked-by]**): 7.1 |
 | `external_blocked_by` | list of `{store_id, record_id}` (2.11's canonical map) | no | the items of other stores it is blocked by (seaside, anfs-2ie2u): declared in Quire's schema; until its entries are split from `blocked_by_ids` (`<store id>:<id>` there today), no store holds one (11, 3.1) |
 | `needs` | `person` (or a list holding it) | no | a step only the person can take (4) |
-| `created_at` | datetime, quoted | SHOULD | when it was created (`wim create` writes the instant) |
+| `created_at` | datetime, quoted | SHOULD | when it was created (`dsm item create` writes the instant) |
 | `closed_at` | datetime, quoted | no | when it entered a state of the done or dropped category (`done`, `dropped`) |
 | `repo_names` | list of repo labels | no | where its commits are expected (today's labels: `kernel`, `extensions`) |
 | `name` | one word, a string | SHOULD, an active item's | the word it is said by (`falcon`, 2.4); **[lint: name]** |
@@ -196,7 +196,7 @@ What these fields mean, their types and the values they take are Quire's (`packa
 QUIRE.md, its schema given by `quire type show item --json`): this section is their encoding
 (trowel Q4), and the table names exactly the schema's fields (quire's `data.bats` holds it).
 A store requires more of its items in its `quire.yml`'s `validates:` (QUIRE.md: a store's model),
-`wim validate`'s **[lint: validates]** (a fail, naming the item and the rule).
+`dsm validate`'s **[lint: validates]** (a fail, naming the item and the rule).
 
 The body is the spec. A bug says what was expected, what happened, how to reproduce. An idea may
 be one paragraph. A plan MAY use these sections, in this order (the shapes of spec-kit and
@@ -229,7 +229,7 @@ reused, and the only thing a reference stores (front matter's `unit_id`, `epic_i
 - **Every record has one**: an item, a unit, a generated record (a report, a release, a context), a
   notice, a standalone document (2.9: an ADR, a standard, a guide, a note, the glossary, a roadmap,
   a deliverable) and a part (a unit's decision: its `<!-- id: <id> -->` line under its heading,
-  `D<n>` its label in its unit). `dsm record create`, `wim create`, `dsm doc create` and `dsm notice
+  `D<n>` its label in its unit). `dsm record create`, `dsm item create`, `dsm document create` and `dsm notice
   post` allocate one, retrying on a clash; nothing ever reuses one.
 - **Its store is found, never read from it**: a store is the one whose index has the id (`dsm show
   <id>` from anywhere: the current store first, then those above it, then every other). An id
@@ -256,7 +256,7 @@ its words (`name: catalog`, `name: sources-and-the-catalog`).
 `<org>/<space>[/<child>...]/<type>/<name>`, the space's id, then Quire's type (`item` or
 `document`, never the kind), then the name (or the id): `anfs/technical/item/trinket`,
 `anfs/technical/document/catalog`. Every command that takes an id takes one (`dsm show`, `wim
-show`, `wim update`, ...), and the ui's URL is one; nothing stores an address (**[lint: xref]**: a
+show`, `dsm item update`, ...), and the ui's URL is one; nothing stores an address (**[lint: xref]**: a
 reference holding a name or an address is a fail).
 
 - `name:` is one word, a string, lowercase letters only (`name: falcon`); once every word of the list
@@ -264,18 +264,18 @@ reference holding a name or an address is a fail).
   stay in git only.
 - **The word** is one of core's list (`lib/anfs/words`, beside core's libraries: common words of at most two
   syllables, easy to say and to hear, none a homophone of another, nothing offensive, none a word
-  the asks are answered with, a letter's or a number's sound). `wim create` gives an active item
-  one (an item made from a catalog's row too, `wim create --from`; `--name` gives it its own).
+  the asks are answered with, a letter's or a number's sound). `dsm item create` gives an active item
+  one (an item made from a catalog's row too, `dsm item create --from`; `--name` gives it its own).
 - **One item's, for ever** (anfs-wzp7s; it reversed "reused once its item is closed"): no item, open
   or closed, has another's, nor an item's id or a unit's (those are found first). Closing an item
-  releases nothing; a closed item made active again (`wim update <id> state=ready`) keeps its name.
-  `wim create` gives a word no item of the document store has (a word a rename gives up,
-  `wim update <id> name=`, is the person's to give up; dsm reads no history for it).
-- **Taken wherever an id is**: `wim show falcon`, `update`, `log create`, `dsm show`,
+  releases nothing; a closed item made active again (`dsm item update <id> state=ready`) keeps its name.
+  `dsm item create` gives a word no item of the document store has (a word a rename gives up,
+  `dsm item update <id> name=`, is the person's to give up; dsm reads no history for it).
+- **Taken wherever an id is**: `dsm item show falcon`, `update`, `log create`, `dsm show`,
   `dsm ask`, the ui's `/items/falcon`, the RPC: the one item that has it, open or closed. Links,
-  `blocked_by_ids` and `Dsm-Item:` keep the id: `wim update <id> blocked_by_ids=falcon` writes the id.
-- Shown beside the id: `wim list`'s and `dsm list`'s NAME, `wim show`, `dsm show`, `--json`'s
-  `name`, the ui's item page. `wim update <id> name=<word>` sets it.
+  `blocked_by_ids` and `Dsm-Item:` keep the id: `dsm item update <id> blocked_by_ids=falcon` writes the id.
+- Shown beside the id: `dsm item list`'s and `dsm list`'s NAME, `dsm item show`, `dsm show`, `--json`'s
+  `name`, the ui's item page. `dsm item update <id> name=<word>` sets it.
 - The rule dsm follows is the record kind's declaration (its `package.yml`'s `alias:` key in the
   kinds register: the fields that hold the name); the declaration's key keeps its name, only the
   item's field is renamed. dsm reads no other field for it: it gives a word when the tool writes
@@ -356,7 +356,7 @@ glossary:                       # optional: its glossaries (2.13)
   git common directory), so a source counts the same from its link and from its own path. A tree
   repository not cloned on this machine is left out.
 - **Read up the tree** (anfs-hw0r8). A reader in a store reads it, then the store above it (the
-  docs its space's parent resolves to), up to the top: `wim list --up`, `dsm list --up`, `dsm
+  docs its space's parent resolves to), up to the top: `dsm item list --up`, `dsm list --up`, `dsm
   search`, and `dsm show` of an id a store above has (found through the stores' indexes, never
   from the id: 2.4).
 - **Ids, never paths.** An id is a source's (`<org>/<label>`; `<org>` for its default source) or a
@@ -430,7 +430,7 @@ schemas:                        # its schemas by address, each with its declarat
   `format:`, written by hand) reads the core and anfs/unit, report, release, context and adr. **[lint: migrate]** a `quire.yml` left is an error naming `dsm migrate --to 5`.
 - **[lint: doc-type]** a record of a kind that a schema of the catalog declares and no schema of
   the store's does is a warning naming `dsm schema add` (the record kept, indexed); writing one
-  (`dsm record create`, `dsm doc create`) is refused, naming it.
+  (`dsm record create`, `dsm document create`) is refused, naming it.
 - The index keeps each schema's path and content hash; a change of the set or of a schema builds
   it again (dsm's README, The index).
 
@@ -463,11 +463,11 @@ file, 2.3) that the row names. Any project may keep one; none has to.
   built) are apart; dependencies between scheduled rows are their items' `blocked_by_ids`.
 - **A row's id is its slug**, `<unit>#<slug>`: the `Slug` cell, else the feature's name as an
   item's file name makes it (lowercase words of a-z and 0-9 joined by `-`, at most 40 characters):
-  `crm#filters-sort-search`. It is valid wherever an item's id is read: `wim show
+  `crm#filters-sort-search`. It is valid wherever an item's id is read: `dsm item show
   crm#filters-sort-search`, and the trailer `Dsm-Item: crm#filters-sort-search` (7), so work on
   a row needs no item file. A feature renamed keeps its slug with a `Slug` cell.
 - **A row becomes an item** when it needs more than a row (a spec, a plan, a log, `needs`):
-  `wim create --from <unit>#<slug>` writes a plan item (its title the feature, its Spec the row's What,
+  `dsm item create --from <unit>#<slug>` writes a plan item (its title the feature, its Spec the row's What,
   its unit, `priority`, area tag, `deferred`, state `done` for a ✓ row, and `name: <word>` (when
   it is active, 2.4) and names it in the row's `Item` cell, so trailers already written with the
   row's slug count for it (7).
@@ -476,8 +476,8 @@ file, 2.3) that the row names. Any project may keep one; none has to.
   done; a row's priority is its item's; a `Deferred` row's item is tagged `deferred` (warnings);
   a slug is unique in its unit and plain (errors); a `P` cell is one of the forms above, and an
   `Area` cell an area the unit declares when it declares any (warnings).
-- `wim list --kind feature [<unit>]` is the catalog as one table (`ITEM UNIT RANK PRIORITY STATE PROGRESS
-  FEATURE AREA`, `--json` every column); `wim show <unit>` lists it; the ui's Items pages show a unit's
+- `dsm document list --kind feature [<unit>]` is the catalog as one table (`ITEM UNIT RANK PRIORITY STATE PROGRESS
+  FEATURE AREA`, `--json` every column); `dsm item show <unit>` lists it; the ui's Items pages show a unit's
   catalog.
 - **Read once, by wim**: the catalog is wim's to parse. The store engine reads none: what dsm needs
   of a row (the item a trailer's `<unit>#<slug>` counts for, in `dsm git history` and `dsm list`)
@@ -507,7 +507,7 @@ other tag is the project's own.
 | `ref/<x>` | an item | where it was surveyed from (`ref/twenty`, `ref/hubspot`): provenance, features only | no |
 | `deferred` | an item | not now, kept: a `draft` put off on purpose (not `dropped`) | **[lint: tags]** on an item that is not `draft` (warning) |
 
-`wim list --tags area/records` filters by them; the ui's filter bar offers each.
+`dsm item list --tags area/records` filters by them; the ui's filter bar offers each.
 
 ### 2.9 Documents (format 2.1)
 
@@ -537,7 +537,7 @@ attachment's directory, or in the directory beside a document of the same name (
 | snapshot | `research` | an evaluation, a survey, a comparison, an inventory: things outside, options | `<id>-<slug>.research.md`; a unit's `<unit>.research-<topic>.md` | **attached** |
 | snapshot | `review` | an assessment of something of ours: a review, an audit, a critique | `<id>-<slug>.review.md` (`.critique.md`, `.audit-<x>.md`); `<unit>.review-<topic>-<date>.md` | **attached** |
 | snapshot | `findings` | what a piece of work turned up: residue, a bug hunt's results | `<id>-<slug>.findings.md` (`.inventory.md`, `.residue.md`) | attached |
-| record | `release` | a release's record: its window, its gate, every step's outcome (vrm's: anfs/vrm, written through `dsm doc create --from`; Quire 3's `type: document, kind: release`, read as its kind) | `releases/` | standalone, generated |
+| record | `release` | a release's record: its window, its gate, every step's outcome (vrm's: anfs/vrm, written through `dsm document create --from`; Quire 3's `type: document, kind: release`, read as its kind) | `releases/` | standalone, generated |
 | record | `context` | a space's context: the facts of its window and their digest, its summary (`dsm context gather`'s: the schema anfs/context; `type: document, kind: context`, read as its kind) | `context/` | standalone, generated |
 | record | `log` | what happened, newest first (2.5) | `.log.md`, `-log.md` | attached; no front matter (OKF) |
 | record | `transcript` | raw evidence (sessions, interviews) | an attachment directory | attached; untyped files inside |
@@ -547,7 +547,7 @@ attachment's directory, or in the directory beside a document of the same name (
 
 - **A snapshot attaches to its work**: research (an evaluation, a survey) and a review are an
   attachment of the item (or unit) they serve, typed by their front matter or, without it, by their
-  part name (the Where column). `dsm doc create --attach research|review|findings <id>` writes one.
+  part name (the Where column). `dsm document create --attach research|review|findings <id>` writes one.
 - **A proposal is not a type**: it is a plan item with `needs: person`; its long form is the item's
   `.research.md`, its decisions land in the item's log, then in a unit's `D<n>` or an ADR. A legacy
   standalone proposal is `kind: note` with `tags: [proposal]`.
@@ -608,7 +608,7 @@ matter is what dsm and the ui read. There is no single `docs/` directory.
 | note | free | |
 
 A standard SHOULD open with one line naming who it is for ("For developers of anfs's web apps").
-Agents find standards by `dsm doc list --kind standard`.
+Agents find standards by `dsm document list --kind standard`.
 
 #### 2.9.5 Checks (2.1)
 
@@ -639,21 +639,21 @@ Agents find standards by `dsm doc list --kind standard`.
 
 #### 2.9.6 The command line, and the ui
 
-- `dsm doc list [--kind k] [--unit u] [--status s] [--tags x]`: `DOCUMENT KIND DATE STATUS UNIT TITLE`
+- `dsm document list [--kind k] [--unit u] [--status s] [--tags x]`: `DOCUMENT KIND DATE STATUS UNIT TITLE`
   (DATE the day of `created_at`); logs and transcripts only when `--kind` names them (or `--all`).
   `--json`'s keys are the fields' names (`unit_id`); it adds `created_at`, `description`,
   `item_ids`, `attached_to`, `attached_kind`, `decision_ids`, `superseded_ids`, `superseded_by`,
   `justifies`, `linked_from`, `updated` (git), `generated`, `verified`, `tags`, `typed`, `frozen`,
   `file`. A list's flag is the word of a reference's key: `--unit` filters `unit_id`.
-- `dsm decision list`: every ADR, newest first; `wim list --kind decision`: every unit's decision (its
+- `dsm decision list`: every ADR, newest first; `dsm document list --kind decision`: every unit's decision (its
   `### D<n>.`, and a list numbered under `## Decisions` before format 2), newest first.
 - `dsm show <path>`: a document, its fields and both directions of every relation; `dsm show`
-  and `wim show` of an item or a unit list its `documents`.
-- `dsm doc create --kind adr|standard|guide|glossary|note "<title>"` writes the front matter
+  and `dsm item show` of an item or a unit list its `documents`.
+- `dsm document create --kind adr|standard|guide|glossary|note "<title>"` writes the front matter
   (`type: document`, its `kind`) at the kind's home; an ADR gets the next `<prefix>-NNN` (or the project's `docs.adr.pattern` numbering),
   one past the highest of the store's ADRs (each one's number its file name's, else its title's or
   first heading's, "ADR 0008: ..."; never another kind's file name)
-  and `status: proposed`; the glossary is `GLOSSARY.md` at the root, its shape's first lines (2.13). `dsm doc create --attach research|review|findings <id>` writes a
+  and `status: proposed`; the glossary is `GLOSSARY.md` at the root, its shape's first lines (2.13). `dsm document create --attach research|review|findings <id>` writes a
   typed attachment of an item: its skeleton, or with `--from` the document given, its front matter
   merged (type, created_at, the description); `-n`, `--replace` and `--commit` as a document's.
 - The ui's Documents pages: `/docs`, every document, filtered by type, status,
@@ -663,7 +663,7 @@ Agents find standards by `dsm doc list --kind standard`.
 #### 2.9.7 Links to the ui
 
 When `ANFS_DSM_UI_URL` is set (dsm's settings: the anfs ui's base URL on this machine), dsm prints a
-record's page in the ui: `dsm record create` (so `wim create`), `doc create` and `doc create
+record's page in the ui: `dsm record create` (so `dsm item create`), `doc create` and `doc create
 --attach` after the path, `dsm show <ref> --url` alone, and every `--json` of `list`, `show`, `doc
 list`, `record create` (and wim's `list`, its units' too, and `show`) as `url` (null when the setting is
 empty). The mapping, the ui's routes (its `path` declarations, `item_path`, `unit_path`, `doc_path`;
@@ -952,9 +952,9 @@ For <who reads it>: one or two lines.
   are, their id at their line's end (`1. **Title** ... <!-- id: <id> -->`).
 - An ADR when a decision crosses units, layers or projects: `records/<id>-<prefix>-NNN-<slug>.md`,
   MADR 4, a document of kind `adr` (2.9: its front matter, its lifecycle, frozen once accepted).
-  `dsm doc create --kind adr` numbers it. A project whose ADRs are numbered otherwise
+  `dsm document create --kind adr` numbers it. A project whose ADRs are numbered otherwise
   (`<id>-0008-sessions.md`, cited as "ADR 0008") says so: `docs.adr.pattern` in its `store.yml` (2.6).
-- `dsm decision list` lists the ADRs and `wim list --kind decision` the units' decisions, each newest
+- `dsm decision list` lists the ADRs and `dsm document list --kind decision` the units' decisions, each newest
   first.
 
 ## 4. Markers: exactly three
@@ -1113,23 +1113,23 @@ Like progress, what `blocked_by_ids` means for an item is derived at every read 
   entry of a store not on this machine are **never satisfied** (unknown is not done).
 - **`blocks`**: the inverse, the items whose `blocked_by_ids` names it. **`blocked`**: an open
   item with an unsatisfied entry. Which entries are open is a filter of `blocked_by_ids` by their
-  states (`wim show` says each entry's), never a field of its own.
+  states (`dsm item show` says each entry's), never a field of its own.
 - **`depth`** (an open item's): the longest chain of open items before it; 0 when none (it can
   start, if ready); an unsatisfied entry of another store, or a missing one, counts as one step.
   **`unblocks_count`** (an open item's): how many open items of its store wait on it, directly or through
   others. A closed item has neither. Nothing is weighed by duration: dsm has no estimates.
 - **Another store's entry** is read from that store's clone (2.11's resolution): `<store id>:<id>`,
-  or an id another store alone has; `wim update <id> blocked_by_ids=...` writes it so, and
+  or an id another store alone has; `dsm item update <id> blocked_by_ids=...` writes it so, and
   refuses one that names nothing here or is ambiguous.
-- `wim list` and `wim show --json` have `blocked_by_ids`, `blocks`, `blocked`, `depth`,
-  `unblocks_count`; `wim list --blocked-by <id>` the items it blocks; `wim list --unblocked` is the
+- `dsm item list` and `dsm item show --json` have `blocked_by_ids`, `blocks`, `blocked`, `depth`,
+  `unblocks_count`; `dsm item list --blocked-by <id>` the items it blocks; `dsm item list --unblocked` is the
   ready queue (ready and not blocked, by priority, then unblocks, then the
-  oldest); `wim graph show [<id>|--unit u] [--format mermaid]` the graph as layers
+  oldest); `dsm item graph show [<id>|--unit u] [--format mermaid]` the graph as layers
   (layer 0 can start; a layer's items may run side by side) or a Mermaid flowchart; the ui's List,
   Board (a Blocked column: Ready is what can start), an item's and a unit's pages.
 
 **[lint: cycle]** a loop of `blocked_by_ids` edges among the store's items, whatever their states (error,
-once per loop, on its first item); `wim update` refuses to write one. **[lint: blocked-by]** a `done`
+once per loop, on its first item); `dsm item update` refuses to write one. **[lint: blocked-by]** a `done`
 item whose `blocked_by_ids` holds an entry not satisfied (warning: it was closed before what it waited on).
 **[lint: ref]** an entry of another store: its store not on this machine, or the id in several
 stores, is a warning (it reads as blocked); an id no store has is an error.
@@ -1145,18 +1145,18 @@ id is the stable part, so a title change that renames the slug is a rename the l
 
 - Commit only your paths: `git add -- <new files>` then `git commit --only -m "..." -- <paths>`;
   never `-a`, never a commit of the whole index.
-- An item's state, kind and fields change through wim where it can: `wim update <id>
-  state=<state> [--note]` (`closed_at` and a `## Log` line; typed `wim set` too), `wim update <id>
-  priority|unit_id|blocked_by_ids|name|tags=<value>` (a field by its name; several in one), `wim update <id> kind=plan` (a plan, its
-  sections added; `<unit>#<slug>`: a catalog's row made an item), `wim update <id> verified=true` (the person's
+- An item's state, kind and fields change through wim where it can: `dsm item update <id>
+  state=<state> [--note]` (`closed_at` and a `## Log` line; typed `dsm item set` too), `dsm item update <id>
+  priority|unit_id|blocked_by_ids|name|tags=<value>` (a field by its name; several in one), `dsm item update <id> kind=plan` (a plan, its
+  sections added; `<unit>#<slug>`: a catalog's row made an item), `dsm item update <id> verified=true` (the person's
   review), each one commit of the item (and the units whose list changed) with its trailer.
-- New work, a finding or a bug is a new item: `wim create --kind idea --unit <unit> "<title>"`
+- New work, a finding or a bug is a new item: `dsm item create --kind idea --unit <unit> "<title>"`
   allocates the id. Never append to another agent's item to add work.
 - A shared file (a unit's decisions, ROADMAP) is changed in one small commit, at once.
-- `dsm validate` and `wim validate` before committing docs; `wim render` after adding or
+- `dsm validate` and `dsm validate` before committing docs; `dsm document render` after adding or
   closing items.
 
-## 10. Checks (`dsm validate`, `wim validate`)
+## 10. Checks (`dsm validate`, `dsm validate`)
 
 `dsm validate [dir]` (`dsm validate`, the validate group's default: the current project's
 source, `--store` or `--space`'s). A row per finding, the validate group's: `THING RULE STATUS
@@ -1171,13 +1171,13 @@ the counts and `next:`. Exit 0 with no fail, 1 with one (`--strict`: a warn too)
 (2.13), `unmerged` (the last only when the source is a store dsm finds: it reads the store's
 repos); `info` is a severity a store may give a rule (2.13's vocabulary): an `ok` row;
 in a 2.1 source, `doc-type`, `doc-required`, `frozen`, `superseded` and `untyped`, and `enum`,
-`ref` and `field` over documents too (2.9.5). The work's rules are `wim validate`'s (`wim validate
+`ref` and `field` over documents too (2.9.5). The work's rules are `dsm validate`'s (`dsm validate
 [dir]`, the same rows and exits): each item's and unit's fields, `needs`, `waiting`, `cycle` and
 `blocked-by`, `decisions`, `items-list`, `features`, `tags` and `unmerged`; `dsm validate` checks the
 store's, the rest (its files, front matter, ids, names, links, refs, renames, documents, the
 questions, the register, the glossaries, the settings).
 
-`wim item validate` and `wim unit validate` (`[ref...]`, `--staged`: pre-commit's) check each
+`dsm item validate` and `dsm unit validate` (`[ref...]`, `--staged`: pre-commit's) check each
 record's own rules alone, those no other file is needed for: `frontmatter`, `type`, `id` (its
 pattern, its file's name), `required`, `title`, `enum` (kind, state), `field`. A commit of items or
 units is refused on a fail among them (core's pre-commit); the rest are the store's.
@@ -1234,16 +1234,16 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
   (`type: document`, `kind: <its kind>`; Quire 3, cove anfs-cfjg3), its kinds, fields, lifecycles
   and capabilities read by dsm through core's reflection library (`lib/anfs/quire.sh`), none listed
   in dsm; Quire's document type gains the kinds `log` and `transcript` (the `raw` capability) and
-  `created_at` required on its dated kinds. The commands say kind: `dsm doc list --kind`, `dsm doc
+  `created_at` required on its dated kinds. The commands say kind: `dsm document list --kind`, `dsm document
   create --kind`, `KIND` and `--json`'s `kind` (and a document's `documents` entries' `kind`;
   `dsm show <path>`'s `type` is `document`). `dsm record create` writes a kind's records with
   Quire's type and kind (a unit's `type: document`, `kind: unit`). `dsm migrate --to 3.2` moves a
   3.1 store's documents once (their `type: <kind>` line made `type: document`, `kind: <kind>`,
   nothing else), `format: "3.2"`, one commit; until then a document not moved is read as its kind,
-  a warning (an error at 3.2). A store's units are wim's to move (`wim migrate`).
+  a warning (an error at 3.2). A store's units are wim's to move (`dsm migrate`).
 - **3.1**, 2026-12-31 (garden anfs-ithec): a document of Quire 3's document type (`type: document`,
   `kind: <kind>`) is a document of its kind's type here (2.9.2's `type`): listed, shown, checked and
-  written (`dsm doc create --type <kind> --from`) as one. vrm writes a release's record so
+  written (`dsm document create --type <kind> --from`) as one. vrm writes a release's record so
   (`kind: release`); `vrm migrate` moves a store's written before (`type: release`), one commit. A
   store with no release record is unchanged.
 
@@ -1257,7 +1257,7 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
   ever, open or closed, never reused (it was the active items' alone, reused once closed); once the
   words are spent, two joined by `-`, then three. The kind's `alias:` declares only its fields (no
   `unless:`, no `latest:`); dsm gives a word to an empty name field alone. A store's names two
-  items had were renamed by hand (`wim update <id> name=`); a store with none is unchanged.
+  items had were renamed by hand (`dsm item update <id> name=`); a store with none is unchanged.
 - **3.1**, 2026-12-30 (scholar anfs-9w5zq, cowboy anfs-stvz8): a report is no document: it is a
   record of rsm's kind `reports` (Quire's report type, `quire show report`), `reports/<id>-<slug>.md`,
   its id the store's (`dsm record create --type reports`), its fields rsm's, flat; the document
@@ -1270,7 +1270,7 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
   `**Blocked by:**` `**Waiting on:**` (4: a wait on something outside the items, in words), and
   its rule `blocked` `waiting`; `[lint: after]` `[lint: blocked-by]`. The derived list of the open
   entries (`--json`'s `blocked_by_ids` before 3.1) is gone: which are open is a filter by their
-  states (7.1). The commands: `wim create --blocked-by`, `wim update <id> blocked_by_ids=`, `wim
+  states (7.1). The commands: `dsm item create --blocked-by`, `dsm item update <id> blocked_by_ids=`, `wim
   list --blocked-by` (was `--after-item`; `--after` stays the page's cursor). `dsm migrate --to
   3.1` moves a format 3 store once, by the name map's 3.1 rows (`format/names3.tsv`): the key, and
   the marker at a line's or a list item's start outside fenced code (the one body change a
@@ -1320,11 +1320,11 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
 - **2.5**, 2026-12-24 (anfs-860hm: dsm keeps the store, other tools use its commands): an item's
   `report:` is read as one of its `aka` (`dsm show r-...`, `dsm list --aka`); a new report's item
   has its id in `aka` only. The documents rsm, vrm and cxm write (`report`, `release`, `context`)
-  are written through `dsm doc create --type <t> --from -`, their front matter theirs as before;
+  are written through `dsm document create --type <t> --from -`, their front matter theirs as before;
   anfs bug's item through `dsm create --body - --aka <id> --commit`, its close and notes through
   `dsm update` and `dsm log create`. Nothing in a store changes.
 - **2.5**, 2026-12-23 (anfs-ix0ql): glossaries (2.13): the builders' `GLOSSARY.md` (type
-  `glossary`, `dsm doc create --type glossary`), the consumers' in a repository of the tree
+  `glossary`, `dsm document create --type glossary`), the consumers' in a repository of the tree
   (`glossary.consumers`), `[lint: glossary]`, `[lint: vocabulary]` (`glossary.vocabulary`; the
   `info` severity, `dsm lint --info`). Additive: a store without a glossary is unchanged.
 - **2.5**, 2026-12-23 (anfs/cxm, anfs-rcld0): a space's context (type `context`, `context/`) is a

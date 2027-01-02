@@ -46,7 +46,7 @@ skill, look for what exists:
    images, machines, stacks, skills, routines, blueprints of every source.
 2. The kind's own tool: `ppm list --all`, `pcm ls`, `pmm image list`, `pim list` (the blueprint
    library: DNS, a site, a tailnet, Google Workspace...), `psm ls --all`.
-3. Whether it was planned or decided: `dsm search <words>` and `wim list --up` (the stores of
+3. Whether it was planned or decided: `dsm search <words>` and `dsm item list --up` (the stores of
    this space and those above it).
 
 Then, in this order: **use it**; else **extend it in its source** (a layer, an image's `from:`,
@@ -58,8 +58,8 @@ organisation's tool should do is that conversation, not code.
 
 | Need | Tool | Skill |
 | --- | --- | --- |
-| A space you have not seen | dsm, wim | orient |
-| Work items, plans, units, what is open | wim | wim |
+| A space you have not seen | dsm | orient |
+| Work items, plans, units, what is open | dsm | dsm |
 | Findings, documents, questions for the person, notices | dsm | dsm |
 | A space's context: CONTEXT.md, its facts and summary | dsm context | context-keeper |
 | A space's `space.yml`, its blocks, a new space | wsm | wsm-spaces |

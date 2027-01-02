@@ -162,7 +162,7 @@ never writing. Without them each is a `skip` row.
   `--alias`. A verb that is not there: first one that means the same; else add it to the file, in
   core, with its meaning, before a command uses it. A package with kinds sets `CLI_NOUN` (its first
   kind's noun) before the declarations and declares that noun in full (`cli_cmd "item list"`,
-  typed `wim list`, the method `wim.item.list`). `anfs tool validate`'s `grammar` row.
+  typed `dsm item list`, the method `dsm.item.list`). `anfs tool validate`'s `grammar` row.
 - MUST set `CLI_DESCRIPTION` and `CLI_COMMON` (3-6 common commands for the bare overview).
 - MUST put a concept longer than `--help`'s 80 lines in a help topic (`cli_topic`, `topic_<name>`),
   never in `cli_help_epilogue`, which is a line pointing there.
