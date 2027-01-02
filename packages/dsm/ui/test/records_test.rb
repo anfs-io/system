@@ -5,7 +5,7 @@
 # from dsm schema show, their ui: hints schema.yml's), no plugin of its own; a plugin's
 # record_view and record_list (the ui's Plugin DSL, test/fixtures/plugins/claim) drawn in their
 # place only where the store has the schema. The store's rows are the store engine's as the
-# models read them (dsm.record.list of a view, dsm.doc.list of the documents' front matter).
+# models read them (dsm.record.list of a view, dsm.document.list of the documents' front matter).
 require "plugin_helper"
 
 class DsmRecordsBase < PluginTest
@@ -43,7 +43,7 @@ class DsmRecordsBase < PluginTest
     reads = { "dsm.store.list" => -> { fixture("store-list.json") },
               DsmUi::WSM_REPOS.first => -> { fixture("wsm-repo-list.json") }, DsmUi::WSM_SPACES.first => -> { [] },
               "dsm.store.show" => -> { fixture("store-show.json") }, "dsm.record.list" => -> { records(params) },
-              "dsm.doc.list" => -> { docs(params) }, "dsm.record.show" => -> { show(params["ref"]) } }
+              "dsm.document.list" => -> { docs(params) }, "dsm.record.show" => -> { show(params["ref"]) } }
     reads.fetch(method) { -> { { "exit" => 1, "error" => "no fixture for #{method} #{params}" } } }.call
   end
 
@@ -186,13 +186,13 @@ class DsmRecordsHintsTest < DsmRecordsBase
     assert_has sidebar, 'name="status" value="accepted"'
   end
 
-  # 5vye2sapoc: the models read the store's documents (dsm.doc.list, 5 s on a store of 1600
+  # 5vye2sapoc: the models read the store's documents (dsm.document.list, 5 s on a store of 1600
   # files) afresh on every page, past the ui's cache; now only what anfsd keeps by the store's
   # version is asked again (KEPT_BY_VERSION), as on every other page
   test "a kind's list again: the store's documents and schemas are the ui's cache's, not read again" do
     get "/admin/records/adr"
     assert_predicate last_response, :ok?
-    assert_has reads.map(&:first), "dsm.doc.list"
+    assert_has reads.map(&:first), "dsm.document.list"
 
     reads.clear
     get "/admin/records/adr"

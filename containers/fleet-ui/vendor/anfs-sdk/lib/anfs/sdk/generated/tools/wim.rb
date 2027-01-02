@@ -930,7 +930,7 @@ module Anfs
           # <unit>#<slug>: a feature catalog's row becomes the item (a plan unless --kind
           # says): the feature its title, What its Spec, the row's priority, area and
           # Deferred; the row's Item cell then names it (one commit, the catalog's too).
-          # Its research: dsm doc create --attach <id>.
+          # Its research: dsm document create --attach <id>.
           #
           # Method wim.item.create (wim create; aliases: new). Grant: write. Package: anfs/wim.
           # Experimental: it may change or go in any release.

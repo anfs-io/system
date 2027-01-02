@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module Views
-  # A space's reports (the documents of kind report: dsm doc list --kind report; one: its row, its
+  # A space's reports (the documents of kind report: dsm document list --kind report; one: its row, its
   # text, dsm record show, and its items, dsm record list): the list newest first, filtered by
   # definition and window, a row read in the peek; a report whole, its figures as tiles and
   # charts, its text, its items (done, dropped, added: each its page and peek), its findings and
@@ -226,7 +226,7 @@ module Views
 
       def missing
         render Views::Empty.new(title: "No report #{@id}",
-                                description: "dsm doc list --kind report says which there are.") do
+                                description: "dsm document list --kind report says which there are.") do
           a(href: paths.reports_path) { "The reports" }
         end
       end

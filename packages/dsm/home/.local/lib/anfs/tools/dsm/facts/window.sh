@@ -114,17 +114,17 @@ _fa_use() {
   FA_DIR=$(cd -P -- "$d" && pwd -P)
 }
 
-# The documents of store directory <dir> (dsm doc list --all --front-matter --json) into
+# The documents of store directory <dir> (dsm document list --all --front-matter --json) into
 # FA_DOCS[<dir>] ([] when dsm reads none), once a process each
 declare -gA FA_DOCS=()
 _fa_docs() {
   local dir="$1"
   [[ -z "${FA_DOCS[$dir]:-}" ]] || return 0
-  FA_DOCS[$dir]=$(dsm doc list --all --front-matter --json "$dir" </dev/null 2>/dev/null) || FA_DOCS[$dir]='[]'
+  FA_DOCS[$dir]=$(dsm document list --all --front-matter --json "$dir" </dev/null 2>/dev/null) || FA_DOCS[$dir]='[]'
   [[ -n "${FA_DOCS[$dir]}" ]] || FA_DOCS[$dir]='[]'
 }
 
-# The reports of store directory <dir>: its documents of kind report (anfs/report's: dsm doc list
+# The reports of store directory <dir>: its documents of kind report (anfs/report's: dsm document list
 # --kind report --front-matter --json; a report is a document, in the store's records/ with every
 # record, never a record kind of its own), each {id (its front matter's, else its file name's),
 # path (the store's), url, fields (its front matter whole)}, into FA_RECORDS[<dir>] ([] when dsm
@@ -133,7 +133,7 @@ declare -gA FA_RECORDS=()
 _fa_records() {
   local dir="$1"
   [[ -z "${FA_RECORDS[$dir]:-}" ]] || return 0
-  FA_RECORDS[$dir]=$(dsm doc list "$dir" --kind report --front-matter --json </dev/null 2>/dev/null |
+  FA_RECORDS[$dir]=$(dsm document list "$dir" --kind report --front-matter --json </dev/null 2>/dev/null |
     jq -c 'map({id:(.fields.id // (.path | sub("^.*/"; "") | sub("-.*$"; "") | sub("\\.md$"; ""))),
       path, url:(.url // ""), fields:(.fields // {})})' 2>/dev/null) || FA_RECORDS[$dir]='[]'
   [[ -n "${FA_RECORDS[$dir]}" ]] || FA_RECORDS[$dir]='[]'
@@ -157,7 +157,7 @@ _fa_written() {
 _fa_release() {
   local name="${1%% *}" version="${1#* }" rows rec
   [[ "$1" == *" "* && -n "$name" && -n "$version" ]] || cli_usage_err "--release '<name> <version>' (vrm release list)"
-  rows=$(cd -- "$FA_DIR" && dsm doc list --kind release --front-matter --json </dev/null 2>/dev/null) || rows='[]'
+  rows=$(cd -- "$FA_DIR" && dsm document list --kind release --front-matter --json </dev/null 2>/dev/null) || rows='[]'
   rec=$(jq -c --arg n "$name" --arg v "$version" 'map(.fields // {}) |
     map(select((.release // "") == $n and ((.version // "") | tostring) == $v)) | first // empty' <<< "${rows:-[]}" 2>/dev/null) || rec=""
   [[ -n "$rec" ]] || anfs_fail_next 1 "vrm release list" "$name $version: no release record in the store"

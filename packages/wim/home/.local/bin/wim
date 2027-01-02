@@ -243,7 +243,7 @@ the store's quire.yml validates is refused (1, naming the field). --from
 <unit>#<slug>: a feature catalog's row becomes the item (a plan unless --kind
 says): the feature its title, What its Spec, the row's priority, area and
 Deferred; the row's Item cell then names it (one commit, the catalog's too).
-Its research: dsm doc create --attach <id>." \
+Its research: dsm document create --attach <id>." \
   --opt "--kind kind: plan, bug, idea (the default), task or epic" \
   --opt "--from row: A feature catalog's row, <unit>#<slug>, made the item" \
   --opt "--unit unit: The unit it belongs to" \

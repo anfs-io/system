@@ -483,7 +483,7 @@ module Anfs
 
         # dsm doc: 3 methods
         class Doc < ::Anfs::SDK::Tool
-          # The result of dsm.doc.list: a row with the fields attached_kind (String, nil), attached_to (String,
+          # The result of dsm.document.list: a row with the fields attached_kind (String, nil), attached_to (String,
           # nil), created_at (String, nil), date (String, nil), decision_ids (Array<String>), description
           # (String, nil), fields (Hash, nil), file (String, nil), frozen (Boolean, nil), generated (String,
           # nil), item_ids (Array<String>), justifies (Array<String>), kind (String, nil), linked_from
@@ -518,7 +518,7 @@ module Anfs
             verified: nil
           )
 
-          # The result of dsm.doc.validate: a row with the fields detail (String, nil), field (String, nil),
+          # The result of dsm.document.validate: a row with the fields detail (String, nil), field (String, nil),
           # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
           # nil), thing (String, nil), tool (String, nil).
           ValidateResult = ::Anfs::SDK::Result.define(
@@ -548,7 +548,7 @@ module Anfs
           # only), frozen (an accepted ADR), file and url (its page in the anfs ui);
           # --front-matter: fields, each one's front matter whole (a tool's own keys).
           #
-          # Method dsm.doc.list (dsm doc list; aliases: ls). Grant: read. Package: anfs/dsm.
+          # Method dsm.document.list (dsm document list; aliases: ls). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Logs and transcripts too
@@ -682,7 +682,7 @@ module Anfs
               "offset" => offset,
               "dir" => dir
             }
-            _call("dsm.doc.list", params, &)
+            _call("dsm.document.list", params, &)
           end
 
           # A new document at its kind's home, its front matter written
@@ -697,7 +697,7 @@ module Anfs
           # (--json: exists too; 73 as the write). --attach <kind> <id> [description]:
           # the record's attachment beside it (-n, --from, --replace, --commit as above).
           #
-          # Method dsm.doc.create (dsm doc create; aliases: new). Grant: write. Package: anfs/dsm.
+          # Method dsm.document.create (dsm document create; aliases: new). Grant: write. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param kind [String, Numeric] adr standard guide glossary note, the project's (kind)
@@ -760,7 +760,7 @@ module Anfs
               "yes" => yes,
               "title" => title
             }
-            _call("dsm.doc.create", params, &)
+            _call("dsm.document.create", params, &)
           end
 
           # Its docs against their rules: those named, or every one
@@ -770,7 +770,7 @@ module Anfs
           # runner's); --at: as a commit holds them (for the release gate). Static:
           # no network, secrets or running services.
           #
-          # Method dsm.doc.validate (dsm doc validate). Grant: read. Package: anfs/dsm.
+          # Method dsm.document.validate (dsm document validate). Grant: read. Package: anfs/dsm.
           # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] Every row, the ok ones too
@@ -848,7 +848,7 @@ module Anfs
               "offset" => offset,
               "doc" => doc
             }
-            _call("dsm.doc.validate", params, &)
+            _call("dsm.document.validate", params, &)
           end
         end
 

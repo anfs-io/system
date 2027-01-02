@@ -549,7 +549,7 @@ _ar_step() {
           fi
           if (( rc )); then status=failed why="the skill command exited $rc"; [[ ! -s "$err" ]] || why+=": $(tail -n 1 "$err")"
           else
-            # its result: the last line, a JSON object naming the record it wrote (dsm doc create
+            # its result: the last line, a JSON object naming the record it wrote (dsm document create
             # --json's {"result": {path, ...}}, or {id, path}); its id the record's front matter's,
             # else its file name's (<id>-<slug>.md)
             local last rp rid f

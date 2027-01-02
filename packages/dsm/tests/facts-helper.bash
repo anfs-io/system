@@ -5,7 +5,7 @@
 # stubs (anfs source ls, wsm repo list, wsm ls). Then what the facts ask besides dsm: wim and
 # quire (the items and units at a commit: wim list --at, wim stats show, until they are dsm's),
 # ppm and stm (the version bumps: their git history list), this checkout's, linked into the
-# HOME as ppm links them. The reports are documents of kind report (dsm doc list --kind report):
+# HOME as ppm links them. The reports are documents of kind report (dsm document list --kind report):
 # no kind of the register's. The usual fixture: acme, a space with its store and a code repo.
 
 # dsm's own package (this file's), whoever's tests load it (vrm's do: the gate's facts)

@@ -69,7 +69,7 @@ nothing was done, write no report and say so.
 
 4. Check it: `anfs report check draft.md --facts facts.json --checks trace`. Each finding
    is a line to fix in `body.md`; put the draft together again and check until it passes.
-5. Write it: `dsm doc create --kind report --from draft.md --json` (`--commit` only when the
+5. Write it: `dsm document create --kind report --from draft.md --json` (`--commit` only when the
    routine or the person says so). Print its JSON result as your last line: the routine records
    the report's id and path from it.
 

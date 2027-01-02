@@ -25,7 +25,7 @@
 #
 # A step's words may name ${inputs.<name>}, ${space}, ${routine}, ${run}, and of an earlier step
 # ${steps.<id>.output} (the file of its output), ${steps.<id>.id} and ${steps.<id>.path} (what a
-# skill step wrote: its output's last line, dsm doc create --json's {"result": {"path": ...}}, the
+# skill step wrote: its output's last line, dsm document create --json's {"result": {"path": ...}}, the
 # id its front matter's or its file name's). A space runs it by naming it in its space.yml
 # agm.routines (agm's section schema), with what it changes there.
 #

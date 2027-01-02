@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "anfs/report",
   "title": "Report",
-  "description": "A report of a space: its window, the items and commits it reconciled (dsm fact list), and its findings; its narrative a report skill's. Written through dsm alone (dsm doc create --kind report).",
+  "description": "A report of a space: its window, the items and commits it reconciled (dsm fact list), and its findings; its narrative a report skill's. Written through dsm alone (dsm document create --kind report).",
   "type": "object",
   "x-anfs-summary": {
     "report": [

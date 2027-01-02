@@ -528,7 +528,7 @@ _fa_space_facts() {
   _fa_units "$head" > "$tmp/units.json" & pids+=($!)
   if [[ "$base" != "$head" ]]; then _fa_units "$base" > "$tmp/was.json" & pids+=($!); fi
   if [[ -z "${FA_DOCS[$FA_DIR]:-}" ]]; then
-    { dsm doc list --all --front-matter --json "$FA_DIR" </dev/null 2>/dev/null > "$tmp/docs-all.json" || echo '[]' > "$tmp/docs-all.json"; } & pids+=($!)
+    { dsm document list --all --front-matter --json "$FA_DIR" </dev/null 2>/dev/null > "$tmp/docs-all.json" || echo '[]' > "$tmp/docs-all.json"; } & pids+=($!)
   fi
   { (cd "$FA_DIR" && dsm question list --json </dev/null 2>/dev/null) > "$tmp/questions.json" || echo '[]' > "$tmp/questions.json"; } & pids+=($!)
   _fa_stats "$start" "$end" > "$tmp/stats.json" & pids+=($!)

@@ -33,7 +33,7 @@ skill is installed there):
 | `release-notes` | the people who use what the space ships | `anfs/release-notes`, manual, given a release |
 
 Load the skill before writing its report: it says the sections and the steps (the facts, the
-draft, the check, `dsm doc create --kind report`). An opinionated report (a team's, a
+draft, the check, `dsm document create --kind report`). An opinionated report (a team's, a
 product's) is a skill of its own in the source the person names, never in core: copy the shape
 of one of the four (`psm show anfs/digest` gives its path), its `skill.yml` with `schemas:
 [anfs/report]`, and a routine beside it when it runs on a schedule (`agm routine validate`).
@@ -90,7 +90,7 @@ finding, exit 1 with one; fix the narrative and check again until it passes. The
 
 ## Reading reports
 
-- `dsm doc list --kind report`, `dsm show <id>` (any record: `--text` its file, `--url` its link
+- `dsm document list --kind report`, `dsm show <id>` (any record: `--text` its file, `--url` its link
   for the person), `dsm search <words>`.
 - Its fields are flat (`dsm schema show anfs/report`): the window (`window_from_at`,
   `window_to_at`, their commits), the items (`done_item_ids`, `dropped_item_ids`,
@@ -101,5 +101,5 @@ finding, exit 1 with one; fix the narrative and check again until it passes. The
   names it.
 
 Never edit a report's file: it is a snapshot. A wrong one is written again over the same window
-(`dsm fact list --since ... --until ...`, the skill's steps, `dsm doc create --kind report
+(`dsm fact list --since ... --until ...`, the skill's steps, `dsm document create --kind report
 --replace`), when the person asks.

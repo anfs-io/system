@@ -40,7 +40,7 @@ module ConsoleFake
     @fake ||= Anfs::SDK::Transport::Fake.new do |method, params|
       next records(params) if method == "dsm.record.list"
       next ModelSchemas.answer(method, params) if ModelSchemas.handles?(method)
-      next [] if method == "dsm.doc.list" # the store's documents: none here
+      next [] if method == "dsm.document.list" # the store's documents: none here
       if method == "x.thing.poke"
         next Anfs::SDK::Transport::Fake.error("refused: a write under the read grant", code: Anfs::REFUSED)
       end

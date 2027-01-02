@@ -299,9 +299,9 @@ Anfs::Plugin.define("docs", label: "Docs store") do
   end
 
   # A space's reports (beret, 1z8u88k7lm: the documents of kind report, the schema anfs/report's):
-  # the store's reports newest first (dsm doc list --kind report --front-matter, one read), one
+  # the store's reports newest first (dsm document list --kind report --front-matter, one read), one
   # report whole (its row of that read, its text, dsm record show, and its items, dsm record list
-  # --type items). Read only: a report skill writes a report once (dsm doc create). Admin's is no
+  # --type items). Read only: a report skill writes a report once (dsm document create). Admin's is no
   # space's, so none; a segment that is no id by the store's rules, no page
   branch "reports" do |r|
     _projects, _failed, project = DsmUi.context(plugin, r, self)

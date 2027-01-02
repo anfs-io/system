@@ -43,7 +43,7 @@ recpath() { local f; for f in "$HOME/spaces/acme/docs/records/"*-"$1"; do [ -e "
   [[ "$(yq --front-matter=extract -r .digest "$rec")" == sha256:* ]]
   [ "$(yq --front-matter=extract -o=json -I=0 .definition "$rec")" = '{"since":"14d","repos":"all","events":[]}' ]
   # dsm reads it as a document of its kind, and its store stays valid
-  [ "$(cd "$HOME/spaces/acme/docs" && dsm doc list --kind context --json | jq -r '.[].path')" = "${rec#"$HOME/spaces/acme/docs/"}" ]
+  [ "$(cd "$HOME/spaces/acme/docs" && dsm document list --kind context --json | jq -r '.[].path')" = "${rec#"$HOME/spaces/acme/docs/"}" ]
   (cd "$HOME/spaces/acme/docs" && dsm validate >/dev/null)
   [ "$(git -C "$HOME/spaces/acme/docs" log -1 --format=%s)" = "context: acme, 2026-12-15T06:00:00+08:00" ]
   [ -z "$(git -C "$HOME/spaces/acme/docs" status --porcelain)" ]

@@ -9,13 +9,13 @@
 #                its repos; its space.yml (followed to the source it is linked from)
 #   the facts    dsm fact list --json with no --entry (what a space did in the window: commits,
 #                items done and added, decisions, events, the items at its end and what waits on
-#                the person); dsm doc list --kind report (the latest report of
+#                the person); dsm document list --kind report (the latest report of
 #                each entry: anfs/report's documents); the repos' files at HEAD (languages, manifests, the detectors' topics,
 #                context/detectors.yml)
 #   the record   records/<id>-<YYYY-MM-DD>tHHMM-<space>.md, a document of the kind the schema
 #                anfs/context says dsm generates (context), its fields that kind's, read by
 #                reflection (schema/reflect.sh), never a list of this file's; checked by the
-#                schema's rules before dsm doc create writes it; the facts and their digest in
+#                schema's rules before dsm document create writes it; the facts and their digest in
 #                the front matter, the rendering below; written only when the digest changed
 #   CONTEXT.md   the latest record's rendering, cut to --max-lines, written only when it differs
 #
@@ -165,7 +165,7 @@ _cx_record_check() {
 # --- The records ----------------------------------------------------------------------------------
 
 # The records of CX_SPACE in its store, oldest first, one path (relative to the store) a line:
-# the store's documents of the kind (dsm doc list --kind <kind>), this space's by name
+# the store's documents of the kind (dsm document list --kind <kind>), this space's by name
 _cx_records() {
   local f b re
   _cx_schema
@@ -176,7 +176,7 @@ _cx_records() {
     b="${f##*/}"
     [[ "$b" =~ $re ]] || continue
     printf '%s\t%s\n' "${BASH_REMATCH[2],,}" "${f#"$CX_STORE_DIR"/}"
-  done < <(cd "$CX_STORE_DIR" 2>/dev/null && dsm doc list --kind "$CX_KIND" --json 2>/dev/null </dev/null |
+  done < <(cd "$CX_STORE_DIR" 2>/dev/null && dsm document list --kind "$CX_KIND" --json 2>/dev/null </dev/null |
     jq -r '.[] | .file // .path // empty' 2>/dev/null) | LC_ALL=C sort | cut -f2
 }
 
@@ -280,7 +280,7 @@ _cx_facts() {
   fi
   # the reports (the store's documents of kind report, anfs/report's), their front matter each with
   # its id, the latest of each entry
-  { dsm doc list "$CX_STORE_DIR" --kind report --front-matter --json </dev/null 2>/dev/null |
+  { dsm document list "$CX_STORE_DIR" --kind report --front-matter --json </dev/null 2>/dev/null |
       jq -c 'map((.fields // {}) + {id:(.fields.id // (.path | sub("^.*/"; "") | sub("-.*$"; "")))})' > "$tmp/reports.json"; } 2>/dev/null ||
     echo '[]' > "$tmp/reports.json"
   jq -e 'type == "array"' "$tmp/reports.json" >/dev/null 2>&1 || echo '[]' > "$tmp/reports.json"
@@ -433,16 +433,16 @@ _cx_context_md() {
 # --- Writing --------------------------------------------------------------------------------------
 
 # Write a record, <name> its file at its kind's home, from <doc> (front matter and body),
-# committed with <message> (dsm doc create --kind <kind> --from -: a record a commit, as dsm's
+# committed with <message> (dsm document create --kind <kind> --from -: a record a commit, as dsm's
 # writes are). Its path (relative to the store) into REPLY; a warning when the commit is refused
 # (the file left as written), 1 when dsm wrote nothing
 _cx_store_write() {
   local name="$1" doc="$2" msg="$3" out rc=0 f
-  out=$(cd "$CX_STORE_DIR" && ANFS_ACTOR=process:dsm dsm doc create --kind "$CX_KIND" --name "$name" --replace \
+  out=$(cd "$CX_STORE_DIR" && ANFS_ACTOR=process:dsm dsm document create --kind "$CX_KIND" --name "$name" --replace \
     --from - --commit -m "$msg" --json <<< "$doc" 2>&1) || rc=$?
   f=$(jq -r '.result.path // empty' <<< "${out##*$'\n'}" 2>/dev/null) || f=""
   if [[ -z "$f" ]]; then
-    f=$(cd "$CX_STORE_DIR" && dsm doc list --kind "$CX_KIND" --json 2>/dev/null </dev/null | jq -r --arg n "$name" '.[] | (.file // .path // empty) | select(endswith("/" + $n) or endswith("-" + $n))' 2>/dev/null | head -n 1) || f=""
+    f=$(cd "$CX_STORE_DIR" && dsm document list --kind "$CX_KIND" --json 2>/dev/null </dev/null | jq -r --arg n "$name" '.[] | (.file // .path // empty) | select(endswith("/" + $n) or endswith("-" + $n))' 2>/dev/null | head -n 1) || f=""
     [[ -n "$f" ]] || { anfs_warn "$name: not written (${out##*$'\n'})"; return 1; }
   fi
   REPLY="${f#"$CX_STORE_DIR"/}"

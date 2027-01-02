@@ -184,7 +184,7 @@ The store engine's view read (dsmd's) keeps Quire's state names until rocket (an
 
 A report is what a space did in a window, accounted from its records and its repos: a document of
 kind report (`type: document, kind: report`), written once through dsm (the kind's `generated`
-capability: `dsm fact list`'s draft, a report skill's narrative, `dsm doc create --kind report`)
+capability: `dsm fact list`'s draft, a report skill's narrative, `dsm document create --kind report`)
 for a **report definition** (a report skill, `<source>/<name>`) and its entry (the routine it
 continues), a snapshot (FORMAT.md 2.9.1's class): no lifecycle. The keys
 follow the naming standard (acorn, anfs-gzh5w; cowboy, anfs-stvz8): no nested map of our own.
@@ -326,7 +326,7 @@ The document's:
 - `part` (`of:`): a part of a record of that kind (a unit's feature, a row of its catalog; its
   decision, its `D<n>`), its id `<that record's id>#<its own>`, written through that record.
 - `raw`: kept as it was written (an item's log file, a transcript): no front matter asked, never
-  checked, listed only when asked for (`dsm doc list --all`).
+  checked, listed only when asked for (`dsm document list --all`).
 
 `quire show <type> --json` gives them as `capabilities`.
 

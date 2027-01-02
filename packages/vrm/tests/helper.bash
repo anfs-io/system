@@ -19,13 +19,13 @@ load "${BATS_TEST_DIRNAME}/../../dsm/tests/facts-helper.bash"
 
 # The release notes' report whose window ends at <HH:MM> of 15 Dec 2026 (+08), its path; none: ""
 notes_at() {
-  (cd "$HOME/spaces/acme/docs" && dsm doc list --kind report --front-matter --json 2>/dev/null) |
+  (cd "$HOME/spaces/acme/docs" && dsm document list --kind report --front-matter --json 2>/dev/null) |
     jq -r --arg e "2026-12-15T$1:00+08:00" 'map(select(.fields.window_to_at == $e)) | last | .file // empty'
 }
 
 # The release notes of the release under way, as the person writes them before the gate (the
 # release-notes skill): dsm fact list of the cut's window and the parts' repos, the draft (its
-# report front matter, heading, a body, the appendix), dsm doc create --kind report, committed
+# report front matter, heading, a body, the appendix), dsm document create --kind report, committed
 notes_write() {
   local st="$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json" d="$BATS_TEST_TMPDIR/notes"
   mkdir -p "$d"
@@ -35,7 +35,7 @@ notes_write() {
       --repos "$HOME/spaces/acme/events,$HOME/spaces/acme/runtime,$HOME/mine" --json > "$d/facts.json") || return 1
   { echo ---; jq '.report' "$d/facts.json" | yq -p json -o yaml -P; echo ---; echo
     jq -r '.heading' "$d/facts.json"; echo; printf '## New\n\n- The API (acme-d0n1).\n\n'; jq -r '.appendix' "$d/facts.json"; } > "$d/draft.md"
-  (cd "$HOME/spaces/acme/docs" && dsm doc create --kind report --from "$d/draft.md" --commit --json >/dev/null)
+  (cd "$HOME/spaces/acme/docs" && dsm document create --kind report --from "$d/draft.md" --commit --json >/dev/null)
 }
 
 vrm_setup() {

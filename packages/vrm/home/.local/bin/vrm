@@ -738,10 +738,10 @@ cmd_gate() {
     # The notes: the store's report of the notes' entry whose window ends at the cut, written by
     # the person or a routine (the release-notes skill); the gate writes none. The reports as dsm
     # fact list reads them (the store's documents of kind report: their front matter whole)
-    _vr_call --in "$VS_DIR" "gate: the notes" -- dsm doc list --kind report --front-matter --json </dev/null
+    _vr_call --in "$VS_DIR" "gate: the notes" -- dsm document list --kind report --front-matter --json </dev/null
     notes=$(jq -r --arg e "$until" --arg n "$VR_NOTES_REPORT" \
       'map(select(.fields.window_to_at == $e and ((.fields.entry // "") == $n or ((.fields.report_definition // "") | sub("^.*/"; "")) == $n))) | last | .path // ""' <<< "$REPLY") ||
-      anfs_fail 1 "gate: the notes: dsm doc list --kind report --json gave no JSON list"
+      anfs_fail 1 "gate: the notes: dsm document list --kind report --json gave no JSON list"
     [[ -z "$notes" ]] || notes="${notes#"$VS_DIR"/}"
     if [[ -n "$notes" ]]; then
       anfs_finding "$VR_NAME $VR_VERSION" notes ok "$notes" file="$VS_DIR/$notes"

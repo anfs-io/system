@@ -23,14 +23,14 @@ module Anfs
       # How a class's rows are read (Catalog#reads): a tool's view (view: dsm.record.list {view}:
       # its rows, every field of a record beside what the tool derives), the records dsm keeps of a
       # register type (register: dsm.record.list {type}: each row's fields), or the store's
-      # documents (docs: dsm.doc.list {front_matter}, kinds: those kinds alone). type and kind:
+      # documents (docs: dsm.document.list {front_matter}, kinds: those kinds alone). type and kind:
       # the record's type and kind when a view's rows do not say (wim.units': document, unit)
       Read = Data.define(:view, :register, :docs, :kinds, :type, :kind) do
         def initialize(view: nil, register: nil, docs: false, kinds: nil, type: nil, kind: nil) # rubocop:disable Metrics/ParameterLists
           super
         end
 
-        def method = docs ? "dsm.doc.list" : "dsm.record.list"
+        def method = docs ? "dsm.document.list" : "dsm.record.list"
       end
 
       # The tools' views a schema's rows are read through when the view is there (dsm view list),

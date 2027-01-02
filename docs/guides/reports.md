@@ -74,7 +74,7 @@ Each report's window starts where the last one ended: no gap, no overlap.
 ## 4. Read them
 
 ```sh
-dsm doc list --kind report      # the reports written
+dsm document list --kind report      # the reports written
 dsm show <id>                   # one of them (--url: its page in the ui)
 ```
 

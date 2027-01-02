@@ -2,7 +2,7 @@
 
 # The Reports pages (beret, 1z8u88k7lm: a report is a document of kind report, the schema
 # anfs/report's; its pages dsm's plugin's, at the URLs they had): a space's reports and one report
-# whole, read through dsm alone: dsm doc list --kind report --front-matter (the list, one call),
+# whole, read through dsm alone: dsm document list --kind report --front-matter (the list, one call),
 # dsm record show (a report's text) and dsm record list --type items --where id=... (its items'
 # titles and states), the store the space reads from dsm store list. The fixtures are dsm's --json
 # as it writes it, recorded 2027-01-02 from a copy of anfs/technical/docs ($HOME as /home/me; the
@@ -17,7 +17,7 @@ require "plugin_helper"
 class DsmReportsBase < PluginTest
   REPO = "anfs/technical/docs"
   HOME = "/home/me/.local/share/anfs/organizations/anfs/spaces/technical"
-  LIST = ["dsm.doc.list", { "kind" => "report", "front_matter" => true, "store" => REPO }].freeze
+  LIST = ["dsm.document.list", { "kind" => "report", "front_matter" => true, "store" => REPO }].freeze
 
   def dir = (@dir ||= File.expand_path("..", __dir__))
 
@@ -119,7 +119,7 @@ class DsmReportsListTest < DsmReportsBase
     assert_equal %w[anfs-86cxh anfs-ekk2k], rows
   end
 
-  test "reads the list in one call: dsm doc list of kind report, no tool's view" do
+  test "reads the list in one call: dsm document list of kind report, no tool's view" do
     get "/anfs/technical/reports"
 
     assert_equal [LIST], dsm_reads
@@ -130,7 +130,7 @@ class DsmReportsListTest < DsmReportsBase
 
     assert_predicate last_response, :ok?
     assert_has body, "No reports here", "anfs/lone reads no document store"
-    refute(reads.any? { it.first == "dsm.doc.list" })
+    refute(reads.any? { it.first == "dsm.document.list" })
     get "/admin/reports"
 
     assert_has body, "Reports are a space&#39;s"

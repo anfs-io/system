@@ -221,7 +221,7 @@ facts() { dsm fact list --entry weekly-summary --json --since "2026-12-15 00:00 
   [ "$status" -eq 64 ]
 }
 
-@test "a report by hand, as the skills write one: the facts, the draft, anfs report check, dsm doc create --kind report; the next window starts at its end" {
+@test "a report by hand, as the skills write one: the facts, the draft, anfs report check, dsm document create --kind report; the next window starts at its end" {
   run --separate-stderr dsm fact list --entry weekly --definition anfs/weekly-summary --title "Weekly summary" --appendix counts --json --since "2026-12-15 00:00 +08"
   [ "$status" -eq 0 ]
   printf '%s\n' "$output" > "$BATS_TEST_TMPDIR/facts.json"
@@ -235,7 +235,7 @@ facts() { dsm fact list --entry weekly-summary --json --since "2026-12-15 00:00 
   # the store names the skill's schema, as psm's install adds it (psm __schemas: dsm schema add)
   dsm migrate --to 5 --commit >/dev/null 2>&1
   dsm schema add acme anfs/report >/dev/null
-  run --separate-stderr dsm doc create --kind report --from "$D" --json
+  run --separate-stderr dsm document create --kind report --from "$D" --json
   [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
   local path
   path=$(jq -r '.result.path' <<< "${output##*$'\n'}")

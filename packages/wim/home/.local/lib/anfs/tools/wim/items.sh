@@ -416,7 +416,7 @@ _wim_list_kind() {
     _wim_quire_document
     if anfs_quire_kind_type "$v" $WM_TYPES && [[ "$REPLY" == document ]]; then
       anfs_quire_capable document index "$v" || anfs_quire_capable document part "$v" ||
-        cli_usage_err "--kind $v: a document of dsm's (dsm doc list --kind $v); wim's: ${WM_DOC_KINDS// /, }"
+        cli_usage_err "--kind $v: a document of dsm's (dsm document list --kind $v); wim's: ${WM_DOC_KINDS// /, }"
       [[ -z "$t" || "$t" == "$v" ]] || cli_usage_err "--kind: one kind of the document at a time (${WM_DOC_KINDS// /, }), or the items'"
       t="$v"
     else
@@ -1009,8 +1009,8 @@ _wim_show_commits() {
 
 # A unit's documents, as dsm had them for a unit (into <json>'s documents, REPLY): those of the
 # unit (its unit_id:, attached to it, naming it) then its items' (each one's attachments and the
-# documents naming it, or its name), each once, in dsm doc list's order; none kept as written (a
-# log, a transcript: dsm doc list leaves them out)
+# documents naming it, or its name), each once, in dsm document list's order; none kept as written (a
+# log, a transcript: dsm document list leaves them out)
 _wim_unit_docs() {
   local id="$1" json="$2" docs it
   local -a its=()

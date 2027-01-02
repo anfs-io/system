@@ -274,7 +274,7 @@ installing dsm brings the pages (the ui loads `ui/` at its next start: `anfs ui 
 dsm to `anfs rpc` (`meta: {rpc: true}`): its reads (`list`, `show`, `search`, `doc list`, `question
 list`, `store list`, `notice show` and the like, each read by its verb: core's `lib/anfs/verbs`)
 under either grant, every other command under the write grant only. The plugin reads and writes
-through the ui's Ruby SDK, by typed method (`plugin.read { it.dsm.doc.list(store: repo) }`; an action
+through the ui's Ruby SDK, by typed method (`plugin.read { it.call("dsm.document.list", store: repo) }`; an action
 answers `anfs.dsm.record.answer(...)` or `anfs.dsm.notice.respond(...)`); the Decisions page also
 reads `dsm.item.list` with `kind: decision` (the units' decisions) through anfs rpc, the ADRs alone where wim is not
 installed. Its routes are the Roda conventions' (the anfs space's `standards/roda-apps.md`): the
@@ -318,7 +318,7 @@ or a unit's only when there is one store). A store whose space is in no organisa
 keeps its pages in Admin. Its tests
 (Minitest: `docs_test.rb`, `questions_test.rb`, `register_test.rb`, ...), with the ui's bundle and recorded
 `dsm`/`wsm` JSON (`ui/test/fixtures`), each keyed by the read's method and params
-(`["dsm.doc.list", { "store" => repo }]`): `core/containers/ui/bin/plugin-test packages/dsm/ui` (the sidebar's JS is
+(`["dsm.document.list", { "store" => repo }]`): `core/containers/ui/bin/plugin-test packages/dsm/ui` (the sidebar's JS is
 anfs/ui's, tested there).
 
 

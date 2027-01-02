@@ -69,7 +69,7 @@ module Anfs
       # A method's result as call_raw answers it (never typed), kept in the cache as call_cached
       # keeps a typed one, under its own key (the method, its params, :raw): the models' reads
       # through client.cached (anfs-model's Gateway: a store's documents, its schemas), which
-      # were read afresh on every page (5vye2sapoc: dsm.doc.list, 5 s each); any other method as
+      # were read afresh on every page (5vye2sapoc: dsm.document.list, 5 s each); any other method as
       # call_raw
       def call_raw_cached(method, params = {})
         return call_raw(method, params) if !cache || SDK.grant_of(method, params) != "read"

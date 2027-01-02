@@ -4,8 +4,8 @@ require "time"
 
 module DsmUi
   # The Reports pages' reading of a store's reports (beret, 1z8u88k7lm): a report is a document of
-  # kind report (the schema anfs/report; a report skill writes it with dsm doc create), read
-  # through dsm alone: dsm doc list --kind report --front-matter (every report and its front
+  # kind report (the schema anfs/report; a report skill writes it with dsm document create), read
+  # through dsm alone: dsm document list --kind report --front-matter (every report and its front
   # matter, one call), dsm record show (its text) and dsm record list --type items --where id=...
   # (its items' titles and states, one call). Rows as Data, nothing of a report worked out here:
   # its counts, findings and scores are its front matter, as the skill wrote them; a page only
@@ -35,16 +35,16 @@ module DsmUi
 
     module_function
 
-    # The store's reports (dsm doc list --kind report --front-matter): an Anfs::Result, its rows
+    # The store's reports (dsm document list --kind report --front-matter): an Anfs::Result, its rows
     # Reports
     def list(plugin, repo)
-      result = plugin.read { it.dsm.doc.list(kind: "report", front_matter: true, store: repo) }
+      result = plugin.read { it.call("dsm.document.list", kind: "report", front_matter: true, store: repo) }
       return result unless result&.ok?
 
       Anfs::Result.new(rows: Array(result.rows).filter_map { report(it) }, error: nil, exit_code: 0)
     end
 
-    # A document row (dsm doc list's) as a Report: its front matter's fields; nil when it has no id
+    # A document row (dsm document list's) as a Report: its front matter's fields; nil when it has no id
     def report(row)
       fields = hash(DsmUi.field(row, :fields))
       return if fields["id"].to_s.empty?
