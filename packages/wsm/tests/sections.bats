@@ -212,8 +212,8 @@ yml() { cat "$SRC/$1/space.yml"; }
 
 # Every kernel package that declares a block, as its package.yml declares it (its real schema),
 # its command linked when it has one: agm, dsm and psm give their blocks (command: true); anfsd,
-# cxm, hrm, pcm, pmm and rsm declare their schemas alone, and the commands of those that have one
-# (cxm's has no section command: anfs-usj6z) are never asked
+# hrm, pcm and pmm declare their schemas alone, and the commands of those that have one (pcm's
+# and pmm's have no section command) are never asked
 kernel_contributors() {
   local y t d
   echo '[]' > "$SEC_META"
@@ -236,14 +236,14 @@ kernel_contributors() {
 @test "the kernel's contributors: their package.yml declare agm, dsm and psm's blocks (the others' schemas alone)" {
   kernel_contributors
   [ "$(yq -p json -r '[.[] | select(.value | test("\"command\":true")) | .package] | join(" ")' "$SEC_META")" = "anfs/agm anfs/dsm anfs/psm" ]
-  [ -x "$SEC_BIN/cxm" ]
+  [ -x "$SEC_BIN/pcm" ]
   run --separate-stderr wsm section list acme/marketing2
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
   [ "$(cut -f1,2 <<< "$output")" = $'agm\tagm\ndsm\tdsm\npsm\tpsm' ]
   # without -i: none of them writes anything (each defaults to nothing: the space inherits)
   run --separate-stderr wsm create acme/marketing2
   [ "$status" -eq 0 ] || { echo "$output $stderr"; return 1; }
-  [ "$(yq '[.agm, .anfsd, .cxm, .dsm, .hrm, .pcm, .pmm, .psm, .rsm] | map(select(. != null)) | length' "$SRC/marketing2/space.yml")" = 0 ] || { cat "$SRC/marketing2/space.yml"; false; }
+  [ "$(yq '[.agm, .anfsd, .dsm, .hrm, .pcm, .pmm, .psm] | map(select(. != null)) | length' "$SRC/marketing2/space.yml")" = 0 ] || { cat "$SRC/marketing2/space.yml"; false; }
 }
 
 @test "the kernel's contributors: wsm create -i marketing2 asks each, in turn, and writes the blocks in their order" {

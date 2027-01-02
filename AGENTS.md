@@ -2101,7 +2101,7 @@ help` documents the commands.
   space's own keys at the top, wsm's (`id`, `repositories`: `url`, `name`, `path`, `source`;
   `sections`), then one block per package that reads a part, keyed by the package's name (not
   the command's), each under its package's one-line comment (`# psm: <its schema's title>`), in
-  one order (`x-wsm-blocks`: wsm, psm, dsm, pcm, pmm, agm, anfsd, telemetry, rsm, cxm, hrm; then
+  one order (`x-wsm-blocks`: wsm, psm, dsm, pcm, pmm, agm, anfsd, telemetry, hrm; then
   any other, as written; `wsm validate` never enforces it): `wsm.{on_enter,anfs}`;
   `psm.{skills,inherit}`; `dsm.{stores,notices}` (`stores`: `docs:`, `register:`, by name);
   `pcm.containers`; `pmm.machines`; `agm.coordinator` (`{harness, wake, window, arm}` and what

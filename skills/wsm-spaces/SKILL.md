@@ -44,7 +44,7 @@ A tool never reads another's block from the file: it takes `.sections.<package>`
 The space's own keys are wsm's, at the top: `id` (written once by wsm, never changed),
 `repositories` and `sections`. Then one **block** per package that reads a part, keyed by the
 package's name, each under its package's one-line comment (`# psm: <its schema's title>`), in
-this order: `wsm`, `psm`, `dsm`, `pcm`, `pmm`, `agm`, `anfsd`, `telemetry`, `rsm`, `cxm`, `hrm`,
+this order: `wsm`, `psm`, `dsm`, `pcm`, `pmm`, `agm`, `anfsd`, `telemetry`, `hrm`,
 then any other. Only that package reads its block.
 
 | Block | Keys | What |

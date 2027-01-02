@@ -18,7 +18,7 @@ setup() {
   sections_setup
   # the kernel's blocks, their schemas from this checkout (no command of theirs is called)
   local p
-  for p in psm dsm pcm pmm agm anfsd rsm cxm hrm; do
+  for p in psm dsm pcm pmm agm anfsd hrm; do
     P="anfs/$p" D="$KERNEL/$p" yq -i -p json -o json -I=0 '. += [{"package": strenv(P), "status": "installed", "value": "section.schema.yml", "dir": strenv(D)}]' "$SEC_META"
   done
   mksource acme >/dev/null

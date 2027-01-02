@@ -35,7 +35,7 @@ description: >-
   spaces/ ($XDG_DATA_HOME/anfs/organizations/<org>/spaces/<rest>) with its repositories, skills
   and links (wsm help spaces).
 type: object
-x-wsm-blocks: [wsm, psm, dsm, pcm, pmm, agm, anfsd, telemetry, rsm, cxm, hrm]
+x-wsm-blocks: [wsm, psm, dsm, pcm, pmm, agm, anfsd, telemetry, hrm]
 properties:
   id:
     title: Id

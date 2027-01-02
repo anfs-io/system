@@ -410,7 +410,7 @@ Rewrite each space.yml SPEC names (none: the space at ., a prefix: every
 space under it) in its source, into the shape by package (anfs-98gdy): the
 space's own keys at the top (id, description, repositories, sections), then one block per
 package that reads a part, keyed by the package (wsm, psm, dsm, pcm, pmm,
-agm, anfsd, telemetry, rsm, cxm, hrm, in that order), each under its
+agm, anfsd, telemetry, hrm, in that order), each under its
 package's one-line comment: skills: becomes psm.skills (wsm.inherit_skills
 psm.inherit), stores: and notices: dsm's, containers: pcm's, machines:
 pmm's, coordinator: agm.coordinator ({harness: X} for X), agents: its
@@ -587,7 +587,7 @@ order: wsm; what the
 space has (psm, dsm: its document store and notices, pcm: containers, pmm:
 machines); who works in it (agm: the agents, their hooks and MCP servers,
 anfsd: approvals, access, rules); what watches and reports (telemetry,
-rsm, cxm, hrm). A block's keys are its package's own words; each package
+hrm). A block's keys are its package's own words; each package
 reads its block alone (other tools ask it, or take wsm ls --json's
 sections), and ships its schema (package.yml meta: section:, the
 space-sections contract: wsm help new). A tool names a repository by its

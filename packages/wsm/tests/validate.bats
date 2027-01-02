@@ -35,10 +35,10 @@ setup() {
     [ "$(yq -r ".properties.$k.deprecated" "$SCHEMA")" = true ] || { echo "$k"; false; }
   done
   [ "$(yq -r '.properties.repositories.items.properties.role.deprecated' "$SCHEMA")" = true ]
-  [ "$(yq -r '.["x-wsm-blocks"] | join(" ")' "$SCHEMA")" = "wsm psm dsm pcm pmm agm anfsd telemetry rsm cxm hrm" ]
+  [ "$(yq -r '.["x-wsm-blocks"] | join(" ")' "$SCHEMA")" = "wsm psm dsm pcm pmm agm anfsd telemetry hrm" ]
   # each kernel block's schema: an object, its title the block's one-line comment (one line,
   # lowercase start, no final full stop)
-  for k in psm dsm pcm pmm agm anfsd rsm cxm hrm; do
+  for k in psm dsm pcm pmm agm anfsd hrm; do
     [ "$(yq -r '.type' "$KERNEL/$k/section.schema.yml")" = object ] || { echo "$k"; false; }
     [[ "$(yq -r '.title' "$KERNEL/$k/section.schema.yml")" =~ ^[a-z][^$'\n']*[^.]$ ]] || { echo "$k"; false; }
   done
@@ -60,7 +60,7 @@ setup() {
 }
 
 @test "validate: a valid space is one ok row; every block known, each checked by its package's schema" {
-  kernel_blocks psm dsm pcm pmm agm anfsd rsm cxm hrm
+  kernel_blocks psm dsm pcm pmm agm anfsd hrm
   space_def acme tech <<'E'
 repositories:
   - url: git@example.com:you/thing
