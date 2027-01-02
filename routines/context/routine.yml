@@ -1,0 +1,26 @@
+# context (beret, 1z8u88k7lm: cxm retired): a space's context kept. Its facts gathered into a
+# record of anfs/context (dsm context gather, with no AI), the summary at their top written by
+# the skill anfs/context-keeper (only when they changed), then CONTEXT.md rendered beside the
+# space's space.yml and committed in its source. A space runs it by naming it in its
+# agm.routines (agm routine run context -n: the plan), its schedule and inputs its own.
+name: context
+version: 1.0.0
+description: A space's context kept current, its facts gathered, their summary written, CONTEXT.md rendered
+tags: [context]
+on:
+  schedule: daily 06:00
+inputs:
+  since: {description: The window of the facts before now, default: 14d}
+  max_lines: {description: CONTEXT.md's length at most, default: "60"}
+limits: {timeout: 15m}
+steps:
+  - id: gather
+    name: The space's facts, a record when they changed
+    run: [dsm, context, gather, --since, "${inputs.since}", --json]
+  - id: summary
+    name: The summary at the top, written from the facts
+    skill: anfs/context-keeper
+    with: {gathered: "${steps.gather.output}"}
+  - id: render
+    name: CONTEXT.md, from the latest record
+    run: [dsm, context, render, --max-lines, "${inputs.max_lines}", --commit]

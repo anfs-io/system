@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "anfs/context",
   "title": "Context",
-  "description": "A space's context cxm gathers: its facts of a window and their summary, as cxm writes it. Written by cxm alone.",
+  "description": "A space's context dsm gathers: its facts of a window and their summary, as dsm writes it (dsm context gather, update). Written by dsm alone.",
   "type": "object",
   "required": [
     "created_at"

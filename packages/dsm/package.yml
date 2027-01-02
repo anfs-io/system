@@ -86,6 +86,10 @@ meta:
     # the facts of a space's window (dsm fact list|reconcile: facts/; beret Decided 29, rsm's
     # moved): the claims of its records, the evidence of its repos, their reconcile
     - {name: facts, class: state, noun: fact}
+    # a space's context (dsm context gather|show|update|render: context/; beret, cxm's moved): its
+    # records are documents of anfs/context's kind context (the docs kind's files), CONTEXT.md
+    # beside its space.yml their rendering
+    - {name: contexts, class: state, noun: context}
     # the schemas (beret, 1z8u88k7lm; sage Q7, Q11): a resource, schemas/<name>/ in a source, its
     # manifest schema.yml (the head and the behaviours) beside schema.json (its fields, JSON
     # Schema); found by address, read in place (a definition, never installed), named by a store's

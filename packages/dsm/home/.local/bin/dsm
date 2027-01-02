@@ -160,7 +160,7 @@ nearest store first. For regex, substrings and code tokens (ripgrep, rg)." \
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store" \
   --table "MATCH:ref TYPE:type STORE:store SNIPPET:snippet :title :kind :state :unit_id :date :path :url :store_id"
-cli_cmd count "What waits on the person in many stores, in one call: STORE QUESTIONS NOTICES
+cli_cmd count "What waits on the person in many stores: STORE QUESTIONS NOTICES
 
 For each store given (--store, once per store): the open questions and the
 notices its space owes a response or an action (dsm notice list's owed),
@@ -787,6 +787,70 @@ _facts_lib() {
 }
 cmd_fact_list() { _facts_lib; _fa_cmd_list "$@"; }
 cmd_fact_reconcile() { _facts_lib; _fa_cmd_reconcile "$@"; }
+# A space's context (context/: beret, 1z8u88k7lm, cxm's gather and render moved): its facts
+# gathered into a record of anfs/context with no AI, the summary at its top (the context keeper's
+# skill, skills/context-keeper) and CONTEXT.md rendered from it; the routine routines/context runs
+# gather, the skill and render in turn
+cli_group context "A space's context: its facts, its summary, its CONTEXT.md"
+cli_cmd "context gather" "Gather a space's facts into a context record, when they changed
+
+The window's facts with no AI, --since (default 14d) to now: what the space
+did (dsm fact list's commits, items done and added, decisions, events), the
+items open and what waits on the person, the latest report of each entry,
+what its repos are made of (their files at HEAD, the detectors). A record of
+kind context (anfs/context) is written and committed in the store only when
+their digest differs from the latest record's. --json: space, record, path,
+changed, digest, window (the routine's skill step reads it). Each run is an
+event: context.gathered." \
+  --opt "--since when: The window's length before now (default 14d)" \
+  --opt "--repos names: Only these repos: names or paths, comma-separated" \
+  --opt "--events types: Only these event types counted, comma-separated" \
+  --opt "-n --dry-run: Gather and say what would be written; write nothing" \
+  --space "id: The space (default: the current directory's)" \
+  --changes --result records --example "dsm context gather --space anfs/technical --json"
+cli_cmd "context show" "A space's latest context record: its facts, window and summary
+
+--json: space, store, record, path, digest, window, definition (the settings
+it was gathered with), summary ({by, at, text}), facts (store, activity,
+events, composition, reports) and context (CONTEXT.md's path): what the
+context keeper reads before it writes the summary." \
+  --space "id: The space (default: the current directory's)" \
+  --detail "space store record digest window summary_by summary context" --detail-json records \
+  --example "dsm context show --json"
+cli_cmd "context update" "Write the summary at the top of a space's latest context record
+
+From a file, or - for stdin: at most 4000 characters, its writer the actor
+(agent:<session>, else human:<user>). The record is rewritten and committed
+in the store; dsm context render then writes CONTEXT.md from it." \
+  --opt "--summary file: The summary's text: a file, or - for stdin" \
+  --space "id: The space (default: the current directory's)" \
+  --example "dsm context update --summary - <<< 'acme ships an API.'"
+cli_cmd "context render" "Write CONTEXT.md from a space's latest context record
+
+Beside the space's space.yml, in its source (AGENTS.md points to it), cut to
+--max-lines, written only when it differs; --commit commits it there. Each
+write is an event: context.rendered." \
+  --opt "--max-lines n: Its length at most, 10 to 400 (default 60)" \
+  --opt "-n --dry-run: Print it; write nothing" \
+  --space "id: The space (default: the current directory's)" \
+  --writes-source --changes --example "dsm context render --commit"
+_context_lib() {
+  [[ -z "${_DSM_CONTEXT:-}" ]] || return 0
+  anfs_require jq "ppm install anfs/core"
+  anfs_require yq "ppm install anfs/core"
+  anfs_require git
+  declare -F anfs_field >/dev/null || source "$_ANFS_LIB_DIR/detail.sh"
+  declare -F anfs_wrote >/dev/null || source "$_ANFS_LIB_DIR/commit.sh"
+  # shellcheck source=/dev/null
+  source "$ANFS_DSM_LIB_HOME/context/context.sh"
+  # shellcheck source=/dev/null
+  source "$ANFS_DSM_LIB_HOME/context/commands.sh"
+  _DSM_CONTEXT=1
+}
+cmd_context_gather() { _context_lib; _cx_cmd_gather "$@"; }
+cmd_context_show() { _context_lib; _cx_cmd_show "$@"; }
+cmd_context_update() { _context_lib; _cx_cmd_update "$@"; }
+cmd_context_render() { _context_lib; _cx_cmd_render "$@"; }
 
 # dsm's block of a new space.yml, dsm: (the space-sections contract, lib/anfs/sections.sh;
 # package.yml meta: section:, its schema section.schema.yml): its own docs store, or the parent's

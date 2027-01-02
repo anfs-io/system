@@ -1,10 +1,10 @@
-# The context: what cxm gathers of a space (schemas/README.md; caddy Q21), as cxm writes it.
+# The context: what dsm gathers of a space (schemas/README.md; caddy Q21), as dsm writes it.
 name: context
 version: 1.0.0
-description: A space's context, gathered and written by cxm.
+description: A space's context, gathered and written by dsm (dsm context gather).
 depends: [anfs/document]
 kinds: [context]
 capabilities:
   generated:
     kinds: [context]
-    by: {context: cxm}
+    by: {context: dsm}
