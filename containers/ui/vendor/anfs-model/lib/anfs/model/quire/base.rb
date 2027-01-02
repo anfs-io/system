@@ -234,7 +234,37 @@ module Anfs
 
         def to_h = self.class.field_names.to_h { [it, self[it]] }.compact
 
-        def inspect = "#<#{self.class.name} #{key} #{@attributes.fetch_value("title")}>"
+        # Rails' inspect: every field, named, in the class's order (nil shown), a string quoted and
+        # cut at 50 characters, a time as the store writes it (ISO 8601), a GlobalID its gid://.
+        # A delegated type's own fields (a Record's; record.recordable's are its Item's)
+        def inspect
+          fields = self.class.field_names.map { |name| "#{name}: #{Base.value_for_inspect(self[name])}" }
+          "#<#{self.class.name} #{fields.join(", ")}>"
+        end
+
+        # pp (and IRB's echo): the same, one field a line when it does not fit on one (Rails')
+        def pretty_print(pp)
+          pp.group(1, "#<#{self.class.name}", ">") do
+            pp.seplist(self.class.field_names, -> { pp.text "," }) do |name|
+              pp.breakable " "
+              pp.group(1) do
+                pp.text "#{name}:"
+                pp.breakable
+                pp.text Base.value_for_inspect(self[name])
+              end
+            end
+          end
+        end
+
+        def self.value_for_inspect(value)
+          case value
+          when String then (value.length > 50 ? "#{value[0, 50]}..." : value).inspect
+          when Time, DateTime, Date then %("#{value.iso8601}")
+          when GlobalID then %("#{value}")
+          when Array then "[#{value.map { value_for_inspect(it) }.join(", ")}]"
+          else value.inspect
+          end
+        end
 
         def ==(other) = other.is_a?(self.class) && other.key == key && other.store_id == @store_id
         alias eql? ==

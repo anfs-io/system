@@ -71,6 +71,17 @@ class ConsoleTest < Minitest::Test
     assert_equal "ready", store.items.find("anfs-0ha10").state
   end
 
+  # A record as IRB echoes it (pretty_inspect), as a Rails console does: its fields named, one a
+  # line when they do not fit
+  def test_a_record_shows_its_fields_by_name
+    item = session.store.items.find("anfs-0ha10")
+    assert_match(/\A#<Anfs::Item type: "item", .*\bid: "anfs-0ha10", .*\bstate: "ready", /, item.inspect)
+    lines = item.pretty_inspect.lines
+    assert_equal "#<Anfs::Item\n", lines.first
+    assert_equal " type: \"item\",\n", lines[1]
+    assert_equal Anfs::Item.field_names.size + 1, lines.size
+  end
+
   def test_store_by_name_and_the_registry_built_once
     console = session
     console.store(STORE).items.to_a
