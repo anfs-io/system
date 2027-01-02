@@ -367,12 +367,17 @@ properties:
     items: {type: object}
     x-quire-kinds: [release]
     x-quire-required: [release]
-  frozen:
-    description: When its release was frozen, ISO 8601 with its offset.
+  frozen_at:
+    description: When it was frozen (its parts tagged at their commits), ISO 8601 with its offset.
     type: string
     format: date-time
     x-quire-kinds: [release]
     x-quire-required: [release]
+  recorded_at:
+    description: When its record was written (vrm release record), ISO 8601 with its offset.
+    type: string
+    format: date-time
+    x-quire-kinds: [release]
   # --- a context's, as dsm context gather writes it ---
   space:
     description: The space it is the context of, by its id.

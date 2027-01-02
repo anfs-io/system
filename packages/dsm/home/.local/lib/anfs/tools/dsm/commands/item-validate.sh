@@ -425,7 +425,8 @@ _itm_validate_store() {
   (( $# <= 1 )) || cli_usage_err "validate: one store (a directory), or --store or --space"
   _itm_source "${1:-}"
   _itm_lint
-  _itm_findings && anfs_finding "$(anfs_display "$IM_SRC")" store ok "clean (${#UT_IDS[@]} units, ${#IT_IDS[@]} items)"
+  # the store's row: its directory (a store with no records: the one named, else this one)
+  _itm_findings && anfs_finding "$(anfs_display "${IM_SRC:-${1:-$PWD}}")" store ok "clean (${#UT_IDS[@]} units, ${#IT_IDS[@]} items)"
   return 0
 }
 

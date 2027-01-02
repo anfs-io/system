@@ -156,20 +156,22 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   run dsm item show alpha --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '[.kind, .state, (.items | length)] | join(" ")' <<< "$output")" = "unit active 2" ]
-  for c in "unit list" "unit show alpha" "feature list" "decision list" "item-type show" "promote acme-k3q7" "verify acme-k3q7"; do
+  for c in "unit list" "unit show alpha" "feature list" "item-type show" "promote acme-k3q7" "verify acme-k3q7"; do
     # shellcheck disable=SC2086
     run --separate-stderr dsm $c
     [ "$status" -eq 64 ] || { echo "$c: $status"; false; }
   done
   # one list method, kept by the store's version; no per-type methods
   [ "$(dsm __schema | jq -r '[.methods[].name | select(test("unit|feature|decision|promote|verify|item_type|type\\.show"))] | join(",")')" = dsm.decision.list,dsm.unit.validate ]
-  # its rows' kinds, each one's keys (x-anfs-kinds: the SDK's models read each kind's)
+  # the documents' rows' kinds, each one's keys (x-anfs-kinds: the SDK's models read each kind's);
+  # the items' rows one kind, no document's keys
   local rows
-  rows=$(dsm __schema | jq -c '.methods[] | select(.name == "dsm.item.list") | .result.schema.anyOf[0].items')
-  [ "$(jq -c '.["x-anfs-kinds"] | keys' <<< "$rows")" = '["decision","feature","item","unit"]' ]
+  rows=$(dsm __schema | jq -c '.methods[] | select(.name == "dsm.document.list") | .result.schema.anyOf[0].items')
+  [ "$(jq -c '.["x-anfs-kinds"] | keys' <<< "$rows")" = '["decision","feature","record","unit"]' ]
   [ "$(jq -c '.["x-anfs-kinds"].unit' <<< "$rows")" = '["id","state","items","open","done","objective","type","kind","name","title","description","created_at","generated","verified","tags","refs","path","url"]' ]
-  [ "$(jq -r '.["x-anfs-kinds"].item | index("superseded_by")' <<< "$rows")" = null ]
   [ "$(jq -r '.properties | has("item_id") and has("unit_id") and has("superseded_by")' <<< "$rows")" = true ]
+  rows=$(dsm __schema | jq -c '.methods[] | select(.name == "dsm.item.list") | .result.schema.anyOf[0].items')
+  [ "$(jq -r '.properties | has("unit_id") and (has("superseded_by") | not)' <<< "$rows")" = true ]
 }
 
 @test "needs_at: the Needs the person line's number in the item's file, from the index and --at" {
