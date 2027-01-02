@@ -7,7 +7,8 @@ containers/ui/compose.yml:anfs:events anfs-72pd1 # anfsd's, nats's and the event
 containers/ui/compose.yml:nats:state anfs-72pd1 # anfsd's, nats's and the event log's files through their commands
 containers/ui/container.yml:anfs:events anfs-72pd1 # its allow_mounts for them, moved from compose.yml's x-pcm (sage ndtesnoyxz Q15)
 containers/ui/container.yml:nats:state anfs-72pd1 # its allow_mounts for them, moved from compose.yml's x-pcm (sage ndtesnoyxz Q15)
-packages/dsm/home/.local/lib/anfs/tools/dsm/format/notice.sh:wim:items anfs-rp3dk # a notice's own state: (its lint message), not an item's field
 packages/wsm/home/.local/bin/wsm:wsm:handout anfs-860hm # wsm ls --json's file (space.yml): goes once its callers no longer read or watch it (Q10)
 packages/hrm/home/.local/bin/hrm:hrm:handout anfs-860hm # seat list's file is the space's space.yml (wsm's): goes with wsm's file (Q10)
 packages/dsm/home/.local/bin/dsm:dsm:handout anfs-860hm # store list's and show's file is the store's space's space.yml (wsm's): goes with wsm's file (Q10)
+packages/wim/home/.local/lib/anfs/tools/wim/lint.sh:dsm:items 1z8u88k7lm # wim, kept for its ui plugin until beret stage 6 moves it, over the items dsm keeps now
+packages/wim/home/.local/lib/anfs/tools/wim/write.sh:dsm:items 1z8u88k7lm # wim, kept for its ui plugin until beret stage 6 moves it, over the items dsm keeps now

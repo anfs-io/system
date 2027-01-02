@@ -169,6 +169,18 @@ EOF
   [[ "$output" == *"name no item"*"zzuse:zzkeep:state"* ]]
 }
 
+@test ".ownership-allow: an item of format 4 on (ten of a-z0-9, no prefix) names the debt; another word does not" {
+  printf 'd="$ANFS_ZZKEEP_STATE_HOME"\n' >> "$U"
+  git -C "$R" add -A
+  printf 'packages/zzuse/home/.local/bin/zzuse:zzkeep:state 1z8u88k7lm # its item\n' > "$R/.ownership-allow"
+  run "$CHECK" "$R"
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  printf 'packages/zzuse/home/.local/bin/zzuse:zzkeep:state someday # no item\n' > "$R/.ownership-allow"
+  run "$CHECK" "$R"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"name no item"*"zzuse:zzkeep:state"* ]]
+}
+
 @test "--cached scans the index; --print lists the keys; paths scope the scan" {
   printf 'd="$ANFS_ZZKEEP_STATE_HOME"\n' >> "$U"
   run "$CHECK" --cached "$R"
