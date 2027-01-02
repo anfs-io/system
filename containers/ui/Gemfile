@@ -7,6 +7,9 @@ source "https://rubygems.org"
 # concurrent-ruby, ...); no Rails, no ActiveRecord
 gem "activemodel", "~> 8.1"
 gem "globalid", "~> 1.5"
+# The console (bin/console, `anfs ui shell`): IRB over what the ui loads. A bundled gem since Ruby
+# 4.0, so Bundler wants it named
+gem "irb", "~> 1.16"
 gem "kramdown", "~> 2.5"
 # GitHub-flavoured Markdown for items (lists after a line, code spans across a hard wrap, tables)
 gem "kramdown-parser-gfm", "~> 1.1"
