@@ -1,0 +1,83 @@
+[
+ {
+  "store": "anfs",
+  "space": "anfs/technical",
+  "level": "block",
+  "source": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs",
+  "repos": [
+   "/home/me/.local/share/anfs/sources/anfs/kernel"
+  ],
+  "id": "vl3fvukzbv",
+  "source_type": "dsm",
+  "file": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/space.yml",
+  "source_id": "anfs/technical/docs",
+  "prefix": "anfs",
+  "ids": [
+   "anfs/kernel"
+  ],
+  "deprecated": [],
+  "project": false,
+  "spaces": {
+   "anfs/technical": {
+    "dir": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical",
+    "register": null
+   }
+  },
+  "format": "5",
+  "rules": {
+   "version": "61c9a98c2afc",
+   "id_pattern": "^(([a-z][a-z0-9]{0,8}|[a-z][a-z0-9]{10,11})-[0-9a-z]{4,8}|[0-9a-z]{10})$",
+   "name_pattern": "^[a-z]+(-[a-z]+){0,2}$",
+   "id_kind": "items",
+   "kinds": [
+    {
+     "kind": "items",
+     "noun": "item",
+     "dir": "records",
+     "files": "*.md",
+     "place": "records/{id}-{slug}.md",
+     "match": "^records/((([a-z][a-z0-9]{0,8}|[a-z][a-z0-9]{10,11})-[0-9a-z]{4,8}|[0-9a-z]{10}))(-[^/.]+)?\\.md$",
+     "id": "engine",
+     "names": [
+      "name"
+     ],
+     "roles": {
+      "state": "state",
+      "closed": "closed_at",
+      "unit": "unit_id"
+     },
+     "links": [
+      "unit_id",
+      "epic_id",
+      "parent_id",
+      "blocked_by_ids"
+     ],
+     "quire": {
+      "type": "item",
+      "kind": null
+     }
+    },
+    {
+     "kind": "units",
+     "noun": "unit",
+     "dir": "records",
+     "files": "*.md",
+     "place": "records/{id}-{slug}.md",
+     "match": "^records/([0-9a-z]{10})(-[^/.]+)?\\.md$",
+     "id": "engine",
+     "names": [
+      "name"
+     ],
+     "roles": {
+      "state": "state"
+     },
+     "links": [],
+     "quire": {
+      "type": "document",
+      "kind": "unit"
+     }
+    }
+   ]
+  }
+ }
+]

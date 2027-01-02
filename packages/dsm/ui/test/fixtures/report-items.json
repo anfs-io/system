@@ -1,0 +1,953 @@
+[
+ {
+  "id": "anfs-02x3x",
+  "type": "items",
+  "name": "passage",
+  "title": "The ui framework on the rebuilt SDK: anfs-ui, the ui-kit and fleet-ui on its typed results",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-02x3x-the-ui-framework-on-the-rebuilt-sdk-anfs.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "draft"
+  },
+  "markers": {},
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "blocked_by_ids": [
+    "anfs-ts6zw"
+   ],
+   "unit_id": [
+    "8mw2aomzbf"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "e1cfa342037c9c2e64ef7e501c98951c22b219e2",
+  "file": "records/anfs-02x3x-the-ui-framework-on-the-rebuilt-sdk-anfs.md"
+ },
+ {
+  "id": "anfs-0326r",
+  "type": "items",
+  "name": "wayside",
+  "title": "An item's page and its questions scroll together: each pane should scroll on its own",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-0326r-an-item-s-page-and-its-questions-scroll.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {},
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "8mw2aomzbf"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "03cded900a104798c2fbfdb6b62e2d95b34527ff",
+  "file": "records/anfs-0326r-an-item-s-page-and-its-questions-scroll.md"
+ },
+ {
+  "id": "anfs-0443o",
+  "type": "items",
+  "name": "chemist",
+  "title": "OKF's generated.at (the last meaningful change) and actors as <harness>/<version> (acorn recs 3, 6)",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-0443o-okf-s-generated-at-the-last-meaningful.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "draft"
+  },
+  "markers": {},
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "blocked_by_ids": [
+    "anfs-gzh5w"
+   ],
+   "unit_id": [
+    "1y234rcrkc"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "91d4b4c007005e79e388442681902b3cee683d7b",
+  "file": "records/anfs-0443o-okf-s-generated-at-the-last-meaningful.md"
+ },
+ {
+  "id": "anfs-05orl",
+  "type": "items",
+  "name": "mammoth",
+  "title": "The updater as a Homebrew formula: release notifications offered, drain then install",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-05orl-the-updater-as-a-homebrew-formula.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "dropped"
+  },
+  "markers": {
+   "Needs the person": {
+    "line": 17,
+    "text": "**Needs the person:** "
+   }
+  },
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "blocked_by_ids": [
+    "anfs-zv09d",
+    "anfs-x3638"
+   ],
+   "unit_id": [
+    "88snwjneq8"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "5e207ac423eb84a61b16b0a44189374bec569f54",
+  "file": "records/anfs-05orl-the-updater-as-a-homebrew-formula.md"
+ },
+ {
+  "id": "anfs-0iq1y",
+  "type": "items",
+  "name": null,
+  "title": "The gates: fast static checks at commit, the whole at release; versions bumped at release only",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-0iq1y-the-gates-fast-static-checks-at-commit.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {
+   "Decided": {
+    "line": 15,
+    "text": "**Decided:** (the person, 2026-12-25)"
+   }
+  },
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "cwhv6gnfe2"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "af1d2316b0e3c436ffd886c4c2f4c29c491f9abd",
+  "file": "records/anfs-0iq1y-the-gates-fast-static-checks-at-commit.md"
+ },
+ {
+  "id": "anfs-1cmao",
+  "type": "items",
+  "name": null,
+  "title": "Revisit the workflow once agm lands: the guard, skip, reports, the skill",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-1cmao-revisit-the-workflow-once-agm-lands-the.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {
+   "Decided": {
+    "line": 40,
+    "text": "**Decided:** (the person, 2026-12-23) chorus is split up:"
+   }
+  },
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "mwuwe6que9"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "2ad15c56bdcb5c13cfa3d8180a5d0c80e356d7c4",
+  "file": "records/anfs-1cmao-revisit-the-workflow-once-agm-lands-the.md"
+ },
+ {
+  "id": "anfs-1edxb",
+  "type": "items",
+  "name": "moon",
+  "title": "Jira, Asana and other large-installed-base ticket systems as task backends, after Linear",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-1edxb-jira-asana-and-other-large-installed.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "dropped"
+  },
+  "markers": {},
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "blocked_by_ids": [
+    "anfs-z5jx6"
+   ],
+   "unit_id": [
+    "1y234rcrkc"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "f60bba23f81d5d054699dbb0e858f0cb4ba430aa",
+  "file": "records/anfs-1edxb-jira-asana-and-other-large-installed.md"
+ },
+ {
+  "id": "anfs-1o1r",
+  "type": "items",
+  "name": "voyage",
+  "title": "Zero to hero 2: backplane VM with proxy DHCP and netboot.xyz",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-1o1r-zero-to-hero-2-backplane-vm-with-proxy.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "dropped"
+  },
+  "markers": {},
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "blocked_by_ids": [
+    "anfs-k4dd"
+   ],
+   "unit_id": [
+    "bfnmcr3byf"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "117b09ab4db3da817202b827a203b909c248177a",
+  "file": "records/anfs-1o1r-zero-to-hero-2-backplane-vm-with-proxy.md"
+ },
+ {
+  "id": "anfs-1v8a2",
+  "type": "items",
+  "name": "gamma",
+  "title": "Job sandboxes: one mise.toml at the jobs' root isolates a job that opted in",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-1v8a2-job-sandboxes-one-mise-toml-at-the-jobs.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {
+   "Needs the person": {
+    "line": 16,
+    "text": "**Needs the person:** "
+   },
+   "Decided": {
+    "line": 52,
+    "text": "**Decided:** (the person, 2026-12-27) Q1 no: no `mise.toml` at any root and none made with a job, so no agent meets an unexpected environment. Instead the person turns a sandbox on in a job by a command, run from inside it, which writes the job's `mise.toml`; and off again, which removes it, named by the CLI's grammar (standard verbs, never enable/disable)."
+   }
+  },
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "65cb1y2n5d"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "033d362b22278893ed110454081c186829bb163f",
+  "file": "records/anfs-1v8a2-job-sandboxes-one-mise-toml-at-the-jobs.md"
+ },
+ {
+  "id": "anfs-2h75h",
+  "type": "items",
+  "name": null,
+  "title": "chorus reports defined by each space: audience, schedule, prompt, and reach into its subspaces",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-2h75h-chorus-reports-defined-by-each-space.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "dropped"
+  },
+  "markers": {
+   "Decided": {
+    "line": 26,
+    "text": "**Decided:** (the person, 2026-12-20) Each report a space defines, in its `space.yml`'s `reports:` (anfs-pvkbg), says only:"
+   },
+   "Counted, in the front matter, computed, never estimated by the agent": {
+    "line": 126,
+    "text": "**Counted, in the front matter, computed, never estimated by the agent:**"
+   }
+  },
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "blocked_by_ids": [
+    "anfs-hgiui"
+   ],
+   "unit_id": [
+    "mwuwe6que9"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "f0a32a4baf7b4088c4ca936e9f9f5a13aabffe4b",
+  "file": "records/anfs-2h75h-chorus-reports-defined-by-each-space.md"
+ },
+ {
+  "id": "anfs-2hxg",
+  "type": "items",
+  "name": null,
+  "title": "Deployments over OpenTofu",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-2hxg-deployments.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "dropped"
+  },
+  "markers": {},
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "mgjj62c0y0"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "0aa27ba464c3b0397f133241eab48ad5128e58a0",
+  "file": "records/anfs-2hxg-deployments.md"
+ },
+ {
+  "id": "anfs-2nyqr",
+  "type": "items",
+  "name": null,
+  "title": "dsm show (3.4 s), notice list (1.9 s), questions (0.6 s): read from the index and the store cache",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-2nyqr-dsm-show-3-4-s-notice-list-1-9-s.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {},
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "blocked_by_ids": [
+    "anfs-lpqdz"
+   ],
+   "unit_id": [
+    "1y234rcrkc"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "1158c501eda82142c55f0acd82ddc86c9d958100",
+  "file": "records/anfs-2nyqr-dsm-show-3-4-s-notice-list-1-9-s.md"
+ },
+ {
+  "id": "anfs-2osq0",
+  "type": "items",
+  "name": null,
+  "title": "dsm list and search: filters in SQL, client paging with --limit and --after, no default limit",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-2osq0-dsm-list-and-search-filters-in-sql.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {
+   "Decided": {
+    "line": 15,
+    "text": "**Decided:** (the person, 2026-12-25) list commands page like SQL: no default limit (no `--limit`: you get them all); the client adds `--limit N` and `--after <cursor>`; the filters are pushed into the SQL WHERE of the index, not applied in shell after reading everything. dsm first (its sqlite index; `dsm list --json` took 7.5 s and 12 MB at 20k items in the speed audit, anfs-9v6kv), and `dsm search` sharing the same filters and paging."
+   }
+  },
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "1y234rcrkc"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "f2ae4dfb6f758fc96c85a707ce1c7b5492f3b1cf",
+  "file": "records/anfs-2osq0-dsm-list-and-search-filters-in-sql.md"
+ },
+ {
+  "id": "anfs-363i6",
+  "type": "items",
+  "name": "sunbeam",
+  "title": "anfs validate warns on the run's own variables (ANFS_SCOPE_RUN, ANFS_ACTOR) as unknown settings",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-363i6-anfs-validate-warns-on-the-run-s-own.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {},
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "88snwjneq8"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "d84c3f62f86bf84f3a21003af8737f263c84ec29",
+  "file": "records/anfs-363i6-anfs-validate-warns-on-the-run-s-own.md"
+ },
+ {
+  "id": "anfs-38x8q",
+  "type": "items",
+  "name": null,
+  "title": "pcm: a dependency is not on its dependents' network (found with telemetry)",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-38x8q-pcm-a-dependency-is-not-on-its.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {},
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "2fsc6hvq0z"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "f0db44444dee1181b4836701b6fd2819ece3d6bd",
+  "file": "records/anfs-38x8q-pcm-a-dependency-is-not-on-its.md"
+ },
+ {
+  "id": "anfs-3ba3w",
+  "type": "items",
+  "name": null,
+  "title": "The git hooks run nowhere: core.hooksPath names core's runner at sources/core, gone since anfs-mku3m",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-3ba3w-the-git-hooks-run-nowhere-core-hookspath.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {},
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "cwhv6gnfe2"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "6bc6357ad644f928c231df31101d3ba8bfaf0e2b",
+  "file": "records/anfs-3ba3w-the-git-hooks-run-nowhere-core-hookspath.md"
+ },
+ {
+  "id": "anfs-3zpg1",
+  "type": "items",
+  "name": "sausage",
+  "title": "The updater in every install: the system stack, linger, a place migrate never moves, arm64 Linux",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-3zpg1-the-updater-in-every-install-the-system.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {
+   "Decided": {
+    "line": 72,
+    "text": "**Decided:** the person, 2026-12-29 (the log): yes to both below; Q1 built, kernel 6ec46e0f."
+   }
+  },
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "88snwjneq8"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "78b8c9f14e8c8d9173fba9f5ce1d0258284ff4de",
+  "file": "records/anfs-3zpg1-the-updater-in-every-install-the-system.md"
+ },
+ {
+  "id": "anfs-49rxo",
+  "type": "items",
+  "name": null,
+  "title": "Skills cascade: a skill installed in a space reaches its subspaces, as a setting",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-49rxo-skills-cascade-a-skill-installed-in-a.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {},
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "5lzols7sd3"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "4e57ef2f60c7cf6b039504fc4cbb3db47df38d8c",
+  "file": "records/anfs-49rxo-skills-cascade-a-skill-installed-in-a.md"
+ },
+ {
+  "id": "anfs-54g1f",
+  "type": "items",
+  "name": "nectar",
+  "title": "One path helper in the ui-kit: path(record) from ActiveModel's route key, as Rails has",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-54g1f-one-path-helper-in-the-ui-kit-path.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {},
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "8mw2aomzbf"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "7a43636ddef1d0f975850582577db33512fe07e0",
+  "file": "records/anfs-54g1f-one-path-helper-in-the-ui-kit-path.md"
+ },
+ {
+  "id": "anfs-5biq8",
+  "type": "items",
+  "name": null,
+  "title": "Retire roles: one coordinator per space (definitions, agm.agents, per-role leases and commands)",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-5biq8-retire-roles-one-coordinator-per-space.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {
+   "Decided": {
+    "line": 106,
+    "text": "**Decided:** (the person, 2026-12-25) yes to all: (1) extensions `agents/context-keeper` is deleted; (2) the event profile's `actorrole` and `ANFS_AS=<space>/<role>` are retired, the actor being the space and the session; (3) anfsd's `inbox --as SPACEID/ROLE` and run.json's `role` are retired, `anfsd inbox` with them (`agm message` replaced it); (4) the anfs space's `maintainer` role is dropped, a subspace made by command only if a second standing duty appears; (5) the person runs `wsm install anfs` to re-record the coordinator policy (desk list)."
+   }
+  },
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "4oxn1ouk65"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "e64d00df0d10599042931728f46a6ff87892d7d4",
+  "file": "records/anfs-5biq8-retire-roles-one-coordinator-per-space.md"
+ },
+ {
+  "id": "anfs-61j5z",
+  "type": "items",
+  "name": "navy",
+  "title": "The paths register: where every activity's files go, read by tools, agents and the ui",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-61j5z-the-paths-register-where-every-activity.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {
+   "Decided": {
+    "line": 23,
+    "text": "**Decided:** (the person, 2026-12-27) one register of where things go (Q1)."
+   },
+   "Asked through the interface the person uses too": {
+    "line": 43,
+    "text": "**Asked through the interface the person uses too:** a register entry that is a resource is a noun of the tool that keeps it, with the REST verbs (anfs-gptfs): a job is agm's (`agm job ls|show|create|remove|path`, which exists today as `agm job new|add|list|show|path| cd|env|run|merge|remove`: `new` becomes `create` under cowbell's grammar); a job's scratch and VMs are the job's (`agm job path <job> scratch`, `agm job show` lists its VMs), not nouns of their own; the ui lists jobs through `agm.job.list`. Rec: yes."
+   },
+   "A path command for what isn't a resource": {
+    "line": 49,
+    "text": "**A path command for what isn't a resource:** `anfs path <activity> [--job J] [--tool T --data|--state|--cache|--config]` prints (and with `-p` makes) the directory, for a tool's own files and for anything without a noun. Rec: yes."
+   },
+   "Lifetime orders the path": {
+    "line": 52,
+    "text": "**Lifetime orders the path:** whatever ends a thing comes first: a job's files are `jobs/<job>/<tool>/...` (ending the job removes one directory), a tool's lasting files `tools/<tool>/...` (removing a package removes one per base). Rec: yes."
+   },
+   "Config keeps today's layout": {
+    "line": 58,
+    "text": "**Config keeps today's layout:** `~/.config/anfs/tools/<tool>/<tool>.env` and `<tool>.local.env` beside its other files, one directory per tool (a package links and removes one), rather than every `<tool>.env` at the top. Rec: yes."
+   },
+   "Agents' rule": {
+    "line": 61,
+    "text": "**Agents' rule:** never choose a directory; `agm job` or `anfs path`. In AGENTS.md and the agm skill. Rec: yes."
+   },
+   "This host's roots": {
+    "line": 64,
+    "text": "**This host's roots:** `~/.config/anfs/machine.yml` gets `paths:`, overriding the register's roots only (spaces, sources, jobs, scratch, a base's tools; the templates under them fixed); precedence `ANFS_*` environment, then machine.yml, then the register; changed only by `anfs path update <root>=<dir>`, which moves the content, relinks the spaces and refuses a non-empty target; `anfs path` says which layer each path came from. Rec: yes."
+   }
+  },
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "v2w88ouq21"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "3a2c85d8d95707256fa931840d4a3e4da9e972a1",
+  "file": "records/anfs-61j5z-the-paths-register-where-every-activity.md"
+ },
+ {
+  "id": "anfs-68da4",
+  "type": "items",
+  "name": null,
+  "title": "anfs ui restart unloads the ui and cannot load it again from a non-GUI shell",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-68da4-anfs-ui-restart-unloads-the-ui-and.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {},
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {},
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "f056e714b2998affb780bd0547fc1989d762eb33",
+  "file": "records/anfs-68da4-anfs-ui-restart-unloads-the-ui-and.md"
+ },
+ {
+  "id": "anfs-6gjf",
+  "type": "items",
+  "name": null,
+  "title": "the daemon: NATS, the shipper, dispatch, supervision (index)",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-6gjf-daemon.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {
+   "Finding lines": {
+    "line": 73,
+    "text": "**Finding lines:** fsnotify (kqueue on macOS, inotify on Linux) on `events/` and each scope directory, plus a reconcile scan every 30 s; no other timer. A partial line (no `\\n` yet) waits. Every month file keeps its own cursor, so a line written to last month's file after the new one appeared is shipped too (01's accepted gap is closed for the bus)."
+   },
+   "Cursors": {
+    "line": 77,
+    "text": "**Cursors:** `~/.local/state/anfsd/cursors.json`, `{\"<scope>/<YYYY-MM>.jsonl\": <byte offset>}`, rewritten (temp file, fsync, rename) after each batch, only up to the contiguous prefix of lines NATS acknowledged. Startup reads them; a file with no cursor ships from its start (the first start ships 01's history)."
+   },
+   "Exactly once per event id": {
+    "line": 81,
+    "text": "**Exactly once per event id:** each publish carries `Nats-Msg-Id: <CloudEvent id>`, and the stream's duplicate window is 24 h. A crash between NATS's ack and the cursor's write resends at most one batch, which the window drops; an outage longer than 24 h with such a batch in flight could duplicate it, so every consumer is also idempotent by event id (dispatch records one run per rule and event id; the sink skips a report already rendered). Headers also carry `Content-Type: application/cloudevents+json`."
+   },
+   "Validation": {
+    "line": 87,
+    "text": "**Validation:** a line that is not a CloudEvent of a known `anfsv` (01's rules) is not sent; it goes to anfsd's log with its file and offset, once, and the cursor moves past it."
+   },
+   "Ordering": {
+    "line": 89,
+    "text": "**Ordering:** in file order per scope (the order lines were appended); across scopes none is promised (ids sort by time to the millisecond, which is what readers use)."
+   },
+   "Backpressure": {
+    "line": 91,
+    "text": "**Backpressure:** at most 256 publishes awaiting acks; a token bucket per scope (100 events/s, burst 1000, in `anfsd.env`). Above that the shipper waits, and the files hold the rest: emitting never slows down."
+   },
+   "NATS down": {
+    "line": 94,
+    "text": "**NATS down:** reconnect with backoff 1, 2, 5, 10, 30 s (then every 30 s), one log line per state change, never a tight loop. Emitting is unaffected; the cursors resume when it is back. `anfs bus status` shows the lag (bytes and lines not yet shipped, per scope)."
+   },
+   "Who publishes": {
+    "line": 97,
+    "text": "**Who publishes:** only anfsd (the `anfsd` NATS user). The tools write files; anfsd's own events (`run.*`, `container.*`) also go through the spool with a Go writer of the same profile (one `O_APPEND` write, ≤ 4096 bytes), so the files stay the mirror of everything."
+   },
+   "Timeout": {
+    "line": 150,
+    "text": "**Timeout:** SIGTERM to the process group, SIGKILL 30 s later; `run.failed reason=timeout`."
+   },
+   "Restart policy": {
+    "line": 151,
+    "text": "**Restart policy:** a run is a task, not a service: it is never restarted (`retries:` aside). anfsd itself is restarted by launchd (`KeepAlive`, `ThrottleInterval` 10) or systemd (`Restart=on-failure`, `RestartSec=5`), and stopping or restarting anfsd **does not stop runs** (their own sessions; systemd `KillMode=process`): on start anfsd adopts every `working` run whose pid is alive with the recorded start time (checked every 10 s, only while one is adopted), and marks the others `run.failed reason=orphaned`."
+   },
+   "Building from source on this Mac": {
+    "line": 201,
+    "text": "**Building from source on this Mac:** `go build -o ~/.local/share/anfsd/dev/anfsd ./cmd/anfsd` in the runtime checkout (or a job's worktree), then `ANFSD_BIN=~/.local/share/anfsd/dev/anfsd` in `~/.config/anfsd/anfsd.local.env` and `anfs bus restart anfsd` (the unit is rewritten with that path; `anfs bus status` says `from source`). Unset it to go back to the pinned release."
+   },
+   "Decided": {
+    "line": 257,
+    "text": "**Decided:** (the person, 2026-10-23, at 02a's start; each the recommendation)"
+   }
+  },
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "4oxn1ouk65"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "d546ebcd0f5b7a91d504063a0faab076d908ce68",
+  "file": "records/anfs-6gjf-daemon.md"
+ },
+ {
+  "id": "anfs-6koq4",
+  "type": "items",
+  "name": "banquet",
+  "title": "Jobs named for their item; an agent's presence ends with its session",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-6koq4-jobs-named-for-their-item-an-agent-s.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {
+   "Decided": {
+    "line": 35,
+    "text": "**Decided:** (the person, 2026-12-27) Q1 yes, Q2 yes."
+   }
+  },
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "65cb1y2n5d"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "a1ace2351a029837fbeae3bccee343c1100df0a6",
+  "file": "records/anfs-6koq4-jobs-named-for-their-item-an-agent-s.md"
+ },
+ {
+  "id": "anfs-7dsj",
+  "type": "items",
+  "name": null,
+  "title": "macOS machines don't grow APFS after disk: grows the tart disk",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-7dsj-macos-machines-don-t-grow-apfs-after.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {},
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "vyc5p2ov6a"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "2aa00e125e74f91808f5044c4989f139ae54b116",
+  "file": "records/anfs-7dsj-macos-machines-don-t-grow-apfs-after.md"
+ },
+ {
+  "id": "anfs-7hf2x",
+  "type": "items",
+  "name": "peacock",
+  "title": "The ui answers 404 for a document's images: elk's screenshots do not show",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-7hf2x-the-ui-answers-404-for-a-document-s.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {},
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "8mw2aomzbf"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "2ea876a95c2152a5d6b27a7df6a6dc6683e48b48",
+  "file": "records/anfs-7hf2x-the-ui-answers-404-for-a-document-s.md"
+ },
+ {
+  "id": "anfs-939eo",
+  "type": "items",
+  "name": null,
+  "title": "dsm index: awk over every path hits ARG_MAX past ~8k files (links, tasks, needs lost)",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-939eo-chorus-index-awk-over-every-path-hits.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {},
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "1y234rcrkc"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "00958a51405fed0eb00e03d1a4e9247235656fea",
+  "file": "records/anfs-939eo-chorus-index-awk-over-every-path-hits.md"
+ },
+ {
+  "id": "anfs-98gdy",
+  "type": "items",
+  "name": null,
+  "title": "space.yml by tool: the space's own keys at the top, then one block per package that reads it",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-98gdy-space-yml-by-tool-the-space-s-own-keys.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {
+   "Decided": {
+    "line": 127,
+    "text": "**Decided:** (the person, 2026-12-25) all eleven as recommended. Q1 supersedes anfs-pvkbg's decision of 2026-12-20 (keys by resource): blocks keyed by package. Q5 moves `mcp` from wsm's keys to agm's block. Q8 names the coordinator's harness `agm.agents.coordinator.harness` (the machine's setting becomes agm's) and answers anfs-xakrh's Q2 and Q3: no `observe:` term, one `telemetry:` block, the telemetry package's, wiring GlitchTip too. The migration is `wsm migrate`, run by the person per source, with `-n` showing each file's diff."
+   }
+  },
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "5lzols7sd3"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "74d526866003395bf880d4032554989599e58db2",
+  "file": "records/anfs-98gdy-space-yml-by-tool-the-space-s-own-keys.md"
+ },
+ {
+  "id": "anfs-9oniv",
+  "type": "items",
+  "name": "dimple",
+  "title": "ui items list: the Title column squeezed to a character or a few at desktop widths",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-9oniv-ui-items-list-the-title-column-squeezed.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {
+   "Decided": {
+    "line": 31,
+    "text": "**Decided:** (dimple Q1, the person, 2026-12-27) Waiting on, the column the person acts on, is one of the last to hide. As the list narrows the columns hide in this order: Kind, then Updated, then Unit, then Waiting on; ID, Title, State and Priority stay."
+   }
+  },
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "8mw2aomzbf"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "7af01c0c075a426da7a009b306637414475d20ce",
+  "file": "records/anfs-9oniv-ui-items-list-the-title-column-squeezed.md"
+ },
+ {
+  "id": "anfs-9rxb",
+  "type": "items",
+  "name": null,
+  "title": "Telemetry for an RWS site: Proxmox, TrueNAS, router into pcm's telemetry (metrics, logs, alerts)",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-9rxb-telemetry-for-an-rws-site-proxmox.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {},
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "ov6mkzcl1q"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "5dc0392b572e2714222dd7daebb9ec83cb65345d",
+  "file": "records/anfs-9rxb-telemetry-for-an-rws-site-proxmox.md"
+ },
+ {
+  "id": "anfs-9v6kv",
+  "type": "items",
+  "name": null,
+  "title": "dsm at scale: show answers from the index, lint reads it; the curve at 1k, 5k and 20k items",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-9v6kv-dsm-at-scale-show-answers-from-the-index.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {
+   "At 20k items": {
+    "line": 103,
+    "text": "**At 20k items:**"
+   }
+  },
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "1y234rcrkc"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "1da364204dd81ee825589980e063ecc049a6cdf7",
+  "file": "records/anfs-9v6kv-dsm-at-scale-show-answers-from-the-index.md"
+ },
+ {
+  "id": "anfs-avta",
+  "type": "items",
+  "name": null,
+  "title": "Evaluate: OpenBao (and alternatives) as anfs's machine-secrets store (incorporate)",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-avta-evaluate-openbao-and-alternatives-as.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {},
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "9s74kxc69o"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "ecfb735aa6b72fe2927055d32a337b382d095406",
+  "file": "records/anfs-avta-evaluate-openbao-and-alternatives-as.md"
+ },
+ {
+  "id": "anfs-aw87",
+  "type": "items",
+  "name": null,
+  "title": "GIT_TERMINAL_PROMPT=0 on source clone and update",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-aw87-git-terminal-prompt-0-on-source-clone.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {},
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "shqle1y94k"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "f81f76051aecd0c3d923611f6b3ec7bcc61241b1",
+  "file": "records/anfs-aw87-git-terminal-prompt-0-on-source-clone.md"
+ },
+ {
+  "id": "anfs-bh2q9",
+  "type": "items",
+  "name": "bamboo",
+  "title": "Developer pages: a job's sandbox, and anfs on one machine, each with a diagram",
+  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/records/anfs-bh2q9-developer-pages-a-job-s-sandbox-and-anfs.md",
+  "url": null,
+  "store": "",
+  "fields": {
+   "state": "done"
+  },
+  "markers": {
+   "Decided": {
+    "line": 44,
+    "text": "**Decided:** (the person, 2026-12-29) Q1 yes, Q2 yes: kernel main 3186cd30 (the overview's \"On one machine\" and the consumers' term \"job sandbox\", Avoid: sandbox alone), the job removed."
+   }
+  },
+  "done_tasks_count": null,
+  "tasks_count": null,
+  "links": {
+   "unit_id": [
+    "65cb1y2n5d"
+   ]
+  },
+  "commit": "02532396a54277da9bd3dd4b248d75394f0e357e",
+  "blob": "b6d9325006a7a3fe31c98a4c044f24d0705a9449",
+  "file": "records/anfs-bh2q9-developer-pages-a-job-s-sandbox-and-anfs.md"
+ }
+]

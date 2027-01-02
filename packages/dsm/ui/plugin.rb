@@ -18,8 +18,9 @@
 # every store's, each record linked to its space's page. The questions are every project's. The
 # documents (/docs, /docs/decisions, /docs/search, /docs/<path>: dsm doc list, decision list, search
 # and show <path>, format 2.1; anfs-v19zc; the images a document links, /docs/<path>.png: dsm
-# attachment show, anfs-7hf2x) are the plugin's own resource, the register (/register) and the
-# questions (/questions) its branches (anfs/ui's Anfs::Plugin#branch). Ids and documents' paths
+# attachment show, anfs-7hf2x) are the plugin's own resource, the register (/register), the
+# questions (/questions) and a space's reports (/reports, /reports/<id>: the documents of kind
+# report, beret 1z8u88k7lm) its branches (anfs/ui's Anfs::Plugin#branch). Ids and documents' paths
 # are Roda's named matchers (:record_id, :doc_path, :attachment_path) and every URL of its own is
 # one of Roda's paths (doc_path, notice_path, ...), both defined here once (anfs/ui 0.16's matcher and path: the
 # standard "Roda apps"). A write is the verb on the resource: POST /register/:id/responses, run as
@@ -52,6 +53,9 @@ Anfs::Plugin.define("docs", label: "Docs store") do
   # what the stores' spaces owe a response or an action (a megaphone, Lucide's)
   nav "Register", "/register", section: :work, icon: ["m3 11 18-5v12L3 14v-3z", "M11.6 16.8a3 3 0 1 1-5.8-1.6"],
                                count: -> { DsmUi::Counts.total(self, "notices") }
+  # A space's reports (the documents of kind report: beret, 1z8u88k7lm), beside Items and Documents
+  nav "Reports", "/reports", section: :work,
+                             icon: ["M3 3v16a2 2 0 0 0 2 2h16", "M18 17V9", "M13 17V5", "M8 17v-3"]
   # The top bar's search box (anfs/ui 0.31's search; an older ui has none): its words to the page
   search "/docs/search", label: "Search items and documents" if respond_to?(:search)
 
@@ -81,6 +85,9 @@ Anfs::Plugin.define("docs", label: "Docs store") do
   path(:register) { |repo: nil, **query| DsmUi.carry(self, DsmUi.with_query("/register", query), repo) }
   path(:notice) { |id, repo: nil| DsmUi.carry(self, "/register/#{id}", repo, id:) }
   path(:responses) { |id, repo: nil| DsmUi.carry(self, "/register/#{id}/responses", repo, id:) }
+  # A space's reports, at its place (no store is named: the path says it)
+  path(:reports) { |**query| DsmUi.at(self, DsmUi.with_query("/reports", query)) }
+  path(:report) { |id, **query| DsmUi.at(self, DsmUi.with_query("/reports/#{id}", query)) }
 
   # Home's two sections read the one dsm count call, as the rail's counts do (anfs-tfja3): the first
   # rows of each store's list, the first few of them, then a line saying how many more (what waits
@@ -291,6 +298,43 @@ Anfs::Plugin.define("docs", label: "Docs store") do
     end
   end
 
+  # A space's reports (beret, 1z8u88k7lm: the documents of kind report, the schema anfs/report's):
+  # the store's reports newest first (dsm doc list --kind report --front-matter, one read), one
+  # report whole (its row of that read, its text, dsm record show, and its items, dsm record list
+  # --type items). Read only: a report skill writes a report once (dsm doc create). Admin's is no
+  # space's, so none; a segment that is no id by the store's rules, no page
+  branch "reports" do |r|
+    _projects, _failed, project = DsmUi.context(plugin, r, self)
+    repo = project&.repo unless DsmUi.org(self).nil?
+    space = DsmUi.space(self) || DsmUi.org(self)&.name
+    result = DsmUi::Reports.list(plugin, repo) if repo
+
+    # ?report=<id> the one the page opens in its peek
+    r.is do
+      filters = DsmUi::Reports::Filters.parse(r.query_string, result&.ok? ? result.rows : [])
+      peek = r.params["report"].to_s
+      peek = nil unless repo && DsmUi.ref?(peek, repo)
+      plugin_page("Reports", Views::Reports::List.new(result:, filters:, params: r.GET, space:, store: repo, peek:))
+    end
+
+    # One report: its row, its text and its items, in the peek's frame its body alone
+    r.get :record_id do |id|
+      next if repo && !DsmUi.ref?(id, repo)
+
+      report = Array(result.rows).find { it.id == id } if result&.ok?
+      text, items = (if report
+                       DsmUi.concurrently(-> { plugin.read { it.dsm.record.show(ref: id, store: repo) } },
+                                          -> { DsmUi::Reports.items(plugin, repo, report.item_refs) })
+                     end)
+      response.status = 404 if result&.ok? && report.nil?
+      view = Views::Reports::Show.new(id:, result:, report:, items: items || {}, text:, space:,
+                                      peek: env["HTTP_TURBO_FRAME"] == Views::Peek::FRAME)
+      next Views::Reports::Peeked.new(view) if view.peek?
+
+      plugin_page(report&.name || id, view)
+    end
+  end
+
   # dsm notice respond <id> --question Q --ack yes|no [--comment] [--discuss] (dsm.notice.respond):
   # the answer panel's form on a notice's page (POST /register/:id/responses)
   action "respond" do |params, anfs|
@@ -303,6 +347,7 @@ Anfs::Plugin.define("docs", label: "Docs store") do
   # and in each of its spaces (/<org>/<space path>/docs, anfs-r569a), the same routes over its own
   # stores only, the space's store (DsmUi.context), every path at the space's (DsmUi.carry); each a
   # record type dsm declares in the kinds register (package.yml meta: kinds), so no space can be
-  # named as one
-  organization_pages "docs", "register", "questions", "document", "records" if respond_to?(:organization_pages)
+  # named as one (reports: a resource line of the kernel's reserved-names, the documents of kind
+  # report having no kind of their own)
+  organization_pages "docs", "register", "questions", "document", "records", "reports" if respond_to?(:organization_pages)
 end

@@ -44,5 +44,8 @@ document    resource  dsm
 # a space's store's records on the ui's generic pages (beret T047; dsm's records, a state kind):
 # /<org>/<space path>/records/<kind>/<id>, drawn from the store's schemas (dsm's ui plugin)
 records     resource  dsm
+# a space's reports (beret, 1z8u88k7lm): the documents of kind report (the schema anfs/report),
+# no kind of their own, /<org>/<space path>/reports/<id> (dsm's ui plugin)
+reports     resource  dsm
 
 all         name      wsm
