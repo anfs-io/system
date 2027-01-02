@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# The Hub's models of the library mlx, page by page (its Link header), as anfs/huggingface-model
+# rows (lib/anfs/feed-fetch.sh); ANFS_FEED_HUGGINGFACE_MLX_URL another first page (a test's)
+set -euo pipefail
+# shellcheck source=/dev/null
+source "$ANFS_FEED_LIB"
+anfs_feed_pages "${ANFS_FEED_HUGGINGFACE_MLX_URL:-https://huggingface.co/api/models?library=mlx&limit=1000}" || exit
+shopt -s nullglob
+pages=("$REPLY"/*.json)
+(( ${#pages[@]} )) || exit 0
+jq -c -f "$ANFS_FEED_DIR/rows.jq" "${pages[@]}"

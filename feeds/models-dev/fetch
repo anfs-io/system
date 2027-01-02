@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# models.dev's api.json ({<provider>: {id, name, models: {<id>: {...}}}}) as anfs/model rows: one
+# per provider and model, a value of the wrong type left out (lib/anfs/feed-fetch.sh)
+set -euo pipefail
+# shellcheck source=/dev/null
+source "$ANFS_FEED_LIB"
+anfs_feed_get "${ANFS_FEED_MODELS_DEV_URL:-https://models.dev/api.json}" || exit
+jq -c -f "$ANFS_FEED_DIR/rows.jq" "$REPLY"

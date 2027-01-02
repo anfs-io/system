@@ -33,6 +33,7 @@ kinds:
   - TARGET
   - DEPLOYMENT
   - TENANT
+  - FEED
 
 # What a row of any other list is, its noun: the first column of that list.
 rows:
@@ -222,6 +223,7 @@ columns:
   - REPOS
   - ROLE
   - ROT
+  - ROWS
   - RULES
   - SCHEDULE
   - SEATS

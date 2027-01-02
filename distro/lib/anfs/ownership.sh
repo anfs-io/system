@@ -140,8 +140,12 @@ anfs_ownership_rules() {
       # anfs's own state kinds (organizations, sources: anfs-gptfs Q8) are core's, shared by every
       # tool (the log, the event log, the kinds register): no keeper beside core
       [[ "$class" != state ]] || continue
-      kp=core; [[ ! -d "${kinds%/anfs/kinds}/$t" ]] || kp="$t"
-      _anfs_own_state "$kp" "$t" "$t"
+      # anfs's own resource kinds (feeds) are core's too: no state of a tool beside core's
+      kp=core
+      if [[ "$t" != anfs ]]; then
+        [[ ! -d "${kinds%/anfs/kinds}/$t" ]] || kp="$t"
+        _anfs_own_state "$kp" "$t" "$t"
+      fi
       [[ "$class" != resource || -z "$manifest" || "$manifest" == - ]] ||
         printf '%s\t%s\t%s\tparse\t%s\n' "$kp" "$t" "$name" "$(_anfs_own_word "$manifest")"
     done < "$kinds"

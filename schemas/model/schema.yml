@@ -1,0 +1,9 @@
+# The model: one model a provider serves, a row of a feed (feeds/models-dev, feeds/huggingface-mlx;
+# rhino, nz6w7f3k91): what a role's model: is checked against and what a picker lists. Not a
+# record: it depends on nothing (no anfs/record), and no document store names it; its fields are
+# schema.json's, the feed's table in the feeds database made from them. Prices are USD per million
+# tokens, as models.dev gives them.
+name: model
+version: 1.0.0
+description: A model a provider serves, with its limits, prices and efforts, as a feed lists it.
+depends: []

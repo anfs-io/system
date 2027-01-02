@@ -1,0 +1,15 @@
+# feeds (rhino, nz6w7f3k91): every feed of the sources fetched again and loaded into this machine's
+# feeds database, once a day (anfs feed refresh: a feed that has not changed loads nothing; one
+# that fails keeps its rows). The machine's, whichever space names it in its agm.routines.
+name: feeds
+version: 1.0.0
+description: Every feed fetched again and loaded into this machine's feeds database
+tags: [feeds]
+on:
+  schedule: every 1d
+  manual: true
+limits: {timeout: 30m}
+steps:
+  - id: refresh
+    name: Every feed, fetched and loaded
+    run: [anfs, feed, refresh]

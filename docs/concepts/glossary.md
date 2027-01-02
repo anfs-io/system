@@ -140,6 +140,15 @@ OpenTofu, with one way of making it for each provider.
 
 - See: [Sources and the catalog](sources-and-the-catalog.md#resources-kinds-and-the-catalog)
 
+### feed
+
+A public list fetched on a schedule into one database on your machine, a table each, such as the
+catalog of models at models.dev: a folder in a source with the program that fetches it and the
+schema each of its rows follows. The last good load stands when the list cannot be reached.
+
+- Avoid: cache (the database is one; a feed is what fills a table of it), source (a repository)
+- See: [Sources and the catalog](sources-and-the-catalog.md#resources-kinds-and-the-catalog)
+
 ## Where you work
 
 ### space

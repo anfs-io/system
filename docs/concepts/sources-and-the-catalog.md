@@ -205,12 +205,21 @@ directory). Merged across sources by priority, they are **the catalog**: everyth
 | `releases/` | vrm | `releases/<name>/release.yml`: a release's parts, in order (read where it is, never installed) |
 | `blueprints/` | none in core | `blueprints/<name>/blueprint.yml`: a kind of infrastructure made outside this machine (OpenTofu), its contract beside an implementation per provider; a tool outside core applies it |
 | `targets/` | none in core | `targets/<name>/target.yml`: a place to make it (a cloud or DNS account) and how to reach it, credentials as references |
+| `feeds/` | anfs | `feeds/<name>/feed.yml` and its `fetch`: a public list (a catalog of models, say) fetched into one database on this machine, a table each, its rows checked against a schema (read where it is, never installed) |
 
 A source has any of them, and nothing else is required. `anfs source install <source>` installs
 everything it holds, tool by tool. People are not installed: hrm, which keeps track of the people
 you work with, reads their records from the sources, and a space's `space.yml` says who sits in
 it (`hrm.people`). Hosts' records are not installed either: dvm reads them, and
 `anfs device join` adds one of your hosts to a hub.
+
+Feeds are not installed either. A feed says what its rows are (a schema of the sources, such as
+`anfs/model`) and has a small program, its `fetch`, that knows where the list is and prints a row
+for each thing in it. `anfs feed refresh` runs each one (asking only for what changed since the
+last time), checks every row against the schema, and loads the feed's table in one database on
+this machine (`anfs path show feeds`); a list that cannot be reached, or rows that are wrong, leave
+the last good load as it was. The routine `anfs/feeds` does it once a day. `anfs feed list` says
+what each has loaded, `anfs feed create` starts one of your own.
 
 ## Finding a name
 

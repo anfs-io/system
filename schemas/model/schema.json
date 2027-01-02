@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "anfs/model",
+  "title": "Model",
+  "description": "A model a provider serves: its name and family, its context and output limits, its prices in USD per million tokens, the efforts it takes, what it reads and writes, and when it was released. A feed's row, not a record: a provider and an id name one.",
+  "type": "object",
+  "x-anfs-key": [
+    "provider",
+    "id"
+  ],
+  "required": [
+    "provider",
+    "id"
+  ],
+  "properties": {
+    "provider": {
+      "description": "The provider that serves it, by its id in the list it came from (anthropic, openrouter, huggingface).",
+      "type": "string",
+      "minLength": 1
+    },
+    "id": {
+      "description": "Its id at that provider, as a harness is given it (gpt-5.2, mlx-community/Qwen3-8B-4bit); it may hold slashes.",
+      "type": "string",
+      "minLength": 1
+    },
+    "name": {
+      "description": "Its name as people write it.",
+      "type": "string"
+    },
+    "family": {
+      "description": "The family it belongs to (gpt, qwen, llama).",
+      "type": "string"
+    },
+    "context": {
+      "description": "The most tokens it reads at once, its context window.",
+      "type": "integer"
+    },
+    "output": {
+      "description": "The most tokens it writes in one answer.",
+      "type": "integer"
+    },
+    "price_input": {
+      "description": "What a million input tokens cost, in USD.",
+      "type": "number"
+    },
+    "price_output": {
+      "description": "What a million output tokens cost, in USD.",
+      "type": "number"
+    },
+    "price_cache_read": {
+      "description": "What a million tokens read from the prompt cache cost, in USD.",
+      "type": "number"
+    },
+    "price_cache_write": {
+      "description": "What a million tokens written to the prompt cache cost, in USD.",
+      "type": "number"
+    },
+    "reasoning": {
+      "description": "Whether it reasons before it answers.",
+      "type": "boolean"
+    },
+    "efforts": {
+      "description": "The effort levels it takes (low, medium, high, xhigh, max), in the list's order.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "modalities_in": {
+      "description": "What it reads: text, image, pdf, audio, video.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "modalities_out": {
+      "description": "What it writes: text, image, audio.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "knowledge": {
+      "description": "Its knowledge cutoff, as the list gives it (2026-10, 2025-03-31).",
+      "type": "string"
+    },
+    "release_date": {
+      "description": "When it was released, a date.",
+      "type": "string"
+    },
+    "last_updated": {
+      "description": "When the list last changed what it says of it, a date.",
+      "type": "string"
+    },
+    "status": {
+      "description": "Where it stands when not generally available: alpha, beta or deprecated.",
+      "type": "string"
+    },
+    "open_weights": {
+      "description": "Whether its weights are published.",
+      "type": "boolean"
+    }
+  }
+}

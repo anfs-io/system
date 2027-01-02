@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "anfs/huggingface-model",
+  "title": "Hugging Face model",
+  "description": "A model on the Hugging Face Hub: a model (anfs/model: provider huggingface, its id the Hub's owner/name) with what the Hub says of it, its author, downloads and likes, its pipeline and library, its tags, the model it was made from and its quantization.",
+  "type": "object",
+  "allOf": [{"$ref": "anfs/model"}],
+  "properties": {
+    "author": {
+      "description": "Who published it on the Hub (mlx-community).",
+      "type": "string"
+    },
+    "downloads": {
+      "description": "Its downloads over the last 30 days, as the Hub counts them.",
+      "type": "integer"
+    },
+    "likes": {
+      "description": "How many people liked it on the Hub.",
+      "type": "integer"
+    },
+    "trending": {
+      "description": "The Hub's trending score.",
+      "type": "number"
+    },
+    "pipeline": {
+      "description": "What it does, the Hub's pipeline tag (text-generation, image-text-to-text).",
+      "type": "string"
+    },
+    "library": {
+      "description": "The library it runs on (mlx).",
+      "type": "string"
+    },
+    "tags": {
+      "description": "The Hub's tags on it.",
+      "type": "array",
+      "items": {"type": "string", "minLength": 1}
+    },
+    "base_model": {
+      "description": "The model it was made from, its Hub id (Qwen/Qwen3-8B).",
+      "type": "string"
+    },
+    "quantization": {
+      "description": "How its weights are quantized, from its tags (4-bit, 8-bit).",
+      "type": "string"
+    },
+    "gated": {
+      "description": "Whether the Hub asks people to accept its terms before they download it.",
+      "type": "boolean"
+    }
+  }
+}

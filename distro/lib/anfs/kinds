@@ -42,6 +42,7 @@
 # images 30, spaces 60, isos 70); implode runs them in reverse.
 packages    resource  package    ppm   package.yml  installed         -- Packages: software and dotfiles
 stacks      resource  stack      stm   stack.yml                      -- Stacks: resources applied together
+feeds       resource  feed       anfs  feed.yml                       -- Feeds: public lists fetched into one database on this machine
 # anfs's own state (anfs-gptfs Q8: every noun a command names is a kind): what this machine knows
 organizations state   organization anfs -   path=organization       -- Organisations: the namespaces every address names; what each runs here is its organizations/<org>/
 sources     state     source     anfs  -                            -- Sources: the repos an organisation's resources come from

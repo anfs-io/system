@@ -461,7 +461,7 @@ kres() {
   not anfs_kind_marker items
   not anfs_kind_marker nothing
   # core's kinds file names only its own (anfs-k61py): pmm's, wsm's, iso's are declarations
-  [ "$(anfs_kinds resource | tr '\n' ' ')" = "packages stacks blueprints targets " ]
+  [ "$(anfs_kinds resource | tr '\n' ' ')" = "packages stacks feeds blueprints targets " ]
   [ "$(anfs_kinds record)" = items ]
   not anfs_tool_dir pmm
   [ "$(anfs_tool_dir acme)" = "blueprints targets" ]
@@ -474,7 +474,7 @@ kres() {
 @test "kinds register: this checkout's packages declare pcm's, pmm's, psm's, wsm's and iso's kinds, in their order: (anfs-k61py)" {
   declared
   seed_kinds pcm pmm psm wsm iso
-  [ "$(anfs_kinds resource | tr '\n' ' ')" = "packages stacks skills containers machines images spaces isos " ]
+  [ "$(anfs_kinds resource | tr '\n' ' ')" = "packages stacks feeds skills containers machines images spaces isos " ]
   [ "$(anfs_tool_dir pmm)" = "machines images" ]
   anfs_kind_has spaces nested
   anfs_kind_has isos entries
@@ -510,7 +510,7 @@ kres() {
   mkdir -p "$T/bin2" && ln -s "$T/pkg/zz/home/.local/bin/zz" "$T/bin2/zz"
   run "$T/bin2/zz" "$BATS_TEST_DIRNAME/../../../distro/lib/anfs"
   # core's own state kinds (organizations, sources ... services: anfs's nouns) after core's resource ones
-  [ "$output" = "packages stacks organizations sources catalog kinds events services paths zeds blueprints targets items | zz zz | ppm zz stm" ]
+  [ "$output" = "packages stacks feeds organizations sources catalog kinds events services paths zeds blueprints targets items | zz zz | ppm zz stm" ]
 }
 
 @test "kinds register: a state kind (a machine's working data: anfs-gptfs Q8) is read, with no manifest, no folder and no tool to install it" {

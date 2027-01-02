@@ -545,13 +545,13 @@ declared() {
   declared
   kinds=$(bash -c 'source "$ANFS_LIB/paths.sh"; source "$ANFS_LIB/sources.sh"
     anfs_gitsrc_env; echo "$GITSRC_DIRS"')
-  # core's two, then the declared by their order: (anfs-k61py: pcm's, pmm's, psm's, wsm's, iso's too)
-  [ "$kinds" = "packages stacks skills containers machines images people field-guides releases blueprints targets spaces isos" ]
+  # core's three (feeds anfs's own), then the declared by their order: (anfs-k61py: pcm's, pmm's, psm's, wsm's, iso's too)
+  [ "$kinds" = "packages stacks feeds skills containers machines images people field-guides releases blueprints targets spaces isos" ]
   cloned a
   for k in $kinds; do
     mkdir -p "$SOURCES/a/anfs/$k/x"
     for m in package.yml compose.yml machine.yml image.yml SKILL.md space.yml stack.yml guide.md \
-      release.yml device.yml blueprint.yml target.yml person.yml; do : > "$SOURCES/a/anfs/$k/x/$m"; done
+      release.yml device.yml blueprint.yml target.yml person.yml feed.yml; do : > "$SOURCES/a/anfs/$k/x/$m"; done
     n=$(( n + 1 ))
   done
   printf -- '- id: one\n' > "$SOURCES/a/anfs/isos/isos.yml"

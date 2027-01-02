@@ -320,6 +320,59 @@ disk, a container's volume, a service's state); -n prints the plan" \
   --opt "-y --yes: Do not ask" \
   --example "anfs path update -n cache.images=/Volumes/fast/anfs-images" \
   --example "anfs path update cache.images=     # back to ~/.cache/anfs/images" --changes
+cli_group feed "Feeds: public lists fetched into one database on this machine"
+cli_cmd "feed list" "The feeds of the sources and what this machine has loaded of each
+
+Every feed of the sources (feeds/<name>/ in a source: its feed.yml and a
+fetch that prints its rows), STATUS what this machine has of it: loaded
+(its rows from the last load; unchanged: the last check found nothing
+new), failed (the last refresh was refused: the rows before it stand;
+anfs feed show says why), new (never loaded) or shadowed (a feed of the
+same name in a higher-priority source). ROWS the table's, UPDATED when,
+SCHEMA what each row is (a schema). A feed's rows are a table in one
+database on this machine, a cache anfs feed refresh makes again" \
+  --example "anfs feed list" --example "anfs feed ls --json" \
+  --table "FEED:feed STATUS:status ROWS:rows UPDATED:loaded SCHEMA:schema :table :source :checked :error :description"
+cli_cmd "feed show" "One feed: its schema and fields, its table, its last load and why" \
+  --arg "feed: <org>/<name>, or a name" --example "anfs feed show models-dev" \
+  --detail "feed:Name status description source schema schema_version table rows# loaded checked seconds# etag error path fields[name,type,required?]"
+cli_cmd "feed refresh" "Fetch feeds again and load their tables: those named, or every one
+
+Each feed's fetch is run (asking only for what changed since its last
+load: a 304 is kept as it is), each row it prints checked against the
+feed's schema, and its table made again from the schema's fields and
+loaded in one transaction. A fetch that fails (offline), a row that is
+not its schema's, two rows of one key or no rows at all: the load is
+refused and the rows before it stand. -n prints the plan and fetches
+nothing. Exit 1 when a feed's refresh failed" \
+  --arg "[feed...]: <org>/<name>, or a name (none: every feed)" \
+  --opt "-n --dry-run: Print the plan: each feed fetched and loaded; fetch nothing" \
+  --example "anfs feed refresh" --example "anfs feed refresh models-dev -n" --changes
+cli_cmd "feed create" "Make a feed in a source: feeds/<name>/feed.yml and a fetch to fill in
+
+Its feed.yml names --schema, what each row is (a schema of the sources:
+<org>/<name>), and its fetch is a start to fill in: the list's URL and
+the jq program that makes a row of each thing in it (lib/anfs/feed-fetch.sh
+says what it is given). --source: the source to write it in (default:
+your own). --commit commits it there" --writes-source \
+  --arg "name: Its name (a-z, 0-9, ., _ and -)" \
+  --opt "--schema address: The schema its rows follow (<org>/<name>)" \
+  --opt "--source source: The source to write it in: its id (rjayroach, anfs/kernel; default: your own)" \
+  --opt "-n --dry-run: Print the plan: the files it writes; write nothing" \
+  --example "anfs feed create ollama-models --schema anfs/model --source rjayroach" --changes
+cli_cmd "feed remove" "Take a feed away: its directory in its source, its table here
+
+Its feed.yml and fetch are removed from its source (--commit commits
+that), and its table and its entry in this machine's feeds database
+dropped. It asks first (-y does not); -n prints the plan" --writes-source \
+  --arg "feed: <org>/<name>, or a name" \
+  --opt "-n --dry-run: Print the plan: the directory and the table; change nothing" \
+  --opt "-y --yes: Do not ask" \
+  --example "anfs feed remove ollama-models -n" --changes
+cli_cmd "feed path" "Print a feed's directory in its source" \
+  --arg "feed: <org>/<name>, or a name" --result text --example "anfs feed path models-dev"
+cli_cmd "feed cd" "Go to a feed's directory in its source" \
+  --arg "feed: <org>/<name>, or a name" --example "anfs feed cd models-dev"
 cli_group source "The sources: the repos an organisation's resources come from"
 cli_cmd "source list" "The sources in priority order, and where each stands
 
@@ -1679,6 +1732,232 @@ cmd_kind_show() {
   anfs_items flags ${ANFS_KIND_FLAGS[$k]:-}
   anfs_detail
 }
+# --- anfs feed: feeds, public lists fetched into one database on this machine (lib/anfs/feed.sh) ---
+
+_feed_lib() {
+  # shellcheck source=/dev/null
+  declare -F anfs_feed_refresh_one >/dev/null || source "$_ANFS_LIB_DIR/feed.sh"
+}
+complete_feed() { _feed_lib 2>/dev/null && anfs_feed_ids 2>/dev/null; }
+
+# _feeds' rows into the _FM_* maps, by feed
+_feed_meta_load() {
+  local name tbl sch r la ca st er et src secs
+  declare -gA _FM_ROWS=() _FM_LOADED=() _FM_CHECKED=() _FM_STATUS=() _FM_ERROR=() _FM_SCHEMA=() _FM_TABLE=()
+  declare -gA _FM_ETAG=() _FM_SOURCE=() _FM_SECS=()
+  while IFS=$'\x1f' read -r name tbl sch r la ca st er et src secs; do
+    [[ -n "$name" ]] || continue
+    _FM_TABLE[$name]="$tbl" _FM_SCHEMA[$name]="$sch" _FM_ROWS[$name]="$r" _FM_LOADED[$name]="$la"
+    _FM_CHECKED[$name]="$ca" _FM_STATUS[$name]="$st" _FM_ERROR[$name]="$er" _FM_ETAG[$name]="$et"
+    _FM_SOURCE[$name]="$src" _FM_SECS[$name]="$secs"
+  done < <(anfs_feed_meta)
+}
+
+# A feed's status word into REPLY: shadowed, new, loaded or failed (its _feeds entry's)
+_feed_status() {
+  local id="$1" effective="$2"
+  if [[ "$effective" != true ]]; then REPLY=shadowed
+  elif [[ "${_FM_STATUS[$id]:-}" == failed ]]; then REPLY=failed
+  elif [[ -n "${_FM_LOADED[$id]:-}" ]]; then REPLY=loaded
+  else REPLY=new
+  fi
+}
+
+# 2027-01-02T18:16:23Z as 2027-01-02T18:16Z, into REPLY (the list's UPDATED: 80 columns)
+_feed_minute() { REPLY="$1"; [[ ! "$1" =~ ^(....-..-..T..:..):..Z$ ]] || REPLY="${BASH_REMATCH[1]}Z"; }
+
+cmd_feed_list() {
+  local id st table
+  local -a ids=()
+  local -A eff=() seen=()
+  _need_lib anfs_table table.sh
+  _feed_lib
+  _feed_meta_load
+  anfs_feed_catalog
+  while IFS= read -r id; do eff[$id]=true; done < <(anfs_feed_ids)
+  anfs_feed_catalog
+  mapfile -t ids < <(anfs_list "$FEED_KIND")
+  {
+    for id in "${ids[@]}"; do
+      seen[$id]=1
+      _feed_status "$id" "${eff[$id]:-false}"; st="$REPLY"
+      FEED_SCHEMA="" FEED_DESC="" FEED_SOURCE=""
+      ! anfs_feed_find "$id" || anfs_feed_read "$FEED_DIR" || true
+      anfs_feed_table "${id#*/}"; table="$REPLY"
+      _feed_minute "${_FM_LOADED[$id]:-}"
+      anfs_row "$id" "$st" "${_FM_ROWS[$id]:-}" "$REPLY" "$FEED_SCHEMA" "$table" "$FEED_SOURCE" \
+        "${_FM_CHECKED[$id]:-}" "${_FM_ERROR[$id]:-}" "$FEED_DESC"
+    done
+    # a table whose feed no source has any more: gone (its rows stay until the database is removed)
+    for id in "${!_FM_STATUS[@]}"; do
+      [[ -z "${seen[$id]:-}" ]] || continue
+      _feed_minute "${_FM_LOADED[$id]:-}"
+      anfs_row "$id" gone "${_FM_ROWS[$id]:-}" "$REPLY" "${_FM_SCHEMA[$id]:-}" "${_FM_TABLE[$id]:-}" \
+        "${_FM_SOURCE[$id]:-}" "${_FM_CHECKED[$id]:-}" "${_FM_ERROR[$id]:-}" ""
+    done
+  } | anfs_table
+}
+
+cmd_feed_show() {
+  local spec="$1" id st eff=false e name type work dir source fname
+  _feed_lib
+  anfs_feed_find "$spec" || anfs_fail_next 69 "anfs feed list" "$FEED_WHY"
+  id="$FEED_ID" dir="$FEED_DIR" source="$FEED_SOURCE" fname="$FEED_NAME"
+  while IFS= read -r e; do [[ "$e" != "$id" ]] || eff=true; done < <(anfs_feed_ids)
+  anfs_feed_read "$dir" || anfs_fail 1 "$id: its $FEED_MANIFEST cannot be read"
+  _feed_meta_load
+  _feed_status "$id" "$eff"; st="$REPLY"
+  anfs_field feed "$id"
+  anfs_field status "$st"
+  anfs_field description "$FEED_DESC"
+  anfs_field source "$source"
+  anfs_field schema "$FEED_SCHEMA"
+  anfs_feed_table "$fname"
+  anfs_field table "$REPLY"
+  anfs_field rows "${_FM_ROWS[$id]:-}"
+  anfs_field loaded "${_FM_LOADED[$id]:-}"
+  anfs_field checked "${_FM_CHECKED[$id]:-}"
+  anfs_field seconds "${_FM_SECS[$id]:-}"
+  anfs_field etag "${_FM_ETAG[$id]:-}"
+  anfs_field error "${_FM_ERROR[$id]:-}"
+  anfs_field path "$dir"
+  work=$(mktemp "${TMPDIR:-/tmp}/anfs-feed-schema.XXXXXX") || anfs_fail 1 "no temporary file"
+  if [[ -n "$FEED_SCHEMA" ]] && anfs_feed_schema "$FEED_SCHEMA" "$work"; then
+    anfs_field schema_version "$FEED_SCHEMA_VERSION"
+    for e in "${FEED_COLS[@]}"; do
+      name="${e%%$'\t'*}" type="${e#*$'\t'}"
+      if [[ " ${FEED_REQ[*]} " == *" $name "* ]]; then
+        anfs_entry fields "$name" "${type:-any}, required" type="$type" required=true
+      else
+        anfs_entry fields "$name" "${type:-any}" type="$type" required=false
+      fi
+    done
+  elif [[ -n "$FEED_SCHEMA" ]]; then
+    anfs_warn "$id: $FEED_WHY"
+  fi
+  rm -f -- "$work"
+  anfs_detail
+}
+
+cmd_feed_refresh() {
+  local id ok=0 bad=0
+  local -a ids=("$@")
+  _feed_lib
+  (( ${#ids[@]} )) || mapfile -t ids < <(anfs_feed_ids)
+  (( ${#ids[@]} )) || { anfs_changes_end "No feed in the sources"; return 0; }
+  if anfs_dry_run; then
+    for id in "${ids[@]}"; do anfs_feed_refresh_one "$id" || true; done
+    anfs_changes_plan "Would refresh ${#ids[@]} feed(s)"
+  fi
+  command -v sqlite3 >/dev/null 2>&1 || anfs_fail 69 "sqlite3 is not installed: the feeds' database needs it"
+  for id in "${ids[@]}"; do
+    if anfs_feed_refresh_one "$id"; then ok=$(( ok + 1 )); else bad=$(( bad + 1 )); fi
+  done
+  if (( bad )); then anfs_changes_end "Refreshed $ok feed(s), $bad failed: the rows before stand" "anfs feed list"
+  else anfs_changes_end "Refreshed $ok feed(s)"
+  fi
+}
+
+# The source to write a feed in (--source, else your own) into REPLY, its id into _FEED_SRC
+_feed_source_dir() {
+  local s="$1" i
+  gitsrc_collect
+  if [[ -z "$s" ]]; then
+    gitsrc_own_repo || anfs_fail_next 1 "anfs setup repo" "no source of your own to write into (or name one: --source S)"
+    s="$REPLY"
+  fi
+  [[ "$s" == */* ]] || s="$s/$GITSRC_DEFAULT_DIR"
+  i=$(gitsrc_index "$s")
+  [[ "$i" != 9999 ]] || anfs_fail_next 1 "anfs source list" "--source $s: no such source here"
+  gitsrc_dir_reply "$s"
+  [[ -d "$REPLY" ]] || anfs_fail_next 1 "anfs source pull $s" "--source $s: not cloned here"
+  _FEED_SRC="$s"
+}
+
+cmd_feed_create() {
+  local name="$1" schema="${CLI_OPT[schema]:-}" d work org
+  _feed_lib
+  [[ "$name" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || cli_usage_err "$name: a feed's name is a-z, 0-9, ., _ and -, a letter or digit first"
+  [[ -n "$schema" ]] || cli_usage_err "--schema <org>/<name>: the schema its rows follow (the sources' schemas)"
+  work=$(mktemp "${TMPDIR:-/tmp}/anfs-feed-schema.XXXXXX") || anfs_fail 1 "no temporary file"
+  if ! anfs_feed_schema "$schema" "$work"; then rm -f -- "$work"; anfs_fail_next 1 "anfs catalog list schemas" "--schema: $FEED_WHY"; fi
+  rm -f -- "$work"
+  _feed_source_dir "${CLI_OPT[source]:-}"
+  d="$REPLY/$FEED_KIND/$name" org="${_FEED_SRC%%/*}"
+  [[ ! -e "$d" ]] || anfs_fail_next 73 "anfs feed show $org/$name" "$(anfs_display "$d") is there already"
+  anfs_change "$(anfs_display "$d/$FEED_MANIFEST")" create - "names $schema"
+  anfs_change "$(anfs_display "$d/$FEED_FETCH")" create - "a fetch to fill in: its URL and its rows"
+  anfs_changes_plan "Would write the feed $org/$name"
+  mkdir -p -- "$d" || anfs_fail 1 "cannot make $(anfs_display "$d")"
+  {
+    printf '# The feed %s/%s (anfs feed): its fetch prints its rows, each a %s\n' "$org" "$name" "$schema"
+    printf 'name: %s\nversion: 0.1.0\n' "$name"
+    printf 'description: (to write) what its rows are and where they come from, one sentence.\n'
+    printf 'schema: %s\n' "$schema"
+  } > "$d/$FEED_MANIFEST"
+  anfs_feed_fetch_template > "$d/$FEED_FETCH"
+  chmod +x "$d/$FEED_FETCH"
+  anfs_wrote "$d"
+  anfs_changes_end "Wrote the feed $org/$name: fill in its fetch" "anfs feed refresh $org/$name"
+}
+
+cmd_feed_remove() {
+  local spec="$1" id dir table
+  _feed_lib
+  anfs_feed_find "$spec" || anfs_fail_next 69 "anfs feed list" "$FEED_WHY"
+  id="$FEED_ID" dir="$FEED_DIR"
+  anfs_feed_table "$FEED_NAME"; table="$REPLY"
+  anfs_change "$(anfs_display "$dir")" remove - "its feed.yml and fetch, from $FEED_SOURCE"
+  anfs_change "$table" remove - "its table and its entry in the feeds database"
+  anfs_changes_plan "Would remove the feed $id" "removing the feed $id" "Remove $id: its directory and its table?"
+  rm -rf -- "$dir" || anfs_fail 1 "cannot remove $(anfs_display "$dir")"
+  anfs_wrote "$dir"
+  anfs_feed_drop "$id" "$table" || anfs_warn "$id: its table $table could not be dropped"
+  anfs_changes_end "Removed the feed $id"
+}
+
+# anfs feed validate [feed...]: each feed's rules, static (no fetch run, no network): its feed.yml
+# (name its directory's, a version, a description, a schema), the schema composed with what it
+# depends on (its fields columns, its key required), an executable fetch
+cli_validate_feed() {
+  local id f v work
+  local -a ids=("$@")
+  _feed_lib
+  (( ${#ids[@]} )) || { anfs_feed_catalog; mapfile -t ids < <(anfs_list "$FEED_KIND"); }
+  (( ${#ids[@]} )) || { anfs_finding feeds feed skip "no feed in the sources"; return 0; }
+  work=$(mktemp "${TMPDIR:-/tmp}/anfs-feed-schema.XXXXXX") || anfs_die "no temporary file"
+  for id in "${ids[@]}"; do
+    if ! anfs_feed_find "$id"; then anfs_finding "$id" feed fail "$FEED_WHY" fix="anfs feed list"; continue; fi
+    id="$FEED_ID" f="$FEED_DIR/$FEED_MANIFEST"
+    if ! anfs_feed_read "$FEED_DIR"; then anfs_finding "$id" manifest fail "its $FEED_MANIFEST is not YAML" file="$f"; continue; fi
+    v=$(yq -r '.name // ""' "$f" 2>/dev/null) || v=""
+    if [[ "$v" == "$FEED_NAME" ]]; then anfs_finding "$id" name ok "$v"
+    else anfs_finding "$id" name fail "name: '$v' is not its directory's ($FEED_NAME)" file="$f" field=name
+    fi
+    if [[ "$FEED_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then anfs_finding "$id" version ok "$FEED_VERSION"
+    else anfs_finding "$id" version fail "version: '${FEED_VERSION}' is not x.y.z" file="$f" field=version
+    fi
+    if [[ -n "$FEED_DESC" ]]; then anfs_finding "$id" description ok "$FEED_DESC"
+    else anfs_finding "$id" description fail "no description: (one sentence)" file="$f" field=description
+    fi
+    if [[ -z "$FEED_SCHEMA" ]]; then anfs_finding "$id" schema fail "no schema: (the schema its rows follow, <org>/<name>)" file="$f" field=schema
+    elif anfs_feed_schema "$FEED_SCHEMA" "$work"; then anfs_finding "$id" schema ok "$FEED_SCHEMA, ${#FEED_COLS[@]} fields"
+    else anfs_finding "$id" schema fail "$FEED_WHY" file="$f" field=schema fix="anfs catalog list schemas"
+    fi
+    anfs_feed_find "$id" >/dev/null 2>&1 || true
+    if [[ -x "$FEED_DIR/$FEED_FETCH" ]]; then anfs_finding "$id" fetch ok "an executable $FEED_FETCH"
+    else anfs_finding "$id" fetch fail "no executable $FEED_FETCH beside its $FEED_MANIFEST" file="$FEED_DIR/$FEED_FETCH"
+    fi
+  done
+  rm -f -- "$work"
+}
+
+cmd_feed_path() {
+  _feed_lib
+  anfs_feed_find "$1" || anfs_fail_next 69 "anfs feed list" "$FEED_WHY"
+  printf '%s\n' "$FEED_DIR"
+}
+
 # --- anfs path: the paths register (lib/anfs/paths, read by roots.sh; anfs-61j5z) ---------------
 
 # anfs path list: one row per activity, base and template, its root's directory and layer

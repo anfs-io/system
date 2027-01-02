@@ -1,0 +1,7 @@
+# models.dev's catalog (https://models.dev, MIT, no key): every provider's models, one row each,
+# with their limits, prices in USD per million tokens and efforts. One document, a strong ETag: a
+# refresh that finds nothing new loads nothing (anfs feed refresh; routines/feeds runs it daily).
+name: models-dev
+version: 1.0.0
+description: Every model models.dev lists, a row for each provider that serves it.
+schema: anfs/model

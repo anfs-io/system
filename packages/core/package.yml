@@ -14,6 +14,12 @@ depends: [ppm]
 # gum (Charm's) is how every tool's questions are asked at a terminal (cli.sh's anfs_prompt, -i,
 # anfs setup): pickers, filters, masked input. Without it, the plain prompts.
 brew: [gum]
+# The feeds' database (anfs feed, lib/anfs/feed.sh): sqlite3 3.38 or later, with JSON and its
+# shell's readfile (macOS's own /usr/bin/sqlite3 is one), and curl for the fetches: what a minimal
+# Debian or Fedora lacks
+system:
+  debian: [sqlite3, curl]
+  fedora: [sqlite, curl]
 # ~/.local/lib/anfs.d/anfs is one link: anfs/core's own pieces of the git hook runner (the library's
 # git-hooks/, which a repo's core.hooksPath points at: anfs source pull's): pre-commit (the bands,
 # the layering and ownership checks; a kind's records are its tool's, its validate --staged at the hook); no

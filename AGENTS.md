@@ -253,6 +253,7 @@ everything installable. A source may hold any of:
 | `roles/` | none: a shared library | to come: how a host is configured (Ansible roles first), applied by the tools' sub-commands: pmm (image builds), cim (real hosts) |
 | `blueprints/` | none in core: a tool outside core applies them | things made outside this machine by OpenTofu (DNS, a static site, later Proxmox VMs and clouds): `blueprints/<name>/blueprint.yml`, the contract, beside one implementation folder per provider |
 | `targets/` | none in core: the same tool | places to make them and how to reach them (a cloud account, a DNS provider's): `targets/<name>/target.yml`, its credentials as references, never values |
+| `feeds/` | `anfs` (core's own) | public lists fetched into one machine database: `feeds/<name>/feed.yml` (its schema) and an executable `fetch`, read where they are, never installed (see "Feeds") |
 
 ISOs are not a kind: they are **entries** in a source's `isos/isos.yml`, inputs images name, owned
 by `iso`. One item of the catalog, of any kind, is a **resource**; what OpenTofu or Pulumi make is
@@ -621,6 +622,33 @@ the skills type over it (the harnesses' folders, npx), and psm's `_rec_*` are ca
 6. a manifest in `ANFS_META_KINDS` (core's lib/anfs/meta.sh), when the type is versioned with
    the release (vrm freeze sets its `version:`);
 7. its README saying which of the six parts it has, and its row in anfs-tq2dn's table.
+
+## Feeds (lib/anfs/feed.sh, lib/anfs/feed-fetch.sh)
+
+A feed (rhino, anfs-io/docs nz6w7f3k91) is a resource of core's own kind `feeds` (the kinds
+register), `feeds/<name>/` in a source, addressed `<org>/<name>`: `feed.yml` (name, version,
+description, `schema: <org>/<name>`) and an executable `fetch` that knows its URL and format and
+prints one JSON object per row (exit 0), or exits 3 for "not changed". It sources
+`$ANFS_FEED_LIB` (feed-fetch.sh): `anfs_feed_get` (a GET with If-None-Match from the last load's
+ETag; 3 on a 304) and `anfs_feed_pages` (a Link header's rel="next" followed). The rows' schema is
+a resource of the kind `schemas`, in the stores' format (`schema.yml` and `schema.json`), that
+depends on no record schema: a feed row is not a record. Core composes it with its `depends:` and
+checks the rows with `lib/anfs/schema.sh` (the kernel's one validator), built without dsm's
+commands or code so the two meet later; reading `schemas/` from core is that debt.
+
+- **One database, a cache**: `anfs path show feeds` (`~/.cache/anfs/feeds.sqlite3`, the cache's
+  root being the machine's scope; an organisation's own at `organizations/<org>/feeds.sqlite3`
+  later, the same activity). A table per feed, its name with `-` and `.` as `_`, made from the
+  schema's fields (string TEXT, integer INTEGER, number REAL, boolean INTEGER, array and object
+  JSON TEXT; `x-anfs-key` the primary key), dropped and loaded again in one transaction with its
+  entry in `_feeds` (etag, rows, loaded_at, checked_at, status, error). A fetch that fails, a row
+  its schema refuses, two rows of one key or no rows: refused, the last load stands.
+- **Commands**: `anfs feed list|show|refresh|create|remove|path|cd|validate`. The schedule is a
+  routine, `routines/feeds` (`every 1d`, `anfs feed refresh`). Readers go through anfs's commands,
+  never the database file (One tool keeps each kind).
+- Shipped: the schemas `anfs/model` and `anfs/huggingface-model` (on it), the feeds `models-dev`
+  and `huggingface-mlx`. Tests: `packages/core/tests/feed.bats` (a fixture HTTP server on the
+  loopback, `fixtures/feed-server.py`).
 
 ## pcm: containers
 

@@ -101,6 +101,7 @@ cut          action  write    yes  -           cut          -     own       star
 gate         action  read     -    -           -            -     own       whether a release may go on: its checks
 freeze       action  write    yes  -           frozen       -     own       fix a release's parts at their commits
 overlap      action  read     -    -           -            -     own       say which files two or more jobs change: the work that may conflict as they merge
+refresh      action  write    yes  -           refreshed    -     own       load a cache again from where it comes from (a feed's list): what it had stands until the new is whole
 record       action  write    yes  -           recorded     -     own       record a frozen release as published
 gather       action  write    yes  -           gathered     -     own       collect a context's sources into its records
 reconcile    action  read     -    -           -            -     own       a window's claims against its evidence: the findings, each with its fix

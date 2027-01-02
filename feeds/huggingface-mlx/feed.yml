@@ -1,0 +1,7 @@
+# The Hugging Face Hub's MLX models (https://huggingface.co/api/models, anonymous): the local models
+# a Mac runs, searched here rather than in another app. Pages of 1000 by the Link header;
+# only the first is asked for what changed (its ETag), so a busy list loads again each refresh.
+name: huggingface-mlx
+version: 1.0.0
+description: Every model the Hugging Face Hub lists for the MLX library, with its downloads and quantization.
+schema: anfs/huggingface-model

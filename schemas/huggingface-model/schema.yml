@@ -1,0 +1,8 @@
+# A Hugging Face model (feeds/huggingface-mlx; rhino, nz6w7f3k91): anfs/model and what the Hub says
+# of a model beside it (its downloads, likes, pipeline, tags, the model it is made from, its
+# quantization). A schema of its own on anfs/model, not optional fields on it: a schema is the
+# migration, a new field a new schema that depends on the old (schemas/README.md). Not a record.
+name: huggingface-model
+version: 1.0.0
+description: A model on the Hugging Face Hub, as a model with its downloads, likes, pipeline and quantization.
+depends: [anfs/model]
