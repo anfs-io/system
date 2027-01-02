@@ -1205,6 +1205,8 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
   The index's schema is 20: its records' tables are generated from the schemas (a table per type and per kind, every
   field a column, lists and maps in child tables, `x_keys`; no front matter kept as JSON;
   `created_at` and `updated_at` from git: dsm's README, The index).
+  The index's schema is 21 (1o6wghg85q): every record of a kind the store's schemas declare is in
+  `records` and its tables, a document too (dsm's README, The index).
   `dsm migrate --to 4` moves a 3.2 store once, one commit (its tree clean; `--item` its trailer):
   3.3's ids (below: a unit's, a standalone document's, a decision's), every record and its
   attachments and questions to `records/` (a file that starts with its id keeps its name, else

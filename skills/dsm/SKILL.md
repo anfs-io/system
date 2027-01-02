@@ -183,3 +183,5 @@ references, links, git, documents, the register, the glossaries, the settings) a
 (the items', units', catalogs', tags', `blocked_by_ids:`'s and decisions'). A commit of items or
 units runs their own rules (`dsm item|unit validate --staged`, core's pre-commit) and is refused
 on a fail. A store it reports as not migrated is the person's to move: say so.
+When a list or a search seems to miss a record, `dsm index validate` compares the index with
+the store's files and schemas (read only); each finding's fix is `dsm index --rebuild`.

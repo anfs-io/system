@@ -53,6 +53,7 @@ the index off, use it.
 | `dsm search <words>` | Look for words in every store you see: `MATCH TYPE STORE SNIPPET`; every match unless `--limit` |
 | `dsm count --store <store>... [--limit n]` | What waits on the person in many stores, in one call: per store the open questions and the notices owed, each a count (`count(*)` on its index) and its first rows, with the store's version (`src_head`, then a hash of what differs from it and of the repos' branches) and `indexed_at`; the ui's rail and Home read it (anfs-tfja3). The items waiting are `dsm count`'s |
 | `dsm index [stats]` | Bring the store's index current; `stats`, what it holds |
+| `dsm index validate [dir]` | The index against the store's files and schemas: every record of the schemas' kinds in it, no row without its file, each row's blob its file's (read only) |
 | `dsm ask <id> --question TEXT [--kind k]` | Ask the person questions about a record, answered beside it in the ui (`dsm record ask`) |
 | `dsm answer <id> <Q> [value]` | Answer one (the ui's answer panel writes through this too) |
 | `dsm wait <id> [--answered all\|any] [--timeout S]` | Wait until a record's questions are answered |
@@ -172,6 +173,14 @@ index's version holds the hash of the store's schemas (each one's path and conte
 the store adds), so a change of them builds it again; the tables' spec is kept in dsm's cache
 under that hash (`schema-<hash>.json`, the composed set `schemas-<hash>.json`), so a read composes
 nothing.
+What is a record of the index is the store's schemas' (1o6wghg85q): every Markdown file whose
+front matter's type and kind (its type's default kind when it says none) a schema of the store's
+declares is in `records` and its tables, whichever tool writes it (an ADR, research, a note, a
+release), on a rebuild and on a change; a document keeps its row in `docs` too (its fields as the
+documents' list gives them, its front matter as yq reads it, `doc_links` its links), which
+`dsm document list` reads alone, never the files or git's log. A file of a kind no schema of the
+store's has (an item's log, `type: log`) is a row of `docs` alone. `dsm index validate` walks the
+files and schemas on its own and compares them with the index, read only (0ny367akjt).
 One process brings the index current at a time (`<store id>.sqlite3.lock`): the others wait up
 to `ANFS_DSM_INDEX_WAIT` seconds (120), then read it as that one left it. It stays in rollback
 (DELETE) journal mode, never WAL (dsmd opens it read-only, which cannot open a WAL database): a
