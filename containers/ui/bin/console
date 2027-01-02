@@ -1,0 +1,77 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# The ui's console (banner, rdhmn0j5j2): IRB with what the ui loads (the SDK, the models, the
+# plugins' libraries, its rpc client as app.rb builds it) and the helpers of Anfs::Console (space,
+# store, registry, rpc, app, reload!, help). Run by `anfs ui shell [<space>] [--write]`, which gives
+# it the service's Ruby, bundle and plugins (_ANFS_UI_PLUGINS); by hand, from this directory with
+# the bundle's environment set: bin/console anfs/technical
+#
+#   bin/console [<space>] [--write]     read only unless --write
+
+# First: Bundler may run this again on the lock's bundler (BUNDLED WITH), with ARGV as it is then
+require "bundler/setup"
+require "tmpdir"
+
+# In a method: IRB's main (TOPLEVEL_BINDING) has no local of the script's to hide a helper
+module ConsoleScript
+  USAGE = "usage: bin/console [<space>] [--write]"
+
+  module_function
+
+  def run(argv)
+    write, space = parse(argv)
+    session = load_ui(write:, space:)
+    irb(space, history: ENV.fetch("_ANFS_UI_CONSOLE_HISTORY", ""))
+    puts session.help if $stdin.tty?
+    IRB::Irb.new(IRB::WorkSpace.new(TOPLEVEL_BINDING)).run(IRB.conf)
+  end
+
+  # [write, the space or nil]; a usage error aborts (IRB reads no ARGV of ours)
+  def parse(argv)
+    args = argv.dup
+    argv.clear
+    write = !args.delete("--write").nil?
+    if args.delete("-h") || args.delete("--help")
+      puts USAGE
+      exit 0
+    end
+    abort "console: #{USAGE}" if args.size > 1 || args.any? { it.start_with?("-") }
+    [write, args.first]
+  end
+
+  # The app loaded as the service loads it, every client it builds the console's (read only unless
+  # write); the session its helpers call, on main. The console serves no page: the sessions' secret
+  # is a throwaway one, never the service's; no recordings. The rest of the environment is the
+  # service's (anfs ui shell)
+  def load_ui(write:, space:)
+    serve_nothing
+    require_relative "../lib/anfs/kit"
+    require_relative "../lib/anfs/console"
+    Anfs::Console.install!(write:)
+    require_relative "../app"
+    say_failures(App.opts[:plugins])
+    TOPLEVEL_BINDING.receiver.extend(Anfs::Console::Helpers)
+    Anfs::Console::Helpers.session = Anfs::Console::Session.new(rpc: App.opts[:rpc], default: space, write:)
+  end
+
+  def say_failures(plugins) = plugins.failures.each { warn "console: a plugin did not load: #{it.dir}: #{it.error}" }
+
+  def serve_nothing
+    ENV["_ANFS_UI_SESSION_SECRET_FILE"] = File.join(Dir.mktmpdir("anfs-ui-console-"), "session.secret")
+    ENV["ANFS_UI_RECORDING"] = "0"
+    ENV["RACK_ENV"] ||= "production"
+  end
+
+  # IRB set up: its name the space's; the history in the tool's state (anfs ui shell's
+  # _ANFS_UI_CONSOLE_HISTORY), else none: never ~/.irb_history
+  def irb(space, history:)
+    require "irb"
+    IRB.setup(nil)
+    IRB.conf[:IRB_NAME] = space ? "anfs(#{space})" : "anfs"
+    IRB.conf[:SAVE_HISTORY] = history.empty? ? nil : 1000
+    IRB.conf[:HISTORY_FILE] = history unless history.empty?
+  end
+end
+
+ConsoleScript.run(ARGV)

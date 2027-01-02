@@ -6,7 +6,7 @@ description: Add or change a page of the anfs ui (anfs/ui, the dashboard), in co
 # A page of the anfs ui
 
 The ui runs as the native service (`anfs/ui`, `packages/ui`: io.anfs.ui or anfs-ui.service;
-anfs-0ha10): run and test it through `anfs ui` (`restart`, `logs`, `console`; a job's ui `anfs-ui
+anfs-0ha10): run and test it through `anfs ui` (`restart`, `logs`, `shell`; a job's ui `anfs-ui
 __serve`), never pcm: the container way is on hold.
 
 The rules are the standard **Roda apps** (the anfs space's docs, `standards/roda-apps.md`: paths,

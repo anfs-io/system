@@ -1,0 +1,157 @@
+# frozen_string_literal: true
+
+# The console's helpers (bin/console, `anfs ui shell`; banner, rdhmn0j5j2): a space and a store's
+# models over the client the console builds (Anfs::Console.client: its guard over the SDK's fake
+# transport, FakeTools' own), read only unless --write. The fixtures are rsm's plugin's recorded
+# --json (anfs/technical's store, its item and document types), the items cut to eight.
+require_relative "test_helper"
+require_relative "../lib/anfs/console"
+
+# The console over the fake: its session, what was asked
+module ConsoleFake
+  STORE = "vl3fvukzbv"
+  DIR = File.expand_path("fixtures/console", __dir__)
+
+  def fixture(name) = JSON.parse(File.read(File.join(DIR, name)))
+
+  def answers
+    @answers ||= {
+      ["wsm.space.show", { "space" => "anfs/technical" }] => { "space" => "anfs/technical", "status" => "ok" },
+      ["wsm.space.list", { "spec" => "anfs/technical/" }] => [{ "space" => "anfs/technical/web", "status" => "ok" }],
+      ["dsm.store.show", { "store" => "anfs/technical" }] => fixture("store-show.json"),
+      ["dsm.store.show", { "store" => STORE }] => fixture("store-show.json"),
+      ["wim.type.show", { "store" => STORE }] => fixture("item-type.json"),
+      ["wim.type.show", { "type" => "document", "store" => STORE }] => fixture("document-type.json"),
+      ["wim.item.update", { "id" => "anfs-0ha10", "state" => "done" }] => { "id" => "anfs-0ha10", "state" => "done" }
+    }
+  end
+
+  # The store engine's rows (dsm.record.list, wim's view), those the where's KEY=V[,V...] match
+  def records(params)
+    Array(params["where"]).reduce(fixture("item-list.json")) do |kept, where|
+      key, values = where.split("=", 2)
+      kept.select { Array(it[key]).map(&:to_s).intersect?(values.split(",")) }
+    end
+  end
+
+  def fake
+    @fake ||= Anfs::SDK::Transport::Fake.new do |method, params|
+      next records(params) if method == "dsm.record.list"
+      if method == "x.thing.poke"
+        next Anfs::SDK::Transport::Fake.error("refused: a write under the read grant", code: Anfs::REFUSED)
+      end
+
+      answers.fetch([method, params]) { Anfs::SDK::Transport::Fake.failed("no fixture for #{method} #{params}", exit: 1) }
+    end
+  end
+
+  def session(write: false)
+    client = Anfs::Console.client({}, write:, transport: fake)
+    Anfs::Console::Session.new(rpc: Anfs::RPC.new(client:), default: "anfs/technical", write:)
+  end
+
+  def asked = fake.asked.map(&:method)
+
+  def teardown = Anfs::Model.client = nil
+end
+
+# The helpers: a space, a store's models, the registry, reload!, help
+class ConsoleTest < Minitest::Test
+  include ConsoleFake
+
+  def test_store_is_the_default_spaces_models
+    store = session.store
+    assert_equal STORE, store.id
+    assert_equal 8, store.items.to_a.size
+    assert_equal %w[anfs-0ha10 anfs-0ozz0], store.items.where(state: "ready").map(&:id).sort
+    assert_equal "ready", store.items.find("anfs-0ha10").state
+  end
+
+  def test_store_by_name_and_the_registry_built_once
+    console = session
+    console.store(STORE).items.to_a
+    console.store(STORE).items.to_a
+    # the item's type and the document's, once each
+    assert_equal 2, asked.count("wim.type.show")
+    assert_kind_of Anfs::Model::Registry, console.registry(STORE)
+  end
+
+  def test_space_is_the_sdks_space
+    space = session.space
+    assert_kind_of Anfs::Space, space
+    assert_equal "anfs/technical", space.space
+    assert_equal "anfs", space.organization
+  end
+
+  def test_no_default_names_the_way
+    console = Anfs::Console::Session.new(rpc: Anfs::RPC.new(client: Anfs::Console.client({}, transport: fake)))
+    error = assert_raises(ArgumentError) { console.store }
+    assert_match(/anfs ui shell <space>/, error.message)
+  end
+
+  def test_reload_builds_again
+    console = session
+    console.store.items.to_a
+    before = asked.count("wim.type.show")
+    console.reload!
+    console.store.items.to_a
+    assert_equal before * 2, asked.count("wim.type.show")
+  end
+
+  def test_help_names_the_helpers_and_the_mode
+    text = session.help
+    %w[space store registry rpc app reload!].each { assert_match(/^  #{Regexp.escape(it)} /, text) }
+    assert_match(/read only: --write/, text)
+    assert_match(/writes allowed/, session(write: true).help)
+  end
+
+  def test_the_helps_examples_run
+    Anfs::Console::Helpers.session = session
+    main = Object.new.extend(Anfs::Console::Helpers)
+    examples = Anfs::Console::Helpers.session.help.split("Examples:\n").last.lines.map(&:strip)
+    assert_equal 3, examples.size
+    ready, blocked_by, children = examples.map { main.instance_eval(it) }
+    assert_equal 2, ready.size
+    assert_kind_of Array, blocked_by
+    assert_equal ["anfs/technical/web"], children
+  ensure
+    Anfs::Console::Helpers.session = nil
+  end
+end
+
+# Read only unless --write: refused here, before it is sent, naming --write
+class ConsoleWriteTest < Minitest::Test
+  include ConsoleFake
+
+  def test_a_write_is_refused_before_it_is_sent
+    error = assert_raises(Anfs::SDK::Refused) do
+      session.rpc.models.call("wim.item.update", "id" => "anfs-0ha10", "state" => "done")
+    end
+    assert_match(/--write/, error.message)
+    refute_includes asked, "wim.item.update"
+  end
+
+  def test_a_save_through_the_models_is_refused
+    item = session.store.items.find("anfs-0ha10")
+    item.state = "done"
+    error = assert_raises(Anfs::SDK::Refused) { item.save }
+    assert_match(/anfs ui shell --write/, error.message)
+    refute_includes asked, "wim.item.update"
+  end
+
+  def test_the_apis_own_refusal_names_write_too
+    error = assert_raises(Anfs::SDK::Refused) { session.rpc.models.call("x.thing.poke", {}) }
+    assert_match(/refused: a write under the read grant \(start the console with --write/, error.message)
+  end
+
+  def test_write_lets_a_write_through
+    result = session(write: true).rpc.models.call("wim.item.update", "id" => "anfs-0ha10", "state" => "done")
+    assert_includes asked, "wim.item.update"
+    assert_equal "done", result.to_h.transform_keys(&:to_s)["state"]
+  end
+
+  def test_the_client_grant_follows_write
+    assert_equal "read", Anfs::Console.client({}, write: false, transport: fake).grant
+    assert_equal "write", Anfs::Console.client({}, write: true, transport: fake).grant
+  end
+end

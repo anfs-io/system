@@ -3,7 +3,7 @@
 **How it runs: the native service** (anfs-0ha10). The ui ships as a service of yours, not a
 container: the package `anfs/ui` (`packages/ui`) runs this app on Homebrew's Ruby as a launchd agent
 (`io.anfs.ui`, macOS) or a systemd user unit (`anfs-ui.service`, Linux), run and inspected with
-`anfs ui` (`status`, `restart`, `logs`, `console`: its README). The container way (`compose.yml`,
+`anfs ui` (`status`, `restart`, `logs`, `shell`: its README). The container way (`compose.yml`,
 `container.yml`, the `Containerfile`, the stack `anfs/ui`, `pcm up ui`) is on hold, not developed
 further. This directory holds the app's code, which both ways run.
 
@@ -144,7 +144,15 @@ anfs ui restart         # after an edit (it runs in production: nothing reloads)
                         # (it checks the bundle first) or a plugin installed or removed; every page
                         # says so while it is needed (Anfs::Stale: app.rb and lib/, the version)
 anfs ui logs -f
+anfs ui shell anfs/technical   # the console: IRB with what the ui loads (bin/console, lib/anfs/console.rb)
 ```
+
+The console (`bin/console`, run by `anfs ui shell [<space>] [--write]`: packages/ui's README, "The
+console") loads `app.rb` as the service does, with every client it builds the console's
+(`Anfs::Console.install!`: the read grant, a write refused before it is sent unless `--write`), then
+starts IRB with `Anfs::Console::Helpers` on main: `space`, `store`, `registry`, `rpc`, `app`,
+`reload!`, `help`. It serves no page (a throwaway sessions' secret, no recordings). irb is a bundled
+gem since Ruby 4.0, so the Gemfile names it.
 
 The app it runs is this directory in the source anfs/ui was installed from; `_ANFS_UI_APP` (anfs-ui's internal, a job's `<worktree>/containers/ui`) runs another copy instead. Its settings are anfs-ui's (`~/.config/anfs/tools/anfs-ui/anfs-ui.env`, each with what it does): `anfs ui config set NAME=value` writes `anfs-ui.local.env`, then `anfs ui restart`:
 
