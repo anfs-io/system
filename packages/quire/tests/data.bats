@@ -2,7 +2,7 @@
 # quire's data: the item's JSON Schema (item.schema.yml) and its standard type (item.yml), read from
 # the package's files: the schema reads in core's anfs_schema_check; the type's values hold
 # together; FORMAT.md 2.3, the encoding, names exactly the schema's fields; the associations hold
-# Quire's keys only; every field wim's package.yml indexes as a link is a declared association.
+# Quire's keys only; every field dsm's package.yml indexes as an item's link is a declared association.
 # Run: _ANFS_TEST_UNSET=<a harness's variable prefix> timeout 120 /opt/homebrew/bin/bats packages/quire/tests/data.bats </dev/null
 
 load helper
@@ -122,14 +122,14 @@ ASSOC_KEYS="class_name inverse_of name external polymorphic kind same_kind"
     '[["store_id","record_id"],["record_id","store_id"],false]' ]
 }
 
-@test "wim's package.yml indexes as links (links:) exactly the schema's non-external associations" {
-  local wim="$PKG/../wim/package.yml" s links want
+@test "dsm's package.yml indexes an item's links (links:) as exactly the schema's non-external associations" {
+  local wim="$PKG/../dsm/package.yml" s links want
   [ -f "$wim" ]
   s=$(schema_json item)
   links=$(yq -r '.meta.kinds[] | select(.noun == "item") | (.links // [])[]' "$wim" | LC_ALL=C sort | tr '\n' ' ')
   want=$(jq -r '.properties | to_entries[] | select(.value["x-quire-association"] != null and (.value["x-quire-association"].external // false) == false) | .key' <<< "$s" | LC_ALL=C sort | tr '\n' ' ')
   [ -n "$want" ]
-  [ "$links" = "$want" ] || { echo "wim's links: $links; the schema's non-external associations: $want" >&2; return 1; }
+  [ "$links" = "$want" ] || { echo "dsm's item links: $links; the schema's non-external associations: $want" >&2; return 1; }
 }
 
 @test "QUIRE.md's table of the item names exactly the schema's fields" {

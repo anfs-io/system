@@ -115,7 +115,7 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
 @test "the bus stack: the bus, anfsd, agm and their skills, on the base; the ui stack: the dashboard on it" {
   local agents="$REPO/stacks/bus/stack.yml" ui="$REPO/stacks/ui/stack.yml"
   [ "$(yq -r '.packages | join(" ")' "$agents")" = "anfs/nats anfs/anfsd anfs/dsmd anfs/agm" ]
-  [ "$(yq -r '.skills | join(" ")' "$agents")" = "anfs/agm anfs/dsm anfs/wim anfs/orient" ]
+  [ "$(yq -r '.skills | join(" ")' "$agents")" = "anfs/agm anfs/dsm anfs/orient" ]
   [ "$(yq -r '.stacks | join(" ")' "$agents")" = anfs/system ]
   [ "$(yq -r '(.containers // []) | length' "$agents")" = 0 ]
   [ "$(yq -r '.stacks | join(" ")' "$ui")" = anfs/bus ]
