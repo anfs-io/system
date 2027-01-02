@@ -216,7 +216,7 @@ What other tools take of a `space.yml` is in `wsm ls --json` too, so none reads 
 | Key | What |
 | --- | --- |
 | `parent` | the nearest space above it (`lgat` for `lgat/tech/web` when there is no `lgat/tech`), null at a root |
-| `sections` | every block but wsm's, by package, as written (a `space.yml` of two documents merged): `psm`, `dsm` (`stores`, `notices`), `pcm` (`containers`), `pmm` (`machines`), `agm` (`coordinator`, `routes`, `hooks`, `mcp`), `anfsd` (`approvals`, `access`, `routes`, `post_merge`, `dispatcher`), `rsm`, `cxm`, `hrm` and any other block; a block absent when the file has none, `{}` for none at all. A tool reads `.sections.<its package>`: `wsm ls --json \| jq '.[] \| {space, docs: .sections.dsm.stores.docs}'` |
+| `sections` | every block but wsm's, by package, as written (a `space.yml` of two documents merged): `psm`, `dsm` (`stores`, `notices`), `pcm` (`containers`), `pmm` (`machines`), `agm` (`coordinator`, `routes`, `hooks`, `mcp`, `routines`), `anfsd` (`approvals`, `access`, `routes`, `post_merge`, `dispatcher`), `hrm` and any other block; a block absent when the file has none, `{}` for none at all. A tool reads `.sections.<its package>`: `wsm ls --json \| jq '.[] \| {space, docs: .sections.dsm.stores.docs}'` |
 | `description` | the space's `description:`, what it is for in plain words (the ui's Add a space shows it beside each space its organisation offers); null when it has none |
 | `stamp` | the `space.yml`'s git blob hash: it changes when the file's content does, so a reader caches what it took on it |
 | `sources` | the sources the space works on, its `source:` entries (linked into it), by the entry's path: `source` (as written), `name`, `dir` (the source's clone, where anfs keeps it) and `status` (the link's: `ok`, `missing`, `missing src`, `wrong`, `in the way`, `invalid`); `{}` for none. How the other tools find them (agm's guard), with their spaces (`wsm ls --json \| jq '.[] \| {space, sources: (.sources \| keys)}'`) |
@@ -368,7 +368,7 @@ anfsd:
 `repositories` and `sections`. Then one block per package that reads a part, keyed by the
 package's name (not the command's), each under its package's one-line comment (its schema's
 `title`), in one order: `wsm`; what the space has, `psm`, `dsm`, `pcm`, `pmm`; who works in it,
-`agm`, `anfsd`; what watches and reports, `telemetry`, `rsm`, `cxm`, `hrm`; then any other, as
+`agm`, `anfsd`; what watches and reports, `telemetry`, `hrm`; then any other, as
 written (`wsm validate` never enforces the order). A block's keys are its package's own words, and
 its package reads it alone: `wsm.{on_enter,anfs}` wsm's; `psm.{skills,inherit}` psm's (wsm
 installs them); `dsm.{stores,notices}` dsm's (`stores`: which repository is the document store and
@@ -376,9 +376,10 @@ the register, by name, `{docs: docs, register: docs}`; `dsm store list --json` s
 read each store); `pcm.containers`, `pmm.machines`; `agm.coordinator` (`{harness:
 claude|none, wake, window, arm}`, and what its runs get), `agm.routes` (what wakes the coordinator), `agm.hooks` (the lifecycle hooks, the guard
 `before-edit`'s: `{guard: {level: block, except: [<name>]}}`) and `agm.mcp` agm's;
-`anfsd.{approvals,access,routes,post_merge,dispatcher}` anfsd's; `rsm.reports` (`[{name: weekly,
-report: weekly-summary}]`); `cxm.context`; `hrm.people` (`[{role: CEO, person: jdoe, owner:
-true}]`). Every other tool takes a block from `wsm ls --json`'s `sections`, never the file. A
+`anfsd.{approvals,access,routes,post_merge,dispatcher}` anfsd's; `hrm.people` (`[{role: CEO,
+person: jdoe, owner: true}]`). `rsm:` and `cxm:` are retired: a space's reports and context are
+its `agm.routines`; `wsm validate` warns of a block left, naming the routines (`agm routine
+migrate -n` prints them) and the `wsm section set` that moves it. Every other tool takes a block from `wsm ls --json`'s `sections`, never the file. A
 tool names a repository by its name, learnt through `wsm repo ls --json` (`name`;
 `<space>/<name>` beyond its space), never by reading `repositories:`. A repository's id is
 `.anfs/id` on its default branch (`wsm repo show --new`, then commit it). `parent` is never

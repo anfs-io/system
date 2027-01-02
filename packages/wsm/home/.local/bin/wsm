@@ -218,7 +218,8 @@ Set SPACE's BLOCK (a package's part of its space.yml, keyed by the
 package's name) to --value, a JSON map, whole; null takes it out. A
 caller that changes one key reads the block, changes it and sets it. The
 value is checked against the block's schema as wsm validate checks it; a
-block no installed package declares is refused. The rest of the file
+block no installed package declares is refused, but taken out with null (a
+retired one's: rsm:, cxm:). The rest of the file
 stays as written, its comments too; a new block goes where wsm create
 writes it, under its package's one-line comment. --commit commits
 space.yml in its source. --json: {space, block, value, file, commit}" \
@@ -4436,6 +4437,22 @@ cmd_migrate() {
 declare -A VAL_ROWS=()
 _val_add() { VAL_ROWS[$1]+=$(anfs_row "$1" "$2" "$3" "$4" "$5")$'\n'; }
 
+# The retired blocks of space <id>'s space.yml (beret, 1z8u88k7lm): rsm: and cxm: are gone, their
+# entries the space's agm.routines (a report's definition the routine anfs/<definition>, its
+# schedule and audience kept; the context the routine anfs/context): a warning each, naming the
+# mapping and the commands the person runs (agm routine migrate -n prints the entries)
+_val_retired() {
+  local id="$1" b what
+  while IFS= read -r b; do
+    case "$b" in
+      rsm) what="its reports: entries are routines now (each definition the routine anfs/<definition>, its schedule and audience kept)" ;;
+      cxm) what="its context: is the routine anfs/context now (its schedule kept)" ;;
+      *) continue ;;
+    esac
+    _val_add "$id" warning "$b" "$b: is retired: $what, in agm.routines: agm routine migrate -n prints them; then wsm section set $id agm --value '<agm: with them>' and wsm section set $id $b --value null" ""
+  done < <(yq -r 'keys | .[]' "${SPACE_DIR[$id]}/space.yml" 2>/dev/null)
+}
+
 # What agm finds wrong in its section of space <id> (agm __section_check, by _pol_load): an error
 # each, an except naming another space's repository among them (a space governs its own)
 _val_agm() {
@@ -5094,6 +5111,8 @@ cmd_validate() {
     if [[ "${nd:-0}" -gt 1 ]]; then
       _val_add "$id" warning space.yml "is $nd YAML documents (a --- inside it): a reader of one sees only the first; make it one (wsm migrate)" ""
     fi
+    # the retired blocks, rsm: and cxm: (their entries are agm.routines now)
+    _val_retired "$id"
     # agm's block, as agm checks it, and the policies down the tree (anfs-r43pk)
     _val_agm "$id"
     _val_policies "$id"
@@ -7273,7 +7292,8 @@ cmd_section_update() {
   [[ "$spec" != */ ]] || cli_usage_err "section set takes one space, not a prefix: $spec"
   [[ -n "${SPACE_DIR[$spec]:-}" ]] || anfs_fail_next "$EX_NOTFOUND" "wsm ls" "no space $spec"
   anfs_sections_load || fail 1 "$ANFS_SECTIONS_ERR; nothing done"
-  [[ -n "${ANFS_SECTION_PKG[$block]:-}" && -f "${ANFS_SECTION_SCHEMA[$block]:-}" ]] ||
+  # a block no installed package declares may still be taken out (null: a retired one's, rsm:)
+  [[ "$val" == null || ( -n "${ANFS_SECTION_PKG[$block]:-}" && -f "${ANFS_SECTION_SCHEMA[$block]:-}" ) ]] ||
     fail "$EX_UNAVAIL" "no package installed here declares the block $block: (the $block package is not installed), so its value cannot be checked; nothing done"
   # the file itself, where a link leads (a space.yml linked from a source)
   f="${SPACE_DIR[$spec]}/space.yml" real="$f"

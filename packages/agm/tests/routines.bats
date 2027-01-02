@@ -389,7 +389,8 @@ YML
   jq -n --arg sp "$SP" '[
     {space:"acme/web", id:"w1", status:"ok", dir:($sp + "/web"), sections:{
       agm:{routines:[{routine:"acme/week"}]},
-      rsm:{reports:[{name:"weekly", report:"weekly-summary", schedule:"weekly mon 06:00", audience:"owner"}]},
+      rsm:{reports:[{name:"weekly", report:"weekly-summary", schedule:"weekly mon 06:00", audience:"owner"},
+        {name:"notes", report:"mine/release-notes", repos:["app"], waits:"all"}]},
       cxm:{context:{schedule:"every 6h"}}}},
     {space:"acme/ops", id:"o1", status:"ok", dir:($sp + "/ops"), sections:{agm:{}}}]' > "$T/spaces.json"
   cp "$T/spaces.json" "$T/before.json"
@@ -402,6 +403,11 @@ YML
   [[ "$output" == *"routine: anfs/context"* ]]
   [[ "$output" == *"schedule: every 6h"* ]]
   [[ "$output" == *"routine: acme/week"* ]]
+  # a definition with its source kept as it is; what the routine does not take said, not carried
+  [[ "$output" == *"routine: mine/release-notes"* ]]
+  [[ "$output" != *"anfs/mine/"* ]]
+  [[ "$output" == *"(not carried, of the entry notes: repos, waits: the routine's steps set them"* ]] || { echo "$output"; false; }
+  [[ "$output" == *"then: wsm section set acme/web agm --value"*"; wsm section set acme/web rsm --value null; wsm section set acme/web cxm --value null"* ]]
   [[ "$output" != *"acme/ops"* ]]
   cmp "$T/spaces.json" "$T/before.json"
   run agm routine migrate

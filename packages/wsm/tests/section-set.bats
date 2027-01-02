@@ -2,7 +2,7 @@
 # wsm section set SPACE BLOCK --value JSON (wsm section update): a package's block of a space's
 # space.yml set whole (null takes it out), checked against the block's schema as wsm validate checks
 # it (the space-sections contract, lib/anfs/sections.sh); a block no installed package declares is
-# refused. Only the block's lines change: the rest of the file, its comments too, stays as written;
+# refused, but taken out with null (a retired one's). Only the block's lines change: the rest of the file, its comments too, stays as written;
 # a new block goes where wsm create writes it, under its package's one-line comment. --commit
 # commits space.yml, the one path, in the repository the real file is in. Fixture packages and a
 # stub ppm (core/tests/sections.bash); dsm's real schema in the last test, from this checkout.
@@ -94,6 +94,18 @@ changed() { diff "$BATS_TEST_TMPDIR/before.yml" "$F" | grep '^[<>]' | sed 's/^< 
   [ "$status" -eq 0 ]
   [[ "$output" == *kept* ]]
   [ -z "$(changed)" ]
+}
+
+@test "null takes out a block no installed package declares (a retired one's, rsm:); a value for it stays refused" {
+  printf '\n# rsm: the reports the space runs\nrsm:\n  reports:\n    - {name: weekly}\n' >> "$F"
+  run --separate-stderr wsm section set acme/marketing rsm --value '{"reports":[]}'
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == *"no package installed here declares the block rsm:"* ]] || { echo "$stderr"; false; }
+  run --separate-stderr wsm section set acme/marketing rsm --value null
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
+  [[ "$output" == *"removed"* ]]
+  [ "$(yq '.rsm' "$F")" = null ]
+  [ "$(yq -r '.alpha.colour + " " + .zulu.colour' "$F")" = "blue green" ]
 }
 
 @test "a value its schema refuses: the finding, as wsm validate says it; nothing written" {

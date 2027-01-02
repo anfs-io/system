@@ -829,18 +829,23 @@ cmd_routine_migrate() {
     [[ -n "$sp" ]] || continue
     local j
     j=$(jq -c --arg s "$sp" '.[] | select(.space == $s) | .routines as $have |
-      ([(.rsm // {} | .reports // [])[] | {routine:("anfs/" + (.report // .name)),
+      ([(.rsm // {} | .reports // [])[] | {routine:((.report // .name) | if test("/") then . else "anfs/" + . end),
          schedule:(.schedule // null), audience:(.audience // null)} | with_entries(select(.value != null))] +
        (if .cxm != null then [{routine:"anfs/context"} + (if (.cxm.context.schedule // null) != null then {schedule:.cxm.context.schedule} else {} end)] else [] end)) as $new |
       ($have + ($new | map(select(.routine as $r | $have | map(.routine) | index([$r]) | not)))) as $all
       | (.rsm | type == "object") as $r | (.cxm | type == "object") as $c
-      | {space:$s, rsm:$r, cxm:$c, routines:$all}' <<< "$AR_SPACES")
+      # what an entry set that its routine does not take (its steps set them): said, not carried
+      | [(.rsm // {} | .reports // [])[] | (.name // .report) as $e | (keys - ["name", "report", "schedule", "audience"]) as $k |
+          select(($k | length) > 0) | {entry:$e, keys:$k}] as $left
+      | {space:$s, rsm:$r, cxm:$c, routines:$all, not_carried:$left}' <<< "$AR_SPACES")
     n=$((n + 1))
     if anfs_json_on; then printf '%s\n' "$j"; continue; fi
     printf '# %s: its %s become agm.routines:\n' "$sp" "$(jq -r '[(if .rsm then "rsm: block" else empty end), (if .cxm then "cxm: block" else empty end)] | join(" and ")' <<< "$j")"
     jq '{agm: {routines: .routines}}' <<< "$j" | yq -p json -o yaml -P | sed 's/^/  /'
-    printf '  (wsm section set %s agm, with the block above merged into its agm:; then remove its%s%s)\n' "$sp" \
-      "$(jq -r 'if .rsm then " rsm:" else "" end' <<< "$j")" "$(jq -r 'if .cxm then " cxm:" else "" end' <<< "$j")"
+    jq -r '.not_carried[] | "  (not carried, of the entry \(.entry): \(.keys | join(", ")): the routine'"'"'s steps set them; a routine of the space'"'"'s own changes them)"' <<< "$j"
+    printf '  then: wsm section set %s agm --value <its agm: with the block above merged in>%s%s\n' "$sp" \
+      "$(jq -r --arg s "$sp" 'if .rsm then "; wsm section set \($s) rsm --value null" else "" end' <<< "$j")" \
+      "$(jq -r --arg s "$sp" 'if .cxm then "; wsm section set \($s) cxm --value null" else "" end' <<< "$j")"
   done < <(jq -r '.[] | select(.rsm != null or .cxm != null) | .space' <<< "$AR_SPACES")
   (( n )) || anfs_info "no installed space has an rsm: or cxm: block: nothing to move"
 }

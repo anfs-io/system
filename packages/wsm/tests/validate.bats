@@ -228,6 +228,26 @@ E
   [[ "$output" == *$'acme/tech\terror\tanfsd.routes\tis a map: it takes a list'* ]]
 }
 
+@test "validate: a retired block left (rsm:, cxm:) is a warning each, naming its routines and the commands that move it (beret)" {
+  space_def acme tech <<'E'
+rsm:
+  reports:
+    - {name: weekly, report: weekly-summary, schedule: "weekly mon 06:00"}
+cxm:
+  context: {schedule: every 6h}
+E
+  run wsm validate acme/tech </dev/null
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [[ "$output" == *$'acme/tech\twarning\trsm\trsm: is retired: its reports: entries are routines now (each definition the routine anfs/<definition>, its schedule and audience kept), in agm.routines: agm routine migrate -n prints them; then wsm section set acme/tech agm'*"and wsm section set acme/tech rsm --value null"* ]] || { echo "$output"; false; }
+  [[ "$output" == *$'acme/tech\twarning\tcxm\tcxm: is retired: its context: is the routine anfs/context now (its schedule kept)'*"wsm section set acme/tech cxm --value null"* ]] || { echo "$output"; false; }
+  # none left: no such row
+  space_def acme tech <<'E'
+agm: {routines: [{routine: anfs/weekly-summary, schedule: "weekly mon 06:00"}]}
+E
+  run wsm validate acme/tech </dev/null
+  [[ "$output" != *"is retired"* ]] || { echo "$output"; false; }
+}
+
 @test "validate: a repository path that leaves the space, as install says it" {
   space_def acme tech <<'E'
 repositories:
