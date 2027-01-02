@@ -150,6 +150,39 @@ t() {
   [ "$status" -eq 64 ]
 }
 
+@test "a subject whose noun is a command too: <command> validate its validate, the command else (dsm index validate)" {
+  mkdir -p "$T/src/packages/solo/home/.local/bin"
+  cat > "$T/src/packages/solo/home/.local/bin/solo" <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+source "$ANFS_LIB/bash.sh"
+source "$ANFS_LIB/paths.sh"
+source "$ANFS_LIB/log.sh"
+source "$ANFS_LIB/cli.sh"
+source "$ANFS_LIB/table.sh"
+CLI_TOOL=solo CLI_VERSION=0.1.0
+CLI_DESCRIPTION="solo: a gauge"
+CLI_VALIDATE_KINDS="gauge"
+cli_cmd gauge "Read the gauge" --arg "[dir]"
+cmd_gauge() { printf 'gauge read %s\n' "${1:-here}"; }
+cli_validate_gauge() { anfs_finding "${1:-here}" gauge ok "its needle"; }
+cli_standard
+cli_dispatch "$@"
+SH
+  chmod +x "$T/src/packages/solo/home/.local/bin/solo"
+  ln -s "$T/src/packages/solo/home/.local/bin/solo" "$HOME/.local/bin/solo"
+  t _ANFS_TABLE=tsv solo gauge validate there
+  [ "$status" -eq 0 ]
+  [ "$output" = $'there\tgauge\tok\tits needle' ]
+  t solo gauge validate -h
+  [[ "$output" == *"Usage: solo gauge validate "* ]]
+  # the command itself, its words as before
+  t solo gauge there
+  [ "$output" = "gauge read there" ]
+  t solo gauge
+  [ "$output" = "gauge read here" ]
+}
+
 @test "--json: every row, the keys thing rule status detail file line field fix tool; line a number" {
   echo 'color: red' > "$HOME/widgets/w3/widget.yml"
   t fake validate --json
