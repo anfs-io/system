@@ -71,7 +71,7 @@ report=$(awk -v hits_file="$tmp/hits" -v scoped=$scoped -v scanned_file=<(printf
   BEGIN { if (scoped) while ((getline line < scanned_file) > 0) scanned[line] = 1 }
   FNR == NR {                                   # the allowlist
     sub(/#.*/, ""); if (NF == 0) next
-    if (NF < 2 || $2 !~ /^[a-z][a-z0-9]*-[0-9a-z]+$/) { printf "noitem\t%s\n", $1; next }
+    if (NF < 2 || ($2 !~ /^[a-z][a-z0-9]*-[0-9a-z]+$/ && !(length($2) == 10 && $2 ~ /^[0-9a-z]+$/))) { printf "noitem\t%s\n", $1; next }
     allowed[$1] = 1
     file = $1; sub(/:[^:]*:[^:]*$/, "", file)
     if (!scoped || (file in scanned)) used[$1] = 0

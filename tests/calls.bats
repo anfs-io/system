@@ -127,6 +127,14 @@ that" --example "zzlow x"' 'cat <<EOF' 'zzlow list' 'EOF' "awk '" '  zzlow ls' "
   run "$CHECK" "$R"
   [ "$status" -eq 1 ]
   [[ "$output" == *"name no item"* ]]
+  # an item's id as dsm gives it now, no prefix (ids carry no meaning); a word is no id
+  printf 'packages/zzother/home/.local/bin/zzother:zzlow:call 1z8u88k7lm\n' > "$R/.calls-allow"
+  run "$CHECK" "$R"
+  [ "$status" -eq 0 ]
+  printf 'packages/zzother/home/.local/bin/zzother:zzlow:call because\n' > "$R/.calls-allow"
+  run "$CHECK" "$R"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"name no item"* ]]
 }
 
 @test "scoped to paths (the hook's staged files): only those files, and a staged package.yml's package" {
