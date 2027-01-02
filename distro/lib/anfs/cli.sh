@@ -213,6 +213,9 @@
 #   __argv <words...>        a method's params (JSON on stdin) as the command's argv (methods.sh)
 #   __grant <argv...>        the grant a run of that argv needs, read, write or terminal
 #                            (methods.sh)
+#   __mapping                the declarations __argv reads, as bash (declare -p): anfs rpc keeps
+#                            them by the tool's schema key and maps without starting the tool
+#                            (methods.sh)
 #   __mask <argv...>         the argv as the log records it, a NUL after each word: the value of
 #                            an option declared --sensitive is <sensitive> (anfs rpc's command
 #                            in an error, a detached call's log and result)
@@ -2109,12 +2112,13 @@ cli_dispatch() {
     return 0
   fi
   # the toolkit API's methods (methods.sh): the schema, and a method's params as the argv
-  if [[ "${1:-}" == __schema || "${1:-}" == __argv || "${1:-}" == __grant ]]; then
+  if [[ "${1:-}" == __schema || "${1:-}" == __argv || "${1:-}" == __grant || "${1:-}" == __mapping ]]; then
     declare -F cli_methods >/dev/null || source "$_CLI_LIB/methods.sh"
     case "$1" in
       __schema) cli_methods ;;
       __argv) shift; cli_method_argv "$@" ;;
       __grant) shift; cli_grant "$@" ;;
+      __mapping) cli_method_mapping ;;
     esac
     return 0
   fi

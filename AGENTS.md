@@ -2445,9 +2445,19 @@ person: JSON-RPC 2.0, one request per line on stdin, one response per line on st
   argv (options as `--long=value`, then `--` when a value starts with `-`, then the arguments in
   order; a passthrough's `--` goes before its first word that starts with `-`, unless that is the
   first positional: `pcm.container.exec {"container":"x","passthrough":["wget","-qO-",..]}`
-  runs `pcm exec x -- wget -qO- ..`, anfsd's argv.go the same); the API runs that argv. `__schema`, `__argv` and `__grant` are cli.sh's plumbing, in
+  runs `pcm exec x -- wget -qO- ..`, anfsd's argv.go the same); the API runs that argv. `__schema`, `__argv`, `__grant` and `__mapping` are cli.sh's plumbing, in
   every tool; a tool that serves no schema cannot be run through the API. Every param's name is
   an identifier (`[spec-or-file...]`, never `[spec|file...]`).
+- **A call starts its tool once** (anfs-77f675df): `anfs rpc` maps a method's params itself, with
+  methods.sh's `cli_method_argv` on the tool's declarations (`<tool> __mapping`: the variables
+  `__argv` reads, as `declare -p`, `_AM_ARGV_VARS`; `rpc.bats` holds the list to what it reads),
+  kept in anfs's tool cache beside the schemas (`schemas/<name>.mapping`) with the stamps of what
+  they are made from (the schema's files, and their directories); a call stats those again (one
+  process) and the same stamps are the same declarations, else they are asked again. Nothing is
+  kept under `ANFS_JOB`; a tool that answers no `__mapping` maps by its `__argv` each call. And
+  `anfs rpc`'s start (`rpc`, `rpc --token`, `rpc --grant read|write`) declares only its own
+  command: anfs's others and those it forwards on the first request that needs them (an
+  `anfs.*` method, `rpc.discover`, `anfs.version.show`).
 - **The result schema is the declaration's** (methods.sh): a `--table`'s rows, a `--detail`'s
   object (`records`: the command's own object; `text`: a string or an object), `cli_cmd --result
   text|messages|records` for a command that declares neither (a path or a log: `text`; a check

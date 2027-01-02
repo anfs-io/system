@@ -923,6 +923,116 @@ SH
   [ "$(calls)" = 4 ]
 }
 
+# anfs-77f675df: a call started the tool twice, once for __argv, once for the command
+@test "a tool's method: its mapping kept (<name>.mapping), so a call starts the tool once, for the command; a changed tool or library made again" {
+  mapped_tool
+  # pcm writes the first word of each start
+  sed -i.bak '2a\
+echo "${1:-}" >> "'"$BATS_TEST_TMPDIR"'/starts"' "$BIN/pcm"
+  starts() { [[ ! -f "$BATS_TEST_TMPDIR/starts" ]] || tr '\n' ' ' < "$BATS_TEST_TMPDIR/starts"; rm -f "$BATS_TEST_TMPDIR/starts"; }
+  local up; up=$(req pcm.up '{"service":["a","b"],"force":true,"to":"x y","extra":2}')
+  run rpc --grant write <<<"$up"
+  [ "$output" = "$(ok '"up"')" ]
+  [ "$(starts)" = "__mapping --json " ]
+  [ -f "$HOME/.cache/anfs/tools/anfs/schemas/pcm.mapping" ]
+  [ "$(cat "$ARGS")" = "$(printf 'a\nb\n2\nforce=true to=x y')" ]
+  # kept: the next connections, and the next calls of one, start it for the command alone
+  rm "$ARGS"
+  run rpc --grant write <<<"$up"
+  [ "$output" = "$(ok '"up"')" ]
+  [ "$(starts)" = "--json " ]
+  [ "$(cat "$ARGS")" = "$(printf 'a\nb\n2\nforce=true to=x y')" ]
+  run rpc <<<"$(req pcm.path '{"service":"s"}' 1; req pcm.path '{"service":"t"}' 2)"
+  [ "$output" = "$(ok '"/x/s"' 1)"$'\n'"$(ok '"/x/t"' 2)" ]
+  [ "$(starts)" = "--json --json " ]
+  # params the declarations refuse: the tool's own message, and no start at all
+  run rpc <<<"$(req pcm.path '{"nope":1}')"
+  [[ "$output" == *'"code":-32602'*"unknown param 'nope'"* ]]
+  run rpc <<<"$(req pcm.nothere)"
+  [[ "$output" == *'"code":-32601'*"pcm has no command 'nothere'"* ]]
+  [ "$(starts)" = "" ]
+  # a changed tool: its mapping made again, the new command mapped
+  sed -i.bak 's/^cli_standard$/cli_cmd restart "Stop, then start" --arg "service" --grant read\ncmd_restart() { echo "restart $1"; }\n&/' "$BIN/pcm"
+  run rpc <<<"$(req pcm.restart '{"service":"s"}')"
+  [ "$output" = "$(ok '"restart s"')" ]
+  [ "$(starts)" = "__mapping --json " ]
+  # a file more in core's library (the test's distro: stub_distro): made again
+  echo '# more' > "$BATS_TEST_TMPDIR/distro/lib/more.sh"
+  run rpc <<<"$(req pcm.restart '{"service":"s"}')"
+  [ "$(starts)" = "__mapping --json " ]
+  run rpc <<<"$(req pcm.restart '{"service":"s"}')"
+  [ "$(starts)" = "--json " ]
+  # a tool that answers no __mapping: its __argv each call, as before
+  sed -i.bak 's/^cli_dispatch /[[ "${1:-}" != __mapping ]] || exit 0\n&/' "$BIN/pcm"
+  run rpc <<<"$(req pcm.restart '{"service":"s"}')"
+  [ "$output" = "$(ok '"restart s"')" ]
+  [ "$(starts)" = "__mapping __argv --json " ]
+  run rpc <<<"$(req pcm.restart '{"service":"s"}')"
+  [ "$(starts)" = "__mapping __argv --json " ]
+}
+
+@test "a kept mapping answers as the tool's __argv: each kind of param, the refusals" {
+  mapped_tool
+  local c w p want got state
+  state=$("$BIN/pcm" __mapping)
+  [[ "$state" == "declare -"* ]]
+  for c in 'up|{"service":["a","b"],"force":true,"to":"x y","yes":false,"extra":2}' 'up|{"service":"a","yes":true}' \
+      'down|{"service":"-x"}' 'down|{"service":"s","label":["a","b c"]}' 'down|{"service":"s","label":"one"}' \
+      'exec|{"service":"s","u":"root","passthrough":["--","ls","-l"]}' 'run|{"service":"s","cmd":["ls","-l"]}' \
+      'list|{"service":["a*","b"],"sort":["-up","service"],"columns":"service","limit":"2","all":true}' \
+      'show|{"service":"s","dry_run":true}' 'path|{"service":"s"}' 'path|null' 'up|{}' 'up|{"nope":1}' \
+      'up|{"service":"a","force":"yes"}' 'up|{"service":"a","to":["x","y"]}' 'up|{"extra":1}' 'path|[]' 'path|"x"' 'nothere|{}'; do
+    w=${c%%|*} p=${c#*|}
+    want=$(printf '%s' "$p" | "$BIN/pcm" __argv $w | tr '\0' '|')
+    got=$(bash -c 'eval "$1"; source "$2/methods.sh"; printf "%s" "$3" | cli_method_argv $4 | tr "\0" "|"' - "$state" "$LIB" "$p" "$w")
+    [ "$got" = "$want" ] || { echo "$w $p: $got, not $want"; return 1; }
+  done
+}
+
+@test "__mapping holds every declaration __argv reads: the variables of cli_method_argv and of what it calls" {
+  run bash -c '
+    source "$1/log.sh"; source "$1/table.sh"; source "$1/cli.sh"; source "$1/methods.sh"
+    seen=" " todo=(cli_method_argv) vars=""
+    while (( ${#todo[@]} )); do
+      f=${todo[0]} todo=("${todo[@]:1}")
+      [[ "$seen" != *" $f "* ]] || continue
+      seen+="$f " body=$(declare -f "$f")
+      vars+=" $(grep -oE "\b_?CLI_[A-Z_]+\b" <<< "$body" | sort -u | tr "\n" " ")"
+      for g in $(grep -oE "\b(_?_am_[a-z_]+|_?_?cli_[a-z_]+)\b" <<< "$body" | sort -u); do
+        [[ "$g" == "$f" ]] || ! declare -F "$g" >/dev/null || todo+=("$g")
+      done
+    done
+    for v in $vars; do [[ " ${_AM_ARGV_VARS//$'"'"'\n'"'"'/ } " == *" $v "* ]] || echo "missing: $v"; done
+    echo "read: $seen"' - "$LIB"
+  [ "$status" -eq 0 ]
+  [[ "$output" == "read: "*" cli_method_argv "*" _am_params "* ]]
+  [[ "$output" != *missing* ]]
+}
+
+@test "anfs rpc's start declares its own command alone: a tool's method none of anfs's, anfs's own methods all of them, once" {
+  mapped_tool
+  # how often anfs's commands were declared in a run (its trace: its first one's), and what it answered
+  declared() { PS4='+ ' bash -x "$ANFS" rpc "${@:2}" <<<"$1" 2>&1 >"$BATS_TEST_TMPDIR/out" | grep -cE "^\++ cli_cmd 'organization list' " || true; }
+  [ "$(declared "$(req pcm.path '{"service":"s"}')")" = 0 ]
+  [ "$(cat "$BATS_TEST_TMPDIR/out")" = "$(ok '"/x/s"')" ]
+  [ "$(declared "$(req pcm.path '{"service":"s"}')" --grant write)" = 0 ]
+  [ "$(declared "$(req anfs.version.show)")" = 1 ]
+  [[ "$(cat "$BATS_TEST_TMPDIR/out")" == '{"jsonrpc":"2.0","id":1,"result":{"version":'* ]]
+  # a tool's, then anfs's, then rpc.discover, in one connection: declared once, when first needed
+  [ "$(declared "$(req pcm.path '{"service":"s"}' 1; req anfs.kind.list '{}' 2; req rpc.discover '{"method":"anfs.kind.*"}' 3)")" = 1 ]
+  run cat "$BATS_TEST_TMPDIR/out"
+  [ "${lines[0]}" = "$(ok '"/x/s"' 1)" ]
+  [[ "${lines[1]}" == '{"jsonrpc":"2.0","id":2,"result":[{"kind":'* ]]
+  [[ "${lines[2]}" == '{"jsonrpc":"2.0","id":3,"result":{"openrpc":'*'"name":"anfs.kind.list"'* ]]
+  # what anfs forwards is known to a call of it: anfs package is ppm's
+  run rpc <<<"$(req anfs.package.list)"
+  [[ "$output" == *'"code":-32601'*"anfs package is ppm's (ppm.<command>)"* ]]
+  # any other line declares everything first, as every command does: rpc's help
+  run "$ANFS" rpc --help
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"The toolkit's API"* ]]
+}
+
 @test "rpc.discover: the tools' __schema run side by side, not one after another" {
   (( $(getconf _NPROCESSORS_ONLN) > 1 )) || skip "one CPU: one at a time"
   mapped_tool

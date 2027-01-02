@@ -132,6 +132,11 @@ if [[ -f "$_ANFS_LIB_DIR/upgrade.sh" ]]; then source "$_ANFS_LIB_DIR/upgrade.sh"
 # anfs secret (lib/anfs/secrets.sh): the secrets contract, every tool's way to a secret
 # shellcheck source=/dev/null
 if [[ -f "$_ANFS_LIB_DIR/secrets.sh" ]]; then source "$_ANFS_LIB_DIR/secrets.sh"; fi
+# anfs's own commands (the declarations below, up to cli_standard), then the tools' and
+# the packages' it forwards (_anfs_commands_of_others): declared at the start of every run
+# but the toolkit API's (anfs rpc: one process per connection), which declares its own
+# command alone and the rest on the first request that needs them (_anfs_declare, anfs-77f675df)
+_anfs_commands() {
 cli_group organization "The organisations: the namespaces every address names"
 cli_cmd "organization list" "The organisations in priority order
 
@@ -648,16 +653,8 @@ plan" --host \
   --opt "-n --dry-run: Print the plan: each service, the order, the hooks'; change nothing" --changes
 cli_cmd logs "Print the log every tool writes; of one tool when named" \
   --opt "-f --follow: Keep printing as it grows" --arg "[tool]" --result text --grant-write-if follow
-cli_cmd rpc "The toolkit's API: JSON-RPC 2.0 on stdin, responses on stdout
-
-The toolkit's API: a JSON-RPC 2.0 request per line on stdin, its
-response per line on stdout. Methods are the tools' commands
-(pmm.image.list, params by name), plus rpc.discover (the OpenRPC
-document), anfs.version.show, anfs.call.create and anfs.call.show. Only
-the toolkit's tools, never a shell; a write needs --grant write, and a
-command that needs a terminal (cli_cmd --grant terminal) is error 77" \
-  --opt "--grant GRANT: read (the default) or write" \
-  --opt "--token: The first line must be {\"token\":\"...\"}; the token is the grant (the socket's TCP mode)"
+# the toolkit API's command (declared alone at anfs rpc's start: _anfs_rpc_line)
+[[ -n "${CLI_KIND[rpc]:-}" ]] || _anfs_rpc_command
 ! declare -F anfs_notify_cli >/dev/null || anfs_notify_cli
 ! declare -F anfs_secret_cli >/dev/null || anfs_secret_cli
 ! declare -F anfs_upgrade_cli >/dev/null || anfs_upgrade_cli
@@ -709,6 +706,7 @@ CLI_VALIDATE_ARG[source]="[dir...]: A checkout (default: the current directory's
 CLI_VALIDATE_EXAMPLES[source]="anfs source validate  # the checkout here
 anfs source validate ~/.local/share/anfs/sources/anfs/kernel --json"
 cli_standard
+}
 
 # anfs validate: anfs's settings and installation in this process, then each installed tool's (anfs_validate_tools):
 # ppm and stm, and every command an installed package linked into the bin that is on core's
@@ -913,12 +911,13 @@ _anfs_hooks_row() {
   esac
 }
 
+_anfs_commands_of_others() {
 # The tools, by what each manages: the whole line goes to the tool (_anfs_forward). Generated from
 # the kinds register (lib/anfs/kinds.sh, anfs-x11ls): each tool that owns a resource kind, under its
 # first kind's noun (anfs package: ppm) with the tool's name an alias (anfs ppm), the kind's
 # summary its line; core's kinds, then the installed packages' (anfs person: hrm, where it is). A
 # noun anfs declares itself keeps anfs's command
-declare -A ANFS_TOOL_OF=()
+declare -gA ANFS_TOOL_OF=()
 cli_section Tools
 _anfs_tool() {
   ANFS_TOOL_OF[$1]="$2"
@@ -937,7 +936,7 @@ unset _noun _tool _sum
 
 # Commands from packages: an executable anfs-<name> in ~/.local/bin, for a name anfs does not
 # declare. Read from the file names alone, so help and completion start no process.
-declare -A ANFS_FROM_PACKAGE=()
+declare -gA ANFS_FROM_PACKAGE=()
 cli_section "From packages"
 # (the package root's too: ~/.local/bin's wins a name both have)
 _bins=("$_ANFS_BIN_DIR"/anfs-*)
@@ -954,6 +953,42 @@ for _bin in "${_bins[@]}"; do
   cli_cmd "$_name" "$_desc" --passthrough
 done
 unset _bin _bins _name _desc
+}
+
+_anfs_rpc_command() {
+cli_cmd rpc "The toolkit's API: JSON-RPC 2.0 on stdin, responses on stdout
+
+The toolkit's API: a JSON-RPC 2.0 request per line on stdin, its
+response per line on stdout. Methods are the tools' commands
+(pmm.image.list, params by name), plus rpc.discover (the OpenRPC
+document), anfs.version.show, anfs.call.create and anfs.call.show. Only
+the toolkit's tools, never a shell; a write needs --grant write, and a
+command that needs a terminal (cli_cmd --grant terminal) is error 77" \
+  --opt "--grant GRANT: read (the default) or write" \
+  --opt "--token: The first line must be {\"token\":\"...\"}; the token is the grant (the socket's TCP mode)"
+}
+
+# Once: anfs's own commands and those it forwards (the top: _anfs_commands)
+_ANFS_DECLARED=false
+_anfs_declare() {
+  ! $_ANFS_DECLARED || return 0
+  _ANFS_DECLARED=true
+  _anfs_commands "$@"
+  _anfs_commands_of_others
+}
+
+# The line of the toolkit API's units and anfsd's fallback, exactly (rpc, rpc --token, rpc --grant
+# read|write): its start declares rpc alone. Any other line (its help, a global option first)
+# declares everything, as every other command does
+_anfs_rpc_line() {
+  [[ "${1:-}" == rpc ]] || return 1
+  case "$#:${2:-}:${3:-}" in
+    1::|2:--token:|2:--grant=read:|2:--grant=write:|3:--grant:read|3:--grant:write) return 0 ;;
+  esac
+  return 1
+}
+declare -gA ANFS_TOOL_OF=() ANFS_FROM_PACKAGE=()
+if _anfs_rpc_line "$@"; then _anfs_rpc_command; else _anfs_declare "$@"; fi
 
 # The executable a tool's or a package's command runs, into REPLY. Returns 1 for a name that is
 # anfs's own, or no command at all. A tool that is not installed is 69, unless <quiet>.
@@ -2862,6 +2897,7 @@ _rpc_grant_of() {
   shift 2
   local -a args=("$@") h=()
   if [[ "$tool" == anfs ]]; then
+    _anfs_declare
     for a in "$@"; do
       i=$(( i + 1 ))
       [[ "$a" != -- ]] || break
@@ -2936,6 +2972,7 @@ _rpc_command() {
   if [[ -n "${RPC_MASK_BIN:-}" ]]; then
     mapfile -d '' -t shown < <(ANFS_LOG=off "$RPC_MASK_BIN" __mask "${rest[@]}" </dev/null 2>/dev/null)
   else
+    _anfs_declare
     _cli_log_argv "${rest[@]}"; shown=("${REPLY_ARGV[@]}")
   fi
   (( ${#shown[@]} == ${#rest[@]} )) || shown=("<sensitive>")
@@ -3130,7 +3167,8 @@ _rpc_run() {
 # --- a method's argv: <tool>.<command words> ----------------------------------------------------
 
 # The argv of <method> with <params> (a JSON object, streaming taken out), into RPC_ARGV, from the
-# tool's declarations (methods.sh: anfs's own in this process, the others' by <tool> __argv);
+# tool's declarations (methods.sh: anfs's own in this process, the others' kept, _rpc_mapping, else
+# by <tool> __argv);
 # responds with the error and fails when there is none. Usage: _rpc_map <method> <params json>
 _rpc_map() {
   local method="$1" params="$2" tool rest w1 bin=""
@@ -3141,6 +3179,8 @@ _rpc_map() {
     _rpc_error $RPC_E_METHOD "no method $method (rpc.discover lists them)"; return 1
   fi
   w1=${rest%%.*}
+  # anfs's own commands, and those it forwards: declared now (anfs rpc starts with its own alone)
+  [[ "$tool" != anfs ]] || _anfs_declare
   # anfs's validate family is declared on first use (cli.sh): anfs.event.validate,
   # anfs.installation.validate are its commands, in this process
   [[ "$tool" != anfs || -z "${_CLI_VALIDATE_SUBS:-}" ]] || _cli_validate_subs
@@ -3164,7 +3204,14 @@ _rpc_map() {
       [[ -x "$bin" && ! -d "$bin" ]] || { _rpc_error $RPC_E_METHOD "no method $method: $tool is not installed"; return 1; }
     fi
     IFS=. read -ra words <<< "$rest"
-    mapfile -d '' -t out < <(ANFS_LOG=off "$bin" __argv "${words[@]}" <<< "$params" 2>/dev/null)
+    if [[ "$tool" == anfs ]]; then _rpc_mapping "anfs-$w1" "$bin"; else _rpc_mapping "$tool" "$bin"; fi
+    if [[ -n "$REPLY" ]]; then
+      # the tool's declarations, kept: its __argv answered here, in a subshell, without starting it
+      local mapping=$REPLY
+      mapfile -d '' -t out < <(eval "$mapping" && cli_method_argv "${words[@]}" <<< "$params" 2>/dev/null)
+    else
+      mapfile -d '' -t out < <(ANFS_LOG=off "$bin" __argv "${words[@]}" <<< "$params" 2>/dev/null)
+    fi
   fi
   case "${out[0]:-}" in
     ok)
@@ -3584,7 +3631,9 @@ _rpc_stamps() {
   REPLY=""
   (( $# )) || return 0
   if [[ -z "${_RPC_STAT:-}" ]]; then
-    if [[ "$(stat -L -c '%.9Y' / 2>/dev/null)" =~ ^[0-9]+\.[0-9]+$ ]]; then _RPC_STAT=gnu9
+    # macOS's own first there: one probe, not two (_rpc_mapping's every call pays it)
+    if [[ "$OSTYPE" == darwin* && "$(stat -L -f '%Fm' / 2>/dev/null)" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then _RPC_STAT=bsd
+    elif [[ "$(stat -L -c '%.9Y' / 2>/dev/null)" =~ ^[0-9]+\.[0-9]+$ ]]; then _RPC_STAT=gnu9
     elif stat -L -c '%Y' / >/dev/null 2>&1; then _RPC_STAT=gnu
     else _RPC_STAT=bsd; fi
   fi
@@ -3704,11 +3753,88 @@ _rpc_discover_one() {
   _rpc_cache_put "$name.entry" "$ekey" "$REPLY"$'\n'"$RPC_TOOL_ENTRY"$'\n'
 }
 
+# A tool's declarations as its __argv reads them (<path> __mapping, methods.sh), into REPLY, so a
+# call maps its params here, without starting the tool (anfs-77f675df). Kept beside the schemas
+# (<name>.mapping) with what they are made from: the files and the directories (an entry added or
+# removed changes its directory) the schema's key reads (_rpc_schema_key: core's libraries, ppm's
+# tracker, the kinds register's cache, the executable, its package.yml and its .local/lib, its .d
+# extensions), each path kept with its stamps; a call stats those paths again, one process, and the
+# same stamps are the same declarations; any other is made again. Empty: map by the tool's own
+# __argv (under ANFS_JOB nothing is kept; a tool that answers no __mapping, or whose declarations
+# another library made).
+# Usage: _rpc_mapping <name> <path>
+_rpc_mapping() {
+  local name="$1" path="$2" head f keep="" stamps="" state="" theirs ours
+  local -a lines=()
+  REPLY=""
+  [[ -z "${ANFS_JOB:-}" ]] || return 0
+  anfs_path_reply tool cache tool=anfs 2>/dev/null || return 0
+  f="$REPLY/schemas/$name.mapping"
+  declare -F cli_method_argv >/dev/null || source "$_CLI_LIB/methods.sh"
+  head="mapping v1 lib=${ANFS_LIB:-} root=${ANFS_PACKAGE_ROOT:-} cli=$_CLI_LIB path=$path"
+  # this user's own file only: what it keeps is eval'd
+  if [[ -f "$f" && -O "$f" ]]; then
+    { IFS= read -r -d $'\x1d' keep; IFS= read -r -d $'\x1e' stamps; IFS= read -r -d '' state; } < "$f" || true
+    mapfile -t lines <<< "${keep%$'\n'}"
+    if [[ "${lines[0]:-}" == "$head" && -n "$state" && -n "$stamps" ]]; then
+      # a path that is not there is left out of the stamps (stat's status too)
+      _rpc_stamps "${lines[@]:1}" || true
+      [[ "$REPLY" != "$stamps" ]] || { REPLY=$state; return 0; }
+    fi
+  fi
+  REPLY=""
+  state=$(ANFS_LOG=off "$path" __mapping </dev/null 2>/dev/null) && [[ "$state" == "declare -"* ]] || return 0
+  # the same library as this process's methods.sh (links followed), or the mapping is not ours to make
+  theirs=$(eval "$state" && builtin cd -P "$_CLI_LIB" 2>/dev/null && pwd) &&
+    ours=$(builtin cd -P "$_CLI_LIB" 2>/dev/null && pwd) && [[ -n "$ours" && "$theirs" == "$ours" ]] || return 0
+  state+=$'\n'
+  _rpc_mapping_paths "$name" "$path"
+  lines=("${REPLY_PATHS[@]}")
+  _rpc_stamps "${lines[@]}" || true
+  stamps=$REPLY
+  if [[ -n "$stamps" ]] && mkdir -p "${f%/*}" 2>/dev/null; then
+    { { printf '%s\n' "$head" "${lines[@]}"; printf '\x1d%s\x1e%s' "$stamps" "$state"; } > "$f.$BASHPID" &&
+      mv -f "$f.$BASHPID" "$f"; } 2>/dev/null || rm -f "$f.$BASHPID" 2>/dev/null || true
+  fi
+  REPLY=$state
+}
+
+# What tool <name>'s mapping is made from (_rpc_mapping), into REPLY_PATHS: the paths whether or
+# not they are there (one that comes or goes changes the stamps), and every file and directory
+# under the directories among them, links followed
+# Usage: _rpc_mapping_paths <name> <path>
+_rpc_mapping_paths() {
+  local name="$1" path="$2" real="$2" l root tracker d
+  local state="${ANFS_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}/anfs}"
+  local -a roots=() found=()
+  _rpc_ppm; ppm_installed_watch; tracker=$REPLY
+  while [[ -L "$real" ]]; do
+    l=$(readlink "$real") || break
+    case "$l" in /*) real=$l ;; *) real=${real%/*}/$l ;; esac
+  done
+  REPLY_PATHS=("$path" "$real" "${tracker%/*}" "$state/kinds" "$state/kinds/declared" "$_ANFS_LIB_LOCAL")
+  roots=("${_CLI_LIB%/*}" "$tracker" "$_ANFS_LIB_LOCAL/$name.d")
+  if [[ "$real" == */home/.local/bin/* ]]; then
+    root=${real%/home/.local/bin/*}
+    REPLY_PATHS+=("$root/package.yml" "$root/home/.local")
+    roots+=("$root/home/.local/lib")
+  fi
+  [[ -z "${ANFS_PACKAGE_ROOT:-}" ]] ||
+    { REPLY_PATHS+=("$ANFS_PACKAGE_ROOT/.local/lib"); roots+=("$ANFS_PACKAGE_ROOT/.local/lib/$name.d"); }
+  for d in "${roots[@]}"; do
+    if [[ -d "$d" ]]; then found+=("$d"); else REPLY_PATHS+=("$d"); fi
+  done
+  (( ${#found[@]} )) || return 0
+  # a link that loops or dangles is left out, the rest kept
+  mapfile -t -O "${#REPLY_PATHS[@]}" REPLY_PATHS < <(find -L "${found[@]}" \( -type f -o -type d \) 2>/dev/null | LC_ALL=C sort)
+}
+
 # Usage: _rpc_discover [<tool>...]: only those tools' methods (a method's first word: anfs for the
 # API's own and anfs's, rpc.discover's too); none, every tool's
 _rpc_discover() {
   local methods="" t f name version tools="" builtins pkg src only=" ${1:-} " i m e dir max
   local -a e_tool=() e_name=() e_path=()
+  _anfs_declare
   declare -F cli_methods >/dev/null || source "$_CLI_LIB/methods.sh"
   _rpc_declared
   # anfs's validate family is declared on first use (cli.sh): its methods are anfs's too
@@ -3865,8 +3991,8 @@ _rpc_request() {
   [[ "${h[3]}" == true ]] || return 0
   local method="${h[7]}" params="${h[9]}"
   case "$method" in
-    rpc.discover) _rpc_discover_by "$params" ;;
-    anfs.version.show) _rpc_versions; _rpc_result "$REPLY" ;;
+    rpc.discover) _anfs_declare; _rpc_discover_by "$params" ;;
+    anfs.version.show) _anfs_declare; _rpc_versions; _rpc_result "$REPLY" ;;
     anfs.call.create) _rpc_detach "$params" ;;
     anfs.call.show) _rpc_detached_status "$params" ;;
     rpc.*) _rpc_error $RPC_E_METHOD "no method $method (rpc.discover lists them)" ;;

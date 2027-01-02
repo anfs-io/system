@@ -417,6 +417,21 @@ cli_methods() {
 # What __argv prints: ok and the argv, or invalid|unknown and the message
 _am_argv_fail() { printf '%s\0%s\0' "$1" "$2"; }
 
+# The declarations __argv reads (cli_method_argv and the _am_ functions it calls), and nothing
+# else: rpc.bats's __mapping test holds the list to those functions' bodies. _CLI_LIB says which
+# library made them (a caller maps only with the same one).
+_AM_ARGV_VARS="CLI_TOOL CLI_NAMES CLI_KIND CLI_FULL CLI_OPTSPEC CLI_OPT_MANY CLI_TABLE CLI_TABLE_KEYS
+  CLI_ARGHELP CLI_TABLE_PATTERNS CLI_PASS CLI_GRANT CLI_WRITE_IF CLI_TIMEOUT _CLI_US _CLI_LIB"
+
+# <tool> __mapping: those declarations as bash (declare -p), so a caller that keeps them (anfs rpc,
+# by the stamps of what they are made from) answers __argv itself, without starting the tool:
+# cli_method_argv run on them, in a subshell of its own, prints what the tool's __argv would
+# (anfs-77f675df)
+cli_method_mapping() {
+  # shellcheck disable=SC2086 # the names
+  declare -p $_AM_ARGV_VARS
+}
+
 # The value of one param as words for the argv, into _AM_V (an array); fails with the message in
 # REPLY. Usage: _am_values <param> <tag> <count> <scalars ok: true|false> <seq ok: true|false>
 _am_values() {
