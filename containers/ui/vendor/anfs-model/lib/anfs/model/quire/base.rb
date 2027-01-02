@@ -61,8 +61,8 @@ module Anfs
             klass.relation_class.new(klass, id)
           end
 
-          %i[where order limit preload strict_loading find find_by first count to_a each pluck exists? ids
-             to_cli to_cli_all].each do |m|
+          %i[where none order limit offset preload strict_loading find find_by first take last count to_a each
+             pluck pick exists? many? ids to_cli to_cli_all].each do |m|
             define_method(m) { |*args, **kw, &blk| all.public_send(m, *args, **kw, &blk) }
           end
 

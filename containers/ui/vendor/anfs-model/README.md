@@ -59,6 +59,16 @@ Anfs::Record.in(store).find(id).recordable                             # its Ite
 item.workflow.state_names                                               # its store's states, at run time
 ```
 
+A relation answers Active Record's query interface where the store engine allows it: `where`
+(a value, an Array as any of them, `nil`, a Range of times, days or numbers), `where.not(...)`
+(every pair together, as Rails' `NOT (a AND b)`; a field with no value stays, unlike SQL's
+`NULL`), `where.missing(:unit)` and `where.associated(:blocked_by)` (an association on the record's
+own field), `none`, `order`, `limit`, `offset`, `first`, `take`, `last`, `find`, `find_by`,
+`pluck`, `pick`, `ids`, `count`, `exists?`, `many?`, `preload`, `strict_loading`. The store engine
+filters a value or any of some; the rest is matched in Ruby after its one call (`to_cli` names
+it). Its `inspect` is Rails': `#<Anfs::Item::Relation [#<Anfs::Item id: ..., ...>, ...]>`, ten
+records then `...`.
+
 What a store declares over a type (store.yml's `schemas:`: states, moves, validates) is read at
 run time from the record's store (`dsm schema show anfs/item --store`), so the same class
 validates a record by its own store's workflow. The classes are kept by schema and content hash

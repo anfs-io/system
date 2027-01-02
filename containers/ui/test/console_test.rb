@@ -82,6 +82,21 @@ class ConsoleTest < Minitest::Test
     assert_equal Anfs::Item.field_names.size + 1, lines.size
   end
 
+  # Rails' query interface (sdk@11d57db): where.not, none; a relation echoed as its records
+  def test_where_not_and_a_relation_shows_its_records
+    items = session.store.items
+    drafts = items.where(state: "draft").count
+    assert_equal 8 - drafts, items.where.not(state: "draft").count
+    assert_equal 6, items.where.not(state: %w[ready]).count
+    assert_equal [], items.none.to_a
+    shown = items.where(state: "ready").order(:id)
+    assert_match(/\A#<Anfs::Item::Relation \[#<Anfs::Item type: "item", .*\bid: "anfs-0ha10", .*>, #<Anfs::Item /,
+                 shown.inspect)
+    lines = shown.pretty_inspect.lines
+    assert_equal "#<Anfs::Item::Relation [#<Anfs::Item\n", lines.first
+    assert_equal " #<Anfs::Item\n", lines[Anfs::Item.field_names.size + 1]
+  end
+
   def test_store_by_name_and_the_registry_built_once
     console = session
     console.store(STORE).items.to_a

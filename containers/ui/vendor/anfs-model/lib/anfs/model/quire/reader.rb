@@ -38,11 +38,13 @@ module Anfs
 
         def get(store, key) = select(store, { @key => key }).first
 
-        def select(store, conds, order: nil, limit: nil)
+        # negations: where.not's, each a set of conditions a row must not match all of (Ruby only)
+        def select(store, conds, negations: [], order: nil, limit: nil)
           wheres = self.class.wheres(@key, conds) or return []
 
           out = rows(store, wheres).map { Row.new(decode(it)) }
           out.select! { |r| conds.all? { |f, c| Match.match?(r.attrs[f], c) } }
+          out.reject! { |r| negations.any? { |n| n.all? { |f, c| Match.match?(r.attrs[f], c) } } }
           Match.sort!(out, order) if order&.any?
           limit ? out.first(limit) : out
         end

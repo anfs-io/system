@@ -20,6 +20,8 @@ module Anfs
           klass = relation.klass
           key = klass.kind.key
           conds = relation.conditions
+          return "# no call: none, nothing matches" if relation.null_relation?
+
           wheres = Reader.wheres(key, conds)
           return "# no call: #{ruby_where(conds)} names no #{key}, nothing matches" unless wheres
 
@@ -102,12 +104,14 @@ module Anfs
         def in_ruby(relation, rest)
           parts = []
           parts << ruby_where(rest) unless rest.empty?
+          relation.negations.each { parts << "where.not(#{pairs(it)})" }
           if relation.in_order
             parts << "in_order_of_keys(#{relation.in_order.map { value(it) }.join(", ")})"
-          else
-            parts << "order(#{relation.ordering.map { |f, d| "#{f}: :#{d}" }.join(", ")})" if relation.ordering.any?
-            parts << "limit(#{relation.limit_value})" if relation.limit_value
+          elsif relation.ordering.any?
+            parts << "order(#{relation.ordering.map { |f, d| "#{f}: :#{d}" }.join(", ")})"
           end
+          parts << "offset(#{relation.offset_value})" if relation.offset_value
+          parts << "limit(#{relation.limit_value})" if relation.limit_value
           parts.empty? ? nil : parts.join(".")
         end
 
@@ -117,7 +121,8 @@ module Anfs
           "#{from}#{val.exclude_end? ? "..." : ".."}#{to}"
         end
 
-        def ruby_where(conds) = "where(#{conds.map { |f, c| "#{f}: #{value(c)}" }.join(", ")})"
+        def ruby_where(conds) = "where(#{pairs(conds)})"
+        def pairs(conds) = conds.map { |f, c| "#{f}: #{value(c)}" }.join(", ")
 
         def value(val)
           case val
