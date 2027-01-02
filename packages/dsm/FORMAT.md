@@ -1163,7 +1163,7 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
   reference rewritten (a Markdown link its new relative path, a path in prose or front matter its
   new path, a link to an emptied kind's directory `records/`; a title kept as written), and each
   moved record lacking `created_at:` given its first commit's date; `format: "4"`. A 3.1 store is
-  moved to 3.2 first (`--to 3.2`).
+  moved to 3.2 first (`--to 3.2`). `dsm store create <space> [<repo>]` makes a store in format 4.
 - **3.3**, 2027-01-01 (thistle anfs-mdzl4; spigot Q5: no store is written in it, its migration
   folded into `--to 4`'s): ids are opaque, the store engine's for every record
   (2.4): ten of `0-9a-z`, no prefix, unique across the stores, a record's store found through the

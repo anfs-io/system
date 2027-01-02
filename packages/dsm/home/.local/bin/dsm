@@ -601,6 +601,25 @@ kind's place and the pattern its paths match), what any client applies and
 never copies; their version moves when one of them does (dsm help stores)." \
   --opt "--store store: Only this store: its id, wsm repository id or label" \
   --table "STORE:store SPACE:space KIND:kind SOURCE:source REPOS:repos[] :id :file :settings :source_id :prefix :ids[] :deprecated[] :up :above[] :spaces{} :format :rules{}"
+cli_cmd "store create" "Make a space's document store: its repository, store.yml, records/
+
+Make SPACE's document store (FORMAT.md 1): its repository REPO (default
+store) declared and cloned by wsm repo create, its remote the space's
+source's host and owner, named store-<its id> (--url another; nothing is
+sent to it: you make it, then push); in it store.yml (its id, format 4,
+its prefix: --prefix, else the space's name when it is one), index.md
+(OKF's bundle, with its license), GLOSSARY.md and records/, one commit;
+then the space's dsm block names it (wsm section set ... --commit). A
+repository the space has already, no store yet, is made one in place. A
+space with a store already is refused" \
+  --arg "space: The space (wsm ls's SPACE or id)" --arg "[repo]: The store's directory in the space (default store)" \
+  --opt "--url URL: The store's remote (default: the space's source's host and owner, store-<id>)" \
+  --opt "--prefix prefix: Its store prefix (default: the space's name, when it is one)" \
+  --opt "--license license: index.md's license (default proprietary)" \
+  --opt "--item id...: The item it is made for, as the commit's Dsm-Item: trailer (give it once per item)" \
+  --opt "--trailer text...: A trailer for the commit's message (give it once per trailer)" \
+  --opt "-n --dry-run: Say what it would do; change nothing" --changes \
+  --example "dsm store create acme/ops" --example "dsm store create acme/ops docs --url git@github.com:acme/ops-docs.git"
 cli_cmd "store show" "One document store: its space, id, settings and repos
 
 Above: the stores above it, nearest first (its parent spaces' docs), which a
@@ -994,6 +1013,15 @@ cmd_store_list() {
         "${P_SID[$i]}" "${P_PREFIX[$i]:-${P_NAME[$i]}}" "${P_IDS[$i]//$RS/ }" "${P_DEP[$i]}" "$up" "$above" "$sp" "${FMT_DECLARED:-}" "${rules:-$sp}"
     done
   } | anfs_table
+}
+
+cmd_store_create() {
+  _format_lib
+  anfs_require jq "ppm install anfs/core"
+  anfs_require yq "ppm install anfs/core"
+  # shellcheck source=/dev/null
+  source "$ANFS_DSM_LIB_HOME/create.sh"
+  _sc_cmd "$@"
 }
 
 cmd_store_show() {
