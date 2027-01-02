@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # dsm migrate --to 5 (beret, 1z8u88k7lm; FORMAT.md 11): a format 4 store's store.yml given
-# schemas: from the kinds its records hold (anfs/unit always), a quire.yml's item: and document:
+# schemas: from the kinds its records hold (anfs/unit when it holds units), a quire.yml's item: and document:
 # (its validates, states, moves, tags: never fields, beret Q13) moved under schemas: anfs/item and
 # anfs/document and the file removed, format: "5"; one commit.
 # A format 4 store is refused by every reader until then, naming the migration.
@@ -85,4 +85,13 @@ setup() {
   run --separate-stderr dsm migrate --to 5
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"--to 5 moves a format 4 store"* ]]
+}
+
+@test "migrate --to 5: anfs/unit only when the store holds units, as every kind" {
+  git rm -q records/u1a2b3c4d5-alpha.md records/r000000001-week.md quire.yml
+  sed -i.bak '/^unit_id:/d' records/k3q7m2p9x1-one.md && rm -f records/*.bak
+  git commit -qam "no units, no reports"
+  run --separate-stderr dsm migrate --to 5
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  [ "$(yq -o=json -I0 '.schemas | keys' store.yml)" = '["anfs/adr"]' ]
 }

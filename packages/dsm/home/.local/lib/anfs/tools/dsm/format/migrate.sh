@@ -847,15 +847,15 @@ _mg4_write() {
 
 # dsm migrate --to 5 [dir] [-n] [--item id]: a format 4 store moved to format 5 in one commit of
 # its store.yml (and its quire.yml, removed): schemas: written from the kinds its records hold
-# (each kind's schema, found in the catalog by the kinds it declares; anfs/unit always, what dsm
-# store create gives every store), a quire.yml's item: and document: moved under schemas:
+# (each kind's schema, found in the catalog by the kinds it declares; anfs/unit when it holds
+# units), a quire.yml's item: and document: moved under schemas:
 # anfs/item and anfs/document (one that holds words:, or fields:, is refused: words have no place
 # in a schema yet, and a store adds no fields, beret Q13), format: "5". A kind no schema of the catalog declares and the store's docs.types
 # do not: said, its records kept (dsm validate warns). The store must be clean. Refused below 4
 # (its migration named); again: nothing to do
 _mg5_cmd() {
   local p k a f="$DSM_STORE_FILE" q=quire.yml qf rel n=0
-  local -a want=("${SCH_DEFAULT[@]}") paths=()
+  local -a want=() paths=()
   local -A seen=() unknown=()
   MG_DRY=${CLI_OPT[dry-run]:-false}
   _fmt_source "${1:-}"
@@ -891,9 +891,11 @@ _mg5_cmd() {
     [[ -z "$(git -C "$FMT_SRC" status --porcelain 2>/dev/null)" ]] ||
       anfs_fail 1 "the store has changes not committed: commit or put them aside first (--to 5 commits only its store.yml)"
   fi
-  # the kinds its records hold: its documents' (docs.sh), its units (anfs/unit, always)
+  # the kinds its records hold: its units (anfs/unit, as every kind, only when it holds one; dsm
+  # store create gives it every new store: beret Q5), its documents' (docs.sh)
   _fmt_load
   _doc_ready
+  (( ${#UNITS[@]} == 0 )) || want+=(anfs/unit)
   for p in "${DOCS[@]}"; do
     k="${D_TYPE[$p]}"
     [[ -n "$k" && -z "${seen[$k]:-}" ]] || continue

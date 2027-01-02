@@ -580,7 +580,7 @@ record has none (its first commit's), every reference and link rewritten; one
 commit of the whole store (it must be clean), its trailers --item's and
 --trailer's; a step that fails puts the store back as it was. --to 5, on a 4
 store: store.yml's schemas: from the kinds its records hold (each kind's
-schema in the catalog; anfs/unit always), a quire.yml's item: and document:
+schema in the catalog; anfs/unit when it holds units), a quire.yml's item: and document:
 moved under schemas: anfs/item and anfs/document and the file removed, and
 format: \"5\"; one commit (the store clean). Again: nothing to do. -n says
 what it would do." \

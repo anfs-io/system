@@ -1189,7 +1189,7 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
   format 4 is refused by every reader, naming `dsm migrate --to 5`, which moves it once, one commit
   of its `store.yml` (and its `quire.yml`, removed; the store clean; `--item` its trailer):
   `schemas:` from the kinds its records hold (each kind's schema in the catalog; `anfs/unit`
-  always), a `quire.yml` holding `words:` or `fields:` refused, `format: "5"`. `dsm store create` makes a store
+  when it holds units), a `quire.yml` holding `words:` or `fields:` refused, `format: "5"`. `dsm store create` makes a store
   in format 5 with `schemas: {anfs/unit: {}}` (and `--schemas`').
 - **4**, 2027-01-02 (spigot 43zj1tmiuo, judge anfs-836z7): a store is a directory with `store.yml`
   at its root, its id (`id:`, was `.anfs/id`) and every setting (was `.anfs/store.yml`);
