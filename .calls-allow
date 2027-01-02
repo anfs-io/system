@@ -19,8 +19,6 @@ packages/fleet/home/.local/bin/fleet:wsm:call anfs-1jel4 # the spaces' repositor
 packages/fleet/home/.local/bin/fleet:dvm:call anfs-1jel4 # a join's bus link, dvm join with the hub's invitation (anfs-3jn85), when installed: fleet's layer may not depend on dvm's (agents)
 packages/anfsd/home/.local/bin/anfs-bus:pcm:call anfs-1e99h # anfs bus status's podman row, when pcm is installed: anfsd knows no tool
 packages/nats/home/.local/lib/anfs.d/nats/bus.sh:dvm:call anfs-1jel4 # the device joins: dvm __bus, when installed
-packages/vrm/home/.local/bin/vrm:dsm:call anfs-1jel4 # a release's notes and record through dsm: vrm depends on rsm, not dsm
-packages/vrm/home/.local/lib/anfs/tools/vrm/release.sh:dsm:call anfs-1jel4 # a release's record is a dsm document
 packages/wsm/home/.local/bin/wsm:agm:call anfs-1jel4 # wsm ls's agents section: agm __section_check, when installed (agm depends on wsm)
 packages/wsm/home/.local/bin/wsm:psm:call anfs-1jel4 # wsm skill show's SKILL.md: psm __skill_md, when installed
 packages/dsm/home/.local/lib/anfs/tools/dsm/facts/facts.sh:wim:call 1z8u88k7lm # the facts' items and units (wim stats show, wim list --at) until beret's stage 6 makes them dsm item commands: wim depends on dsm
