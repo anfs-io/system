@@ -235,7 +235,7 @@ small() {
   run dsm index show --json "$HOME/s"
   [ "$status" -eq 0 ]
   [ "$(jf "$output" 'length')" = 1 ]
-  [ "$(jf "$output" '.[0] | [.exists, .current, .schema_version, .rows.record, .rows.doc, .rows.qa, .build_kind] | map(tostring) | join(",")')" = "true,true,19,3,1,2,full" ]
+  [ "$(jf "$output" '.[0] | [.exists, .current, .schema_version, .rows.record, .rows.doc, .rows.qa, .build_kind] | map(tostring) | join(",")')" = "true,true,20,3,1,2,full" ]
   [[ "$(jf "$output" '.[0].db')" == "$HOME/.cache/anfs/tools/dsm/s-"*.sqlite3 ]]
   [ "$(jf "$output" '.[0].bytes > 0 and .[0].build_ms >= 0 and .[0].age_s >= 0')" = true ]
   [ "$(jf "$output" '.[0] | has("sample")')" = false ]
@@ -243,7 +243,7 @@ small() {
   run dsm index show "$HOME/s"
   [[ "${lines[0]}" == *" stale" ]]
   [[ "${lines[1]}" == "  rows: 3 records, 1 documents,"* ]]
-  [[ "$output" == *"schema 19; built "*" ago), in "*" ms (full)"* ]]
+  [[ "$output" == *"schema 20; built "*" ago), in "*" ms (full)"* ]]
   [[ "$output" != *"sample"* ]]
   run dsm search --source "$HOME/s" --json --type item new
   [ "$(jf "$output" '[.[].ref] | join(",")')" = "tst-e5f6" ]

@@ -28,43 +28,30 @@ CREATE TEMP TABLE IF NOT EXISTS wim_cat(source TEXT, state TEXT, category TEXT, 
 CREATE TEMP VIEW wim_queue AS SELECT coalesce((SELECT c.state FROM wim_cat c
   WHERE c.source = (SELECT value FROM dsm_params WHERE key = 'source') AND c.category = 'open' ORDER BY c.n DESC LIMIT 1), 'ready') AS state;
 
--- the items: the first record of each id, by path (n: its place); their front matter's keys as
--- wim reads them: null "", an array its items joined by a blank (each item's newlines and tabs
--- blanks), else its text (a title's newlines blanks)
-CREATE TEMP TABLE wim_fm AS
-SELECT r.path, e.key,
-  CASE e.type
-    WHEN 'null' THEN ''
-    WHEN 'true' THEN 'true'
-    WHEN 'false' THEN 'false'
-    WHEN 'array' THEN coalesce((SELECT group_concat(replace(replace(CASE a.type WHEN 'true' THEN 'true'
-        WHEN 'false' THEN 'false' WHEN 'null' THEN 'null' ELSE CAST(a.value AS TEXT) END, char(10), ' '), char(9), ' '), ' ')
-      FROM json_each(e.value) a), '')
-    WHEN 'text' THEN CASE e.key WHEN 'title' THEN replace(e.value, char(10), ' ') ELSE e.value END
-    ELSE CAST(e.value AS TEXT) END AS s
-FROM records r, json_each(r.front_matter) e
-WHERE r.type = 'items' AND e.key IN ('state', 'kind', 'title', 'unit_id', 'blocked_by_ids', 'needs', 'created_at',
-  'closed_at', 'priority', 'tags', 'repo_names', 'epic_id', 'parent_id');
+-- the items: the first record of each id, by path (n: its place); their fields as wim reads them,
+-- from the index's items table and its lists' (Quire's columns: spigot Q13): none "", a list its
+-- entries joined by a blank (each entry's newlines and tabs blanks), else its text (a title's
+-- newlines blanks)
 CREATE TEMP TABLE wim_kv AS
-SELECT path,
-  coalesce(max(CASE key WHEN 'state' THEN s END), '') AS state,
-  coalesce(max(CASE key WHEN 'kind' THEN s END), '') AS kind,
-  coalesce(max(CASE key WHEN 'title' THEN s END), '') AS title,
-  coalesce(max(CASE key WHEN 'unit_id' THEN s END), '') AS unit_id,
-  coalesce(max(CASE key WHEN 'blocked_by_ids' THEN s END), '') AS blocked_by,
-  coalesce(max(CASE key WHEN 'needs' THEN s END), '') AS needs,
-  coalesce(max(CASE key WHEN 'created_at' THEN s END), '') AS created_at,
-  coalesce(max(CASE key WHEN 'closed_at' THEN s END), '') AS closed_at,
-  coalesce(max(CASE key WHEN 'priority' THEN s END), '') AS priority,
-  coalesce(max(CASE key WHEN 'tags' THEN s END), '') AS tags,
-  coalesce(max(CASE key WHEN 'repo_names' THEN s END), '') AS repo_names,
-  coalesce(max(CASE key WHEN 'epic_id' THEN s END), '') AS epic_id,
-  coalesce(max(CASE key WHEN 'parent_id' THEN s END), '') AS parent_id
-FROM wim_fm GROUP BY path;
+SELECT r.path,
+  coalesce(i.state, '') AS state, coalesce(i.kind, '') AS kind, coalesce(replace(i.title, char(10), ' '), '') AS title,
+  coalesce(i.unit_id, '') AS unit_id,
+  coalesce((SELECT group_concat(replace(replace(x.blocked_by_id, char(10), ' '), char(9), ' '), ' ')
+    FROM (SELECT blocked_by_id FROM item_blocked_by WHERE item_id = i.id ORDER BY position) x), '') AS blocked_by,
+  coalesce((SELECT group_concat(x.value, ' ') FROM (SELECT value FROM item_needs WHERE item_id = i.id ORDER BY position) x), '') AS needs,
+  coalesce(i.created_at, '') AS created_at, coalesce(i.closed_at, '') AS closed_at, coalesce(i.priority, '') AS priority,
+  coalesce((SELECT group_concat(replace(replace(x.value, char(10), ' '), char(9), ' '), ' ')
+    FROM (SELECT value FROM item_tags WHERE item_id = i.id ORDER BY position) x), '') AS tags,
+  coalesce((SELECT group_concat(replace(replace(x.value, char(10), ' '), char(9), ' '), ' ')
+    FROM (SELECT value FROM item_repo_names WHERE item_id = i.id ORDER BY position) x), '') AS repo_names,
+  coalesce(i.epic_id, '') AS epic_id, coalesce(i.parent_id, '') AS parent_id
+FROM records r JOIN items i ON i.id = r.id
+WHERE r.type = 'items';
 CREATE UNIQUE INDEX temp.wim_kv_path ON wim_kv(path);
 CREATE TEMP TABLE wim_stored AS
 SELECT row_number() OVER (ORDER BY r.path) AS n, r.path, r.id, coalesce(r.name, '') AS name,
-  coalesce(r.blob_sha, '') AS blob, r.markers, r.done_tasks_count, r.tasks_count, r.front_matter AS fm,
+  coalesce(r.blob_sha, '') AS blob, r.markers, r.done_tasks_count, r.tasks_count,
+  (SELECT f.fields FROM record_fields f WHERE f.path = r.path) AS fm,
   coalesce(v.state, '') AS state, coalesce(v.kind, '') AS kind, coalesce(v.title, '') AS title,
   coalesce(v.unit_id, '') AS unit_id, coalesce(v.blocked_by, '') AS blocked_by, coalesce(v.needs, '') AS needs,
   coalesce(v.created_at, '') AS created_at, coalesce(v.closed_at, '') AS closed_at, coalesce(v.priority, '') AS priority,
@@ -272,17 +259,10 @@ SELECT u.n, u.id, json_patch(CASE WHEN json_valid(u.fm) AND json_type(u.fm) = 'o
   'done', CAST(coalesce(c.done, 0) AS TEXT), 'objective', nullif(u.objective, ''), 'kind', 'unit',
   'path', nullif((SELECT value FROM dsm_params WHERE key = 'source') || u.path, ''),
   'url', nullif(coalesce((SELECT value FROM dsm_params WHERE key = 'url') || '/units/' || u.id, ''), ''))) AS json
-FROM (SELECT row_number() OVER (ORDER BY r.path) AS n, r.path, r.id, r.front_matter AS fm,
-    coalesce((SELECT CASE e.type WHEN 'null' THEN '' WHEN 'true' THEN 'true' WHEN 'false' THEN 'false'
-        WHEN 'array' THEN coalesce((SELECT group_concat(replace(replace(CASE a.type WHEN 'true' THEN 'true'
-            WHEN 'false' THEN 'false' WHEN 'null' THEN 'null' ELSE CAST(a.value AS TEXT) END, char(10), ' '), char(9), ' '), ' ')
-          FROM json_each(e.value) a), '')
-        ELSE CAST(e.value AS TEXT) END FROM json_each(r.front_matter) e WHERE e.key = 'state'), '') AS state,
-    replace(coalesce((SELECT CASE e.type WHEN 'null' THEN '' WHEN 'true' THEN 'true' WHEN 'false' THEN 'false'
-        WHEN 'array' THEN coalesce((SELECT group_concat(replace(replace(CASE a.type WHEN 'true' THEN 'true'
-            WHEN 'false' THEN 'false' WHEN 'null' THEN 'null' ELSE CAST(a.value AS TEXT) END, char(10), ' '), char(9), ' '), ' ')
-          FROM json_each(e.value) a), '')
-        ELSE CAST(e.value AS TEXT) END FROM json_each(r.front_matter) e WHERE e.key = 'objective'), ''), char(10), ' ') AS objective
-  FROM (SELECT min(path) AS path FROM records WHERE type = 'units' GROUP BY id) m JOIN records r ON r.path = m.path) u
+FROM (SELECT row_number() OVER (ORDER BY r.path) AS n, r.path, r.id,
+    (SELECT f.fields FROM record_fields f WHERE f.path = r.path) AS fm,
+    coalesce(k.state, '') AS state, replace(coalesce(k.objective, ''), char(10), ' ') AS objective
+  FROM (SELECT min(path) AS path FROM records WHERE type = 'units' GROUP BY id) m JOIN records r ON r.path = m.path
+    LEFT JOIN units k ON k.id = r.id) u
   LEFT JOIN (SELECT unit_id, count(*) AS items, sum(open) AS open, sum(NOT open) AS done FROM wim_items
     WHERE unit_id <> '' GROUP BY unit_id) c ON c.unit_id = u.id;

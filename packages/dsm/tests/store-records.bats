@@ -45,7 +45,7 @@ setup() {
 }
 
 @test "record list --sql: a tool's SQL over the index, current first, read-only and safe; its params; US-separated" {
-  printf '%s\n' "SELECT id, front_matter ->> '\$.state' FROM records WHERE type = 'items' ORDER BY path;" > "$BATS_TEST_TMPDIR/q.sql"
+  printf '%s\n' "SELECT r.id, i.state FROM records r JOIN items i ON i.id = r.id WHERE r.type = 'items' ORDER BY r.path;" > "$BATS_TEST_TMPDIR/q.sql"
   run dsm record list --sql "$BATS_TEST_TMPDIR/q.sql"
   [ "$status" -eq 0 ]
   [ "$output" = "acme-k3q7"$'\x1f'"ready"$'\n'"acme-x9z2"$'\x1f'"done" ]
@@ -63,10 +63,10 @@ setup() {
   run dsm record list --sql - <<< "SELECT count(*) FROM records WHERE type = 'items';"
   [ "$output" = 2 ]
   sed -i.bak 's/^title: Build the one$/title: Built/' records/acme-k3q7-build-the-one.md && rm records/acme-k3q7-build-the-one.md.bak
-  run dsm record list --sql - <<< "SELECT front_matter ->> '\$.title' FROM records WHERE id = 'acme-k3q7';"
+  run dsm record list --sql - <<< "SELECT title FROM items WHERE id = 'acme-k3q7';"
   [ "$output" = Built ]
   git checkout -q -- records/acme-k3q7-build-the-one.md
-  run dsm record list --sql - <<< "SELECT front_matter ->> '\$.title' FROM records WHERE id = 'acme-k3q7';"
+  run dsm record list --sql - <<< "SELECT title FROM items WHERE id = 'acme-k3q7';"
   [ "$output" = "Build the one" ]
   rec acme-p5w1-three "id: acme-p5w1\ntitle: Three\nkind: task\nstate: draft\n"
   git add -A && git commit -qm three

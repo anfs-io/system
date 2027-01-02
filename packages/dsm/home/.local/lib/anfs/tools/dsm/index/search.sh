@@ -165,11 +165,11 @@ _sr_filter_sql() {
   REPLY="$IDX_WHERE"
 }
 
-# The SQL of record type <type>'s field for <role> (its kind's roles:), json_extract'd from the
-# row r's front matter, into REPLY; NULL when it declares none
+# The SQL of record type <type>'s field for <role> (its kind's roles:), the row r's column of it
+# in schema <s>'s tables (schema.sh), into REPLY; NULL when it declares none
 _sr_role_sql() {
   _rec_type_role "$1" "$2"
-  if [[ "$REPLY" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then REPLY="json_extract(r.front_matter, '\$.$REPLY')"; else REPLY=NULL; fi
+  if [[ "$REPLY" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then _idx_field_sql r "${REC_QUIRE[$1]%%/*}" "$REPLY" "$3"; else REPLY=NULL; fi
 }
 
 # One store's part of the ranking (schema <s>): a SELECT per type, UNION ALL'd, no snippet (made
@@ -190,17 +190,17 @@ _sr_store_sql() {
       *)
         # a record of a type the store keeps: its fields' kind and created_at (its day), its state
         # and unit by its kind's roles: (none: NULL), when it has them
-        _sr_role_sql "${SR_REC[$t]}" state; rs="$REPLY"
-        _sr_role_sql "${SR_REC[$t]}" unit; ru="$REPLY"
-        _sr_role_sql "${SR_REC[$t]}" closed; rc="$REPLY"
+        _sr_role_sql "${SR_REC[$t]}" state "$s"; rs="$REPLY"
+        _sr_role_sql "${SR_REC[$t]}" unit "$s"; ru="$REPLY"
+        _sr_role_sql "${SR_REC[$t]}" closed "$s"; rc="$REPLY"
         _idx_q "${SR_REC[$t]}"
-        printf "SELECT %s, r.id, r.title, NULL, bm25(records_fts, 4.0, 1.0, 8.0), json_extract(r.front_matter, '\$.kind'), %s, %s, substr(json_extract(r.front_matter, '\$.created_at'), 1, 10), %s || r.path, %s || '/' || r.type || '/' || r.id || %s, %s, records_fts.rowid FROM %s.records_fts JOIN %s.records r ON r.rowid = records_fts.rowid WHERE records_fts MATCH %s AND r.type = %s" \
+        printf "SELECT %s, r.id, r.title, NULL, bm25(records_fts, 4.0, 1.0, 8.0), r.kind, %s, %s, substr(r.created_at, 1, 10), %s || r.path, %s || '/' || r.type || '/' || r.id || %s, %s, records_fts.rowid FROM %s.records_fts JOIN %s.records r ON r.rowid = records_fts.rowid WHERE records_fts MATCH %s AND r.type = %s" \
           "'$t'" "$rs" "$ru" "$src" "$base" "$q" "$cols" "$s" "$s" "$mq" "$REPLY"
         if [[ -n "$SR_SINCE" ]]; then
           if [[ "$rc" != NULL ]]; then
-            printf " AND (json_extract(r.front_matter, '\$.created_at') >= %s OR %s >= %s)" "$SR_SINCE" "$rc" "$SR_SINCE"
+            printf " AND (r.created_at >= %s OR %s >= %s)" "$SR_SINCE" "$rc" "$SR_SINCE"
           else
-            printf " AND json_extract(r.front_matter, '\$.created_at') >= %s" "$SR_SINCE"
+            printf " AND r.created_at >= %s" "$SR_SINCE"
           fi
         fi ;;
     esac

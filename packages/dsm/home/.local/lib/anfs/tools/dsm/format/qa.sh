@@ -327,7 +327,7 @@ SELECT COALESCE(json_group_array(json(r)), '[]') FROM (
     'url', $base || i.type || '/' || q.record_id, 'file', q.path, 'round', q.round, 'id', q.label,
     'prompt', q.prompt, 'kind', q.kind, 'options', json(q.options), 'state', q.state, 'value', json(q.value),
     'note', q.note, 'asked_by', q.asked_by, 'session_id', q.session_id, 'asked_at', q.asked_at,
-    'answered_by', q.answered_by, 'answered_at', q.answered_at, 'fields', json(i.front_matter)) AS r
+    'answered_by', q.answered_by, 'answered_at', q.answered_at, 'fields', json((SELECT rf.fields FROM record_fields rf WHERE rf.path = i.path))) AS r
   FROM questions q JOIN records i ON i.path = (SELECT min(path) FROM records WHERE id = q.record_id)
   WHERE 1$where
   ORDER BY COALESCE(q.asked_at, ''), q.record_id, CAST(substr(q.label, 2) AS INTEGER), q.path, q.position);

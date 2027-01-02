@@ -79,7 +79,7 @@ no_quire() {
   grep -q '^state: ready$' "$f"
 }
 
-@test "no quire: create, update's state, validate, item validate and list exit 69 saying so; show still runs" {
+@test "no quire: create, update's state, validate, item validate and list exit 69 saying so; show and graph too (the index is Quire's)" {
   no_quire
   run --separate-stderr wim create "No quire"
   [ "$status" -eq 69 ]
@@ -95,10 +95,12 @@ no_quire() {
   run --separate-stderr wim list
   [ "$status" -eq 69 ]
   [[ "$stderr" == *"ppm install anfs/quire"* ]]
+  # the index's tables are Quire's (spigot, 43zj1tmiuo Q13): no read without it, said
   run --separate-stderr wim show acme-k3q7
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 69 ]
+  [[ "$stderr" == *"its records' tables are the schemas': quire is not installed: ppm install anfs/quire"* ]]
   run --separate-stderr wim graph show --json
-  [ "$status" -eq 0 ]
+  [ "$status" -eq 69 ]
   # a change: its fields are Quire's schema's (cove), so none without it
   run --separate-stderr wim update acme-k3q7 priority=1
   [ "$status" -eq 69 ]

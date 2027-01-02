@@ -1151,7 +1151,10 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
   `notices/`, are gone); a notice is `records/<id>.yml`, questions `records/<id>.qa.yml`. A typed
   file outside `records/` fails validate but the root's glossary, roadmap and deliverable. A
   directory with its own `store.yml` is a child store (1.1). The kinds register's `quire:` says
-  which tool keeps a record. A store still in `.anfs/` is read for `dsm migrate` alone.
+  which tool keeps a record. A store still in `.anfs/` is read for `dsm migrate` alone. The
+  index's schema is 20: its records' tables are generated from the schemas (a table per type and per kind, every
+  field a column, lists and maps in child tables, `x_keys`; no front matter kept as JSON;
+  `created_at` and `updated_at` from git: dsm's README, The index).
 - **3.3**, 2027-01-01 (thistle anfs-mdzl4): ids are opaque, the store engine's for every record
   (2.4): ten of `0-9a-z`, no prefix, unique across the stores, a record's store found through the
   stores' indexes (the prefix lookup is gone); one given before stays valid, never rewritten. A

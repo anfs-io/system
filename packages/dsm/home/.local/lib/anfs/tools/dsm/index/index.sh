@@ -14,12 +14,14 @@
 #   _idx_cmd              dsm index
 #
 # WHAT IS IN IT. Its names are the naming standard's (Rails conventions: the docs store's
-# standards/naming.md; schema 19). Each row is stamped with what it came from: a file's row with
+# standards/naming.md; schema 20). Each row is stamped with what it came from: a file's row with
 # its blob_sha (git's hash of the file as read) and commit_sha, the last commit that changed the
 # file (NULL when it was read from a working tree that differs: a file not yet committed).
 #
-#   records      a record of a type the store keeps (records.sh): its type, id, title, name,
-#                its front matter whole (front_matter: JSON), its markers and tasks, its body (FTS5);
+#   records      a record of a type the store keeps (records.sh): its type, kind, id, title, name,
+#                created_at, updated_at, its markers and tasks, its body (FTS5); its fields in
+#                the tables Quire's schemas give (schema.sh: items, documents, a kind's, their
+#                lists' and maps', x_keys; the view record_fields), no front matter kept whole;
 #                record_links its fields' references (what names a record, without reading every
 #                record). What the fields mean is the record's tool's (wim's items and units)
 #   docs         every other .md of the source: type, title, description, body (FTS5); a record's
@@ -73,7 +75,10 @@
 # build is made aside and copied in through SQLite's backup API (.restore), moved in only when
 # that fails.
 
-IDX_SCHEMA=19
+IDX_SCHEMA=20
+# The records' tables, Quire's (spigot Q13)
+# shellcheck source=/dev/null
+source "${BASH_SOURCE[0]%/*}/schema.sh"
 # What a row's field may not hold: a newline, a list's separator
 IDX_NLRS=$'\n'$'\x1e'
 # A cursor that reads the scopes from their start (lib/anfs/events.sh: no file named, "at" before
@@ -192,9 +197,10 @@ CREATE VIRTUAL TABLE docs_fts USING fts5(title, body, content=docs, content_rowi
 CREATE VIRTUAL TABLE questions_fts USING fts5(prompt, note, content=questions, content_rowid=id);
 CREATE VIRTUAL TABLE notices_fts USING fts5(title, summary, content=notices, content_rowid=rowid);
 CREATE VIRTUAL TABLE commits_fts USING fts5(subject, content=commits, content_rowid=id);
-CREATE TABLE records(path TEXT UNIQUE, type TEXT, id TEXT, title TEXT, name TEXT,
-  front_matter TEXT, markers TEXT, done_tasks_count INTEGER, tasks_count INTEGER,
+CREATE TABLE records(path TEXT UNIQUE, type TEXT, kind TEXT, id TEXT, title TEXT, name TEXT,
+  created_at TEXT, updated_at TEXT, markers TEXT, done_tasks_count INTEGER, tasks_count INTEGER,
   body TEXT, names TEXT, blob_sha TEXT, commit_sha TEXT);
+CREATE INDEX index_records_on_kind ON records(kind);
 CREATE INDEX index_records_on_id_and_path ON records(id, path);
 CREATE INDEX index_records_on_type_and_id ON records(type, id);
 CREATE INDEX index_records_on_name ON records(name);
@@ -267,8 +273,23 @@ _idx_types_key() {
   _rec_types
   REPLY=""
   for t in "${REC_TYPES[@]}"; do
-    REPLY+="$t ${REC_DIR[$t]} ${REC_GLOB[$t]} ${REC_PLACE[$t]} ${REC_IDRULE[$t]} ${REC_LINKS[$t]} ${REC_AFIELDS[$t]}"$'\n'
+    REPLY+="$t ${REC_DIR[$t]} ${REC_GLOB[$t]} ${REC_PLACE[$t]} ${REC_IDRULE[$t]} ${REC_LINKS[$t]} ${REC_AFIELDS[$t]} ${REC_QUIRE[$t]:-}"$'\n'
   done
+  # and Quire's schemas the records' tables are made from (schema.sh)
+  local k="$REPLY"
+  _idx_schema_key
+  REPLY="${k}schemas $REPLY"$'\n'
+}
+
+# The records' times, once the commits are in: updated_at the last commit that changed the file,
+# a created_at the front matter does not give its first commit's (rc_first: the records read
+# now), as ISO 8601 in UTC
+_idx_times_script() {
+  local iso="strftime('%Y-%m-%dT%H:%M:%SZ', c.committed_at, 'unixepoch')"
+  printf 'CREATE TEMP TABLE IF NOT EXISTS rc_first(path, sha);\n'
+  printf "UPDATE records SET updated_at = (SELECT %s FROM commits c WHERE c.sha = records.commit_sha LIMIT 1) WHERE updated_at IS NULL AND commit_sha IS NOT NULL;\n" "$iso"
+  printf "UPDATE records SET created_at = (SELECT %s FROM rc_first f JOIN commits c ON c.sha = f.sha WHERE f.path = records.path LIMIT 1) WHERE created_at IS NULL AND path IN (SELECT path FROM rc_first);\n" "$iso"
+  printf 'DELETE FROM rc_first;\n'
 }
 
 # What the index is built from now, into IDX_NOW_*:
@@ -460,6 +481,9 @@ _idx_refresh_locked() {
     [[ -z "$full" ]] || IDX_OK=false
     _idx_now || return 1
     ! _idx_current || { IDX_UNCHANGED=1; return 0; }
+    # its tables are the schemas' (spigot Q13): none without it (dsm depends on quire)
+    _idx_schema_spec 2>/dev/null ||
+      anfs_fail 69 "the index of $(anfs_display "$FMT_SRC"): its records' tables are the schemas': ${ANFS_QUIRE_WHY:-the schemas could not be read}"
     # (a refresh of the same index within one, this process's: under its lock already)
     if [[ -z "$IDX_LOCK" && "${_IDX_HELD:-}"$'\n' != *$'\n'"$IDX_DB.lock"$'\n'* ]]; then
       anfs_lock "$IDX_DB.lock" $(( wait * 10 + 1 )) || {
@@ -502,6 +526,8 @@ _idx_apply() {
     if ! $IDX_OK; then
       IDX_TARGET="$tmp/new.sqlite3"
       printf '%s\n' "$IDX_SCHEMA_SQL"
+      _idx_schema_spec || printf '.exit 1\n'
+      _idx_schema_ddl
       _idx_fts_triggers
       _idx_q "$IDX_SCHEMA"; printf "INSERT INTO internal_metadata VALUES ('schema_version', %s);\n" "$REPLY"
       _idx_q "$FMT_SRC"; printf "INSERT INTO internal_metadata VALUES ('top', %s);\n" "$REPLY"
@@ -514,6 +540,7 @@ _idx_apply() {
     fi
     _idx_src_script
     _idx_repos_script
+    _idx_times_script
     _idx_changes_script
     _idx_events_script
     local k v
@@ -630,6 +657,8 @@ _idx_src_script() {
   if ! $full && [[ -n "$old" ]] && ! git -C "$FMT_SRC" cat-file -e "$old^{commit}" 2>/dev/null; then full=true; fi
   IDX_FULL="$full"
   if $full; then
+    _idx_schema_spec || printf '.exit 1\n'
+    _idx_schema_deletes all
     printf 'DELETE FROM records; DELETE FROM record_links;\n'
     printf 'DELETE FROM docs; DELETE FROM attachments; DELETE FROM questions; DELETE FROM notices; DELETE FROM notice_responses; DELETE FROM links; DELETE FROM bad_refs;\n'
     mapfile -d '' -t paths < <(git -C "$FMT_SRC" -c core.quotepath=off ls-files -z --cached --others --exclude-standard 2>/dev/null)
@@ -670,11 +699,14 @@ _idx_src_script() {
     esac
   done
   [[ ${#reread[@]} -gt 0 ]] || return 0
-  declare -gA IDX_BLOB=() IDX_COMMIT=() IDX_KNOWN=()
+  declare -gA IDX_BLOB=() IDX_COMMIT=() IDX_KNOWN=() IDX_FIRST=()
   IDX_DID+="${IDX_DID:+, }${#reread[@]} file$( (( ${#reread[@]} == 1 )) || echo s)"
   # the paths read again: their old rows go
   printf '%s\n' "${reread[@]}" > "$IDX_TMP/paths"
   printf "CREATE TEMP TABLE chg(path TEXT PRIMARY KEY);\n.import --ascii '%s' chg\n" "$IDX_TMP/paths" | _idx_ascii_rs $'\n'
+  # a record's fields' rows go before its row
+  _idx_schema_spec || printf '.exit 1\n'
+  _idx_schema_deletes
   printf 'DELETE FROM records WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM record_links WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM docs WHERE path IN (SELECT path FROM chg);\n'
@@ -749,8 +781,11 @@ _idx_stamps() {
   [[ -n "$IDX_NOW_HEAD" ]] || return 0
   local -A dirty=() want=()
   while IFS= read -r line; do [[ -z "$line" ]] || dirty[${line#* }]=1; done <<< "$IDX_NOW_DIRTY"
+  local -A firstonly=()
   for p in "${files[@]}"; do
-    [[ -z "${dirty[$p]:-}" && -z "${IDX_COMMIT[$p]+x}" ]] || continue
+    # a file that differs from HEAD has no last commit, but its first (a created_at none gives)
+    [[ -z "${dirty[$p]:-}" ]] || { want[$p]=1 firstonly[$p]=1; continue; }
+    [[ -z "${IDX_COMMIT[$p]+x}" ]] || continue
     line="${IDX_KNOWN[$p]:-}"
     if [[ -n "$line" && "${line%% *}" == "${IDX_BLOB[$p]}" && -n "${line#* }" ]]; then IDX_COMMIT[$p]="${line#* }"; continue; fi
     want[$p]=1
@@ -761,14 +796,27 @@ _idx_stamps() {
   if [[ "$full" == true || -z "$old" || "$old" != "$IDX_NOW_HEAD" ]]; then
     while IFS= read -r line; do
       if [[ "$line" == $'\x01'* ]]; then c="${line#$'\x01'}"; continue; fi
-      [[ -n "$line" && -n "${want[$line]:-}" && -z "${IDX_COMMIT[$line]:-}" ]] || continue
+      [[ -n "$line" && -n "${want[$line]:-}" ]] || continue
+      # the oldest commit naming it (the log is newest first): its first, in a full build
+      IDX_FIRST[$line]="$c"
+      [[ -z "${IDX_COMMIT[$line]:-}" && -z "${firstonly[$line]:-}" ]] || continue
       IDX_COMMIT[$line]="$c"
     done < <(git -C "$FMT_SRC" -c core.quotepath=off log --format=$'\x01%H' --name-only --no-renames "$range" 2>/dev/null)
   fi
   for p in "${!want[@]}"; do
-    [[ -z "${IDX_COMMIT[$p]:-}" ]] || continue
+    [[ -z "${IDX_COMMIT[$p]:-}" && -z "${firstonly[$p]:-}" ]] || continue
     IDX_COMMIT[$p]=$(git -C "$FMT_SRC" log -1 --format=%H "$IDX_NOW_HEAD" -- "$p" 2>/dev/null) || IDX_COMMIT[$p]=""
   done
+  # since the commit indexed, a file's first commit is further back: the commit that added it
+  # (one log over the files' paths; the oldest one, when it was added again)
+  if [[ "$full" != true && -n "$old" ]]; then
+    local -a fp=("${!want[@]}")
+    IDX_FIRST=()
+    while IFS= read -r line; do
+      if [[ "$line" == $'\x01'* ]]; then c="${line#$'\x01'}"; continue; fi
+      [[ -z "$line" || -z "${want[$line]:-}" ]] || IDX_FIRST[$line]="$c"
+    done < <(git -C "$FMT_SRC" -c core.quotepath=off log --format=$'\x01%H' --name-only --no-renames --diff-filter=A "$IDX_NOW_HEAD" -- "${fp[@]}" 2>/dev/null)
+  fi
 }
 
 # A word list ("a b c") as a JSON array into REPLY

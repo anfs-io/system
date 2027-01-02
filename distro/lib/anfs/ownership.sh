@@ -389,7 +389,8 @@ anfs_ownership_handouts() {
 # directory (items/), written as a path ("$src"/items/, "items/, ^items/, items/*, ${rel#items/},
 # -- items) [place]; a kind's field (fields:, alias:'s fields, unless: keys and latest:, links:),
 # but one the store tool declares for a kind of its own (dsm's docs' item_ids), read as front
-# matter: the reader's value (${US}state, $US"state"), the index's front_matter's '$.state', the
+# matter: the reader's value (${US}state, $US"state"), the index's fields' '$.state' (its view
+# record_fields, the JSON of Quire's columns), the
 # text ^state:, an awk map's M["state"] [<field>]. In any package's code: a regular expression of
 # the id grammar's shape ([a-z][a-z0-9]{0,11}-[0-9a-z]{4,8}, [a-z][a-z0-9]*-[a-z0-9]{4,} ...)
 # [id], but a store tool's own top-level definition (NAME='...'). Never a hit: what the ownership
@@ -428,7 +429,7 @@ anfs_ownership_store_rules() {
           "$st" "$kind" "$d" "$d" "$d" "$d" ;;
       field)
         [[ "$own" != *" $st:$val "* ]] || continue
-        printf '%s\t%s\t%s\t(US[}]?"?%s([^A-Za-z0-9_]|$)|front_matter[^()]*[$][.]%s([^A-Za-z0-9_]|$)|\\^%s:|M\\["%s"\\])\n' \
+        printf '%s\t%s\t%s\t(US[}]?"?%s([^A-Za-z0-9_]|$)|fields[^()]*[$][.]%s([^A-Za-z0-9_]|$)|\\^%s:|M\\["%s"\\])\n' \
           "$st" "$kind" "$val" "$val" "$val" "$val" "$val" ;;
     esac
   done < <(yq -r '

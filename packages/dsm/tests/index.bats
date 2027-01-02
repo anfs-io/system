@@ -23,7 +23,8 @@ event() { mkdir -p "$HOME/.local/state/anfs/events/machine"; printf '%s' "$2" >>
 dump() {
   DB <<'SQL'
 .mode list
-SELECT 'records', path, type, id, title, name, front_matter, markers, done_tasks_count, tasks_count, body, names, blob_sha, commit_sha FROM records ORDER BY path;
+SELECT 'records', path, type, kind, id, title, name, created_at, updated_at, markers, done_tasks_count, tasks_count, body, names, blob_sha, commit_sha FROM records ORDER BY path;
+SELECT 'record_fields', * FROM record_fields ORDER BY path;
 SELECT 'record_links', * FROM record_links ORDER BY path, field, position;
 SELECT 'docs', path, record_id, type, title, description, body, blob_sha, commit_sha, unit_id, item_ids FROM docs ORDER BY path;
 SELECT 'attachments', * FROM attachments ORDER BY path;

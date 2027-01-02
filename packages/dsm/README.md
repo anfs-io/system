@@ -142,6 +142,19 @@ references between stores); a past commit's (`--at`) are read from git. A source
 git work tree's top has none: its reads fail, saying so (`dsm search --grep` still reads files). The stores found are cached in
 `~/.cache/anfs/tools/dsm/stores.tsv`, found again when a source, a space or a store's settings change, or when
 a space is installed or its store cloned after it was made.
+Its records' tables are generated from the schemas (spigot, 43zj1tmiuo Q13; the
+store's `quire.yml` merged), no front matter kept as JSON: `records` (path, type, kind, id, name,
+title, `created_at`: the front matter's, else the file's first commit; `updated_at`: the last
+commit that changed it; blob and commit sha), a table per type (`items`, `documents`: every field
+a column, as written; a list's `<field>_count`) and per kind for the fields the schema gives that
+kind alone (`units`, `reports`, ...), a list's entries, a map's and a list of maps' in child tables
+(`item_blocked_by(item_id, blocked_by_id, position)`, `document_items`, `item_tags(item_id,
+value, position)`, `item_generated(item_id, key, value)`, `item_verified(item_id, position, key,
+value)`), and `x_keys` (OKF's extension keys, kept, and any key the type does not declare, which
+validate fails). The view `record_fields(path, fields)` gives each record's fields as one JSON
+object (`dsm list --json`'s `fields`). A new kind or field is a table or a column, never code: the
+index's version holds the schemas' hash, so a change of them builds it again; the tables' spec is
+kept in dsm's cache under that hash (`schema-<hash>.json`), so a read never runs `quire`.
 One process brings the index current at a time (`<store id>.sqlite3.lock`): the others wait up
 to `ANFS_DSM_INDEX_WAIT` seconds (120), then read it as that one left it. It stays in rollback
 (DELETE) journal mode, never WAL (dsmd opens it read-only, which cannot open a WAL database): a

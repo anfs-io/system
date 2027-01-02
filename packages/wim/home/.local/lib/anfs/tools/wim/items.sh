@@ -1174,15 +1174,13 @@ _wim_cmd_unit_render() {
 # (needs: person, or a list holding it; not done or dropped), first by created_at, then priority
 # (a number, else a digit's, else 9), then id
 _WIM_SQL_WAITING="CREATE TEMP VIEW wim_waiting AS
-SELECT r.id, coalesce(r.front_matter -> '\$.title', json_quote(r.title)) AS title, r.front_matter -> '\$.created_at' AS created_at,
-  r.front_matter -> '\$.priority' AS priority, r.front_matter -> '\$.unit_id' AS unit_id,
-  coalesce(r.front_matter ->> '\$.created_at', '') AS c,
-  CASE WHEN json_type(r.front_matter, '\$.priority') IN ('integer', 'real') THEN r.front_matter ->> '\$.priority'
-       WHEN CAST(r.front_matter ->> '\$.priority' AS TEXT) GLOB '[0-9]' THEN CAST(r.front_matter ->> '\$.priority' AS INTEGER)
-       ELSE 9 END AS p,
-  coalesce(r.front_matter ->> '\$.state', '') NOT IN ('done', 'dropped') AS open
-FROM records r
-WHERE r.type = 'items' AND EXISTS (SELECT 1 FROM json_each(r.front_matter, '\$.needs') e WHERE CAST(e.value AS TEXT) = 'person');"
+SELECT r.id, json_quote(coalesce(i.title, r.title)) AS title, json_quote(i.created_at) AS created_at,
+  json_quote(i.priority) AS priority, json_quote(i.unit_id) AS unit_id,
+  coalesce(i.created_at, '') AS c,
+  CASE WHEN CAST(i.priority AS TEXT) GLOB '[0-9]' THEN CAST(i.priority AS INTEGER) ELSE 9 END AS p,
+  coalesce(i.state, '') NOT IN ('done', 'dropped') AS open
+FROM records r JOIN items i ON i.id = r.id
+WHERE r.type = 'items' AND EXISTS (SELECT 1 FROM item_needs n WHERE n.item_id = i.id AND n.value = 'person');"
 
 # wim count's JSON of one store, <repo> (an SQL literal) as asked, its first <limit> rows
 _wim_count_query() {

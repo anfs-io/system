@@ -97,15 +97,17 @@ _rec_type_role() {
 }
 
 # SQL for a records row's (<alias>, the index's records table) field for <role>, by its type's
-# kind's roles: (CASE <alias>.type WHEN <type> THEN json_extract(...) ...), into REPLY; NULL when no
-# type declares one
+# kind's roles: (CASE <alias>.type WHEN <type> THEN <its column> ...: schema.sh's _idx_field_sql),
+# into REPLY; NULL when no type declares one
 _rec_role_sql() {
   local a="$1" role="$2" t f out=""
   _rec_types
   for t in "${REC_TYPES[@]}"; do
     f="${REC_ROLE[$t:$role]:-}"
     [[ "$f" =~ ^[A-Za-z_][A-Za-z0-9_]*$ && "$t" =~ ^[A-Za-z0-9_-]+$ ]] || continue
-    out+=" WHEN '$t' THEN json_extract($a.front_matter, '\$.$f')"
+    _index_lib
+    _idx_field_sql "$a" "${REC_QUIRE[$t]%%/*}" "$f"
+    out+=" WHEN '$t' THEN $REPLY"
   done
   if [[ -n "$out" ]]; then REPLY="CASE $a.type$out END"; else REPLY=NULL; fi
 }
@@ -395,71 +397,95 @@ END { flush() }
 '
 
 # The records <path>... (relative, each of a type: _rec_type_of) into the index's script: their
-# front matter whole as JSON (front_matter), their name (the first of the type's alias fields: one word),
-# id (the front matter's, else its name's), title (the front matter's, else its first # heading),
-# what their bodies say (markers, tasks), their bodies (FTS5), and their link fields' entries
-# (record_links)
+# row of records (id: the front matter's, else its name's; title: the front matter's, else its
+# first # heading; kind and created_at the front matter's; name the first of the type's alias
+# fields: one word), their fields in the tables Quire's schemas give (schema.sh: no front matter
+# kept whole), what their bodies say (markers, tasks), their bodies (FTS5), and their link fields'
+# entries (record_links). updated_at (the last commit that changed the file) and a created_at the
+# front matter does not give (its first commit) are set once the commits are in (_idx_times_script)
 _idx_records_script() {
   local rel t
   local -a abs=()
+  _idx_schema_spec || { printf '.exit 1\n'; return 0; }
+  printf 'CREATE TEMP TABLE IF NOT EXISTS rc_first(path, sha);\n'
   : > "$IDX_TMP/rec_in"
   for rel in "$@"; do
     _rec_type_of "$rel" || continue
     t="$REPLY"
     _rec_stem_id "$t" "$rel"
     abs+=("$FMT_SRC/$rel")
-    printf '%s\n' "$rel$US$t$US$REPLY$US${IDX_BLOB[$rel]:-}$US${IDX_COMMIT[$rel]:-}" >> "$IDX_TMP/rec_in"
+    printf '%s\n' "$rel$US$t$US$REPLY$US${IDX_BLOB[$rel]:-}$US${IDX_COMMIT[$rel]:-}$US${IDX_FIRST[$rel]:-}" >> "$IDX_TMP/rec_in"
   done
   [[ ${#abs[@]} -gt 0 ]] || return 0
-  # each type's alias and link fields, as the jq below reads them
-  local spec='{}' ty
+  # each type's alias and link fields and its Quire type, as the jq below reads them
+  local spec='{}' ty q
   for ty in "${REC_TYPES[@]}"; do
-    spec=$(jq -c --arg t "$ty" --arg a "${REC_AFIELDS[$ty]}" --arg l "${REC_LINKS[$ty]}" \
-      '. + {($t): {a: ($a | split(" ") | map(select(. != ""))), l: ($l | split(" ") | map(select(. != "")))}}' <<< "$spec")
+    q="${REC_QUIRE[$ty]:-}"
+    spec=$(jq -c --arg t "$ty" --arg a "${REC_AFIELDS[$ty]}" --arg l "${REC_LINKS[$ty]}" --arg q "$q" \
+      '. + {($t): {a: ($a | split(" ") | map(select(. != ""))), l: ($l | split(" ") | map(select(. != ""))), q: ($q | split("/")[0]), k: ($q | split("/")[1] // "")}}' <<< "$spec")
   done
-  # the front matter as JSON: F <path> <front matter> <name>; L <path> <field> <position> <id>
-  if ! _frontmatter "${abs[@]}" | jq -Rrn --arg us "$US" --arg rs "$RS" --arg gs "$GS" --arg src "$FMT_SRC/" \
-      --argjson spec "$spec" --rawfile ins "$IDX_TMP/rec_in" '
+  _idx_schema_rows_jq
+  # F <path> <kind> <created_at> <name> <id> <title>; L <path> <field> <position> <id> (lines);
+  # then the tables' rows, each ended by RS (R: a value's newlines GS)
+  # the specs from files, never arguments (the schemas' spec is past ARG_MAX in a large store)
+  printf '%s\n' "$spec" > "$IDX_TMP/rec_spec.json"
+  printf '%s\n' "$IDX_SPEC" > "$IDX_TMP/rec_schema.json"
+  if ! _frontmatter "${abs[@]}" | jq -Rrjn --arg us "$US" --arg rs "$RS" --arg gs "$GS" --arg src "$FMT_SRC/" \
+      --slurpfile specs "$IDX_TMP/rec_spec.json" --slurpfile qs "$IDX_TMP/rec_schema.json" --rawfile ins "$IDX_TMP/rec_in" "$REPLY"'
     def val($k; $v): if $k == "n" then null elif $k == "l" then ($v | if . == "" then [] else split($rs) end | map(gsub($gs; "\n")))
       else ($v | gsub($gs; "\n")) end;
-    def words: if . == null then [] elif type == "array" then map(tostring) else [tostring | gsub("^\\s+|\\s+$"; "")] | map(select(. != "")) end;
-    (reduce (inputs | split($us)) as $r ({};
+    def one: if . == null then "" elif type == "array" then (.[0] // "" | tostring) else tostring end | gsub("[\n\u001e\u001f]"; " ");
+    $specs[0] as $spec | $qs[0] as $q
+    | (reduce (inputs | split($us)) as $r ({};
       if ($r[1] // "") == "" then (if ($r[2] // "") == "doc" and .[$r[0]] == null then .[$r[0]] = {} else . end)
       else .[$r[0]][$r[1]] = val($r[2] // ""; $r[3] // "") end)) as $m
-    | $ins | split("\n")[] | select(. != "") | split($us) | .[0] as $rel | .[1] as $t
-    | ($m[$src + $rel] // {}) as $fm | ($spec[$t] // {a: [], l: []}) as $s
-    | ([$s.a[0:1][] as $a | $fm[$a] | words[]][0] // "") as $nm
-    | (["F", $rel, ($fm | tojson), $nm] | join($us)),
-      ($s.l[] as $l | ($fm[$l] | words) | to_entries[] | ["L", $rel, $l, (.key | tostring), .value] | join($us))
+    | [$ins | split("\n")[] | select(. != "") | split($us)] as $rs0
+    | ($rs0[] | .[0] as $rel | .[1] as $t | .[2] as $sid
+      | ($m[$src + $rel] // {}) as $fm | ($spec[$t] // {a: [], l: [], q: ""}) as $s
+      | ([$s.a[0:1][] as $a | $fm[$a] | words[]][0] // "") as $nm
+      | (($fm.id | one) | if . == "" then $sid else . end) as $id
+      # its kind: the front matter one, else the type one (Quire 2 type: unit is a unit)
+      | (["F", $rel, (($fm.kind | one) | if . == "" then ($s.k // "") else . end), ($fm.created_at | one), $nm, $id, ($fm.title | one)] | join($us)) + "\n",
+        ($s.l[] as $l | ($fm[$l] | words) | to_entries[] | (["L", $rel, $l, (.key | tostring), .value] | join($us)) + "\n")),
+      $rs,
+      ($rs0[] | .[0] as $rel | .[1] as $t | .[2] as $sid
+      | ($m[$src + $rel] // {}) as $fm | ($spec[$t] // {q: ""}) as $s | select($s.q != "")
+      | (($fm.id | one) | if . == "" then $sid else . end) as $id
+      | rows($q; $id; (($fm.kind | one) | if . == "" then ($s.k // "") else . end); $fm; $s.q; $us) | "R" + $us + (gsub("[\u001e]"; " ") | gsub("\n"; "\u001d")) + $rs)
   ' > "$IDX_TMP/rec_fm"; then
     anfs_warn "dsm index: the records' front matter could not be read"
     printf '.exit 1\n'
   fi
-  grep "^F$US" "$IDX_TMP/rec_fm" | cut -c3- > "$IDX_TMP/rec_f" || true
-  grep "^L$US" "$IDX_TMP/rec_fm" | cut -c3- > "$IDX_TMP/rec_l" || true
+  # the lines (F and L) before the first row (R)
+  awk -v RS="$RS" -v US="$US" 'substr($0, 1, 2) == "R" US { printf "%s%s", substr($0, 3), RS > "/dev/stderr"; next } { printf "%s", $0 }' \
+    "$IDX_TMP/rec_fm" 2> "$IDX_TMP/rec_rows" > "$IDX_TMP/rec_lines"
+  grep "^F$US" "$IDX_TMP/rec_lines" | cut -c3- > "$IDX_TMP/rec_f" || true
+  grep "^L$US" "$IDX_TMP/rec_lines" | cut -c3- > "$IDX_TMP/rec_l" || true
   if ! printf '%s\0' "${abs[@]}" | xargs -0 awk -v US="$US" "$_REC_AWK_FACTS" > "$IDX_TMP/rec_facts"; then
     anfs_warn "dsm index: the records' bodies could not be read"
     printf '.exit 1\n'
   fi
   _idx_bodies "${abs[@]}" > "$IDX_TMP/rec_texts"
   {
-    printf 'CREATE TEMP TABLE rc_in(path, type, sid, blob_sha, commit_sha);\nCREATE TEMP TABLE rc_f(path, front_matter, name);\n'
+    printf 'CREATE TEMP TABLE rc_in(path, type, sid, blob_sha, commit_sha, first_sha);\nCREATE TEMP TABLE rc_f(path, kind, created_at, name, id, title);\n'
     printf 'CREATE TEMP TABLE rc_l(path, field, position, target_id);\nCREATE TEMP TABLE rc_x(file, markers, done_tasks_count, tasks_count);\n'
     printf 'CREATE TEMP TABLE rc_t(file, heading, body);\n'
     printf ".import --ascii '%s' rc_in\n.import --ascii '%s' rc_f\n.import --ascii '%s' rc_l\n.import --ascii '%s' rc_x\n" \
       "$IDX_TMP/rec_in" "$IDX_TMP/rec_f" "$IDX_TMP/rec_l" "$IDX_TMP/rec_facts"
   } | _idx_ascii_rs $'\n'
   printf ".import --ascii '%s' rc_t\n" "$IDX_TMP/rec_texts" | _idx_ascii_rs "$RS"
+  _idx_schema_import "$IDX_TMP/rec_rows" "$IDX_TMP"
   _idx_q "$FMT_SRC/"
-  # a front matter id that is no string (a number) is its text; its name as written (one word)
-  printf "INSERT OR REPLACE INTO records(path, type, id, title, name, front_matter, markers, done_tasks_count, tasks_count, body, names, blob_sha, commit_sha)
-  SELECT i.path, i.type, COALESCE(NULLIF(CAST(json_extract(f.front_matter, '\$.id') AS TEXT), ''), i.sid),
-    COALESCE(NULLIF(replace(CAST(json_extract(f.front_matter, '\$.title') AS TEXT), char(10), ' '), ''), NULLIF(t.heading, '')),
-    NULLIF(f.name, ''), COALESCE(f.front_matter, '{}'), COALESCE(x.markers, '{}'),
+  # its name as written (one word); the first commit kept (rc_first) for _idx_times_script
+  printf "INSERT OR REPLACE INTO records(path, type, kind, id, title, name, created_at, markers, done_tasks_count, tasks_count, body, names, blob_sha, commit_sha)
+  SELECT i.path, i.type, NULLIF(f.kind, ''), COALESCE(NULLIF(f.id, ''), i.sid),
+    COALESCE(NULLIF(f.title, ''), NULLIF(t.heading, '')), NULLIF(f.name, ''),
+    NULLIF(f.created_at, ''), COALESCE(x.markers, '{}'),
     CAST(NULLIF(x.done_tasks_count, '') AS INTEGER), CAST(NULLIF(x.tasks_count, '') AS INTEGER), t.body,
-    trim(COALESCE(NULLIF(CAST(json_extract(f.front_matter, '\$.id') AS TEXT), ''), i.sid) || char(32) || COALESCE(f.name, '')),
+    trim(COALESCE(NULLIF(f.id, ''), i.sid) || char(32) || COALESCE(f.name, '')),
     i.blob_sha, NULLIF(i.commit_sha, '')
   FROM rc_in i LEFT JOIN rc_f f ON f.path = i.path LEFT JOIN rc_x x ON x.file = %s || i.path LEFT JOIN rc_t t ON t.file = %s || i.path;\n" "$REPLY" "$REPLY"
+  printf 'INSERT INTO rc_first(path, sha) SELECT path, first_sha FROM rc_in WHERE first_sha <> %s;\n' "''"
   printf 'INSERT INTO record_links(path, field, position, target_id) SELECT path, field, CAST(position AS INTEGER), target_id FROM rc_l;\n'
   printf 'DROP TABLE rc_in; DROP TABLE rc_f; DROP TABLE rc_l; DROP TABLE rc_x; DROP TABLE rc_t;\n'
 }
@@ -1364,17 +1390,17 @@ _rec_list_sql() {
     [[ "$line" == *=* ]] || cli_usage_err "--where $line: key=value[,value...] (key=: none)"
     k="${line%%=*}" vs="${line#*=}"
     [[ "$k" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]] || cli_usage_err "--where $line: no front matter key"
-    if [[ -z "$vs" ]]; then
-      w+=" AND COALESCE(CAST(json_extract(r.front_matter, '\$.\"$k\"') AS TEXT), '') IN ('', '[]')"
-      continue
-    fi
+    # on the fields' columns (schema.sh's tables; a list: one of its entries)
     local in=""
-    IFS=, read -ra vals <<< "$vs"
-    for v in "${vals[@]}"; do _idx_q "$v"; in+="${in:+, }$REPLY"; done
-    w+=" AND EXISTS (SELECT 1 FROM json_each(r.front_matter, '\$.\"$k\"') e WHERE CAST(e.value AS TEXT) IN ($in))"
+    if [[ -n "$vs" ]]; then
+      IFS=, read -ra vals <<< "$vs"
+      for v in "${vals[@]}"; do _idx_q "$v"; in+="${in:+, }$REPLY"; done
+    fi
+    _idx_where_sql r "$k" "$in"
+    w+=" AND $REPLY"
   done <<< "${CLI_OPT[where]:-}"
   REC_SQL_WHERE="$w" REC_SQL_BODY=false REC_SQL_GIT=false REC_SQL_TEXT=false REC_SQL_FILES=false
-  REC_SQL_FIELDS="json(r.front_matter)"
+  REC_SQL_FIELDS="json((SELECT rf.fields FROM record_fields rf WHERE rf.path = r.path))"
   # body, git, text and files of every type asked, or (<type>:<key>) of that type's records alone:
   # REC_SQL_ON[key] the SQL condition on r.type, REC_SQL_ONT[key] the types (space-separated; "":
   # all)
@@ -1407,7 +1433,7 @@ _rec_list_sql() {
       for t in ${qual[$f]}; do _idx_q "$t"; in+="${in:+, }$REPLY"; done
       REC_SQL_ON[$f]="r.type IN ($in)"
     done
-    [[ -z "$fl" ]] || REC_SQL_FIELDS="(SELECT json_group_object(key, value) FROM json_each(r.front_matter) WHERE key IN ($fl))"
+    [[ -z "$fl" ]] || REC_SQL_FIELDS="json((SELECT json_group_object(e.key, e.value) FROM record_fields rf, json_each(rf.fields) e WHERE rf.path = r.path AND e.key IN ($fl)))"
   fi
 }
 
@@ -1508,13 +1534,16 @@ _rec_at_db() {
     git -C "$FMT_SRC" archive "$sha" -- "${paths[@]}" | tar -x -C "$REC_AT_TMP/tree" ||
       { rm -rf -- "$REC_AT_TMP"; anfs_fail 1 "--at $at: its files could not be read"; }
   fi
-  FMT_SRC="$REC_AT_TMP/tree" IDX_DB="$REC_AT_TMP/at.sqlite3" IDX_TMP="$REC_AT_TMP/x"
+  _index_lib
+  _idx_schema_spec || { rm -rf -- "$REC_AT_TMP"; anfs_fail 69 "--at $at: the records' tables are the schemas', and Quire could not be read"; }
+  FMT_SRC="$REC_AT_TMP/tree" IDX_DB="$REC_AT_TMP/at.sqlite3" IDX_TMP="$REC_AT_TMP/x" _IDX_SPEC_KEY="$REC_AT_TMP/tree"
   local -a recs=() files=()
   while IFS= read -r t; do files+=("$t"); ! _rec_type_of "$t" || recs+=("$t"); done < <(cd "$FMT_SRC" && find . -type f | sed 's|^\./||' | LC_ALL=C sort)
-  declare -gA IDX_BLOB=() IDX_COMMIT=()
+  declare -gA IDX_BLOB=() IDX_COMMIT=() IDX_FIRST=()
   {
     printf '.bail on\n'
     printf '%s\n' "$IDX_SCHEMA_SQL" | awk '/^[A-Z]/ { on = ($0 ~ /^CREATE (TABLE|INDEX) [a-z_]+ ?(ON )?\(?(records|record_links)[ (]/ || $0 ~ /^CREATE TABLE (records|record_links)\(/) } on'
+    _idx_schema_ddl
     [[ ${#recs[@]} -eq 0 ]] || _idx_records_script "${recs[@]}"
     # every file of the tree (the records' files beside them: --keys files)
     printf 'CREATE TABLE at_files(path TEXT PRIMARY KEY);\n'

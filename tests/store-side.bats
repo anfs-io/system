@@ -64,7 +64,7 @@ for f in "$src"/zzrecs/*.md; do :; done
 case "$rel" in zzrecs/*) : ;; esac
 v="${DOC_VAL["$i${US}zzstate"]:-}"
 w="${DOC_VAL["$i$US"zzname]:-}"
-_idx_sql "SELECT json_extract(front_matter, '$.zzclosed') FROM records"
+_idx_sql "SELECT json_extract(fields, '$.zzclosed') FROM record_fields"
 git log -G'^zzstate:' -- zzrecs
 SH
   git -C "$R" add -A

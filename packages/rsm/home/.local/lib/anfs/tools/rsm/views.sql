@@ -10,25 +10,23 @@
 -- written), then its path.
 
 CREATE TEMP TABLE rsm_reports AS
-SELECT row_number() OVER (ORDER BY coalesce(r.front_matter ->> '$.window_to_at', r.front_matter ->> '$.created_at', ''), r.path) AS n,
-  r.path, r.id, coalesce(r.blob_sha, '') AS blob, r.front_matter AS fm
-FROM (SELECT min(path) AS path FROM records WHERE type = 'reports' GROUP BY id) m JOIN records r ON r.path = m.path;
+SELECT row_number() OVER (ORDER BY coalesce(k.window_to_at, d.created_at, ''), r.path) AS n,
+  r.path, r.id, coalesce(r.blob_sha, '') AS blob, (SELECT f.fields FROM record_fields f WHERE f.path = r.path) AS fm,
+  d.title, d.created_at, (SELECT g.value FROM document_generated g WHERE g.document_id = r.id AND g.key = 'at') AS generated_at,
+  k.blocking_count, k.minor_count, k.coverage, k.claim_accuracy, k.docs_accuracy, k.misses_count
+FROM (SELECT min(path) AS path FROM records WHERE type = 'reports' GROUP BY id) m JOIN records r ON r.path = m.path
+  LEFT JOIN documents d ON d.id = r.id LEFT JOIN reports k ON k.id = r.id;
 
--- a value of the front matter as rsm report list --json gives it (anfs_table's: a string empty is
--- null; a count or a score a number, null when absent or not one: the index keeps a scalar as text
--- or as a number, as YAML parsed it, so a number is read from its text, and made JSON where the
--- object is built: a view keeps no value's JSON subtype)
+-- a value as rsm report list --json gives it (anfs_table's: a string empty is null; a count or a
+-- score a number, null when absent or not one: the index keeps a field as written, text, so a
+-- number is read from its text, and made JSON where the object is built: a view keeps no value's
+-- JSON subtype); its columns the index's (Quire's documents and reports tables: spigot Q13)
 CREATE TEMP VIEW rsm_report_list AS
 SELECT n, id, fm, blob,
-  nullif(CAST(fm ->> '$.title' AS TEXT), '') AS title,
-  nullif(coalesce(CAST(fm ->> '$.generated.at' AS TEXT), CAST(fm ->> '$.created_at' AS TEXT), ''), '') AS generated_at,
-  nullif(substr(coalesce(CAST(fm ->> '$.generated.at' AS TEXT), CAST(fm ->> '$.created_at' AS TEXT), ''), 1, 10), '') AS day,
-  CAST(fm ->> '$.blocking_count' AS TEXT) AS blocking_count,
-  CAST(fm ->> '$.minor_count' AS TEXT) AS minor_count,
-  CAST(fm ->> '$.coverage' AS TEXT) AS coverage,
-  CAST(fm ->> '$.claim_accuracy' AS TEXT) AS claim_accuracy,
-  CAST(fm ->> '$.docs_accuracy' AS TEXT) AS docs_accuracy,
-  CAST(fm ->> '$.misses_count' AS TEXT) AS misses_count,
+  nullif(title, '') AS title,
+  nullif(coalesce(generated_at, created_at, ''), '') AS generated_at,
+  nullif(substr(coalesce(generated_at, created_at, ''), 1, 10), '') AS day,
+  blocking_count, minor_count, coverage, claim_accuracy, docs_accuracy, misses_count,
   (SELECT value FROM dsm_params WHERE key = 'source') || path AS path,
   coalesce((SELECT value FROM dsm_params WHERE key = 'url') || '/reports/' || id, '') AS url
 FROM rsm_reports;
