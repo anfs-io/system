@@ -5,18 +5,25 @@
 # history: docs/releases/, releases/*/perf.tsv, a ui test's fixtures and a Markdown file's Changes
 # section (`## Changes`, `## 11. Changes`, to its end). A block's key (`rsm:`) and a possessive (`rsm's`) are no command:
 # the retired blocks' handlers (wsm validate's warning, agm routine migrate) name them.
-#
-# WAITS ON THE DELETION (T026): the packages themselves, report-definitions/ and skills/cxm are
-# left out (RETIRED: the coordinator empties it as it deletes them), and the second test fails
-# until then: what still names them in code and tests goes with them (the ui's generated SDK and
-# models, packages/quire, dsm's and the other packages' tests and comments). The first (docs,
-# skills, stacks, manifests) passes now.
+# packages/rsm, packages/cxm and report-definitions/ are deleted (T026); what is regenerated or
+# stage 8's is left out until then (PENDING).
 # Run: bats tests/no-rsm-cxm.bats </dev/null
 
 bats_require_minimum_version 1.5.0
 
-# the retired packages and kinds, left out until they are deleted (T026: empty it then)
-RETIRED=(packages/rsm packages/cxm report-definitions skills/cxm)
+# the retired packages and kinds, left out until they are deleted (T026 deleted them: none left);
+# this file, the rule's own examples
+RETIRED=(tests/no-rsm-cxm.bats)
+# not hand-edited here, left out until their step:
+# - the SDK's and the models' generated files, vendored into the uis: regenerated from the sdk
+#   repo at landing, once rsm and cxm are uninstalled (sdk: bin/export-schema && bin/generate;
+#   then containers/ui/bin/vendor-sdk and vendor-model, containers/fleet-ui/bin/vendor-sdk)
+# - the ui kit's test fake (anfs-ui-kit's testing/fake_tools.rb, its catalog kinds): the sdk
+#   repo's ui-kit, re-vendored (bin/vendor-ui-kit) at the same landing
+# - the models' hand-written view of the reports (anfs-model gateway.rb's and the ui tests'
+#   ModelSchemas' rsm view): beret stage 8's, with the generic models
+PENDING=('containers/*/vendor/anfs-sdk/lib/anfs/sdk/generated' 'containers/ui/vendor/anfs-model/lib/anfs/model/generated'
+  'containers/*/vendor/anfs-ui-kit/lib/anfs/ui_kit/testing/fake_tools.rb' 'containers/ui/test/model_schemas.rb')
 # history, never rewritten: the release notes, the perf history, a ui test's records copied from a
 # store (their titles are the person's words)
 HISTORY=(docs/releases 'releases/*/perf.tsv' '**/test/fixtures')
@@ -33,12 +40,12 @@ setup() {
 }
 
 # hits <repo> <pathspec>...: each line naming rsm or cxm as a command or a package (path:line:text),
-# the retired packages, history and a Markdown file's Changes section left out
+# the retired packages, what is pending, history and a Markdown file's Changes section left out
 hits() {
   local repo="$1" x f n rest from
   shift
   local -a ex=()
-  for x in "${RETIRED[@]}" "${HISTORY[@]}"; do ex+=(":(exclude,glob)$x" ":(exclude,glob)$x/**"); done
+  for x in "${RETIRED[@]}" "${PENDING[@]}" "${HISTORY[@]}"; do ex+=(":(exclude,glob)$x" ":(exclude,glob)$x/**"); done
   declare -A changes=()
   while IFS= read -r x; do
     f="${x%%:*}" rest="${x#*:}" n="${rest%%:*}"
@@ -63,8 +70,7 @@ hits() {
   [ -z "$output" ] || { echo "extensions:"; echo "$output"; false; }
 }
 
-# bats test_tags=waits-deletion
-@test "nothing else names one: code, tests, the ui's generated SDK (WAITS ON THE DELETION, T026: fails until packages/rsm, packages/cxm and what names them go)" {
+@test "nothing else names one: code, tests, the packages' comments (the generated SDK and models at landing: PENDING)" {
   run hits "$CORE" .
   [ -z "$output" ] || { echo "kernel:"; echo "$output"; false; }
   [[ -d "$EXT/.git" || -f "$EXT/.git" ]] || skip "no extensions checkout beside this one (ANFS_TEST_EXTENSIONS)"
@@ -74,7 +80,7 @@ hits() {
 
 @test "the rule itself: a command, an argv and a package are found; a block's key, a possessive and history are not" {
   local r="$BATS_TEST_TMPDIR/r"
-  mkdir -p "$r/docs/releases" "$r/releases/x" "$r/packages/rsm" "$r/ui/test/fixtures"
+  mkdir -p "$r/docs/releases" "$r/releases/x" "$r/containers/ui/vendor/anfs-model/lib/anfs/model/generated" "$r/ui/test/fixtures"
   printf 'run rsm list here\n' > "$r/a.md"
   printf 'run: [cxm, gather]\n' > "$r/b.yml"
   printf '["cxm","gather","--due"]\n' > "$r/c.json"
@@ -83,7 +89,7 @@ hits() {
   printf '# x\n\n## 11. Changes\n\n- rsm run wrote it\n' > "$r/hist.md"
   printf 'rsm run\n' > "$r/docs/releases/0-1.md"
   printf 'rsm -h\t1\n' > "$r/releases/x/perf.tsv"
-  printf 'rsm run\n' > "$r/packages/rsm/README.md"
+  printf 'rsm run\n' > "$r/containers/ui/vendor/anfs-model/lib/anfs/model/generated/rsm.rb"
   printf '"title": "cxm and cqm"\n' > "$r/ui/test/fixtures/docs.json"
   printf 'wsm section set acme rsm --value null\n' > "$r/ok.sh"
   git -C "$r" init -q && git -C "$r" add -A

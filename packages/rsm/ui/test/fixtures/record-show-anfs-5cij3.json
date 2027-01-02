@@ -1,8 +1,0 @@
-{
-  "id": "anfs-5cij3",
-  "type": "reports",
-  "title": "Summary",
-  "path": "/home/me/.local/share/anfs/organizations/anfs/spaces/technical/docs/reports/anfs-5cij3-summary-2026-12-15.md",
-  "url": "https://host.example.ts.net/anfs/technical/reports/anfs-5cij3",
-  "body": "# Summary\n\n**Period: 15 Dec 2026, 00:00 → 15 Dec 2026, 13:05 (+08)** · the first report.\n\n*A sample for a project manager, written from the technical report. Plain language.*\n\n## Highlights\n\n- **Every tool reports what it did in a machine-readable form**, so automation can follow along.\n- **All known failing tests were fixed**, so the testing on clean machines starts from a baseline.\n"
-}
