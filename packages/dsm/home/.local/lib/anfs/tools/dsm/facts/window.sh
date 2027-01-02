@@ -21,7 +21,6 @@
 #   subspaces    the spaces below it reads, by name (default all)
 #   subspace_report  the definition whose reports it reads there (default any)
 
-FA_TYPE=reports
 # shellcheck disable=SC2016
 FA_DEFAULTS='{"audience":"owner","reads":["space"],"since_first":"7d","appendix":"findings",
   "severity":{"claim":"blocking","untrailered":"minor","unknown-item":"minor","undocumented":"minor","silent":"minor"}}'
@@ -115,15 +114,6 @@ _fa_use() {
   FA_DIR=$(cd -P -- "$d" && pwd -P)
 }
 
-# Where the store keeps reports, relative (the record kind's files, the kinds register's), into REPLY
-_fa_records_dir() {
-  local g
-  anfs_kinds_load
-  read -r g _ <<< "${ANFS_KIND_FILES[$FA_TYPE]:-}"
-  [[ -n "$g" ]] || anfs_fail 69 "the kinds register has no $FA_TYPE: install anfs/dsm again (ppm install anfs/dsm)"
-  REPLY="${g%/*}"
-}
-
 # The documents of store directory <dir> (dsm doc list --all --front-matter --json) into
 # FA_DOCS[<dir>] ([] when dsm reads none), once a process each
 declare -gA FA_DOCS=()
@@ -134,37 +124,23 @@ _fa_docs() {
   [[ -n "${FA_DOCS[$dir]}" ]] || FA_DOCS[$dir]='[]'
 }
 
-# The reports of store directory <dir> (dsm record list --type reports --json: each one's id, path,
-# url and fields, the index's: a scalar's text, a map's flattened) into FA_RECORDS[<dir>] ([] when
-# dsm reads none), once a process each, as FA_DOCS
+# The reports of store directory <dir>: its documents of kind report (anfs/report's: dsm doc list
+# --kind report --front-matter --json; a report is a document, in the store's records/ with every
+# record, never a record kind of its own), each {id (its front matter's, else its file name's),
+# path (the store's), url, fields (its front matter whole)}, into FA_RECORDS[<dir>] ([] when dsm
+# reads none), once a process each, as FA_DOCS
 declare -gA FA_RECORDS=()
 _fa_records() {
   local dir="$1"
   [[ -z "${FA_RECORDS[$dir]:-}" ]] || return 0
-  FA_RECORDS[$dir]=$(dsm record list "$dir" --type "$FA_TYPE" --json </dev/null 2>/dev/null) || FA_RECORDS[$dir]='[]'
+  FA_RECORDS[$dir]=$(dsm doc list "$dir" --kind report --front-matter --json </dev/null 2>/dev/null |
+    jq -c 'map({id:(.fields.id // (.path | sub("^.*/"; "") | sub("-.*$"; "") | sub("\\.md$"; ""))),
+      path, url:(.url // ""), fields:(.fields // {})})' 2>/dev/null) || FA_RECORDS[$dir]='[]'
   [[ -n "${FA_RECORDS[$dir]}" ]] || FA_RECORDS[$dir]='[]'
 }
 
-# Report <id> of store directory <dir>: its front matter whole, as JSON on stdout (its text as
-# dsm gives it, dsm show --text: the fields as written, their maps and numbers too); 1 when
-# dsm cannot read it or it is not YAML
-_fa_fields() {
-  local dir="$1" id="$2" text
-  text=$(dsm show "$id" --text --source "$dir" </dev/null 2>/dev/null) || return 1
-  [[ "${text%%$'\n'*}" == --- ]] || { echo '{}'; return 0; }
-  yq --front-matter=extract -o=json -I=0 '. // {}' <<< "$text" 2>/dev/null
-}
-
-# A report of _fa_written's (<json>, of store directory <dir>), its fm its front matter whole
-_fa_full() {
-  local fm
-  fm=$(_fa_fields "$1" "$(jq -r .id <<< "$2")") || { printf '%s\n' "$2"; return 0; }
-  # as files to jq, never as arguments: a release's report is past ARG_MAX
-  printf '%s\n%s\n' "$2" "$fm" | jq -cs '.[0] + {fm:.[1]}'
-}
-
 # The reports written in store directory <dir>, of entry <name> (every one: ""), a JSON object
-# a line ({id, file, url, fm: its fields, the index's: _fa_full has them whole}), oldest first (by
+# a line ({id, file, url, fm: its front matter}), oldest first (by
 # the window's end): the store's reports whose fields have a window
 _fa_written() {
   local dir="$1" name="${2:-}"
@@ -213,7 +189,7 @@ _fa_window() {
   fi
   _fa_records "$FA_DIR"
   [[ -z "$FA_ENTRY" ]] || last=$(_fa_written "$FA_DIR" "$FA_ENTRY" | tail -n 1)
-  [[ -z "$last" ]] || { last=$(_fa_full "$FA_DIR" "$last"); FA_PREV="$last"; }
+  FA_PREV="$last"
   if [[ -n "$since" ]]; then
     _fa_when "$since" || cli_usage_err "--since $since: not a time (now, 2d, 2026-12-15, 2026-12-15 13:05 +08)"
     FA_START="$REPLY"
@@ -251,7 +227,6 @@ _fa_subspaces() {
       [[ -n "$r" ]] || continue
       f=$(jq -r .file <<< "$r")
       _fa_when "$(jq -r '.fm.window_to_at' <<< "$r")" || continue
-      r=$(_fa_full "$dir" "$r")
       (( REPLY > start && REPLY <= end )) || continue
       [[ -z "$only" || "$(jq -r '.fm.report_definition // "" | sub("^.*/"; "")' <<< "$r")" == "${only##*/}" ]] || continue
       body=$(_fa_report_body "$dir" "$(jq -r .id <<< "$r")" | head -c 8000)

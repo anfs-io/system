@@ -5,8 +5,8 @@
 # stubs (anfs source ls, wsm repo list, wsm ls). Then what the facts ask besides dsm: wim and
 # quire (the items and units at a commit: wim list --at, wim stats show, until they are dsm's),
 # ppm and stm (the version bumps: their git history list), this checkout's, linked into the
-# HOME as ppm links them. The reports kind (a record type dsm keeps: its reports' window) in the
-# kinds register's cache. The usual fixture: acme, a space with its store and a code repo.
+# HOME as ppm links them. The reports are documents of kind report (dsm doc list --kind report):
+# no kind of the register's. The usual fixture: acme, a space with its store and a code repo.
 
 # dsm's own package (this file's), whoever's tests load it (vrm's do: the gate's facts)
 _FA_PKG=$(cd -P "${BASH_SOURCE[0]%/*}/.." && pwd -P)
@@ -41,8 +41,6 @@ facts_setup() {
   ln -sfn "$quire/home/.local/share/anfs/tools/quire" "$HOME/.local/share/anfs/tools/quire"
   # the facts call dsm and wim by name, as they are installed (~/.local/bin on PATH)
   export PATH="$HOME/.local/bin:$PATH"
-  # the reports, a record type dsm keeps (their kind's declaration), as ppm's install declares it
-  BATS_TEST_TMPDIR=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P) seed_kinds rsm
   # ppm and stm, this checkout's (the facts read the version bumps from their git history list)
   ln -s "$CORE/distro/bin/ppm" "$HOME/.local/bin/ppm"
   ln -s "$CORE/distro/bin/stm" "$HOME/.local/bin/stm"

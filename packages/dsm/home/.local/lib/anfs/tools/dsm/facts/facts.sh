@@ -336,9 +336,6 @@ function indent(s) { match(s, /^[ \t]*/); return RLENGTH }
 END { flush() }
 '
 
-# Where the store in use keeps reports, relative (the kind's files: _fa_records_dir), into REPLY
-_fa_report_home() { _fa_records_dir; }
-
 # The store's claims as a JSON object on stdout: <start> <end> <base> <head> (the store's commits at
 # the window's start and end, "" none) <units file> <units then file> (_fa_units' at head and
 # base) <stats file> (wim stats show's for the window: _fa_stats). The items added and closed are
@@ -358,7 +355,7 @@ _fa_docs_facts() {
   local -a ex=() reps=()
   _fa_records "$dir"
   while IFS= read -r home; do [[ -z "$home" ]] || { ex+=(":(exclude)$home"); reps+=("$home"); }; done \
-    < <(jq -r '.[] | .file // empty' <<< "${FA_RECORDS[$dir]}" 2>/dev/null)
+    < <(jq -r '.[] | .path // empty' <<< "${FA_RECORDS[$dir]}" 2>/dev/null)
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/dsm-docs.XXXXXX")
   : > "$tmp/diff"
   if [[ -n "$head" && "$from" != "$head" ]]; then
@@ -526,7 +523,7 @@ _fa_space_facts() {
   _fa_head_at "$FA_DIR" "$start" || REPLY=""
   base="$REPLY"
   # dsm's reads at once, each its own process, none writing: the holdings at the window's end and
-  # start, the documents (once a process), the questions, where reports go
+  # start, the documents (once a process), the questions
   local -a pids=()
   _fa_units "$head" > "$tmp/units.json" & pids+=($!)
   if [[ "$base" != "$head" ]]; then _fa_units "$base" > "$tmp/was.json" & pids+=($!); fi
@@ -535,7 +532,6 @@ _fa_space_facts() {
   fi
   { (cd "$FA_DIR" && dsm question list --json </dev/null 2>/dev/null) > "$tmp/questions.json" || echo '[]' > "$tmp/questions.json"; } & pids+=($!)
   _fa_stats "$start" "$end" > "$tmp/stats.json" & pids+=($!)
-  _fa_report_home
   wait "${pids[@]}" || true
   [[ "$base" != "$head" ]] || cp -- "$tmp/units.json" "$tmp/was.json"
   if [[ -z "${FA_DOCS[$FA_DIR]:-}" ]]; then FA_DOCS[$FA_DIR]=$(< "$tmp/docs-all.json"); [[ -n "${FA_DOCS[$FA_DIR]}" ]] || FA_DOCS[$FA_DIR]='[]'; fi

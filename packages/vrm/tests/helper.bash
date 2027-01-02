@@ -19,8 +19,8 @@ load "${BATS_TEST_DIRNAME}/../../dsm/tests/facts-helper.bash"
 
 # The release notes' report whose window ends at <HH:MM> of 15 Dec 2026 (+08), its path; none: ""
 notes_at() {
-  (cd "$HOME/spaces/acme/docs" && dsm record list --type reports --json 2>/dev/null) |
-    jq -r --arg e "2026-12-15T$1:00+08:00" 'map(select(.fields.window_to_at == $e)) | last | .path // empty'
+  (cd "$HOME/spaces/acme/docs" && dsm doc list --kind report --front-matter --json 2>/dev/null) |
+    jq -r --arg e "2026-12-15T$1:00+08:00" 'map(select(.fields.window_to_at == $e)) | last | .file // empty'
 }
 
 # The release notes of the release under way, as the person writes them before the gate (the

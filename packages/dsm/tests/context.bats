@@ -72,6 +72,18 @@ recpath() { local f; for f in "$HOME/spaces/acme/docs/records/"*-"$1"; do [ -e "
   [[ "$output" == *"--since yesterday: a duration"* ]]
 }
 
+@test "the reports: the store's documents of kind report, the latest of each entry (no record kind of their own)" {
+  local d="$HOME/spaces/acme/docs/records" at
+  for at in 2026-12-14T06:00:00+08:00 2026-12-15T06:00:00+08:00; do
+    printf -- '---\ntype: document\nkind: report\nid: r%09d\ntitle: Weekly %s\nentry: weekly\nwindow_to_at: "%s"\ncoverage: 0.5\n---\n\n# Weekly\n' \
+      "${at:8:2}" "${at:0:10}" "$at" > "$d/r0000000${at:8:2}-weekly.md"
+  done
+  run dsm context gather --space acme -n --json
+  [ "$status" -eq 0 ]
+  [ "$(jf "$output" '.facts.reports | map("\(.entry) \(.id) \(.end) \(.coverage)") | join(",")')" = "weekly r000000015 2026-12-15T06:00:00+08:00 0.5" ] ||
+    { jf "$output" .facts.reports; false; }
+}
+
 @test "the schema says what a record is: its kind dsm generates, its fields; a record breaking its rules is never written" {
   # a field the kind context has not: refused (70), nothing written
   context_schema_as schema.json '.properties.digest["x-anfs-kinds"] = ["release"]'

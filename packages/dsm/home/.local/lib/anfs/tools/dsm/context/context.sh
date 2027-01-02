@@ -9,8 +9,8 @@
 #                its repos; its space.yml (followed to the source it is linked from)
 #   the facts    dsm fact list --json with no --entry (what a space did in the window: commits,
 #                items done and added, decisions, events, the items at its end and what waits on
-#                the person); dsm record list --type reports (the latest report of
-#                each entry); the repos' files at HEAD (languages, manifests, the detectors' topics,
+#                the person); dsm doc list --kind report (the latest report of
+#                each entry: anfs/report's documents); the repos' files at HEAD (languages, manifests, the detectors' topics,
 #                context/detectors.yml)
 #   the record   records/<id>-<YYYY-MM-DD>tHHMM-<space>.md, a document of the kind the schema
 #                anfs/context says dsm generates (context), its fields that kind's, read by
@@ -278,8 +278,11 @@ _cx_facts() {
     rm -rf -- "$tmp"
     anfs_fail 1 "$CX_SPACE: dsm fact list failed${why:+: $why}"
   fi
-  # the reports (anfs/report's records), the latest of each entry
-  dsm record list "$CX_STORE_DIR" --type reports --json > "$tmp/reports.json" 2>/dev/null </dev/null || echo '[]' > "$tmp/reports.json"
+  # the reports (the store's documents of kind report, anfs/report's), their front matter each with
+  # its id, the latest of each entry
+  { dsm doc list "$CX_STORE_DIR" --kind report --front-matter --json </dev/null 2>/dev/null |
+      jq -c 'map((.fields // {}) + {id:(.fields.id // (.path | sub("^.*/"; "") | sub("-.*$"; "")))})' > "$tmp/reports.json"; } 2>/dev/null ||
+    echo '[]' > "$tmp/reports.json"
   jq -e 'type == "array"' "$tmp/reports.json" >/dev/null 2>&1 || echo '[]' > "$tmp/reports.json"
   _cx_composition > "$tmp/comp.json"
   jq -n --slurpfile a "$tmp/activity.json" --slurpfile r "$tmp/reports.json" \
