@@ -97,8 +97,9 @@ client of the toolkit API), run on the service's Ruby and bundle with the
 plugins it loads (containers/ui/bin/console). SPACE (a space path or id;
 default: ANFS_SPACE, else the current directory's) is what its helpers open
 by default: space, the space; store, its store's models (store.items.where(
-state: \"ready\"), item.unit, item.blocked_by, store.reports); registry, rpc,
-app, reload! and help. Read only: a write (a model's save, a write call) is
+state: \"ready\"), item.unit, item.blocked_by, store.reports), loaded at start
+so its classes (Anfs::Item, Anfs::Report) are there; registry, rpc, app,
+reload! and help. Read only: a write (a model's save, a write call) is
 refused unless --write, which sends it to its tool (wim, dsm: a commit to
 the store). The history is in the ui's state" \
   --arg "[space]: A space path or id (default: ANFS_SPACE, else the directory's)" \

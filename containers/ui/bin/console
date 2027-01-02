@@ -52,7 +52,10 @@ module ConsoleScript
     require_relative "../app"
     say_failures(App.opts[:plugins])
     TOPLEVEL_BINDING.receiver.extend(Anfs::Console::Helpers)
-    Anfs::Console::Helpers.session = Anfs::Console::Session.new(rpc: App.opts[:rpc], default: space, write:)
+    session = Anfs::Console::Session.new(rpc: App.opts[:rpc], default: space, write:)
+    # the default space's store at start: its classes (Anfs::Item, ...) there before the first store
+    session.load_default
+    Anfs::Console::Helpers.session = session
   end
 
   def say_failures(plugins) = plugins.failures.each { warn "console: a plugin did not load: #{it.dir}: #{it.error}" }

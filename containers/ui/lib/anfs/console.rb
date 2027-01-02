@@ -13,6 +13,9 @@ module Anfs
   #                                  (a class per schema, every store's: Anfs::Item, Anfs::Report)
   #   reload!                        the registries and the client's cache forgotten
   #
+  # The classes (Anfs::Item, ...) are built when a store is loaded: the default space's at start
+  # (Session#load_default), another's by store.
+  #
   # Read only by default: the client is the read grant's, and a write through it (the models' save,
   # rpc.call of a write) is refused here before it is sent, naming --write; with --write the
   # person's grant, as the ui's own pages have, and a write goes through its tool (wim, dsm: a
@@ -117,6 +120,19 @@ module Anfs
       # each class a method (store.items, store.units, store.reports, store.records, store.documents)
       def store(name = nil) = registry(name).store_class.current
 
+      # The default space's store loaded (bin/console, at start): its classes defined
+      # (Anfs::Item, Anfs::Report ...: a class exists once a store whose schemas build it is
+      # loaded), its registry; nil with no default. A store that cannot be read is said (a
+      # warning), the console starts without it
+      def load_default
+        return unless default
+
+        registry
+      rescue SDK::Error, Model::Error => e
+        warn "console: #{default}'s store not loaded (#{e.message.lines.first&.strip}): store \"<name>\" loads one"
+        nil
+      end
+
       # The registry itself (Anfs::Model::Registry: model(:item), schema, stores)
       def registry(name = nil)
         name ||= default!
@@ -142,6 +158,8 @@ module Anfs
             rpc               the ui's client: rpc.read { it.wim.item.list(store: "anfs") }
             app               the ui (App): app.opts[:plugins], the plugins' modules loaded
             reload!           forget the registries and the client's cache
+          The classes (Anfs::Item, Anfs::Report, ...) exist once a store is loaded: the default
+          space's at start (#{default || "none given"}), another's by store <name>.
           Examples:
             store.items.where(state: "ready").map(&:title)
             store.items.find("anfs-0ha10").blocked_by.to_a

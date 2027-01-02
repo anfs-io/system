@@ -80,6 +80,29 @@ class ConsoleTest < Minitest::Test
     assert_kind_of Anfs::Model::Registry, console.registry(STORE)
   end
 
+  # 5vye2sapoc: Anfs::Item was undefined until store was called; the console loads the default
+  # space's store at start (bin/console)
+  def test_load_default_builds_the_default_stores_classes_once
+    console = session
+    assert_kind_of Anfs::Model::Registry, console.load_default
+    assert_equal 1, asked.count("dsm.schema.list")
+    assert_equal "Anfs::Item", console.registry.model(:item).name
+    assert_equal Anfs::Item, console.registry.model(:item)
+    console.store.items.to_a
+    assert_equal 1, asked.count("dsm.schema.list"), "the store's registry is the one loaded at start"
+  end
+
+  def test_load_default_without_a_default_or_a_reachable_store
+    none = Anfs::Console::Session.new(rpc: Anfs::RPC.new(client: Anfs::Console.client({}, transport: fake)))
+    assert_nil none.load_default
+    assert_empty asked
+
+    gone = Anfs::Console::Session.new(rpc: Anfs::RPC.new(client: Anfs::Console.client({}, transport: fake)),
+                                      default: "nope/none")
+    _, err = capture_io { assert_nil gone.load_default }
+    assert_match(%r{console: nope/none's store not loaded .*store "<name>" loads one}, err)
+  end
+
   def test_space_is_the_sdks_space
     space = session.space
     assert_kind_of Anfs::Space, space
