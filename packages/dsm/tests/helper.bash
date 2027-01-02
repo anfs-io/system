@@ -50,8 +50,9 @@ dsm_setup() {
   mkdir -p "$HOME/.local/lib" "$HOME/.local/bin"
   export ANFS_LIB="$(cd "$lib" && pwd)"
   mkdir -p "$HOME/.local/lib/anfs/tools"
-  ln -s "$PKG/home/.local/lib/anfs/tools/dsm" "$HOME/.local/lib/anfs/tools/dsm"
-  ln -s "$PKG/home/.local/bin/dsm" "$HOME/.local/bin/dsm"
+  # -n: a second setup in one test replaces the link, never writes one into the package
+  ln -sfn "$PKG/home/.local/lib/anfs/tools/dsm" "$HOME/.local/lib/anfs/tools/dsm"
+  ln -sfn "$PKG/home/.local/bin/dsm" "$HOME/.local/bin/dsm"
   DSM="$HOME/.local/bin/dsm"
   stubs
   # quire, the document types wim and vrm still read (quire show), linked as ppm links
