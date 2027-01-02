@@ -439,6 +439,22 @@ base64 (the ui's pages read it), or entries. 66: no such tracked path
   --example "anfs file show --source anfs/kernel README.md" \
   --example "anfs file show --repo roteoh/technical/infra deployments --json" \
   --detail "path:Name repository kind type size# lines# binary? refused? note content:- entries[name,kind,secret?]"
+cli_group report "Reports: what a tool or an agent wrote, against its facts"
+cli_cmd "report check" "A report's narrative against the facts it was written from: CHECK DETAIL
+
+FILE is the report (its draft, or the record's file: dsm show --json's path),
+its front matter, Period line and appendix (## Findings on) left out. FACTS
+is dsm fact list --json's. The checks (--checks, comma-separated; default
+trace): trace (every commit, version and item it names is in the facts),
+internals (no tool, repository, command, path, address, host, commit,
+version or id), percent (no percentages). A row each finding; exit 1 when
+there is one. ANFS_CHECK_PLAIN_WORDS: words internals lets through though a
+repository has the name (lib/anfs/checks.sh)." \
+  --arg "file: The report (Markdown)" \
+  --opt "--facts file: The facts it was written from (dsm fact list --json)" \
+  --opt "--checks list: trace, internals, percent (comma-separated; default trace)" \
+  --table "CHECK:check DETAIL:detail" \
+  --example "anfs report check draft.md --facts facts.json --checks trace,internals"
 cli_group url "A local path's page in the anfs ui, on the tailnet" --default show --default-args
 cli_cmd "url show" "Print a local path's page in the anfs ui, on the tailnet
 
@@ -1915,6 +1931,24 @@ _file_repo_dir() {
     2>/dev/null) || out=""
   [[ -n "$out" && -d "$out" ]] || anfs_fail_next 69 "wsm repo list" "no repository '$1' cloned here"
   REPLY="$out"
+}
+
+# anfs report check <file> --facts <file> [--checks a,b]: lib/anfs/checks.sh's findings, a row each
+cmd_report_check() {
+  local facts="${CLI_OPT[facts]:-}" rc=0 out c d
+  [[ -n "$facts" ]] || cli_usage_err "--facts is required (dsm fact list --json's)"
+  anfs_require jq "ppm install anfs/core"
+  declare -F anfs_check_report >/dev/null || source "$_ANFS_LIB_DIR/checks.sh"
+  anfs_check_known "${CLI_OPT[checks]:-trace}" || cli_usage_err "--checks $ANFS_CHECK_WHY"
+  [[ -r "$1" ]] || anfs_fail 66 "$1: cannot read it"
+  [[ -r "$facts" ]] || anfs_fail 66 "$facts: cannot read the facts"
+  out=$(anfs_check_report "$1" "$facts" "${CLI_OPT[checks]:-trace}") || rc=$?
+  (( rc == 0 )) || anfs_fail 1 "the checks could not read $1 against $facts"
+  while IFS=$'\t' read -r c d; do
+    [[ -n "$c" ]] || continue
+    anfs_row "$c" "$d"
+  done <<< "$out" | anfs_table
+  [[ -z "$out" ]]
 }
 
 # anfs url show <path>: the page of a local path in the ui (a docs store's at dsm's page, a space's
