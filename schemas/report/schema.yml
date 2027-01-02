@@ -1,0 +1,23 @@
+# The report: what rsm writes of a space (schemas/README.md; caddy Q21: the pattern a generated
+# kind follows, a schema of its own built on the document). The skill that writes it names it
+# (skill.yml schemas:, beret Q8).
+name: report
+version: 1.0.0
+description: A report of a space, written by rsm from its records and repositories.
+depends: [anfs/document]
+kinds: [report]
+#   generated  written by its tool alone (by: the tool of each kind), never by the generic verbs:
+#              an update is refused, naming the tool
+capabilities:
+  generated:
+    kinds: [report]
+    by: {report: rsm}
+# Its records as the store keeps them (beret Q1): the same as rsm's package.yml meta.kinds until
+# the fold (beret stage 3); dsm schema validate holds them equal
+store:
+  reports:
+    noun: report
+    kind: report
+    place: "records/{id}-{slug}.md"
+    id: engine
+    links: [item_ids]

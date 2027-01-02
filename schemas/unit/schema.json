@@ -1,0 +1,175 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "anfs/unit",
+  "title": "Unit",
+  "description": "A unit of a document store (a product area, a component) and its parts: the features of its catalog and its decisions. Its items are those naming it (unit_id).",
+  "type": "object",
+  "x-anfs-summary": {
+    "unit": [
+      "id",
+      "state",
+      "items",
+      "open",
+      "done",
+      "objective"
+    ],
+    "feature": [
+      "item_id",
+      "unit_id",
+      "n",
+      "priority",
+      "state",
+      "progress",
+      "title:FEATURE",
+      "area"
+    ],
+    "decision": [
+      "id",
+      "date",
+      "status",
+      "unit_id",
+      "title"
+    ]
+  },
+  "properties": {
+    "name": {
+      "x-anfs-kinds": [
+        "unit"
+      ]
+    },
+    "status": {
+      "x-anfs-kinds": [
+        "decision"
+      ]
+    },
+    "state": {
+      "description": "A unit's lifecycle, one of its values (document.yml's lifecycles.unit).",
+      "type": "string",
+      "minLength": 1,
+      "x-anfs-kinds": [
+        "unit"
+      ],
+      "x-anfs-required": [
+        "unit"
+      ]
+    },
+    "objective": {
+      "description": "What the unit is for, one sentence.",
+      "type": "string",
+      "minLength": 1,
+      "x-anfs-kinds": [
+        "unit"
+      ],
+      "x-anfs-required": [
+        "unit"
+      ]
+    },
+    "unit_id": {
+      "x-anfs-kinds": [
+        "feature",
+        "decision"
+      ]
+    },
+    "item_ids": {
+      "x-anfs-kinds": [
+        "feature",
+        "decision"
+      ]
+    },
+    "slug": {
+      "description": "A feature's slug, plain and unique in its unit; its id is <unit>#<slug>.",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "x-anfs-kinds": [
+        "feature"
+      ]
+    },
+    "item_id": {
+      "description": "The item that builds the feature, none yet when absent.",
+      "$ref": "#/$defs/id",
+      "x-anfs-association": {
+        "class_name": "item",
+        "inverse_of": "features"
+      },
+      "x-anfs-kinds": [
+        "feature"
+      ]
+    },
+    "priority": {
+      "description": "The feature's priority, 0 the highest to 4 (the row's P cell).",
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4,
+      "x-anfs-kinds": [
+        "feature"
+      ]
+    },
+    "area": {
+      "description": "The feature's area, one the unit declares (area/<x>).",
+      "type": "string",
+      "x-anfs-kinds": [
+        "feature"
+      ]
+    },
+    "what": {
+      "description": "What the feature is, a sentence (the row's What cell).",
+      "type": "string",
+      "x-anfs-kinds": [
+        "feature"
+      ]
+    },
+    "ref": {
+      "description": "A feature's: where it was surveyed from; a decision's: its place (units/<unit>.md#d<n>).",
+      "type": "string",
+      "x-anfs-kinds": [
+        "feature",
+        "decision"
+      ]
+    },
+    "deferred": {
+      "description": "The feature is put off on purpose (its row's Deferred).",
+      "type": "boolean",
+      "x-anfs-kinds": [
+        "feature"
+      ]
+    },
+    "done": {
+      "description": "The feature is built (its row's ✓).",
+      "type": "boolean",
+      "x-anfs-kinds": [
+        "feature"
+      ]
+    },
+    "date": {
+      "description": "When the decision was made, a date.",
+      "type": "string",
+      "format": "date",
+      "x-anfs-kinds": [
+        "decision"
+      ]
+    },
+    "by": {
+      "description": "Who made the decision.",
+      "type": "string",
+      "x-anfs-kinds": [
+        "decision"
+      ]
+    },
+    "supersedes": {
+      "description": "The decisions it supersedes, by their place.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "x-anfs-kinds": [
+        "decision"
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "anfs/document"
+    }
+  ]
+}

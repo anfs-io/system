@@ -1,0 +1,68 @@
+# The item: the work of a document store (schemas/README.md). Its fields are schema.json's; a
+# store's own states, moves, tags, validates and fields are its store.yml's schemas: anfs/item
+# entry (FORMAT.md 2.6).
+name: item
+version: 1.0.0
+description: >-
+  A unit of work in a document store: a plan, a bug, an idea, a task or an epic (an outcome that
+  crosses units, its items naming it in epic_id), in one of its workflow states, each state in one
+  of the four categories.
+depends: [anfs/record]
+kinds: [plan, bug, idea, task, epic]
+default_kind: idea
+# Each workflow state in one of the categories: a tool binds to a state's category, never its name
+states:
+  - {name: draft, category: open}
+  - {name: ready, category: open}
+  - {name: done, category: done}
+  - {name: dropped, category: dropped}
+default_state: draft
+categories: [open, active, done, dropped]
+# The behaviours of its kinds, never keyed by a kind's name in a tool:
+#   workflow  its states, each in a category, blocking (blocked_by_ids), the queue (what can start),
+#             waiting on the person (needs), progress from git
+#   log       its ## Log, newest first (FORMAT.md 2.5), a line added by the tool (log create)
+#   sections  a record whose kind is changed to one of these is given the sections of that kind
+#             it lacks (a heading and a placeholder each), before its ## Log
+#   rollup    a record of these kinds is done when every record under it is done or dropped, its
+#             progress (n/m) counted over them, never written; a record is under the first record
+#             its under: fields name (in that order, an inherited value included: x-anfs-inherit),
+#             and so on up; a record of a rollup kind is counted by none (its own are)
+capabilities:
+  workflow:
+    kinds: [plan, bug, idea, task, epic]
+  log:
+    kinds: [plan, bug, idea, task, epic]
+  sections:
+    kinds: [plan]
+    plan:
+      - {heading: Spec, text: "Acceptance (to write): When ..., the tool shall ..."}
+      - {heading: Plan, text: "(to write: the approach, the files to read first, the test spec)"}
+      - {heading: Tasks, text: "- [ ] T001 (to write)"}
+  rollup:
+    kinds: [epic]
+    under: [epic_id, parent_id]
+# The tag namespaces with a meaning (FORMAT.md 2.8); every other tag is the store's own
+tags:
+  - tag: area/<x>
+    on: a unit, the product areas it has; an item, the area it is in
+    means: a grouping inside a unit
+  - tag: ref/<x>
+    on: an item
+    means: where it was surveyed from, provenance
+  - tag: deferred
+    on: an item
+    means: not now, kept; a draft put off on purpose
+# Its records as the store keeps them (beret Q1): the kinds register's words for them (items, an
+# item), where a new one goes, its id rule, its name's field (alias), the fields that hold ids
+# (the index's links) and the fields the store reads for what they are (roles). Today the same
+# as wim's package.yml meta.kinds declares, which the store still reads until wim folds into dsm
+# (beret stage 3); dsm schema validate holds them equal.
+store:
+  items:
+    noun: item
+    place: "records/{id}-{slug}.md"
+    id: engine
+    alias: {fields: [name]}
+    links: [unit_id, epic_id, parent_id, blocked_by_ids]
+    roles: {state: state, closed: closed_at, unit: unit_id}

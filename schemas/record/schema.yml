@@ -1,0 +1,7 @@
+# The record: what every record of a document store has, whatever its type (schemas/README.md).
+# Abstract: no record is of it alone; item and document are built on it. Its fields are
+# schema.json's.
+name: record
+version: 1.0.0
+description: What every record of a document store has, whatever its type.
+depends: []

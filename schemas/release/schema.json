@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "anfs/release",
+  "title": "Release",
+  "description": "A release vrm cuts: its version, tag, window, parts, gate and steps, as vrm writes it. Written by vrm alone.",
+  "type": "object",
+  "required": [
+    "created_at",
+    "release",
+    "version",
+    "tag",
+    "window",
+    "parts",
+    "gate",
+    "steps",
+    "frozen"
+  ],
+  "properties": {
+    "item_ids": {},
+    "release": {
+      "description": "The release's name (anfs), its release.yml's.",
+      "type": "string",
+      "minLength": 1
+    },
+    "version": {
+      "description": "The version it released.",
+      "type": "string",
+      "minLength": 1
+    },
+    "tag": {
+      "description": "The tag its parts were given (v0.52.0).",
+      "type": "string",
+      "minLength": 1
+    },
+    "resource": {
+      "description": "The release.yml it was cut from, by path.",
+      "type": "string"
+    },
+    "window": {
+      "description": "Its window: from and to, each a time, a version and each repository's commit (a context's: its facts' window).",
+      "type": "object"
+    },
+    "parts": {
+      "description": "Each part released, its repository, branch, commits and tag.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "gate": {
+      "description": "The gate's outcome, its counts and findings.",
+      "type": "object"
+    },
+    "artifacts": {
+      "description": "What it built, by part."
+    },
+    "steps": {
+      "description": "Every step's outcome, in order.",
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "frozen": {
+      "description": "When its release was frozen, ISO 8601 with its offset.",
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "anfs/document"
+    }
+  ]
+}

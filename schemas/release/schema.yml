@@ -1,0 +1,11 @@
+# The release: what vrm writes when it cuts one (schemas/README.md; caddy Q21), as vrm writes it:
+# what vrm always writes is required.
+name: release
+version: 1.0.0
+description: A release, written by vrm when it cuts one.
+depends: [anfs/document]
+kinds: [release]
+capabilities:
+  generated:
+    kinds: [release]
+    by: {release: vrm}

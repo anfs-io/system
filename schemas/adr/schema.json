@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "anfs/adr",
+  "title": "ADR",
+  "description": "An architecture decision record: a decision, its context and consequences, its makers; frozen once accepted.",
+  "type": "object",
+  "required": [
+    "created_at"
+  ],
+  "x-anfs-summary": {
+    "adr": [
+      "id",
+      "date",
+      "status",
+      "unit_id",
+      "title"
+    ]
+  },
+  "properties": {
+    "name": {},
+    "status": {},
+    "unit_id": {},
+    "item_ids": {},
+    "superseded_ids": {},
+    "superseded_by": {},
+    "decision_makers": {
+      "description": "Who made the decision (MADR's decision-makers), actors.",
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "allOf": [
+    {
+      "$ref": "anfs/document"
+    }
+  ]
+}

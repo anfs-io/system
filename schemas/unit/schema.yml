@@ -1,0 +1,38 @@
+# The unit: a part of a project (a product area, a component) and its parts, the features of its
+# catalog and its decisions (schemas/README.md; beret Q5: its own schema, not the core, which
+# dsm store create adds to a new store). unit: the word decided is component (anfs-ootps, its
+# rename deferred).
+name: unit
+version: 1.0.0
+description: A unit of a document store and its parts, the features of its catalog and its decisions.
+depends: [anfs/document]
+kinds: [unit, feature, decision]
+lifecycles:
+  unit: {field: state, values: [idea, active, paused, dropped]}
+  decision: {field: status, values: [accepted, superseded]}
+#   index     the records of type of that name it in field by, listed in its body (generated, by
+#             the tool that keeps it) and counted (items_count, open_count, done_count: derived)
+#   part      a part of a record of kind of (a unit's feature catalog row, its decision), its id
+#             <that record's id>#<its own>, written through that record's file
+capabilities:
+  index:
+    kinds: [unit]
+    type: item
+    by: unit_id
+  part:
+    kinds: [feature, decision]
+    of: unit
+tags:
+  - tag: area/<x>
+    on: a unit, the product areas it has
+    means: a grouping inside a unit
+# Its records as the store keeps them (beret Q1): the same as wim's package.yml meta.kinds until
+# wim folds into dsm (beret stage 3); dsm schema validate holds them equal
+store:
+  units:
+    noun: unit
+    kind: unit
+    place: "records/{id}-{slug}.md"
+    id: engine
+    alias: {fields: [name]}
+    roles: {state: state}
