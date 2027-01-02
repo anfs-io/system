@@ -47,7 +47,7 @@ setup() {
 }
 
 @test "the refusal on write: a kind in no schema of the store's refused, naming dsm schema add; one there already warned of, indexed" {
-  run --separate-stderr dsm doc create --kind report "A report"
+  run --separate-stderr dsm document create --kind report "A report"
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"kind report"*"anfs/report"* ]]
   [[ "$stderr" == *"dsm schema add acme anfs/report"* ]]

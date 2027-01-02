@@ -31,6 +31,7 @@ printf '%s\n' "$*" >> "$HOME/wim.calls"
 printf '[{"item_id":"acme-k3q7","unit_id":"alpha","slug":"alpha#login"},{"item_id":"","unit_id":"alpha","slug":"alpha#search"}]\n'
 SH
   chmod +x "$BATS_TEST_TMPDIR/bin/wim"
+  kinds_tool wim units rows=list,--kind,feature,--json
   cd "$HOME/docs"
 }
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # dsm format 2.1: a source's documents (FORMAT.md 2.9): typed by front matter or by their place,
-# dsm doc list and decision list (the ADRs; the units' D<n> are wim list --kind decision's: wim's
+# dsm document list and decision list (the ADRs; the units' D<n> are wim list --kind decision's: wim's
 # decisions.bats), show <path> with both directions of every relation, a record's documents, the
 # 2.1 validate rules (opt-in), doc create, doc create --attach, migrate --to 2.1, and
 # store.yml's docs: (adr: its alias). The fixture is project acme's (prefix acme).
@@ -36,20 +36,20 @@ setup() {
 }
 
 @test "docs: every document, typed by front matter or by its place; logs only when asked; --json's keys" {
-  run dsm doc list
+  run dsm document list
   [ "$status" -eq 0 ]
   [[ "$output" == *$'records/acme-k3q7-build-the-one.research.md\tresearch\t2026-12-02\t-\tu000000001\tResearch: one'* ]]
   # an attachment with no front matter: its part name types it, its item gives its unit
   [[ "$output" == *$'records/acme-k3q7-build-the-one.review.md\treview\t-\t-\tu000000001\tReview of one'* ]]
   [[ "$output" == *$'records/std0000001-files.md\tstandard\t-\t-\tu000000001\tFiles'* ]]
   [[ "$output" != *".log.md"* ]]
-  run dsm doc list --kind log
+  run dsm document list --kind log
   [[ "$output" == *$'records/acme-k3q7-build-the-one.log.md\tlog'* ]]
-  run dsm doc list --kind review,research --json
+  run dsm document list --kind review,research --json
   [ "$(jf "$output" 'length')" = 2 ]
   [ "$(jf "$output" 'map(select(.kind == "research"))[0] | "\(.description) \(.attached_to) \(.attached_kind) \(.typed)"')" = "Files win: three tools agree. acme-k3q7 item true" ]
   [ "$(jf "$output" 'map(select(.kind == "review"))[0].typed')" = false ]
-  run dsm doc list --json
+  run dsm document list --json
   [ "$(jf "$output" 'map(select(.path == "records/adr0000001-acme-001-files.md"))[0] | "\(.superseded_by) \(.frozen)"')" = '["records/adr0000002-acme-002-plain-files.md"] false' ]
   [ "$(jf "$output" 'map(select(.path == "records/adr0000002-acme-002-plain-files.md"))[0] | "\(.justifies) \(.frozen)"')" = '["records/std0000001-files.md"] true' ]
   [ "$(jf "$output" 'map(select(.path == "records/std0000001-files.md"))[0] | "\(.linked_from) \(.item_ids) \(.updated != null)"')" = '["records/acme-k3q7-build-the-one.md"] ["acme-k3q7"] true' ]
@@ -99,7 +99,7 @@ setup() {
   file docs/records/note000004-odd.md "---\ntype: document\nkind: canon\nid: note000004\n---\n\nNo heading.\n"
   file docs/records/note000003-old.md "---\ntype: note\ntitle: Old\n---\n\n# Old\n"
   file docs/notes/plain.md "# Plain\n"
-  file docs/releases/acme-0.2.0.md "---\ntype: document\nkind: release\ntitle: acme 0.2.0\ncreated_at: \"2026-12-15T00:00:00+00:00\"\nrelease: acme\nversion: 0.2.0\ntag: v0.2.0\nwindow: {to: {at: \"2026-12-15T00:00:00+00:00\"}}\nparts: []\ngate: {outcome: passed}\nsteps: []\nfrozen: \"2026-12-15T00:00:00+00:00\"\n---\n\n# acme 0.2.0\n"
+  file docs/releases/acme-0.2.0.md "---\ntype: document\nkind: release\ntitle: acme 0.2.0\ncreated_at: \"2026-12-15T00:00:00+00:00\"\nrelease: acme\nversion: 0.2.0\ntag: v0.2.0\nwindow: {to: {at: \"2026-12-15T00:00:00+00:00\"}}\nparts: []\ngate: {passed: true, blocking: 0, minor: 0}\nsteps: []\nfrozen_at: \"2026-12-15T00:00:00+00:00\"\nrecorded_at: \"2026-12-15T00:00:00+00:00\"\n---\n\n# acme 0.2.0\n"
   file docs/context/2026-12-15T0600-acme.md "---\ntype: document\nkind: context\ntitle: Context of acme\ncreated_at: \"2026-12-15T00:00:00+00:00\"\nspace: acme\ndigest: sha256:x\nfacts: {store: {open: 1}}\n---\n\n# Context: acme\n"
   file docs/records/ctx0000001-plain.md "# Plain\n"
   file docs/records/acme-k3q7-build-the-one.findings.md "---\ntype: document\nkind: research\nstatus: draft\n---\n\n# F\n"
@@ -152,7 +152,7 @@ setup() {
 
 @test "new doc: an ADR numbered past the highest, status proposed; a standard at standards/; the project's pattern" {
   export _DSM_NOW=1797264000 TZ=UTC
-  run dsm doc create --kind adr "Sessions are leases"
+  run dsm document create --kind adr "Sessions are leases"
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" =~ ^~/docs/records/([0-9a-z]{10})-acme-003-sessions-are-leases\.md$ ]]
   a="records/${BASH_REMATCH[1]}-acme-003-sessions-are-leases.md"
@@ -161,19 +161,19 @@ setup() {
   grep -Eq "^id: ${BASH_REMATCH[1]}$" "$a"
   [ "$(sed -n 1,9p "$a" | grep -v '^id: ')" = "$(printf -- '---\ntype: document\nkind: adr\nname: sessions-are-leases\ntitle: "Sessions are leases"\ncreated_at: "2026-12-14T16:00:00+00:00"\nstatus: proposed\n---')" ]
   grep -q '^## Decision Outcome$' "$a"
-  run dsm doc create --kind standard --unit alpha --items acme-k3q7 --description "How ids are made." "Ids"
+  run dsm document create --kind standard --unit alpha --items acme-k3q7 --description "How ids are made." "Ids"
   # a standard's file is {id}-{slug}
   [[ "${lines[0]}" =~ ^~/docs/records/[0-9a-z]{10}-ids\.md$ ]]
   f="${lines[0]#\~/docs/}"
   grep -q '^status: draft$' "$f" && grep -q '^unit_id: alpha$' "$f" && grep -q '^item_ids: \[acme-k3q7\]$' "$f"
-  run dsm doc create --kind context "x"
+  run dsm document create --kind context "x"
   [ "$status" -eq 64 ]
-  run dsm doc create --kind standard --unit nope "y"
+  run dsm document create --kind standard --unit nope "y"
   [ "$status" -eq 1 ]
   # a project whose ADRs are numbered by their own pattern (docs.adr's): in records/ too
   printf 'docs:\n  adr: {pattern: "[0-9][0-9][0-9][0-9]-*.md"}\n' >> store.yml
   printf -- '---\ntype: document\nkind: adr\nid: adr0000008\ntitle: 8\nstatus: accepted\ncreated_at: "2026-12-01T00:00:00+00:00"\n---\n\n# 8\n' > records/adr0000008-0008-sessions.md
-  run dsm doc create --kind adr "Next one"
+  run dsm document create --kind adr "Next one"
   [[ "${lines[0]}" =~ ^~/docs/records/[0-9a-z]{10}-0009-next-one\.md$ ]]
 }
 
@@ -203,15 +203,15 @@ setup() {
 
 @test "doc create --attach: a typed attachment of a record, its front matter (type, date, description)" {
   export _DSM_NOW=1797264000 TZ=UTC
-  run dsm doc create --attach review acme-x9z2 "Two holds up: one gap."
+  run dsm document create --attach review acme-x9z2 "Two holds up: one gap."
   [ "$status" -eq 0 ]
   [ "${lines[0]}" = "~/docs/records/acme-x9z2-two.review.md" ]
   [ "$(sed -n 1,6p records/acme-x9z2-two.review.md)" = "$(printf -- '---\ntype: document\nkind: review\ncreated_at: "2026-12-14T16:00:00+00:00"\ndescription: "Two holds up: one gap."\n---')" ]
-  run dsm doc create --attach review acme-x9z2
+  run dsm document create --attach review acme-x9z2
   [ "$status" -eq 73 ]
-  run dsm doc create --attach log acme-x9z2
+  run dsm document create --attach log acme-x9z2
   [ "$status" -eq 64 ]
-  run dsm doc create --attach research acme-nope
+  run dsm document create --attach research acme-nope
   [ "$status" -eq 1 ]
   run dsm validate
   [ "$status" -eq 0 ]
@@ -221,52 +221,52 @@ setup() {
   export _DSM_NOW=1797264000 TZ=UTC
   f=records/acme-x9z2-two.research.md
   # -n: where it would write, nothing written; the checks made (an item, a type)
-  run dsm doc create -n --json --attach research acme-x9z2 "Files win."
+  run dsm document create -n --json --attach research acme-x9z2 "Files win."
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.result | "\(.id) \(.path) \(.kind) \(.exists)"')" = "acme-x9z2 $HOME/docs/$f research false" ]
   [ ! -e "$f" ]
-  run dsm doc create -n --attach research acme-x9z2
+  run dsm document create -n --attach research acme-x9z2
   [ "$status" -eq 0 ] && [ "${lines[0]}" = "~/docs/$f" ] && [[ "$output" == *"would write it"* ]]
   [ ! -e "$f" ]
-  run dsm doc create -n --attach research acme-nope
+  run dsm document create -n --attach research acme-nope
   [ "$status" -eq 1 ]
   # --from: the document given, its type, date and the description added to its own front matter
   printf -- '---\ntitle: "Research: two"\n---\n\n# Research: two\n\nThree tools agree.\n' > "$BATS_TEST_TMPDIR/r.md"
-  run dsm doc create --attach research acme-x9z2 "Files win." --from "$BATS_TEST_TMPDIR/r.md"
+  run dsm document create --attach research acme-x9z2 "Files win." --from "$BATS_TEST_TMPDIR/r.md"
   [ "$status" -eq 0 ] && [ "${lines[0]}" = "~/docs/$f" ]
   [ "$(cat "$f")" = "$(printf -- '---\ntype: document\nkind: research\ntitle: "Research: two"\ndescription: "Files win."\ncreated_at: "2026-12-14T16:00:00+00:00"\n---\n\n# Research: two\n\nThree tools agree.')" ]
   # there: 73, also -n's; --replace writes over it, -n --replace says so
-  run dsm doc create --attach research acme-x9z2 --from "$BATS_TEST_TMPDIR/r.md"
+  run dsm document create --attach research acme-x9z2 --from "$BATS_TEST_TMPDIR/r.md"
   [ "$status" -eq 73 ]
-  run dsm doc create -n --attach research acme-x9z2 --from "$BATS_TEST_TMPDIR/r.md"
+  run dsm document create -n --attach research acme-x9z2 --from "$BATS_TEST_TMPDIR/r.md"
   [ "$status" -eq 73 ]
-  run dsm doc create -n --json --attach research acme-x9z2 --replace
+  run dsm document create -n --json --attach research acme-x9z2 --replace
   [ "$status" -eq 0 ] && [ "$(jf "$output" .result.exists)" = true ]
   # no front matter: one made; one with a description and one given: 64; stdin
-  run dsm doc create --attach research acme-x9z2 --replace --from - <<< $'# Again\n\nNew.\n'
+  run dsm document create --attach research acme-x9z2 --replace --from - <<< $'# Again\n\nNew.\n'
   [ "$status" -eq 0 ]
   [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind, .title, .created_at]' "$f")" = '["document","research","Again","2026-12-14T16:00:00+00:00"]' ]
   grep -q '^New\.$' "$f"
-  run dsm doc create --attach research acme-x9z2 --replace "Given." --from - <<< $'---\ndescription: Its own.\n---\n\n# A\n'
+  run dsm document create --attach research acme-x9z2 --replace "Given." --from - <<< $'---\ndescription: Its own.\n---\n\n# A\n'
   [ "$status" -eq 64 ]
-  run dsm doc create --attach research acme-x9z2 --replace --from - <<< $'---\ntype: document\nkind: review\n---\n\n# A\n'
+  run dsm document create --attach research acme-x9z2 --replace --from - <<< $'---\ntype: document\nkind: review\n---\n\n# A\n'
   [ "$status" -eq 64 ]
   grep -q '^New\.$' "$f"
   # --replace is --from's; a document's own options are not an attachment's
-  run dsm doc create --attach research acme-x9z2 --replace
+  run dsm document create --attach research acme-x9z2 --replace
   [ "$status" -eq 64 ]
   for o in "--type note" "--name x.md" "--unit alpha" "--items acme-k3q7"; do
-    run dsm doc create --attach review acme-x9z2 $o --from "$BATS_TEST_TMPDIR/r.md"
+    run dsm document create --attach review acme-x9z2 $o --from "$BATS_TEST_TMPDIR/r.md"
     [ "$status" -eq 64 ]
   done
   [ ! -e records/acme-x9z2-two.review.md ]
   # --commit: committed, Dsm-Item: its id, --trailer's after; -m its subject
-  run dsm doc create --json --attach review acme-x9z2 --description "Holds up." --commit -m "review: two" --trailer "Refs: x" --from - <<< $'# Review: two\n'
+  run dsm document create --json --attach review acme-x9z2 --description "Holds up." --commit -m "review: two" --trailer "Refs: x" --from - <<< $'# Review: two\n'
   [ "$status" -eq 0 ] && [ -n "$(jf "$output" .result.commit)" ]
   [ "$(last_files)" = "records/acme-x9z2-two.review.md " ]
   [ "$(last_msg)" = "$(printf 'review: two\n\nDsm-Item: acme-x9z2\nRefs: x')" ]
   [ "$(yq --front-matter=extract '.description' records/acme-x9z2-two.review.md)" = "Holds up." ]
-  run dsm doc create --attach findings acme-x9z2 -m "x"
+  run dsm document create --attach findings acme-x9z2 -m "x"
   [ "$status" -eq 64 ]
   run dsm validate
   [ "$status" -eq 0 ]
@@ -278,7 +278,7 @@ setup() {
   [ "$status" -eq 69 ] && [[ "$output" == *"ANFS_DSM_UI_URL is empty"* ]]
   run dsm show acme-k3q7 --json
   [ "$(jf "$output" .url)" = null ]
-  run dsm doc create --kind note "No link"
+  run dsm document create --kind note "No link"
   [ "${#lines[@]}" -eq 2 ] && [[ "${lines[1]}" == next:* ]]
   run dsm config set ANFS_DSM_UI_URL=https://ui.example.ts.net/
   [ "$status" -eq 0 ]
@@ -300,18 +300,18 @@ setup() {
   [[ "$output" == *"URL: https://ui.example.ts.net/acme/items/acme-k3q7$q"* ]]
   run dsm list --json
   [ "$(jf "$output" '.[] | select(.id == "acme-x9z2") | .url')" = "https://ui.example.ts.net/acme/items/acme-x9z2$q" ]
-  run dsm doc list --json
+  run dsm document list --json
   [ "$(jf "$output" '.[] | select(.path == "records/std0000001-files.md") | .url')" = "https://ui.example.ts.net/acme/docs/records/std0000001-files.md$q" ]
   run dsm list --json
   [ "$(jf "$output" '.[] | select(.id == "u000000002") | .url')" = "https://ui.example.ts.net/acme/units/u000000002$q" ]
   # doc create, --attach: the path, then the link; --json: url
-  run dsm doc create --kind note "A linked note"
+  run dsm document create --kind note "A linked note"
   [[ "${lines[0]}" =~ ^~/docs/records/([0-9a-z]{10})-a-linked-note\.md$ ]] && [ "${lines[1]}" = "https://ui.example.ts.net/acme/docs/records/${BASH_REMATCH[1]}-a-linked-note.md$q" ]
-  run dsm doc create --kind guide "A guide" --json
+  run dsm document create --kind guide "A guide" --json
   [[ "$(jf "$output" .result.url)" =~ ^https://ui\.example\.ts\.net/acme/docs/records/[0-9a-z]{10}-a-guide\.md ]]
-  run dsm doc create --attach review acme-x9z2 "Holds up."
+  run dsm document create --attach review acme-x9z2 "Holds up."
   [ "${lines[1]}" = "https://ui.example.ts.net/acme/docs/records/acme-x9z2-two.review.md$q" ]
   # the environment wins; empty: no link
-  ANFS_DSM_UI_URL= run dsm doc create --kind note "Quiet"
+  ANFS_DSM_UI_URL= run dsm document create --kind note "Quiet"
   [ "${#lines[@]}" -eq 2 ] && [[ "${lines[1]}" == next:* ]]
 }

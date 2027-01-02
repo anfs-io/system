@@ -34,6 +34,8 @@ case "$*" in
 esac
 SH
   chmod +x "$BATS_TEST_TMPDIR/bin/wim"
+  kinds_tool wim items list=list,--json
+  kinds_tool wim units decisions=list,--kind,decision,--json
   cd "$HOME/docs"
 }
 

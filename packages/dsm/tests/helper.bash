@@ -62,9 +62,9 @@ dsm_setup() {
   dsm_catalog
   PATH="$BATS_TEST_TMPDIR/bin:$(dirname "$(command -v bash)"):$(dirname "$(command -v git)"):$(dirname "$(command -v yq)"):$(dirname "$(command -v jq)"):/usr/bin:/bin:/usr/sbin:/sbin"
   export PATH
-  # the kinds register's cache, as ppm's installs write it: dsm's kinds, and the record types a
-  # tool declares with store: dsm (wim's items and units: the fixtures' records)
-  BATS_TEST_TMPDIR=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P) seed_kinds dsm wim
+  # the kinds register's cache, as ppm's installs write it: dsm's kinds (its items and units among
+  # them: the fixtures' records)
+  BATS_TEST_TMPDIR=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P) seed_kinds dsm
   # the items' meaning, as their kind's tool (wim type show) gives it: Quire's states and an
   # active one (meaning.bats asks a stub tool instead)
   export _DSM_ITEM_TYPE="$_DSM_TESTS/item-type.json"
@@ -274,11 +274,31 @@ governed() {
 jf() { jq -r "$2" <<< "$1"; }
 
 
-# wim_stub: a wim first on PATH answering what dsm asks the kinds' tool (anfs-l2a6f): list --json
-# (each item's id and state, from the current store's records/*.md), list --kind decision --json (each
-# unit's ### D<n>. as its ref, records/<unit>.md#d<n>); anything else, 64. The real wim is wim's
-# tests' (features.bats, commands.bats): dsm's own read the answers' shape only
+# kinds_tool <tool> <kind> [key=value...]: the kinds register's <kind> kept by <tool> (a test's
+# stub), each key its command (list=list,--json: the cache's form, as kinds.sh writes it) in
+# place of the declaration's. dsm keeps items and units itself (beret, 1z8u88k7lm); what asks a
+# kind's tool (anfs-l2a6f, anfs-akuyt) is tested with another tool keeping them
+kinds_tool() {
+  local tool="$1" kind="$2" cache="${ANFS_STATE_HOME:-$XDG_STATE_HOME/anfs}/kinds/declared"
+  shift 2
+  [[ -f "$cache" ]] || return 1
+  awk -v t="$tool" -v k="$kind" -v extra="$*" '
+    $1 != k { print; next }
+    { n = split(extra, e, " "); $4 = t
+      for (i = 1; i <= n; i++) { key = e[i]; sub(/=.*/, "", key); found = 0
+        for (j = 5; j <= NF; j++) if (index($j, key "=") == 1) { $j = e[i]; found = 1 }
+        if (!found) $(NF + 1) = e[i] }
+      print }' "$cache" > "$cache.tmp" && mv "$cache.tmp" "$cache"
+}
+
+# wim_stub: a wim first on PATH answering what dsm asks the kinds' tool (anfs-l2a6f), the items
+# and units kept by it (kinds_tool): list --json (each item's id and state, from the current
+# store's records/*.md), list --kind decision --json (each unit's ### D<n>. as its ref,
+# records/<unit>.md#d<n>); anything else, 64. dsm's own answers are the item engine's tests'
+# (items.bats, features.bats): these read the answers' shape only
 wim_stub() {
+  kinds_tool wim items list=list,--json
+  kinds_tool wim units decisions=list,--kind,decision,--json
   cat > "$BATS_TEST_TMPDIR/bin/wim" <<'SH'
 #!/usr/bin/env bash
 set -u

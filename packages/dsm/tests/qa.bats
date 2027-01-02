@@ -277,6 +277,6 @@ events_on() {
   [ "$(printf '%s\n' "$output" | paste -sd, -)" = "Q1,Q2,Q3" ]
   run dsm __complete question validate ""
   [ "$output" = acme-k3q7 ]
-  run dsm __complete doc validate ""
+  run dsm __complete document validate ""
   [ "$status" -eq 0 ]
 }

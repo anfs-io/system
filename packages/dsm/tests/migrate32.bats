@@ -27,7 +27,7 @@ setup() {
   old_validate
   [[ "$output" == *$'notes/old.md\tdoc-type\twarn\ttype: note is Quire 2\'s'*"dsm migrate --to 3.2"* ]]
   [[ "$output" != *"notes/new.md"* ]]
-  run dsm doc list --kind note --json
+  run dsm document list --kind note --json
   [ "$status" -eq 1 ] && [[ "$output" == *"dsm migrate --to 3.2"* ]]
 }
 

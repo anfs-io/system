@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # dsm's glossaries (FORMAT.md 2.13): the store's developers' GLOSSARY.md (type glossary, at its root,
-# dsm doc create --kind glossary), a consumers' glossary in a repository of its tree
+# dsm document create --kind glossary), a consumers' glossary in a repository of its tree
 # (docs/concepts/glossary.md, or glossary.consumers), [lint: glossary] (the shape, a term in one
 # glossary only, an avoided word never a term, Decided and See resolve) and [lint: vocabulary] (an
 # avoided word in an open item, a unit, a standard, a guide or a consumers' page; its severity
@@ -16,7 +16,7 @@ setup() {
   git init -q -b main "$HOME/docs"
   file docs/README.md "# Docs\n"
   file docs/store.yml "format: \"5\"\n"
-  file docs/records/u000000001-alpha.md "---\ntype: unit\nid: u000000001\nname: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Decisions\n\n### D1. The words\n\n*Decided 2026-12-01 by human:person.*\n"
+  file docs/records/u000000001-alpha.md "---\ntype: document\nkind: unit\nid: u000000001\nname: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Decisions\n\n### D1. The words\n\n*Decided 2026-12-01 by human:person.*\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: u000000001\nname: falcon\n" "# One\n\nThe words.\n"
   item acme-d0n3-old "id: acme-d0n3\ntitle: Old\nkind: plan\nstate: done\nunit_id: u000000001\n" "# Old\n\nThe Resource hub was here.\n"
   file docs/GLOSSARY.md "---\ntype: document\nkind: glossary\ntitle: Glossary\n---\n\n# Glossary\n\nFor developers.\n\n## The store\n\n### item\n\nOne piece of work, one file.\n\n- Old names: plan directory\n- Decided: [D1](records/u000000001-alpha.md#d1), acme-k3q7\n\n### voice\n\nA named agent. Each session is one sitting of it.\n\n- Avoid: agent instance\n"
@@ -32,7 +32,7 @@ setup() {
 }
 
 @test "glossary: GLOSSARY.md at the root is a document of kind glossary; both glossaries validate clean" {
-  run dsm doc list --kind glossary
+  run dsm document list --kind glossary
   [ "$status" -eq 0 ]
   [[ "$output" == *$'GLOSSARY.md\tglossary'* ]]
   run dsm validate
@@ -94,13 +94,15 @@ setup() {
 @test "validate vocabulary: glossary.vocabulary info is an ok row (on a terminal with -a), never an exit; off reads nothing; a wrong value is a fail" {
   item acme-n3w0-new "id: acme-n3w0\ntitle: New\nkind: idea\nstate: draft\nname: heron\n" "# New\n\nOpen the resource hub.\n"
   printf 'glossary:\n  vocabulary: info\n' >> store.yml
+  # the units' generated lists current (the work's rules are dsm validate's too)
+  git add -A && git commit -qm new && dsm document render >/dev/null
   run dsm validate --strict
   [ "$status" -eq 0 ]
   [[ "$output" == *"clean"* ]]
   [[ "$output" == *$'vocabulary\tok\tresource hub'* ]]
   # on a terminal: the rows not ok (none), the counts; -a every row
   run env _ANFS_TABLE=aligned "$DSM" validate
-  [[ "$output" != *"resource hub"* && "$output" == *"dsm validate: 2 ok"* ]]
+  [[ "$output" != *"resource hub"* && "$output" == *"dsm validate: 3 ok"* ]]
   run env _ANFS_TABLE=aligned "$DSM" validate -a
   [[ "$output" == *"resource hub"* ]]
   sed -i.bak 's/vocabulary: info/vocabulary: off/' store.yml && rm -f store.yml.bak
@@ -137,13 +139,13 @@ setup() {
 
 @test "new doc --kind glossary: GLOSSARY.md at the root, its shape's first lines; a second is refused" {
   git rm -q GLOSSARY.md && git commit -qm gone
-  run dsm doc create --kind glossary "Glossary"
+  run dsm document create --kind glossary "Glossary"
   [ "$status" -eq 0 ]
   [[ "$output" == *"/docs/GLOSSARY.md"* ]]
   run cat GLOSSARY.md
   # its id the store engine's, its name glossary (thistle, anfs-mdzl4)
   [[ "$output" =~ $'type: document\nkind: glossary\nid: '[0-9a-z]{10}$'\nname: glossary\ntitle: "Glossary"' ]]
   [[ "$output" == *"### <term>"* && "$output" == *"- Avoid:"* ]]
-  run dsm doc create --kind glossary "Glossary"
+  run dsm document create --kind glossary "Glossary"
   [ "$status" -eq 73 ]
 }

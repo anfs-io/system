@@ -27,6 +27,7 @@ printf '%s\n' "$*" >> "$HOME/wim.calls"
 printf '{"name":"item","states":[{"name":"triage","category":"open"},{"name":"doing","category":"active"},{"name":"shipped","category":"done"}]}\n'
 SH
   chmod +x "$BATS_TEST_TMPDIR/bin/wim"
+  kinds_tool wim items type=type,show,--json
   cd "$HOME/docs"
 }
 
@@ -127,7 +128,6 @@ SH
     printf 'meta:\n  kinds:\n    - {name: notes, class: record, noun: note, files: ["records/*.md"], store: dsm, place: "records/{id}-{slug}.md", id: engine}\n' |
       P=notes yq -r '(.meta.kinds // []) as $v | strenv(P) as $p | '"$_ANFS_KINDS_EXPR" | sed -E 's| -- | package=anfs/notes -- |; / package=/!s|$| package=anfs/notes|'
   ) >> "$XDG_STATE_HOME/anfs/kinds/declared"
-  BATS_TEST_TMPDIR=$(cd -P "$BATS_TEST_TMPDIR" && pwd -P) seed_kinds wim
   grep -q '^notes record note ' "$XDG_STATE_HOME/anfs/kinds/declared"
   item acme-r2d2-three "id: acme-r2d2\ntitle: Three\nkind: plan\nstate: triage\nunit_id: alpha\nname: robot\n" "# Three\n\nAfter acme-k3q7 and [two](acme-x9z2-two.md).\n"
   git add -A && git commit -qm three

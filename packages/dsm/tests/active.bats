@@ -67,7 +67,7 @@ setup() {
   local d
   for d in "$BATS_TEST_TMPDIR/out" "$SH/org/jobs/j/kernel"; do
     cd "$d"
-    ANFS_SPACE=org/tech run dsm doc list --kind release --json
+    ANFS_SPACE=org/tech run dsm document list --kind release --json
     [ "$status" -eq 0 ] || { echo "$d: $output"; false; }
     [[ "$output" != *"unbound variable"* ]] || { echo "$output"; false; }
     [ "$(jf "$output" 'map(.title) | join(",")')" = "The first release" ] || { echo "$output"; false; }

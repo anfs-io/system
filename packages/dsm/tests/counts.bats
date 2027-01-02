@@ -50,13 +50,13 @@ tree() {
   rm -f .cache/anfs/tools/dsm/projects.tsv .cache/anfs/tools/dsm/stores.tsv
 }
 
-@test "counts: the open questions and the owed notices of each store, as the lists say; no items waiting (wim count's)" {
+@test "counts: the open questions, the owed notices and the items waiting of each store, as the lists say" {
   tree
   run dsm count --store org/marketing/docs --store org/tech/docs --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" 'map(.repo) | join(",")')" = "org/marketing/docs,org/tech/docs" ]
   [ "$(jf "$output" 'map("\(.questions.count)/\(.notices.count)") | join(",")')" = "1/0,0/0" ]
-  [ "$(jf "$output" 'map(has("waiting")) | any')" = false ]
+  [ "$(jf "$output" 'map(has("waiting")) | all')" = true ]
   [ "$(jf "$output" '.[0].questions.rows | map("\(.record_id) \(.id) \(.prompt)") | join(",")')" = "mkt-aaaa Q1 Ship it?" ]
   # what the list says
   [ "$(dsm question list --store org/marketing/docs --state open --json | jq length)" = 1 ]

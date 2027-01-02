@@ -178,13 +178,13 @@ setup() {
   version() { dsm index --json | jq -r '.result.version'; }
   n=$(items) v=$(version)
   [ "$n" -gt 0 ]
-  # wim gone from the register: its items are no record type dsm keeps, and the index says so;
-  # the store's version is another (a cache kept under it, wim's, is not used)
+  # the items' kind gone from the register: they are no record type dsm keeps, and the index says
+  # so; the store's version is another (a cache kept under it is not used)
   cp "$cache" "$cache.both"
-  grep -v ' wim - ' "$cache.both" > "$cache"
+  grep -v '^items ' "$cache.both" > "$cache"
   [ "$(items)" = 0 ]
   [ "$(version)" != "$v" ]
-  # wim back: the same items, from the index brought current, and the version as it was
+  # the kind back: the same items, from the index brought current, and the version as it was
   cp "$cache.both" "$cache"
   [ "$(items)" = "$n" ]
   [ "$(version)" = "$v" ]
