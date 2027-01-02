@@ -79,10 +79,16 @@ _ixv_validate() {
   local -A dflt=()
   while IFS=$'\t' read -r t k; do [[ -z "$t" ]] || dflt[$t]="$k"; done < <(jq -r '(.types // {}) | to_entries[]
     | select((.value.default_kind // "") != "") | "\(.key)\t\(.value.default_kind)"' <<< "${SCH_COMPOSED:-{\}}" 2>/dev/null)
-  # the files, as git lists them (the work tree's: tracked and not ignored)
+  # the files, as git lists them (the work tree's: tracked and not ignored), but a child store's
+  # (a directory below with its own store.yml: FORMAT.md 1.1, its records its own)
   local -a mds=()
+  local d
+  _fmt_children
   mapfile -t mds < <(git -C "$FMT_SRC" -c core.quotepath=off ls-files --cached --others --exclude-standard -- '*.md' 2>/dev/null |
-    while IFS= read -r p; do [[ -f "$FMT_SRC/$p" ]] && printf '%s\n' "$p"; done | LC_ALL=C sort -u)
+    while IFS= read -r p; do
+      for d in "${FMT_CHILDREN[@]}"; do [[ "$p" != "${d%/}/"* ]] || continue 2; done
+      [[ -f "$FMT_SRC/$p" ]] && printf '%s\n' "$p"
+    done | LC_ALL=C sort -u)
   # the index's rows: records (path, type, kind, id, blob), docs (path, blob), its tables
   local -A rrow=() rid=() rblob=() drow=() tabs=()
   while IFS=$'\t' read -r p t k id v; do [[ -z "$p" ]] || { rrow[$p]="$t" rid[$p]="$id" rblob[$p]="$v"; }; done < <(_ixv_sql "SELECT path, type, coalesce(kind, ''), coalesce(id, ''), coalesce(blob_sha, '') FROM records;" 2>/dev/null)

@@ -1544,10 +1544,11 @@ cmd_validate() {
 # their catalogs and lists, tags, blocked_by_ids, decisions), one family
 cli_validate_store() {
   _fmt_validate_store "$@"
-  # the items' and units' rules read the store as this format's: an older one's migrate row says
-  # what to do first (its records are read after it moves)
+  # the items' and units' rules read the store as this format's: an older one a migration moves,
+  # its migrate row says what to do first (its records are read after it moves); one below 3, no
+  # dsm moves (their refusal says so)
   _doc_declared
-  [[ -z "$FMT_DECLARED" ]] || _fmt_at_least "$FMT_DECLARED" "$FMT_VERSION" || return 0
+  [[ -z "$FMT_DECLARED" ]] || _fmt_at_least "$FMT_DECLARED" "$FMT_VERSION" || ! _fmt_at_least "$FMT_DECLARED" 3 || return 0
   _itm_lint_lib
   _itm_validate_store "$@"
 }

@@ -141,6 +141,14 @@ setup() {
   dsm index --rebuild >/dev/null
   run --separate-stderr dsm index validate
   [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
+  # a child store's records are its own (FORMAT.md 1.1): never this index's, never missed
+  file docs/team/store.yml "id: acme3child\nprefix: acme\nformat: \"5\"\nschemas:\n  anfs/adr: {}\n"
+  file docs/team/records/c1h2i3l4d5-theirs.md "---\ntype: document\nkind: adr\nid: c1h2i3l4d5\nname: theirs\ntitle: \"ADR 0001: Theirs\"\nstatus: proposed\ncreated_at: \"2026-12-07T00:00:00Z\"\n---\n\n# Theirs\n"
+  git add -A && git commit -qm child
+  dsm index >/dev/null
+  [ "$(q "SELECT count(*) FROM records WHERE path LIKE 'team/%';")" = 0 ]
+  run --separate-stderr dsm index validate
+  [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
   # another schema's index: said, the rest compared all the same
   q "UPDATE internal_metadata SET value = '1' WHERE key = 'schema_version';"
   run --separate-stderr dsm index validate --json

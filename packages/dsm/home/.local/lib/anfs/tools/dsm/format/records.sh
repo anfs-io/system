@@ -298,6 +298,10 @@ _rec_declared() {
   [[ "$p" == *.md && "$p" != .* && "$p" != */.* ]] || return 1
   _rec_declared_load
   (( ${#_REC_DECL[@]} )) || return 1
+  # a child store's file (a directory below with its own store.yml: FORMAT.md 1.1) is its own
+  local d
+  _fmt_children
+  for d in "${FMT_CHILDREN[@]}"; do [[ "$p" != "${d%/}/"* ]] || return 1; done
   _rec_classify "$p"
   tk="${_REC_TK[$FMT_SRC/$p]:-/}"
   [[ "$tk" != / && -n "${_REC_DECL[$tk]:-}" ]] || return 1
