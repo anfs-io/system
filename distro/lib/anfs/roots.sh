@@ -45,13 +45,15 @@ _ANFS_PATH_MIDS=()
 _ANFS_PATH_MDIRS=()
 _ANFS_PATHS_LOADED=""
 
-# A word upper-cased, - as _, into REPLY (bash 3.2 has no ${x^^}: a fork there only)
+# A word upper-cased, - and . as _, into REPLY (bash 3.2 has no ${x^^}: a fork there only). A
+# root that is a file (cache.feeds.sqlite3) has a dot in its word: ANFS_CACHE_FEEDS_SQLITE3_HOME
 _anfs_roots_upper() {
   if [ "${BASH_VERSINFO[0]}" -ge 4 ]; then
     eval 'REPLY="${1^^}"'
     REPLY="${REPLY//-/_}"
+    REPLY="${REPLY//./_}"
   else
-    REPLY=$(printf '%s' "$1" | tr 'a-z-' 'A-Z_')
+    REPLY=$(printf '%s' "$1" | tr 'a-z.-' 'A-Z__')
   fi
 }
 
@@ -77,7 +79,7 @@ anfs_base_dir() {
 # machine.yml's paths:, read without yq (a bash read: this runs before any tool's libraries):
 # its block of `  <base>.<word>: <dir>` lines, a value's quotes stripped and a leading ~ the home
 _anfs_paths_machine() {
-  local f line id v in="" re='^[[:space:]]+([a-z]+\.[a-z][a-z0-9-]*):[[:space:]]*(.*)$'
+  local f line id v in="" re='^[[:space:]]+([a-z]+\.[a-z][a-z0-9.-]*):[[:space:]]*(.*)$'
   # paths.sh's machine.yml when it has said (a test's), else the config base's
   f=""
   [ -z "${_ANFS_MACHINE_FILE+x}" ] || f="$_ANFS_MACHINE_FILE"
