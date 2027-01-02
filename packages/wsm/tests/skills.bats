@@ -686,3 +686,31 @@ STUB
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   grep -qxF 'dsm schema add acme/tech anfs/report' "$BATS_TEST_TMPDIR/dsm.log"
 }
+
+@test "skills: the schemas the space's routines' skills name are added too (agm __routine_skills, handed the space's blocks)" {
+  acme_harness
+  mkdir -p "$HOME/.local/bin"
+  ln -s "$BATS_TEST_DIRNAME/../../psm/home/.local/bin/psm" "$HOME/.local/bin/psm"
+  cat > "$BATS_TEST_TMPDIR/bin/dsm" <<'STUB'
+#!/usr/bin/env bash
+echo "dsm $*" >> "$BATS_TEST_TMPDIR/dsm.log"
+[[ "$1 $2" != "schema list" ]] || echo '[]'
+STUB
+  # agm: the skills of the routines in the blocks it is handed
+  cat > "$HOME/.local/bin/agm" <<'STUB'
+#!/usr/bin/env bash
+[[ "$1" == __routine_skills ]] || exit 64
+cat > "$BATS_TEST_TMPDIR/agm.in"
+echo "$2" > "$BATS_TEST_TMPDIR/agm.args"
+echo lib/writer
+STUB
+  chmod +x "$BATS_TEST_TMPDIR/bin/dsm" "$HOME/.local/bin/agm"
+  src_skill lib writer
+  printf 'kind: original\nschemas: [anfs/digest]\n' > "$BATS_TEST_TMPDIR/srcs/lib/skills/writer/skill.yml"
+  space_def acme tech <<<'agm: {routines: [{routine: lib/week}]}'
+  run wsm install acme/tech
+  [ "$status" -eq 0 ] || { echo "$output"; false; }
+  [ "$(cat "$BATS_TEST_TMPDIR/agm.args")" = acme/tech ]
+  jq -e '.[0].space == "acme/tech" and .[0].sections.agm.routines[0].routine == "lib/week"' "$BATS_TEST_TMPDIR/agm.in"
+  grep -qxF 'dsm schema add acme/tech anfs/digest' "$BATS_TEST_TMPDIR/dsm.log"
+}

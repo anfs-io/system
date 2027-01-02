@@ -2511,7 +2511,11 @@ _space_skills() {
   # what no space of its chain declares any more goes first (anfs-49rxo)
   _skill_undeclared "$home"
   _skill_unlink_undeclared "$id" "$home" "$dry"
-  [[ ${#SK_ROWS[@]} -gt 0 || ${#SK_LINKS[@]} -gt 0 || $SK_BAD -gt 0 ]] || return 0
+  if [[ ${#SK_ROWS[@]} -eq 0 && ${#SK_LINKS[@]} -eq 0 && $SK_BAD -eq 0 ]]; then
+    # no skills of its own: its routines' may still write schemas
+    _space_skill_schemas "$id" "$dry" || $dry || return 1
+    return 0
+  fi
   if $dry; then
     for row in "${SK_LINKS[@]}"; do
       echo "  would link skill ${row##*|}"
@@ -2545,12 +2549,22 @@ _space_skills() {
 
 # The schemas space <id>'s skills write (their skill.yml schemas:), added to its store (beret,
 # Decided 7): psm's (psm __schemas, which has dsm add each one the store lacks); the skills the
-# space links (SK_LINKS). <dry> true: what would be added. Without psm: nothing. 1 when psm
+# space links (SK_LINKS) and those its routines' skill: steps run (agm __routine_skills, handed
+# the space's blocks). <dry> true: what would be added. Without psm: nothing. 1 when psm
 # or dsm refused (said)
 _space_skill_schemas() {
-  local id="$1" dry="$2" psm row name dir addr out rc=0
+  local id="$1" dry="$2" psm row name dir addr out rc=0 agm blocks
   local -a in=()
   for row in "${SK_LINKS[@]}"; do IFS='|' read -r name dir addr <<< "$row"; in+=("$addr"); done
+  anfs_tool_bin agm; agm="$REPLY"
+  if [[ -x "$agm" ]]; then
+    _ls_extra_start "$id"
+    _ls_extra_load "$id"
+    blocks=$(S="$id" jq -cn --argjson sect "${LS_SECT[$id]:-{\}}" '[{space: env.S, sections: $sect}]') || blocks='[]'
+    while IFS= read -r addr; do
+      if [[ -n "$addr" && " ${in[*]} " != *" $addr "* ]]; then in+=("$addr"); fi
+    done < <("$agm" __routine_skills "$id" <<< "$blocks" 2>/dev/null || true)
+  fi
   (( ${#in[@]} )) || return 0
   anfs_tool_bin psm; psm="$REPLY"
   [[ -x "$psm" ]] || return 0
