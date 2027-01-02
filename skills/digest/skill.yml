@@ -1,0 +1,11 @@
+kind: original
+version: 0.1.0
+audience: user
+# the records it writes (beret, Decided 7): added to a space's store when it is installed there
+schemas: [anfs/report]
+# its defaults, given again by the routine that runs it (routines/digest/routine.yml)
+settings:
+  reads: [space]
+  checks: [trace]
+  since: 30d
+  appendix: findings
