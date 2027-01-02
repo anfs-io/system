@@ -63,7 +63,7 @@ module Anfs
               key: :kind,
               list: {
                 method: "anfs.kind.list",
-                filters: %w[kind type noun tool manifest package flags path],
+                filters: %w[kind type noun tool manifest package flags path marker],
                 options: %w[sort columns limit after offset pattern]
               },
               show: {
@@ -75,7 +75,7 @@ module Anfs
               version: nil
 
         attributes(
-          :flags, :kind, :manifest, :noun, :package, :path, :tool, :type, :summary
+          :flags, :kind, :manifest, :marker, :noun, :package, :path, :tool, :type, :summary
         )
       end
 

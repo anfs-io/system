@@ -356,7 +356,7 @@ module Anfs
           ListResult.kinds = {
             "decision" => %w[
               id date status unit_id title type kind description created_at item_ids generated
-              verified tags refs ref by supersedes path line superseded_by
+              verified tags refs ref by supersedes path line superseded_by part_id
             ].freeze,
             "feature" => %w[
               item_id unit_id n priority state progress title area type kind id description
@@ -371,7 +371,7 @@ module Anfs
               unblocks_count version effective_epic_id rollup_count rollup_done_count
             ].freeze,
             "unit" => %w[
-              id state items open done objective type kind title description created_at
+              id state items open done objective type kind name title description created_at
               generated verified tags refs path url
             ].freeze
           }.freeze
@@ -588,7 +588,7 @@ module Anfs
           # unit's catalog, a row per feature in build order, FORMAT.md 2.7: ITEM UNIT
           # RANK PRIORITY STATE PROGRESS FEATURE AREA; --unit one unit's) or decision
           # (the units' ### D<n>., newest first: DECISION DATE STATUS UNIT TITLE; ref
-          # units/<unit>.md#d<n>; the ADRs are dsm decision list's). An item's NAME is
+          # <its file>#d<n>; the ADRs are dsm decision list's). An item's NAME is
           # the word it is said by (FORMAT.md 2.4); STATE is written; PROGRESS is what
           # git says (repo_names:, else the space's tree): active, merged, or -; an
           # epic's are derived from the items under it: PROGRESS n/m done or dropped,
@@ -918,7 +918,7 @@ module Anfs
             _call("wim.item.show", params, &)
           end
 
-          # A new item with a fresh id: items/<id>-<slug>.md
+          # A new item with a fresh id: records/<id>-<slug>.md
           #
           # Prints its path, then its link in the anfs ui when ANFS_DSM_UI_URL is set
           # (--json: id, path, url). Commit it with your paths (Dsm-Item: <id>), or --commit.
@@ -1438,8 +1438,8 @@ module Anfs
           # trailered commit to its close), work-in-progress age, answer time (hours),
           # the top 10 unblockers. Created and closed are when a commit made them (dsm's
           # record of each field's changes), done and dropped the states of those
-          # categories (wim type show). --unit: every figure over its items. rsm's
-          # activity reads it.
+          # categories (wim type show). --unit: every figure over its items. dsm's
+          # facts read it (dsm fact list).
           #
           # Method wim.stats.show (wim stats show). Grant: read. Package: anfs/wim.
           # Experimental: it may change or go in any release.

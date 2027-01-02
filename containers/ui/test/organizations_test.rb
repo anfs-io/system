@@ -161,7 +161,7 @@ class OrganizationsTest < UiTest
                    resources.select { |_, whose| whose == "core" }.keys.sort
       assert_equal %w[docs questions register], resources.select { |_, whose| whose == "dsm" }.keys.sort
       assert_equal %w[items units], resources.select { |_, whose| whose == "wim" }.keys.sort
-      assert_equal %w[agents], resources.select { |_, whose| whose == "agm" }.keys
+      assert_equal %w[agents routines], resources.select { |_, whose| whose == "agm" }.keys.sort
       assert_equal %w[blueprints targets], resources.select { |_, whose| whose == "pim" }.keys.sort
       assert_equal [["anfs.kind.list", {}]], tools.calls
       # a register that cannot be read: none, so nothing is checked
@@ -625,8 +625,8 @@ class OrganizationKindPagesTest < AppTest
                "owner, maintainer", "github", 'href="/anfs/people"'
     get "/anfs/people/nobody"
     assert_equal 404, last_response.status
-    get "/anfs/reports"
-    assert_has last_response.body, "Reports", "0 reports"
+    get "/anfs/routines"
+    assert_has last_response.body, "Routines", "0 routines"
   end
 
   test "a record type or a kind the register lacks has no catalog page; a kind no plugin offers has" do

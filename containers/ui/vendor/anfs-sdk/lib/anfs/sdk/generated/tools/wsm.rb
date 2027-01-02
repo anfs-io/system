@@ -82,7 +82,7 @@ module Anfs
         # space under it) in its source, into the shape by package (anfs-98gdy): the
         # space's own keys at the top (id, description, repositories, sections), then one block per
         # package that reads a part, keyed by the package (wsm, psm, dsm, pcm, pmm,
-        # agm, anfsd, telemetry, rsm, cxm, hrm, in that order), each under its
+        # agm, anfsd, telemetry, hrm, in that order), each under its
         # package's one-line comment: skills: becomes psm.skills (wsm.inherit_skills
         # psm.inherit), stores: and notices: dsm's, containers: pcm's, machines:
         # pmm's, coordinator: agm.coordinator ({harness: X} for X), agents: its
@@ -780,7 +780,7 @@ module Anfs
           end
         end
 
-        # wsm section: 1 method
+        # wsm section: 2 methods
         class Section < ::Anfs::SDK::Tool
           # The result of wsm.section.list: a row with the fields default (String, nil), from (String, nil), key
           # (String, nil), package (String, nil), questions (Numeric, nil), section (Hash, nil), space (String,
@@ -867,6 +867,50 @@ module Anfs
             }
             _call("wsm.section.list", params, &)
           end
+
+          # Set a package's block in a space's space.yml, whole
+          #
+          # Set SPACE's BLOCK (a package's part of its space.yml, keyed by the
+          # package's name) to --value, a JSON map, whole; null takes it out. A
+          # caller that changes one key reads the block, changes it and sets it. The
+          # value is checked against the block's schema as wsm validate checks it; a
+          # block no installed package declares is refused, but taken out with null (a
+          # retired one's: rsm:, cxm:). The rest of the file
+          # stays as written, its comments too; a new block goes where wsm create
+          # writes it, under its package's one-line comment. --commit commits
+          # space.yml in its source. --json: {space, block, value, file, commit}
+          #
+          # Method wsm.section.update (wsm section update; aliases: set). Grant: write. Package: anfs/wsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param value [String, Numeric] The block, a JSON map (null: take it out) (JSON)
+          # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+          # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param space [String, Numeric] (required; the argument space; space)
+          # @param block [String, Numeric] The block: its package's name (required; the argument block; block)
+          # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def update(
+            space:,
+            block:,
+            value: nil,
+            commit: nil,
+            no_commit: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "value" => value,
+              "commit" => commit,
+              "no_commit" => no_commit,
+              "yes" => yes,
+              "space" => space,
+              "block" => block
+            }
+            _call("wsm.section.update", params, &)
+          end
         end
 
         # wsm file: 1 method
@@ -903,7 +947,7 @@ module Anfs
           end
         end
 
-        # wsm repo: 8 methods
+        # wsm repo: 9 methods
         class Repo < ::Anfs::SDK::Tool
           # The result of wsm.repo.list: a row with the fields ahead (String, nil), dir (String, nil),
           # directories (Array<String>), name (String, nil), path (String, nil), repository (String, nil),
@@ -1142,6 +1186,55 @@ module Anfs
               "spec_or_repository" => spec_or_repository
             }
             _call("wsm.repo.install", params, &)
+          end
+
+          # Add a new repository to a space: its entry, and its clone here
+          #
+          # Declare a new repository in SPACE's space.yml (its url, NAME its path
+          # when the url's name is another; --instances: instances: true, a holder
+          # of the organisation's instances), and, when SPACE is installed, make its
+          # clone: an empty repository on main, origin the url (its identity is its
+          # entry in space.yml: nothing is written into it). The remote is yours to
+          # make (private, as you choose): nothing is sent to it; its first push, after
+          # its first commit, is git push -u origin main in the clone. --commit
+          # commits space.yml in its source
+          #
+          # Method wsm.repo.create (wsm repo create; aliases: new). Grant: write. Package: anfs/wsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param url [String, Numeric] The repository's remote (its address; made by you) (URL)
+          # @param instances [Boolean] It holds instances: instances: true on its entry
+          # @param dry_run [Boolean] Say what would be done
+          # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+          # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param space [String, Numeric] (required; the argument space; space)
+          # @param name [String, Numeric] The repository's directory in the space (required; the argument name)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def create(
+            space:,
+            name:,
+            url: nil,
+            instances: nil,
+            dry_run: nil,
+            commit: nil,
+            no_commit: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "url" => url,
+              "instances" => instances,
+              "dry_run" => dry_run,
+              "commit" => commit,
+              "no_commit" => no_commit,
+              "yes" => yes,
+              "space" => space,
+              "name" => name
+            }
+            _call("wsm.repo.create", params, &)
           end
 
           # Push the current branch of each clone to its upstream

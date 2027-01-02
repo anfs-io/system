@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.3) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # the fleet tool: a fleet's nodes, and this machine's place in its fleet
       #
-      # The tool fleet (anfs/fleet). fleet: 4 methods, the groups node, config, git.
+      # The tool fleet (anfs/fleet). fleet: 7 methods, the groups node, config, git.
       class Fleet < ::Anfs::SDK::Tool
         # The fleet node commands
         def node
@@ -25,49 +25,51 @@ module Anfs
           @git ||= Git.new(@client)
         end
 
-        # The result of fleet.show: the object with the fields fleet (String, nil), node (String, nil), nodes
-        # (Numeric, nil), origin (String, nil), path (String, nil), source (String, nil).
+        # The result of fleet.show: the object with the fields fleet (String, nil), hub (String, nil), node
+        # (String, nil), nodes (Numeric, nil), origin (String, nil), path (String, nil), source (String, nil),
+        # tailnet (String, nil).
         ShowResult = ::Anfs::SDK::Result.define(
           fleet: nil,
+          hub: nil,
           node: nil,
           nodes: nil,
           origin: nil,
           path: nil,
-          source: nil
+          source: nil,
+          tailnet: nil
         )
 
-        # Join this machine to its organisation's fleet, adopting its machine.yml
+        # Start an organisation's fleet, this machine its first member
         #
-        # Write the node's entry, nodes/<node>/node.yml (its host name, OS,
-        # architecture and the day it joined), into one of the organisation's
-        # sources, move ~/.config/anfs/machine.yml into it as nodes/<node>/machine.yml
-        # and link it back. The source: the one that has the node's entry already,
-        # else --source, else ANFS_FLEET_SOURCE, else the organisation's default source
-        # (anfs). The organisation must be on this machine (anfs organization create)
-        # and the source cloned. A source whose repository is public is said, and
-        # asked first (-y). <node> defaults to the short host name. An entry already
-        # there wins: a local machine.yml that differs is kept as
-        # machine.yml.before-fleet (asked first; -y). A node in two of the
-        # organisation's sources is refused. Never pushes (anfs source push).
+        # A fleet of one: fleet/fleet.yml, its hub this node, in the repository
+        # that will hold it, and this machine joined as fleet join joins it. The
+        # repository: --repository, else wsm's (repo find fleet --write), else
+        # the organisation's only one that holds instances (its space installed
+        # when not here); none: --url makes one through wsm in --space, its
+        # remote yours to make (private). Refused (73) when the organisation has
+        # a fleet: fleet join it. Never pushes.
         #
-        # Method fleet.join (fleet join). Grant: write. Package: anfs/fleet.
+        # Method fleet.create (fleet create; aliases: new). Grant: write. Package: anfs/fleet.
         # Experimental: it may change or go in any release.
         #
-        # @param source [String, Numeric] The organisation's source to write the entry into (default:
-        #   ANFS_FLEET_SOURCE, else anfs) (LABEL)
+        # @param repository [String, Numeric] A repository (or space) that holds instances, for it (ID)
+        # @param url [String, Numeric] A new repository's remote, when none holds instances (URL)
+        # @param space [String, Numeric] --url's space (default: <organization>/operations) (SPACE)
         # @param dry_run [Boolean] Say what would be done
         # @param yes [Boolean] Write into a public repository, and keep a differing machine.yml aside, without
         #   asking
         # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
         # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
-        # @param organization [String, Numeric] The fleet's organisation, or <organization>/<node> to name
-        #   this node (required; the argument organization)
+        # @param organization [String, Numeric] The organisation, or <organization>/<node> (required; the
+        #   argument organization; organization)
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
-        def join(
+        def create(
           organization:,
-          source: nil,
+          repository: nil,
+          url: nil,
+          space: nil,
           dry_run: nil,
           yes: nil,
           commit: nil,
@@ -75,7 +77,67 @@ module Anfs
           &
         )
           params = {
-            "source" => source,
+            "repository" => repository,
+            "url" => url,
+            "space" => space,
+            "dry_run" => dry_run,
+            "yes" => yes,
+            "commit" => commit,
+            "no_commit" => no_commit,
+            "organization" => organization
+          }
+          _call("fleet.create", params, &)
+        end
+
+        # Join this machine to its organisation's fleet, adopting its machine.yml
+        #
+        # Write the node's entry, fleet/nodes/<node>/node.yml (its host name, OS,
+        # architecture and the day it joined), into the fleet's repository, move
+        # ~/.config/anfs/machine.yml into it as fleet/nodes/<node>/machine.yml and
+        # link it back. The repository: the one that has the node's entry already,
+        # else --repository, else the one wsm finds (wsm repo find fleet --write:
+        # the nearest of the organisation's repositories holding instances that has
+        # fleet/, else its only one). The first join names it: --repository, a
+        # repository of the organisation with instances: true in its space.yml (wsm
+        # repo list --instances), or a space with one, installed on this machine
+        # (wsm install). A repository that is public is said, and asked
+        # first (-y). <node> defaults to this host's name on the bus (ANFS_HOST,
+        # else the short host name). An entry already there wins: a local
+        # machine.yml that differs is kept as machine.yml.before-fleet (asked
+        # first; -y). A node in two repositories is refused. Then this host's
+        # key and its reading of the organisation's secrets (anfs secret setup,
+        # reader add); the bus to another node's hub: --invite (dvm join).
+        # Joined already: those only. Never pushes.
+        #
+        # Method fleet.join (fleet join). Grant: write. Package: anfs/fleet.
+        # Experimental: it may change or go in any release.
+        #
+        # @param repository [String, Numeric] The repository (or a space with one) that holds instances to
+        #   write the entry into (default: wsm repo find fleet --write) (ID)
+        # @param invite [String, Numeric] The hub's invitation to its bus (its dvm invite) (CODE)
+        # @param dry_run [Boolean] Say what would be done
+        # @param yes [Boolean] Write into a public repository, and keep a differing machine.yml aside, without
+        #   asking
+        # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+        # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
+        # @param organization [String, Numeric] The fleet's organisation, or <organization>/<node> to name
+        #   this node (required; the argument organization; organization)
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+        #   is then {"exit" => 0}
+        def join(
+          organization:,
+          repository: nil,
+          invite: nil,
+          dry_run: nil,
+          yes: nil,
+          commit: nil,
+          no_commit: nil,
+          &
+        )
+          params = {
+            "repository" => repository,
+            "invite" => invite,
             "dry_run" => dry_run,
             "yes" => yes,
             "commit" => commit,
@@ -89,8 +151,8 @@ module Anfs
         #
         # The link ~/.config/anfs/machine.yml becomes a copy of the node's
         # machine.yml (its entry gone: the machine.yml.before-fleet join kept,
-        # else no organisations). The node's entry stays in its source: removing
-        # it is a change to that repository.
+        # else no organisations). The node's entry stays in the fleet's
+        # repository: removing it is a change to that repository.
         #
         # Method fleet.leave (fleet leave). Grant: write. Package: anfs/fleet.
         # Experimental: it may change or go in any release.
@@ -112,13 +174,13 @@ module Anfs
           _call("fleet.leave", params, &)
         end
 
-        # A fleet: its organisation, the source of this node's entry, this node
+        # A fleet: its organisation, repository, tailnet and hub, this node
         #
         # Method fleet.show (fleet show). Grant: read. Package: anfs/fleet.
         # Experimental: it may change or go in any release.
         #
         # @param yes [Boolean] Do not ask (-y): every command takes it
-        # @param organization [String, Numeric] (the argument [organization])
+        # @param organization [String, Numeric] (the argument [organization]; organization)
         # @return [ShowResult] a frozen Data: the fields are ShowResult's
         # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
         #   is then {"exit" => 0}
@@ -134,7 +196,7 @@ module Anfs
           _call("fleet.show", params, &)
         end
 
-        # The clone holding this node's entry, for cd "$(fleet path)"
+        # The clone of the fleet's repository holding this node's entry
         #
         # Method fleet.path (fleet path). Grant: read. Package: anfs/fleet.
         # Experimental: it may change or go in any release.
@@ -151,6 +213,58 @@ module Anfs
             "yes" => yes
           }
           _call("fleet.path", params, &)
+        end
+
+        # Go to the clone holding this node's entry
+        #
+        # Method fleet.cd (fleet cd). Grant: terminal (it needs a person at a terminal: raises NeedsTerminal).
+        # Package: anfs/fleet.
+        # Experimental: it may change or go in any release.
+        #
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+        #   is then {"exit" => 0}
+        def cd(
+          yes: nil,
+          &
+        )
+          params = {
+            "yes" => yes
+          }
+          _call("fleet.cd", params, &)
+        end
+
+        # Bring the fleet's repository up to its upstream
+        #
+        # Fetch the fleet's repositories (each of the organisation's repositories
+        # that hold instances and have fleet/) and bring each up to its upstream,
+        # never dropping a commit: fast-forwarded, or commits of this machine's
+        # rebased onto it when that applies cleanly, else left as they are and
+        # named. One with uncommitted changes is refused. wsm clones a space's
+        # repositories and never pulls them; this does, for the fleet's.
+        #
+        # Method fleet.pull (fleet pull). Grant: write. Package: anfs/fleet.
+        # Experimental: it may change or go in any release.
+        #
+        # @param dry_run [Boolean] Print the plan: each repository and where it stands; fetch nothing
+        # @param yes [Boolean] Do not ask (-y): every command takes it
+        # @param organization [String, Numeric] (the argument [organization]; organization)
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+        #   is then {"exit" => 0}
+        def pull(
+          dry_run: nil,
+          yes: nil,
+          organization: nil,
+          &
+        )
+          params = {
+            "dry_run" => dry_run,
+            "yes" => yes,
+            "organization" => organization
+          }
+          _call("fleet.pull", params, &)
         end
 
         # fleet node: 3 methods
@@ -199,7 +313,7 @@ module Anfs
             tool: nil
           )
 
-          # A fleet's nodes: NODE OS ARCH HOST SINCE SOURCE
+          # A fleet's nodes: NODE OS ARCH HOST SINCE REPOSITORY
           #
           # Method fleet.node.list (fleet node list; aliases: ls). Grant: read. Package: anfs/fleet.
           # Experimental: it may change or go in any release.
@@ -220,7 +334,7 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param organization [String, Numeric] (the argument [organization])
+          # @param organization [String, Numeric] (the argument [organization]; organization)
           # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
           # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -269,7 +383,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param node [String, Numeric] (the argument [node])
+          # @param node [String, Numeric] (the argument [node]; node)
           # @return [ShowResult] a frozen Data: the fields are ShowResult's
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -285,12 +399,13 @@ module Anfs
             _call("fleet.node.show", params, &)
           end
 
-          # Its nodes against their rules: those named, or every one
+          # A fleet's entries and its fleet.yml against their rules
           #
-          # Each node named (a name, <org>/<name>, or its directory: a path), or
-          # every one; --staged: those git's index changes, as staged (the hook
-          # runner's); --at: as a commit holds them (for the release gate). Static:
-          # no network, secrets or running services.
+          # Each organisation named, or this machine's fleet (none joined: every
+          # organisation on this machine whose repositories hold fleet/).
+          # Each node's node.yml and machine.yml (a map, its facts, one entry a
+          # node), and fleet.yml (tailnet, hub, defaults, rules; none is no error).
+          # Static: no network, secrets or running services.
           #
           # Method fleet.node.validate (fleet node validate). Grant: read. Package: anfs/fleet.
           # Experimental: it may change or go in any release.
@@ -318,7 +433,8 @@ module Anfs
           # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
           # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
           #   not with after)
-          # @param node [String, Numeric, Array<String, Numeric>] (the argument [node...])
+          # @param organization [String, Numeric, Array<String, Numeric>] (the argument [organization...];
+          #   organization)
           # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
           # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
@@ -344,7 +460,7 @@ module Anfs
             limit: nil,
             after: nil,
             offset: nil,
-            node: nil,
+            organization: nil,
             &
           )
             params = {
@@ -368,7 +484,7 @@ module Anfs
               "limit" => limit,
               "after" => after,
               "offset" => offset,
-              "node" => node
+              "organization" => organization
             }
             _call("fleet.node.validate", params, &)
           end
@@ -376,9 +492,12 @@ module Anfs
 
         # fleet config: 5 methods
         class Config < ::Anfs::SDK::Tool
-          # The result of fleet.config.list: a row with the fields file (String, nil), from (String, nil), name
-          # (String, nil), tool (String, nil), value (String, nil).
+          # The result of fleet.config.list: a row with the fields class_ (String, nil; on the wire: class),
+          # default (String, nil), file (String, nil), from (String, nil), name (String, nil), tool (String,
+          # nil), value (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
+            class_: nil,
+            default: nil,
             file: nil,
             from: nil,
             name: nil,
@@ -416,6 +535,8 @@ module Anfs
           # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
           # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
           # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param class [String, Array<String>] Only the rows whose class matches: globs (--class=GLOBS)
+          # @param default [String, Array<String>] Only the rows whose default matches: globs (--default=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -437,6 +558,8 @@ module Anfs
             from: nil,
             tool: nil,
             file: nil,
+            class: nil,
+            default: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -453,6 +576,8 @@ module Anfs
               "from" => from,
               "tool" => tool,
               "file" => file,
+              "class" => binding.local_variable_get(:class),
+              "default" => default,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -469,7 +594,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param setting [String, Numeric] (required; the argument setting)
+          # @param setting [String, Numeric] (required; the argument setting; setting)
           # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -492,7 +617,8 @@ module Anfs
           #
           # @param dry_run [Boolean] Say what would be set, and where; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
+          # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...;
+          #   assignment)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -517,7 +643,8 @@ module Anfs
           #
           # @param dry_run [Boolean] Say what would be taken out; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)
+          # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...;
+          #   setting)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -765,13 +892,13 @@ module Anfs
           #
           # @param repo [String, Numeric] The repository (default: the current directory) (dir)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param hook [String, Numeric] (required; the argument hook)
+          # @param git_hook [String, Numeric] (required; the argument git-hook; git-hook)
           # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def check(
-            hook:,
+            git_hook:,
             repo: nil,
             yes: nil,
             arg: nil,
@@ -780,7 +907,7 @@ module Anfs
             params = {
               "repo" => repo,
               "yes" => yes,
-              "hook" => hook,
+              "git_hook" => git_hook,
               "arg" => arg
             }
             _call("fleet.git.check", params, &)

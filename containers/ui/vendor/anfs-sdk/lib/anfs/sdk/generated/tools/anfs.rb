@@ -9,8 +9,8 @@ module Anfs
       # the toolkit: stacks of packages, containers, VMs, skills and spaces
       #
       # The tool anfs. anfs: 5 methods, the groups version, call, organization, catalog, kind, path,
-      # source, file, url, shell, service, notification, subscription, secret, updates, event, config,
-      # git, installation, bus, callback, tool, ui.
+      # source, file, report, url, shell, service, notification, subscription, secret, updates, event,
+      # config, git, installation, bus, callback, tool, ui.
       class Anfs < ::Anfs::SDK::Tool
         # The anfs version commands
         def version
@@ -50,6 +50,11 @@ module Anfs
         # The anfs file commands
         def file
           @file ||= File.new(@client)
+        end
+
+        # The anfs report commands
+        def report
+          @report ||= Report.new(@client)
         end
 
         # The anfs url commands
@@ -980,12 +985,13 @@ module Anfs
         # anfs kind: 2 methods
         class Kind < ::Anfs::SDK::Tool
           # The result of anfs.kind.list: a row with the fields flags (Array<String>), kind (String, nil),
-          # manifest (String, nil), noun (String, nil), package (String, nil), path (String, nil), tool (String,
-          # nil), type (String, nil).
+          # manifest (String, nil), marker (String, nil), noun (String, nil), package (String, nil), path
+          # (String, nil), tool (String, nil), type (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             flags: :array,
             kind: nil,
             manifest: nil,
+            marker: nil,
             noun: nil,
             package: nil,
             path: nil,
@@ -994,12 +1000,13 @@ module Anfs
           )
 
           # The result of anfs.kind.show: the object with the fields flags (Array<String>), kind (String, nil),
-          # manifest (String, nil), noun (String, nil), package (String, nil), path (String, nil), summary
-          # (String, nil), tool (String, nil), type (String, nil).
+          # manifest (String, nil), marker (String, nil), noun (String, nil), package (String, nil), path
+          # (String, nil), summary (String, nil), tool (String, nil), type (String, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             flags: :array,
             kind: nil,
             manifest: nil,
+            marker: nil,
             noun: nil,
             package: nil,
             path: nil,
@@ -1015,8 +1022,10 @@ module Anfs
           # or a document store's word), its class (resource: a definition in a source,
           # one folder each holding its manifest; record: a dsm type in a space's
           # document store; state: a machine's working data a tool keeps), the noun of
-          # one, the tool that owns it, its manifest, its flags (installed, nested,
-          # entries) and the package that declares it. Every name is a space's
+          # one, the tool that owns it, its manifest (what its resources' heads are read
+          # from), its flags (installed, nested, entries), the package that declares it
+          # and its marker (the file that marks a resource's folder: the manifest unless
+          # the kind names another, compose.yml for a container). Every name is a space's
           # resource in the ui's URLs: no space may be called one
           #
           # Method anfs.kind.list (anfs kind list; aliases: ls). Grant: read.
@@ -1032,6 +1041,7 @@ module Anfs
           # @param package [String, Array<String>] Only the rows whose package matches: globs (--package=GLOBS)
           # @param flags [String, Array<String>] Only the rows whose flags matches: globs (--flags=GLOBS)
           # @param path [String, Array<String>] Only the rows whose path matches: globs (--path=GLOBS)
+          # @param marker [String, Array<String>] Only the rows whose marker matches: globs (--marker=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -1055,6 +1065,7 @@ module Anfs
             package: nil,
             flags: nil,
             path: nil,
+            marker: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -1073,6 +1084,7 @@ module Anfs
               "package" => package,
               "flags" => flags,
               "path" => path,
+              "marker" => marker,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -1412,8 +1424,8 @@ module Anfs
           #
           # ShowResult::Counts: blueprints (Numeric, nil), containers (Numeric, nil), images (Numeric, nil),
           # isos (Numeric, nil), machines (Numeric, nil), packages (Numeric, nil), people (Numeric, nil),
-          # releases (Numeric, nil), report_definitions (Numeric, nil), skills (Numeric, nil), spaces (Numeric,
-          # nil), stacks (Numeric, nil), targets (Numeric, nil).
+          # releases (Numeric, nil), routines (Numeric, nil), schemas (Numeric, nil), skills (Numeric, nil),
+          # spaces (Numeric, nil), stacks (Numeric, nil), targets (Numeric, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             ahead: nil,
             behind: nil,
@@ -1434,7 +1446,8 @@ module Anfs
               packages: nil,
               people: nil,
               releases: nil,
-              report_definitions: nil,
+              routines: nil,
+              schemas: nil,
               skills: nil,
               spaces: nil,
               stacks: nil,
@@ -1810,6 +1823,8 @@ module Anfs
           # the organisation's label on this machine is refused. Each source runs
           # core's git hooks: one with no core.hooksPath is pointed at the runner,
           # one on a runner core left is moved to it, a path of its own is left.
+          # A source named that no list has is an error (69) before anything is
+          # pulled, with why (a machine.yml not a list of organisations says so).
           # -n prints the plan (behind and ahead as of the last fetch) and fetches,
           # clones, pulls and links nothing
           #
@@ -2102,6 +2117,76 @@ module Anfs
           end
         end
 
+        # anfs report: 1 method
+        class Report < ::Anfs::SDK::Tool
+          # The result of anfs.report.check: a row with the fields check (String, nil), detail (String, nil).
+          CheckResult = ::Anfs::SDK::Result.define(
+            check: nil,
+            detail: nil
+          )
+
+          # A report's narrative against the facts it was written from: CHECK DETAIL
+          #
+          # FILE is the report (its draft, or the record's file: dsm show --json's path),
+          # its front matter, Period line and appendix (## Findings on) left out. FACTS
+          # is dsm fact list --json's. The checks (--checks, comma-separated; default
+          # trace): trace (every commit, version and item it names is in the facts),
+          # internals (no tool, repository, command, path, address, host, commit,
+          # version or id), percent (no percentages). A row each finding; exit 1 when
+          # there is one. ANFS_CHECK_PLAIN_WORDS: words internals lets through though a
+          # repository has the name (lib/anfs/checks.sh).
+          #
+          # Method anfs.report.check (anfs report check). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param facts [String, Numeric] The facts it was written from (dsm fact list --json) (file)
+          # @param checks [String, Numeric] trace, internals, percent (comma-separated; default trace) (list)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param check [String, Array<String>] Only the rows whose check matches: globs (--check=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param file [String, Numeric] The report (Markdown) (required; the argument file; file)
+          # @return [Array<CheckResult>, Anfs::SDK::Page] a row each: the fields are CheckResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def check(
+            file:,
+            facts: nil,
+            checks: nil,
+            yes: nil,
+            check: nil,
+            detail: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            &
+          )
+            params = {
+              "facts" => facts,
+              "checks" => checks,
+              "yes" => yes,
+              "check" => check,
+              "detail" => detail,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "file" => file
+            }
+            _call("anfs.report.check", params, &)
+          end
+        end
+
         # anfs url: 1 method
         class Url < ::Anfs::SDK::Tool
           # Print a local path's page in the anfs ui, on the tailnet
@@ -2135,7 +2220,7 @@ module Anfs
           end
         end
 
-        # anfs shell: 1 method
+        # anfs shell: 2 methods
         class Shell < ::Anfs::SDK::Tool
           # What a shell's rc evals: Homebrew, PATH and the tools' snippets
           #
@@ -2169,6 +2254,33 @@ module Anfs
               "shell" => shell
             }
             _call("anfs.shell.init", params, &)
+          end
+
+          # The directories anfs's tools are in, for PATH, the first first
+          #
+          # The directories anfs shell init puts first on PATH, in its order:
+          # ~/.local/bin, the package root's bin (when the root is not the home),
+          # Homebrew's bin and sbin (the shell's prefix, else the usual ones). What
+          # a non-interactive shell needs to find the tools: install.sh writes
+          # them, as they are now, into a block of its own at the top of the file
+          # such a shell reads (~/.zshenv; bash's ~/.bashrc and login file: a
+          # block marked # >>> anfs path >>>, anfs implode --all takes it out)
+          #
+          # Method anfs.shell.path (anfs shell path). Grant: read.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [String] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def path(
+            yes: nil,
+            &
+          )
+            params = {
+              "yes" => yes
+            }
+            _call("anfs.shell.path", params, &)
           end
         end
 
@@ -2630,7 +2742,7 @@ module Anfs
           end
         end
 
-        # anfs secret: 3 methods, the groups reader
+        # anfs secret: 5 methods, the groups reader
         class Secret < ::Anfs::SDK::Tool
           # The anfs secret reader commands
           def reader
@@ -2706,6 +2818,43 @@ module Anfs
             _call("anfs.secret.exec", params, &)
           end
 
+          # Print an organisation's secrets of these names, for a program
+          #
+          # For each NAME the organisation's store holds and this host can read:
+          # NAME=value and a NUL byte on stdout, in the order asked; a name it does
+          # not hold is left out. One call for several names: what a command's
+          # wrapper asks before the command starts. The organisation is
+          # --organization, else the active space's (ANFS_SPACE's first segment).
+          # Exits 0 (one or more), 1 none of them here (the organisation keeps no
+          # secrets on this host, holds none of them, or this host is not one of its
+          # readers), 64 usage, 69 unavailable, 77 locked. Never asks: stdin is
+          # closed, and it stops after ANFS_SECRETS_TIMEOUT seconds
+          #
+          # Method anfs.secret.export (anfs secret export). Grant: terminal (it needs a person at a terminal:
+          # raises NeedsTerminal).
+          # Experimental: it may change or go in any release.
+          #
+          # @param organization [String, Numeric] The organisation (default: the active space's) (organization)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param name [String, Numeric, Array<String, Numeric>] Each secret's name in the organisation
+          #   (GH_TOKEN) (required; the argument name...; name)
+          # @return [String] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def export(
+            name:,
+            organization: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "organization" => organization,
+              "yes" => yes,
+              "name" => name
+            }
+            _call("anfs.secret.export", params, &)
+          end
+
           # Set a secret: the value from stdin, or a hidden prompt
           #
           # The value is read from stdin when it is piped, else from a hidden prompt
@@ -2737,6 +2886,38 @@ module Anfs
               "name" => name
             }
             _call("anfs.secret.update", params, &)
+          end
+
+          # This host's key and an organisation's secrets file, each when missing
+          #
+          # What a host needs once for an organisation's secrets: its own key (the
+          # private half stays on this host), and the organisation's secrets file in
+          # its source, this host its first reader. Either there already: kept.
+          # Run by a machine's first setup and its join to a fleet; --commit commits
+          # the file in the organisation's source
+          #
+          # Method anfs.secret.setup (anfs secret setup). Grant: terminal (it needs a person at a terminal:
+          # raises NeedsTerminal).
+          # Experimental: it may change or go in any release.
+          #
+          # @param commit [Boolean] Commit the organisation's secrets file in its source
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param org [String, Numeric] (required; the argument org)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def setup(
+            org:,
+            commit: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "commit" => commit,
+              "yes" => yes,
+              "org" => org
+            }
+            _call("anfs.secret.setup", params, &)
           end
 
           # anfs secret reader: 3 methods
@@ -5824,7 +6005,7 @@ module Anfs
 
         # anfs's dashboard: core's app, its plugins and collections, as a service of yours
         #
-        # The tool anfs ui (anfs/ui). anfs ui: 5 methods, the groups plugin, collection, config, git.
+        # The tool anfs ui (anfs/ui). anfs ui: 6 methods, the groups plugin, collection, config, git.
         class Ui < ::Anfs::SDK::Tool
           # The anfs ui plugin commands
           def plugin
@@ -5977,6 +6158,44 @@ module Anfs
               "yes" => yes
             }
             _call("anfs.ui.logs", params, &)
+          end
+
+          # An IRB console on the ui's models: a space's store, read only
+          #
+          # IRB with what the ui loads (the SDK, the models, the installed plugins, its
+          # client of the toolkit API), run on the service's Ruby and bundle with the
+          # plugins it loads (containers/ui/bin/console). SPACE (a space path or id;
+          # default: ANFS_SPACE, else the current directory's) is what its helpers open
+          # by default: space, the space; store, its store's models (store.items.where(
+          # state: "ready"), item.unit, item.blocked_by, store.reports), loaded at start
+          # so its classes (Anfs::Item, Anfs::Report) are there; registry, rpc, app,
+          # reload! and help. Read only: a write (a model's save, a write call) is
+          # refused unless --write, which sends it to its tool (wim, dsm: a commit to
+          # the store). The history is in the ui's state
+          #
+          # Method anfs.ui.shell (anfs ui shell). Grant: terminal (it needs a person at a terminal: raises
+          # NeedsTerminal). Package: anfs/ui.
+          # Experimental: it may change or go in any release.
+          #
+          # @param write [Boolean] Let writes through: a save commits to the real store
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param space [String, Numeric] A space path or id (default: ANFS_SPACE, else the directory's) (the
+          #   argument [space])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def shell(
+            write: nil,
+            yes: nil,
+            space: nil,
+            &
+          )
+            params = {
+              "write" => write,
+              "yes" => yes,
+              "space" => space
+            }
+            _call("anfs.ui.shell", params, &)
           end
 
           # anfs ui plugin: 2 methods

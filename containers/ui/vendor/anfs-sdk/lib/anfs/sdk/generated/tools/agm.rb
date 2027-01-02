@@ -10,7 +10,7 @@ module Anfs
       #
       # The tool agm (anfs/agm). agm: 1 method, the groups harness, session, coordinator, mcp, guard,
       # skip, hook, section, config, git, dispatch, route, message, job, worktree, sandbox,
-      # interaction, installation.
+      # interaction, routine, installation.
       class Agm < ::Anfs::SDK::Tool
         # The agm harness commands
         def harness
@@ -95,6 +95,11 @@ module Anfs
         # The agm interaction commands
         def interaction
           @interaction ||= Interaction.new(@client)
+        end
+
+        # The agm routine commands
+        def routine
+          @routine ||= Routine.new(@client)
         end
 
         # The agm installation commands
@@ -1620,7 +1625,7 @@ module Anfs
           # Run an event's hooks for a space: the runner every caller uses
           #
           # The harnesses' adapters run it (start, before-edit), the session host's
-          # (idle, waiting), cxm's (stop). The text the event adds to the session on
+          # (idle, waiting), a space's own (stop). The text the event adds to the session on
           # stdout; --json: {event, space, dir, decision, reason, text, actions}
           # (decision deny, note or none; each action's status ok, refused, failed,
           # truncated, unsupported or off). before-edit takes the path to be changed:
@@ -3727,6 +3732,371 @@ module Anfs
               "pattern" => pattern
             }
             _call("agm.interaction.list", params, &)
+          end
+        end
+
+        # agm routine: 6 methods
+        class Routine < ::Anfs::SDK::Tool
+          # The result of agm.routine.list: a row with the fields audience (String, nil), description (String,
+          # nil), event (String, nil), last (String, nil), last_run (String, nil), last_status (String, nil),
+          # manual (String, nil), name (String, nil), next (String, nil), on (String, nil), routine (String,
+          # nil), schedule (String, nil), space (String, nil), tags (Array<String>).
+          ListResult = ::Anfs::SDK::Result.define(
+            audience: nil,
+            description: nil,
+            event: nil,
+            last: nil,
+            last_run: nil,
+            last_status: nil,
+            manual: nil,
+            name: nil,
+            next: nil,
+            on: nil,
+            routine: nil,
+            schedule: nil,
+            space: nil,
+            tags: :array
+          )
+
+          # The result of agm.routine.validate: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          ValidateResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # The routines the installed spaces run: ROUTINE SPACE ON LAST NEXT
+          #
+          # Each entry of an installed space's agm.routines (--space: that space's
+          # alone): ROUTINE its address, ON what starts it (its schedule, the space's
+          # over the routine's; event: a type; manual), LAST its last run here (when,
+          # and how it ended), NEXT when its schedule falls due next. -a: also each
+          # routine of the sources that no space names (SPACE -). --space, --tag: the
+          # list's filters (a space's; those tagged)
+          #
+          # Method agm.routine.list (agm routine list; aliases: ls). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Also the catalog's routines no space runs
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param routine [String, Array<String>] Only the rows whose routine matches: globs (--routine=GLOBS)
+          # @param space [String, Array<String>] Only the rows whose space matches: globs (--space=GLOBS)
+          # @param on [String, Array<String>] Only the rows whose on matches: globs (--on=GLOBS)
+          # @param last [String, Array<String>] Only the rows whose last matches: globs (--last=GLOBS)
+          # @param next [String, Array<String>] Only the rows whose next matches: globs (--next=GLOBS)
+          # @param name [String, Array<String>] Only the rows whose name matches: globs (--name=GLOBS)
+          # @param schedule [String, Array<String>] Only the rows whose schedule matches: globs
+          #   (--schedule=GLOBS)
+          # @param event [String, Array<String>] Only the rows whose event matches: globs (--event=GLOBS)
+          # @param manual [String, Array<String>] Only the rows whose manual matches: globs (--manual=GLOBS)
+          # @param last_status [String, Array<String>] Only the rows whose last_status matches: globs
+          #   (--last_status=GLOBS)
+          # @param last_run [String, Array<String>] Only the rows whose last_run matches: globs
+          #   (--last_run=GLOBS)
+          # @param audience [String, Array<String>] Only the rows whose audience matches: globs
+          #   (--audience=GLOBS)
+          # @param tags [String, Array<String>] Only the rows whose tags matches: globs (--tags=GLOBS)
+          # @param description [String, Array<String>] Only the rows whose description matches: globs
+          #   (--description=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            all: nil,
+            yes: nil,
+            routine: nil,
+            space: nil,
+            on: nil,
+            last: nil,
+            next: nil,
+            name: nil,
+            schedule: nil,
+            event: nil,
+            manual: nil,
+            last_status: nil,
+            last_run: nil,
+            audience: nil,
+            tags: nil,
+            description: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "yes" => yes,
+              "routine" => routine,
+              "space" => space,
+              "on" => on,
+              "last" => last,
+              "next" => binding.local_variable_get(:next),
+              "name" => name,
+              "schedule" => schedule,
+              "event" => event,
+              "manual" => manual,
+              "last_status" => last_status,
+              "last_run" => last_run,
+              "audience" => audience,
+              "tags" => tags,
+              "description" => description,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "pattern" => pattern
+            }
+            _call("agm.routine.list", params, &)
+          end
+
+          # One routine: its definition, the space's changes over it, its last runs
+          #
+          # NAME: its address, or its name (the space's entry of that name, else the
+          # sources'). With a space (--space, ANFS_SPACE, the directory's), as that
+          # space runs it: its schedule, audience and inputs the space's over the
+          # routine's; and its last runs there
+          #
+          # Method agm.routine.show (agm routine show). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param space [String, Numeric] As this space runs it (space)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param routine [String, Numeric] (required; the argument routine; routine)
+          # @return [String, Hash] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            routine:,
+            space: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "space" => space,
+              "yes" => yes,
+              "routine" => routine
+            }
+            _call("agm.routine.show", params, &)
+          end
+
+          # Run a routine once in a space: its steps in order, recorded
+          #
+          # Each step in order, in the space's directory: run: a command (its output a
+          # file later steps read, ${steps.<id>.output}; a failure stops the run),
+          # skill: the agent step (ANFS_AGM_SKILL_COMMAND: the prompt on stdin; never
+          # while dispatch is not running: the run is held, nothing started), approval:
+          # the person's go (the run waits; the coordinator is told; --resume RUN goes on
+          # after it). A run's record: agm routine show. --input k=v gives an input (over
+          # the space's and the routine's defaults). -n: the plan, nothing run. Exit 1
+          # when a step failed
+          #
+          # Method agm.routine.run (agm routine run). Grant: write. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param input [String, Numeric, Array<String, Numeric>] An input's value (again for more)
+          #   (name=value; repeatable)
+          # @param resume [String, Numeric] Go on with a run held or waiting (its id, or its last 8) (run)
+          # @param dry_run [Boolean] Print the plan: each step as it would run; run nothing
+          # @param space [String, Numeric] The space it runs in (default: ANFS_SPACE, else the directory's)
+          #   (space)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param routine [String, Numeric] (required; the argument routine; routine)
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def run(
+            routine:,
+            input: nil,
+            resume: nil,
+            dry_run: nil,
+            space: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "input" => input && Array(input),
+              "resume" => resume,
+              "dry_run" => dry_run,
+              "space" => space,
+              "yes" => yes,
+              "routine" => routine
+            }
+            _call("agm.routine.run", params, &)
+          end
+
+          # Run the routines that are due: what anfsd's clock runs
+          #
+          # Each entry of the space's agm.routines (-a: every installed space's) whose
+          # schedule is due since its last run, or whose on: event an event of the log
+          # since the last look matches; claimed for its home host in agm's bucket on
+          # the bus (routine.<space>.<name>: another host's claim not expired defers
+          # it; no bus: this host runs all), routine.dispatched logged, then run (agm
+          # routine run). anfsd runs agm routine dispatch -a every 5 minutes (agm's
+          # meta.schedule). -n: what is due, nothing claimed or run
+          #
+          # Method agm.routine.dispatch (agm routine dispatch). Grant: write. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every installed space's
+          # @param dry_run [Boolean] Say what is due; claim and run nothing
+          # @param space [String, Numeric] Only this space's (default: every one with -a) (space)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def dispatch(
+            all: nil,
+            dry_run: nil,
+            space: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "dry_run" => dry_run,
+              "space" => space,
+              "yes" => yes
+            }
+            _call("agm.routine.dispatch", params, &)
+          end
+
+          # The spaces' rsm: and cxm: blocks, printed as agm.routines entries
+          #
+          # Each installed space whose space.yml still has an rsm: block (its
+          # reports: entries) or a cxm: block (its context:): the agm.routines
+          # entries they become (a report's definition the routine anfs/<definition>,
+          # its schedule and audience kept; the context, anfs/context). Writes
+          # nothing: the person runs wsm section set for each (-n is the only form)
+          #
+          # Method agm.routine.migrate (agm routine migrate). Grant: write. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param dry_run [Boolean] Print the mapping (the only form: it writes nothing)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def migrate(
+            dry_run: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "dry_run" => dry_run,
+              "yes" => yes
+            }
+            _call("agm.routine.migrate", params, &)
+          end
+
+          # Routines against their rules: those named, or every one
+          #
+          # Each routine named (<org>/<name>, a name, or its directory: a path), or
+          # every one of the sources: its routine.yml against routine.schema.yml, its
+          # name its directory's, one kind of step each (run, skill or approval), ids
+          # unique, a ${steps.x} an earlier step's, every skill: resolving (a source's
+          # skill), every run: command on PATH. --staged, --at: as git holds them.
+          #
+          # Method agm.routine.validate (agm routine validate). Grant: read. Package: anfs/agm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param staged [Boolean] Those the index changes, as staged
+          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
+          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
+          #   (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param routine [String, Numeric, Array<String, Numeric>] (the argument [routine...]; routine)
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def validate(
+            all: nil,
+            strict: nil,
+            staged: nil,
+            at: nil,
+            repo: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            routine: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "staged" => staged,
+              "at" => at,
+              "repo" => repo,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "routine" => routine
+            }
+            _call("agm.routine.validate", params, &)
           end
         end
 

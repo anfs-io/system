@@ -25,7 +25,8 @@ Each tool is a class (`Anfs::SDK::Tools::Dsm`), each command group a class in it
 command's help. A method raises the error its response carries, by code: `Refused` (a write under
 the read grant), `NeedsTerminal` (77: `command` is what a person runs), `CallFailed` (exit N,
 with `exit_code` and `command`), `Stale` (75: what it was to change is no longer the version
-read, `--if`), `MethodNotFound`, `InvalidParams`, `Unauthorized`, ...; a
+read, `--if`), `NotFound` (66: what was asked for is not there), `NoStore` (68: the store it is
+looked for in is not there), `MethodNotFound`, `InvalidParams`, `Unauthorized`, ...; a
 `ConnectionError` (and `Timeout`) when the API is not reached or does not respond. A field error
 (a value the command refused, by its field: core's `cli_field_err`) has `field` and
 `field_code` (`invalid`, `required`, `taken`, ...), its message the tool's own.

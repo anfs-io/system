@@ -1,12 +1,12 @@
 # frozen_string_literal: true
 
-# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0-dev.3) by
+# Generated from schema/anfs.openrpc.json (anfs: the toolkit API, 0.52.0) by
 # generator/ (bin/generate): do not edit; regenerate.
 
 module Anfs
   module SDK
     module Tools
-      # tailscale: this machine joined to a tailnet, from config
+      # tailscale: this host's client, joined to a tailnet and served, from config
       #
       # The tool tsm (anfs/tsm). tsm: 0 methods, the groups node, serve, config, git, installation.
       class Tsm < ::Anfs::SDK::Tool
@@ -53,8 +53,8 @@ module Anfs
 
           # The result of tsm.node.show: the object with the fields cache (String, nil), config (String, nil),
           # daemon (String, nil), key_handoff (String, nil), key_handoff_forced (Boolean, nil), operator
-          # (String, nil), prereq_ack (String, nil), secrets (String, nil), secrets_config (String, nil),
-          # tailscale (String, nil), version (String, nil).
+          # (String, nil), secrets (String, nil), secrets_config (String, nil), tailscale (String, nil), version
+          # (String, nil).
           ShowResult = ::Anfs::SDK::Result.define(
             cache: nil,
             config: nil,
@@ -62,21 +62,20 @@ module Anfs
             key_handoff: nil,
             key_handoff_forced: nil,
             operator: nil,
-            prereq_ack: nil,
             secrets: nil,
             secrets_config: nil,
             tailscale: nil,
             version: nil
           )
 
-          # Join this machine to the tailnet using ~/.config/tailscale/config.yml
+          # Join this host to the tailnet using ~/.config/tailscale/config.yml
           #
           # Method tsm.node.join (tsm join). Grant: terminal (it needs a person at a terminal: raises
           # NeedsTerminal). Package: anfs/tsm.
           # Experimental: it may change or go in any release.
           #
           # @param dry_run [Boolean] Print what would run; touch nothing
-          # @param yes [Boolean] Do not ask, the prerequisite acknowledgement included
+          # @param yes [Boolean] Do not ask
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -200,7 +199,7 @@ module Anfs
             url: nil
           )
 
-          # Each URL this machine serves on the tailnet and the target it reaches
+          # Each URL this host serves on the tailnet and the target it reaches
           #
           # Method tsm.serve.list (tsm serve list; aliases: ls). Grant: read. Package: anfs/tsm.
           # Experimental: it may change or go in any release.
@@ -265,7 +264,12 @@ module Anfs
             _call("tsm.serve.list", params, &)
           end
 
-          # Serve what ~/.config/tailscale/serve.yml declares (tailnet only; adds and changes, never removes)
+          # Serve what ~/.config/tailscale/serve.yml declares (tailnet only)
+          #
+          # Sets what is declared and not served, or served another way; removes a
+          # serve tsm set that the file no longer declares (its record, in tsm's
+          # state); keeps any other serve as it is. An empty file removes every serve
+          # tsm set; no file changes nothing.
           #
           # Method tsm.serve.apply (tsm serve apply). Grant: terminal (it needs a person at a terminal: raises
           # NeedsTerminal). Package: anfs/tsm.
@@ -291,9 +295,12 @@ module Anfs
 
         # tsm config: 5 methods
         class Config < ::Anfs::SDK::Tool
-          # The result of tsm.config.list: a row with the fields file (String, nil), from (String, nil), name
-          # (String, nil), tool (String, nil), value (String, nil).
+          # The result of tsm.config.list: a row with the fields class_ (String, nil; on the wire: class),
+          # default (String, nil), file (String, nil), from (String, nil), name (String, nil), tool (String,
+          # nil), value (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
+            class_: nil,
+            default: nil,
             file: nil,
             from: nil,
             name: nil,
@@ -331,6 +338,8 @@ module Anfs
           # @param from [String, Array<String>] Only the rows whose from matches: globs (--from=GLOBS)
           # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
           # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param class [String, Array<String>] Only the rows whose class matches: globs (--class=GLOBS)
+          # @param default [String, Array<String>] Only the rows whose default matches: globs (--default=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -352,6 +361,8 @@ module Anfs
             from: nil,
             tool: nil,
             file: nil,
+            class: nil,
+            default: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -368,6 +379,8 @@ module Anfs
               "from" => from,
               "tool" => tool,
               "file" => file,
+              "class" => binding.local_variable_get(:class),
+              "default" => default,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -384,7 +397,7 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param setting [String, Numeric] (required; the argument setting)
+          # @param setting [String, Numeric] (required; the argument setting; setting)
           # @return [String] as the JSON has it (no result declared)
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -407,7 +420,8 @@ module Anfs
           #
           # @param dry_run [Boolean] Say what would be set, and where; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...)
+          # @param assignment [String, Numeric, Array<String, Numeric>] (required; the argument assignment...;
+          #   assignment)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -432,7 +446,8 @@ module Anfs
           #
           # @param dry_run [Boolean] Say what would be taken out; change nothing
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...)
+          # @param setting [String, Numeric, Array<String, Numeric>] (required; the argument setting...;
+          #   setting)
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
@@ -680,13 +695,13 @@ module Anfs
           #
           # @param repo [String, Numeric] The repository (default: the current directory) (dir)
           # @param yes [Boolean] Do not ask (-y): every command takes it
-          # @param hook [String, Numeric] (required; the argument hook)
+          # @param git_hook [String, Numeric] (required; the argument git-hook; git-hook)
           # @param arg [String, Numeric, Array<String, Numeric>] (the argument [arg...])
           # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
           # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
           #   is then {"exit" => 0}
           def check(
-            hook:,
+            git_hook:,
             repo: nil,
             yes: nil,
             arg: nil,
@@ -695,7 +710,7 @@ module Anfs
             params = {
               "repo" => repo,
               "yes" => yes,
-              "hook" => hook,
+              "git_hook" => git_hook,
               "arg" => arg
             }
             _call("tsm.git.check", params, &)

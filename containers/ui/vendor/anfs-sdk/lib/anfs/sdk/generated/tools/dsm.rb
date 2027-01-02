@@ -10,7 +10,7 @@ module Anfs
       # register
       #
       # The tool dsm (anfs/dsm). dsm: 5 methods, the groups doc, attachment, decision, record, view,
-      # question, notice, store, section, config, git.
+      # question, notice, store, schema, fact, context, section, config, git.
       class Dsm < ::Anfs::SDK::Tool
         # The dsm doc commands
         def doc
@@ -50,6 +50,21 @@ module Anfs
         # The dsm store commands
         def store
           @store ||= Store.new(@client)
+        end
+
+        # The dsm schema commands
+        def schema
+          @schema ||= Schema.new(@client)
+        end
+
+        # The dsm fact commands
+        def fact
+          @fact ||= Fact.new(@client)
+        end
+
+        # The dsm context commands
+        def context
+          @context ||= Context.new(@client)
         end
 
         # The dsm section commands
@@ -213,7 +228,7 @@ module Anfs
           _call("dsm.search", params, &)
         end
 
-        # What waits on the person in many stores, in one call: STORE QUESTIONS NOTICES
+        # What waits on the person in many stores: STORE QUESTIONS NOTICES
         #
         # For each store given (--store, once per store): the open questions and the
         # notices its space owes a response or an action (dsm notice list's owed),
@@ -321,19 +336,32 @@ module Anfs
         # on:** (the one name map's 3.1 rows, format/names3.tsv; nothing else
         # changes), and format: "3.1". --to 3.2, on a 3.1 store: each document
         # written before Quire 3 (type: <kind>) made Quire's document (type: document,
-        # kind: <kind>; its units are wim migrate's), and format: "3.2". Again:
-        # nothing to do. -n says what it would do.
+        # kind: <kind>; its units are wim migrate's), and format: "3.2". --to 4, on
+        # a 3.2 store (FORMAT.md 1): store.yml at its root (its id and settings, from
+        # .anfs/), every record, item or document, records/<id>-<slug>.md with its
+        # attachments and questions beside it (a record with no id given one, a unit's
+        # and a document's name its old one, each decision an id), created_at where a
+        # record has none (its first commit's), every reference and link rewritten; one
+        # commit of the whole store (it must be clean), its trailers --item's and
+        # --trailer's; a step that fails puts the store back as it was. --to 5, on a 4
+        # store: store.yml's schemas: from the kinds its records hold (each kind's
+        # schema in the catalog; anfs/unit when it holds units), a quire.yml's item: and document:
+        # moved under schemas: anfs/item and anfs/document and the file removed, and
+        # format: "5"; one commit (the store clean). Again: nothing to do. -n says
+        # what it would do.
         #
         # Method dsm.migrate (dsm migrate). Grant: write. Package: anfs/dsm.
         # Experimental: it may change or go in any release.
         #
-        # @param to [String, Numeric] 3.1 (blocked by) or 3.2 (a document is Quire's) (version)
+        # @param to [String, Numeric] 3.1 (blocked by), 3.2 (a document is Quire's), 4 (store.yml and
+        #   records/) or 5 (store.yml's schemas:) (version)
         # @param dry_run [Boolean] Say what it would do; change nothing
         # @param commit [Boolean] Commit it, one commit of only the paths it changed
         # @param trailer [String, Numeric, Array<String, Numeric>] A trailer for the commit's message (give it
         #   once per trailer) (text; repeatable)
-        # @param item [String, Numeric, Array<String, Numeric>] With --commit: the item the migration is done
-        #   for, as the commit's Dsm-Item: trailer (give it once per item) (id; repeatable)
+        # @param item [String, Numeric, Array<String, Numeric>] With --commit (--to 4 and 5: always one
+        #   commit): the item the migration is done for, as the commit's Dsm-Item: trailer (give it once per
+        #   item) (id; repeatable)
         # @param yes [Boolean] Do not ask (-y): every command takes it
         # @param dir [String, Numeric] (the argument [dir]; dir)
         # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
@@ -507,8 +535,8 @@ module Anfs
 
           # The source's documents: DOCUMENT KIND DATE STATUS UNIT TITLE
           #
-          # Every document of the source (FORMAT.md 2.9): a .md file of Quire's document
-          # type (type: document; quire show document), its kind in its front matter or
+          # Every document of the source (FORMAT.md 2.9): a .md file of the document
+          # type (type: document; dsm schema show anfs/document), its kind in its front matter or
           # by its place (an item's .research.md, adr/, standards/, notes/). Logs and
           # transcripts (kept as written: raw) only when --kind names them, or with
           # --all. Filter by any key, a comma list each: --kind review --unit records
@@ -900,7 +928,7 @@ module Anfs
 
           # The ADRs, newest first: DECISION DATE STATUS UNIT TITLE
           #
-          # The source's ADRs (adr/, or .anfs/store.yml's docs.adr; FORMAT.md 3); the
+          # The source's ADRs (adr/, or store.yml's docs.adr; FORMAT.md 3); the
           # units' decisions (### D<n>.) are wim decision list's. --json adds ref (its
           # path), kind (adr), path, line, by, supersedes, superseded_by and justifies
           # (the standards it justifies).
@@ -1405,7 +1433,7 @@ module Anfs
             _call("dsm.record.create", params, &)
           end
 
-          # Change a record: its front matter keys, its body, or its text whole
+          # Change a record: its front matter, its body, or its text whole
           #
           # KEY=VALUE sets a front matter key (VALUE as YAML: done, "a: b", [a, b],
           # JSON; written in dsm's form: flow lists and maps, a reference's map
@@ -2617,7 +2645,7 @@ module Anfs
           end
         end
 
-        # dsm store: 4 methods
+        # dsm store: 5 methods
         class Store < ::Anfs::SDK::Tool
           # The result of dsm.store.list: a row with the fields above (Array<String>), deprecated
           # (Array<String>), file (String, nil), format (String, nil), id (String, nil), ids (Array<String>),
@@ -2708,14 +2736,14 @@ module Anfs
           #
           # Found through wsm (wsm ls, wsm repo list): the repository each space's
           # space.yml names in dsm.stores (docs:, register:) is a store, named by its
-          # prefix (its .anfs/store.yml). KIND is docs, or register (a register that is
-          # no space's docs: .anfs/id, .anfs/store.yml and notices/). REPOS are the
+          # prefix (its store.yml). KIND is docs, or register (a register that is
+          # no space's docs: store.yml and notices/). REPOS are the
           # repos whose commits count for its items: its space's tree (each repository
           # by the nearest store up the tree), its source: entries among them. --json's up is
           # the store above it (its parent space's docs), above every one up to the top;
           # spaces each installed space that reads it as its docs (its own, or the nearest
           # up the tree): its dir and its register; deprecated the old keys it is read from (unmigrated: no
-          # .anfs/store.yml yet,
+          # store.yml yet,
           # dsm migrate). A store whose settings cannot be read is a warning naming it,
           # and is left out; so is an id that names no repo (dsm validate). --json's
           # rules are the store's rules, declared (the id and name grammars, each record
@@ -2815,6 +2843,69 @@ module Anfs
             _call("dsm.store.list", params, &)
           end
 
+          # Make a space's document store: its repository, store.yml, records/
+          #
+          # Make SPACE's document store (FORMAT.md 1): its repository REPO (default
+          # store) declared and cloned by wsm repo create, its remote the space's
+          # source's host and owner, named store-<its id> (--url another; nothing is
+          # sent to it: you make it, then push); in it store.yml (its id, format 5,
+          # its prefix: --prefix, else the space's name when it is one; its schemas:
+          # anfs/unit and --schemas', each found first), index.md
+          # (OKF's bundle, with its license), GLOSSARY.md and records/, one commit;
+          # then the space's dsm block names it (wsm section set ... --commit). A
+          # repository the space has already, no store yet, is made one in place. A
+          # space with a store already is refused
+          #
+          # Method dsm.store.create (dsm store create; aliases: new). Grant: write. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param url [String, Numeric] The store's remote (default: the space's source's host and owner,
+          #   store-<id>) (URL)
+          # @param prefix [String, Numeric] Its store prefix (default: the space's name, when it is one)
+          #   (prefix)
+          # @param license [String, Numeric] index.md's license (default proprietary) (license)
+          # @param schemas [String, Numeric, Array<String, Numeric>] Its schemas beside anfs/unit (dsm schema
+          #   list) (address,; repeatable)
+          # @param item [String, Numeric, Array<String, Numeric>] The item it is made for, as the commit's
+          #   Dsm-Item: trailer (give it once per item) (id; repeatable)
+          # @param trailer [String, Numeric, Array<String, Numeric>] A trailer for the commit's message (give it
+          #   once per trailer) (text; repeatable)
+          # @param dry_run [Boolean] Say what it would do; change nothing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param space [String, Numeric] The space (wsm ls's SPACE or id) (required; the argument space)
+          # @param repo [String, Numeric] The store's directory in the space (default store) (the argument
+          #   [repo])
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def create(
+            space:,
+            url: nil,
+            prefix: nil,
+            license: nil,
+            schemas: nil,
+            item: nil,
+            trailer: nil,
+            dry_run: nil,
+            yes: nil,
+            repo: nil,
+            &
+          )
+            params = {
+              "url" => url,
+              "prefix" => prefix,
+              "license" => license,
+              "schemas" => schemas && Array(schemas),
+              "item" => item && Array(item),
+              "trailer" => trailer && Array(trailer),
+              "dry_run" => dry_run,
+              "yes" => yes,
+              "space" => space,
+              "repo" => repo
+            }
+            _call("dsm.store.create", params, &)
+          end
+
           # One document store: its space, id, settings and repos
           #
           # Above: the stores above it, nearest first (its parent spaces' docs), which a
@@ -2911,6 +3002,754 @@ module Anfs
               "store" => store
             }
             _call("dsm.store.cd", params, &)
+          end
+        end
+
+        # dsm schema: 7 methods
+        class Schema < ::Anfs::SDK::Tool
+          # The result of dsm.schema.list: a row with the fields declared (Hash, nil), dir (String, nil), hash_
+          # (String, nil; on the wire: hash), how (String, nil), kinds (Array<String>), schema (String, nil),
+          # source (String, nil), status (String, nil), version (String, nil).
+          ListResult = ::Anfs::SDK::Result.define(
+            declared: nil,
+            dir: nil,
+            hash_: nil,
+            how: nil,
+            kinds: :array,
+            schema: nil,
+            source: nil,
+            status: nil,
+            version: nil
+          )
+
+          # The result of dsm.schema.show: the object with the fields address (String, nil), capabilities
+          # (Hash), categories (Array<String>), default_kind (String, nil), default_state (String, nil), depends
+          # (Array<String>), description (String, nil), fields (Array<String>), kind (String, nil), kinds
+          # (Array<String>), lifecycles (Hash), moves (Hash), required (Array<String>), schema (Hash), schemas
+          # (Array<String>), source (String, nil), states (Array<Hash>), store (Hash), tags (Array<Hash>), type
+          # (String, nil), ui (Hash), validates (Hash), version (String, nil).
+          #
+          # ShowResult::StatesItem: category (String, nil), name (String, nil).
+          #
+          # ShowResult::TagsItem: means (String, nil), on (String, nil), tag (String, nil).
+          ShowResult = ::Anfs::SDK::Result.define(
+            address: nil,
+            capabilities: nil,
+            categories: :array,
+            default_kind: nil,
+            default_state: nil,
+            depends: :array,
+            description: nil,
+            fields: :array,
+            kind: nil,
+            kinds: :array,
+            lifecycles: nil,
+            moves: nil,
+            required: :array,
+            schema: nil,
+            schemas: :array,
+            source: nil,
+            states: ::Anfs::SDK::Result.many(
+              category: nil,
+              name: nil
+            ),
+            store: nil,
+            tags: ::Anfs::SDK::Result.many(
+              means: nil,
+              on: nil,
+              tag: nil
+            ),
+            type: nil,
+            ui: nil,
+            validates: nil,
+            version: nil
+          )
+
+          # The result of dsm.schema.resolve: a row with the fields dir (String, nil), schema (String, nil),
+          # source (String, nil).
+          ResolveResult = ::Anfs::SDK::Result.define(
+            dir: nil,
+            schema: nil,
+            source: nil
+          )
+
+          # The result of dsm.schema.validate: a row with the fields detail (String, nil), field (String, nil),
+          # file (String, nil), fix (String, nil), line (Numeric, nil), rule (String, nil), status (String,
+          # nil), thing (String, nil), tool (String, nil).
+          ValidateResult = ::Anfs::SDK::Result.define(
+            detail: nil,
+            field: nil,
+            file: nil,
+            fix: nil,
+            line: nil,
+            rule: nil,
+            status: nil,
+            thing: nil,
+            tool: nil
+          )
+
+          # The catalog's schemas: SCHEMA VERSION KINDS
+          #
+          # Each schemas/<name>/ of the sources (anfs source ls) with a schema.yml and
+          # a schema.json, addressed <org>/<name>. --store: the store's set instead,
+          # what it reads: the core (anfs/record, anfs/item, anfs/document), those its
+          # store.yml's schemas: names and what they depend on, each with STATUS ok, or
+          # missing (no source here has it) and HOW (core, listed, depends; unnamed: a
+          # store.yml with no schemas: reads the core and anfs/unit, report, release,
+          # context and adr). --json: each schema's content hash too (its two files'),
+          # and with --store what the store declares over it (its store.yml's entry):
+          # what a client keeps a schema's model and a store's values by.
+          #
+          # Method dsm.schema.list (dsm schema list; aliases: ls). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param store [String, Numeric] The store's set: its id, wsm repository id or label (store)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param schema [String, Array<String>] Only the rows whose schema matches: globs (--schema=GLOBS)
+          # @param version [String, Array<String>] Only the rows whose version matches: globs (--version=GLOBS)
+          # @param kinds [String, Array<String>] Only the rows whose kinds matches: globs (--kinds=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param how [String, Array<String>] Only the rows whose how matches: globs (--how=GLOBS)
+          # @param source [String, Array<String>] Only the rows whose source matches: globs (--source=GLOBS)
+          # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
+          # @param hash [String, Array<String>] Only the rows whose hash matches: globs (--hash=GLOBS)
+          # @param declared [String, Array<String>] Only the rows whose declared matches: globs
+          #   (--declared=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param pattern [String, Numeric, Array<String, Numeric>] Shell globs against the first column (the
+          #   argument [pattern...])
+          # @return [Array<ListResult>, Anfs::SDK::Page] a row each: the fields are ListResult's; given limit,
+          # after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            store: nil,
+            yes: nil,
+            schema: nil,
+            version: nil,
+            kinds: nil,
+            status: nil,
+            how: nil,
+            source: nil,
+            dir: nil,
+            hash: nil,
+            declared: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            pattern: nil,
+            &
+          )
+            params = {
+              "store" => store,
+              "yes" => yes,
+              "schema" => schema,
+              "version" => version,
+              "kinds" => kinds,
+              "status" => status,
+              "how" => how,
+              "source" => source,
+              "dir" => dir,
+              "hash" => hash,
+              "declared" => declared,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "pattern" => pattern
+            }
+            _call("dsm.schema.list", params, &)
+          end
+
+          # One schema: its head, kinds, states, capabilities and fields
+          #
+          # Its fields merged down what it builds on (depends:), kept to its kinds (or
+          # --kind's): a kind's own fields, the record's and its type's. --store: as the
+          # store applies it (what its store.yml's schemas: adds: states, moves,
+          # validates). ui: its display hints (the ui's generic pages: label, icon, title,
+          # columns, facets, sort). --json: the whole.
+          #
+          # Method dsm.schema.show (dsm schema show). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param kind [String, Numeric] One kind of it (kind)
+          # @param store [String, Numeric] As this store applies it (store)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param address [String, Numeric] The schema (<org>/<name>: dsm schema list) (required; the argument
+          #   address; address)
+          # @return [ShowResult] a frozen Data: the fields are ShowResult's
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            address:,
+            kind: nil,
+            store: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "kind" => kind,
+              "store" => store,
+              "yes" => yes,
+              "address" => address
+            }
+            _call("dsm.schema.show", params, &)
+          end
+
+          # The schemas an address needs, in dependency order: SCHEMA DIR
+          #
+          # Each one's depends: through the sources' catalog (anfs_resolve, the packages'
+          # rule): a cycle refused; one no source here has: its name and the sources
+          # searched.
+          #
+          # Method dsm.schema.resolve (dsm schema resolve). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param schema [String, Array<String>] Only the rows whose schema matches: globs (--schema=GLOBS)
+          # @param dir [String, Array<String>] Only the rows whose dir matches: globs (--dir=GLOBS)
+          # @param source [String, Array<String>] Only the rows whose source matches: globs (--source=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param address [String, Numeric, Array<String, Numeric>] The schemas (<org>/<name>) (required; the
+          #   argument address...; address)
+          # @return [Array<ResolveResult>, Anfs::SDK::Page] a row each: the fields are ResolveResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def resolve(
+            address:,
+            yes: nil,
+            schema: nil,
+            dir: nil,
+            source: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            &
+          )
+            params = {
+              "yes" => yes,
+              "schema" => schema,
+              "dir" => dir,
+              "source" => source,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "address" => address
+            }
+            _call("dsm.schema.resolve", params, &)
+          end
+
+          # Make a schema in a source: schemas/<name>/schema.yml and schema.json
+          #
+          # Built on --on (default anfs/document): its depends: and schema.json's allOf
+          # $ref name it, the head to fill in (dsm schema validate). Nothing is added to
+          # a store: dsm schema add does, once it is written.
+          #
+          # Method dsm.schema.create (dsm schema create; aliases: new). Grant: write. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param source [String, Numeric] The source to write it in (anfs source ls) (org/label)
+          # @param on [String, Numeric] The schema it builds on (default anfs/document) (address)
+          # @param dry_run [Boolean] Say what it would do; write nothing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param name [String, Numeric] Its name (a-z, 0-9, ., _ and -) (required; the argument name)
+          # @return [String] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def create(
+            name:,
+            source: nil,
+            on: nil,
+            dry_run: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "source" => source,
+              "on" => on,
+              "dry_run" => dry_run,
+              "yes" => yes,
+              "name" => name
+            }
+            _call("dsm.schema.create", params, &)
+          end
+
+          # Add schemas to a store: its store.yml's schemas:, one commit
+          #
+          # Each resolved first (refused when a source here lacks it, or one it needs);
+          # one the store has, or the core: said, nothing done. The store.yml alone is
+          # committed (--item: a Dsm-Item: trailer each). A store of format 4 (no
+          # schemas: yet) is refused: dsm migrate --to 5 writes them.
+          #
+          # Method dsm.schema.add (dsm schema add). Grant: write. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param item [String, Numeric, Array<String, Numeric>] An item the commit is for (give it once per
+          #   item) (id; repeatable)
+          # @param trailer [String, Numeric, Array<String, Numeric>] A trailer for the commit's message (give it
+          #   once per trailer) (text; repeatable)
+          # @param dry_run [Boolean] Say what it would do; change nothing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param store [String, Numeric] The store (its id, wsm repository id or label), or a space (required;
+          #   the argument store; store)
+          # @param address [String, Numeric, Array<String, Numeric>] The schemas (<org>/<name>) (required; the
+          #   argument address...; address)
+          # @return [String] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def add(
+            store:,
+            address:,
+            item: nil,
+            trailer: nil,
+            dry_run: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "item" => item && Array(item),
+              "trailer" => trailer && Array(trailer),
+              "dry_run" => dry_run,
+              "yes" => yes,
+              "store" => store,
+              "address" => address
+            }
+            _call("dsm.schema.add", params, &)
+          end
+
+          # Take a schema out of a store: its store.yml's schemas:, one commit
+          #
+          # Refused while a record of a kind that leaves with it remains (the first ten
+          # named, the count); the core is never removed.
+          #
+          # Method dsm.schema.remove (dsm schema remove; aliases: rm). Grant: write. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param item [String, Numeric, Array<String, Numeric>] An item the commit is for (give it once per
+          #   item) (id; repeatable)
+          # @param trailer [String, Numeric, Array<String, Numeric>] A trailer for the commit's message (give it
+          #   once per trailer) (text; repeatable)
+          # @param dry_run [Boolean] Say what it would do; change nothing
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param store [String, Numeric] The store (its id, wsm repository id or label), or a space (required;
+          #   the argument store; store)
+          # @param address [String, Numeric] The schema (<org>/<name>) (required; the argument address; address)
+          # @return [String] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def remove(
+            store:,
+            address:,
+            item: nil,
+            trailer: nil,
+            dry_run: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "item" => item && Array(item),
+              "trailer" => trailer && Array(trailer),
+              "dry_run" => dry_run,
+              "yes" => yes,
+              "store" => store,
+              "address" => address
+            }
+            _call("dsm.schema.remove", params, &)
+          end
+
+          # Schemas against their rules: those named, or every one of the catalog
+          #
+          # Each one named (<org>/<name>, or its directory), or every one: the head
+          # (name its directory's, a semantic version, a description, depends: as
+          # addresses), its behaviours' keys, capabilities the engine has, schema.json
+          # JSON core's schema library reads, its $id its address, allOf $ref and
+          # depends: naming the same, every schema it needs found and no cycle, its
+          # store: declarations equal the kinds register's (until the fold), and a
+          # warning for each JSON Schema key dsm's readers do not read.
+          #
+          # Method dsm.schema.validate (dsm schema validate). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param all [Boolean] Every row, the ok ones too
+          # @param strict [Boolean] A warning fails too (exit 1)
+          # @param staged [Boolean] Those the index changes, as staged
+          # @param at [String, Numeric] As commit rev holds them (a tag, a branch, a sha) (rev)
+          # @param repo [String, Numeric] --staged's and --at's repository (default: the current directory)
+          #   (dir)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @param thing [String, Array<String>] Only the rows whose thing matches: globs (--thing=GLOBS)
+          # @param rule [String, Array<String>] Only the rows whose rule matches: globs (--rule=GLOBS)
+          # @param status [String, Array<String>] Only the rows whose status matches: globs (--status=GLOBS)
+          # @param detail [String, Array<String>] Only the rows whose detail matches: globs (--detail=GLOBS)
+          # @param file [String, Array<String>] Only the rows whose file matches: globs (--file=GLOBS)
+          # @param line [String, Array<String>] Only the rows whose line matches: globs (--line=GLOBS)
+          # @param field [String, Array<String>] Only the rows whose field matches: globs (--field=GLOBS)
+          # @param fix [String, Array<String>] Only the rows whose fix matches: globs (--fix=GLOBS)
+          # @param tool [String, Array<String>] Only the rows whose tool matches: globs (--tool=GLOBS)
+          # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
+          # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
+          # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
+          #   result is then {rows, total, offset, next_cursor}
+          # @param after [String, Array<String>] The rows after a page's last: its next_cursor (--after=CURSOR)
+          # @param offset [String, Array<String>] The rows after the first N, a page by its number (--offset=N;
+          #   not with after)
+          # @param schema [String, Numeric, Array<String, Numeric>] (the argument [schema...]; schema)
+          # @return [Array<ValidateResult>, Anfs::SDK::Page] a row each: the fields are ValidateResult's; given
+          # limit, after or offset, a Page of them (rows, total, offset, next_cursor; each_page)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def validate(
+            all: nil,
+            strict: nil,
+            staged: nil,
+            at: nil,
+            repo: nil,
+            yes: nil,
+            thing: nil,
+            rule: nil,
+            status: nil,
+            detail: nil,
+            file: nil,
+            line: nil,
+            field: nil,
+            fix: nil,
+            tool: nil,
+            sort: nil,
+            columns: nil,
+            limit: nil,
+            after: nil,
+            offset: nil,
+            schema: nil,
+            &
+          )
+            params = {
+              "all" => all,
+              "strict" => strict,
+              "staged" => staged,
+              "at" => at,
+              "repo" => repo,
+              "yes" => yes,
+              "thing" => thing,
+              "rule" => rule,
+              "status" => status,
+              "detail" => detail,
+              "file" => file,
+              "line" => line,
+              "field" => field,
+              "fix" => fix,
+              "tool" => tool,
+              "sort" => sort,
+              "columns" => columns,
+              "limit" => limit,
+              "after" => after,
+              "offset" => offset,
+              "schema" => schema
+            }
+            _call("dsm.schema.validate", params, &)
+          end
+        end
+
+        # dsm fact: 2 methods
+        class Fact < ::Anfs::SDK::Tool
+          # The facts of an entry's window: claims, evidence, the reconcile, the draft
+          #
+          # What a report of the window states, with no AI: what the store claims (items
+          # done, dropped, added, decisions, what waits on the owner), what the repos show
+          # (commits by their Dsm-Item: trailer, versions, branches not merged, events),
+          # the reconcile of the two (findings, each with its fix, and the counted
+          # scores), and the report's draft: report (its front matter, the fields
+          # anfs/report declares), heading and appendix. The window starts where the
+          # entry's last report ended (--since-first with none) and ends now; with no
+          # --entry, --since (default 7d) to now: what a space did (the context keeper
+          # reads it). nothing: true when nothing was done. --json: what a report skill
+          # reads (skills/weekly-summary).
+          #
+          # Method dsm.fact.list (dsm fact list; aliases: ls). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param entry [String, Numeric] The reports it continues (where the last ended) (name)
+          # @param definition [String, Numeric] The report's definition (a skill) (address)
+          # @param reads [String, Numeric] space, subspaces, or both (default space) (what)
+          # @param since [String, Numeric] The start (default: the last end, else 7d) (when)
+          # @param until [String, Numeric] The end (default now) (when)
+          # @param since_first [String, Numeric] The start with no report yet (default 7d) (when)
+          # @param release [String, Numeric] A release's window: '<name> <version>' (text)
+          # @param repos [String, Numeric] Only these repos: names or paths (names)
+          # @param subspaces [String, Numeric] Only these spaces below (names)
+          # @param subspace_report [String, Numeric] Only their reports of this definition (addr)
+          # @param severity [String, Numeric] Weights: <check>=blocking|minor,... (list)
+          # @param store [String, Numeric] The store: its id or label (store)
+          # @param title [String, Numeric] The report's title (default: the entry) (text)
+          # @param appendix [String, Numeric] findings, counts or none (default findings) (what)
+          # @param space [String, Numeric] The document store of this space (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [String, Hash] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def list(
+            entry: nil,
+            definition: nil,
+            reads: nil,
+            since: nil,
+            until: nil,
+            since_first: nil,
+            release: nil,
+            repos: nil,
+            subspaces: nil,
+            subspace_report: nil,
+            severity: nil,
+            store: nil,
+            title: nil,
+            appendix: nil,
+            space: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "entry" => entry,
+              "definition" => definition,
+              "reads" => reads,
+              "since" => since,
+              "until" => binding.local_variable_get(:until),
+              "since_first" => since_first,
+              "release" => release,
+              "repos" => repos,
+              "subspaces" => subspaces,
+              "subspace_report" => subspace_report,
+              "severity" => severity,
+              "store" => store,
+              "title" => title,
+              "appendix" => appendix,
+              "space" => space,
+              "yes" => yes
+            }
+            _call("dsm.fact.list", params, &)
+          end
+
+          # The reconcile of an entry's window: findings and counted scores
+          #
+          # The claims of the window's records against the evidence of its repos, each
+          # difference a finding with one fix (claim, untrailered, unknown-item,
+          # undocumented, silent), weighted blocking or minor. Exit 1 when a finding
+          # --fail-on counts (blocking, the default; all; none). vrm's gate reads it.
+          #
+          # Method dsm.fact.reconcile (dsm fact reconcile). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param entry [String, Numeric] The reports it continues (where the last ended) (name)
+          # @param definition [String, Numeric] The report's definition (a skill) (address)
+          # @param reads [String, Numeric] space, subspaces, or both (default space) (what)
+          # @param since [String, Numeric] The start (default: the last end, else 7d) (when)
+          # @param until [String, Numeric] The end (default now) (when)
+          # @param since_first [String, Numeric] The start with no report yet (default 7d) (when)
+          # @param release [String, Numeric] A release's window: '<name> <version>' (text)
+          # @param repos [String, Numeric] Only these repos: names or paths (names)
+          # @param subspaces [String, Numeric] Only these spaces below (names)
+          # @param subspace_report [String, Numeric] Only their reports of this definition (addr)
+          # @param severity [String, Numeric] Weights: <check>=blocking|minor,... (list)
+          # @param store [String, Numeric] The store: its id or label (store)
+          # @param fail_on [String, Numeric] blocking (default), all or none (what)
+          # @param space [String, Numeric] The document store of this space (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [String, Hash] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def reconcile(
+            entry: nil,
+            definition: nil,
+            reads: nil,
+            since: nil,
+            until: nil,
+            since_first: nil,
+            release: nil,
+            repos: nil,
+            subspaces: nil,
+            subspace_report: nil,
+            severity: nil,
+            store: nil,
+            fail_on: nil,
+            space: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "entry" => entry,
+              "definition" => definition,
+              "reads" => reads,
+              "since" => since,
+              "until" => binding.local_variable_get(:until),
+              "since_first" => since_first,
+              "release" => release,
+              "repos" => repos,
+              "subspaces" => subspaces,
+              "subspace_report" => subspace_report,
+              "severity" => severity,
+              "store" => store,
+              "fail_on" => fail_on,
+              "space" => space,
+              "yes" => yes
+            }
+            _call("dsm.fact.reconcile", params, &)
+          end
+        end
+
+        # dsm context: 4 methods
+        class Context < ::Anfs::SDK::Tool
+          # Gather a space's facts into a context record, when they changed
+          #
+          # The window's facts with no AI, --since (default 14d) to now: what the space
+          # did (dsm fact list's commits, items done and added, decisions, events), the
+          # items open and what waits on the person, the latest report of each entry,
+          # what its repos are made of (their files at HEAD, the detectors). A record of
+          # kind context (anfs/context) is written and committed in the store only when
+          # their digest differs from the latest record's. --json: space, record, path,
+          # changed, digest, window (the routine's skill step reads it). Each run is an
+          # event: context.gathered.
+          #
+          # Method dsm.context.gather (dsm context gather). Grant: write. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param since [String, Numeric] The window's length before now (default 14d) (when)
+          # @param repos [String, Numeric] Only these repos: names or paths, comma-separated (names)
+          # @param events [String, Numeric] Only these event types counted, comma-separated (types)
+          # @param dry_run [Boolean] Gather and say what would be written; write nothing
+          # @param space [String, Numeric] The space (default: the current directory's) (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Hash, Array<Hash>] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def gather(
+            since: nil,
+            repos: nil,
+            events: nil,
+            dry_run: nil,
+            space: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "since" => since,
+              "repos" => repos,
+              "events" => events,
+              "dry_run" => dry_run,
+              "space" => space,
+              "yes" => yes
+            }
+            _call("dsm.context.gather", params, &)
+          end
+
+          # A space's latest context record: its facts, window and summary
+          #
+          # --json: space, store, record, path, digest, window, definition (the settings
+          # it was gathered with), summary ({by, at, text}), facts (store, activity,
+          # events, composition, reports) and context (CONTEXT.md's path): what the
+          # context keeper reads before it writes the summary.
+          #
+          # Method dsm.context.show (dsm context show). Grant: read. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param space [String, Numeric] The space (default: the current directory's) (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Hash] as the JSON has it (no result declared)
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def show(
+            space: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "space" => space,
+              "yes" => yes
+            }
+            _call("dsm.context.show", params, &)
+          end
+
+          # Write the summary at the top of a space's latest context record
+          #
+          # From a file, or - for stdin: at most 4000 characters, its writer the actor
+          # (agent:<session>, else human:<user>). The record is rewritten and committed
+          # in the store; dsm context render then writes CONTEXT.md from it.
+          #
+          # Method dsm.context.update (dsm context update; aliases: set). Grant: write. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param summary [String, Numeric] The summary's text: a file, or - for stdin (file)
+          # @param space [String, Numeric] The space (default: the current directory's) (id)
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def update(
+            summary: nil,
+            space: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "summary" => summary,
+              "space" => space,
+              "yes" => yes
+            }
+            _call("dsm.context.update", params, &)
+          end
+
+          # Write CONTEXT.md from a space's latest context record
+          #
+          # Beside the space's space.yml, in its source (AGENTS.md points to it), cut to
+          # --max-lines, written only when it differs; --commit commits it there. Each
+          # write is an event: context.rendered.
+          #
+          # Method dsm.context.render (dsm context render). Grant: write. Package: anfs/dsm.
+          # Experimental: it may change or go in any release.
+          #
+          # @param max_lines [String, Numeric] Its length at most, 10 to 400 (default 60) (n)
+          # @param dry_run [Boolean] Print it; write nothing
+          # @param space [String, Numeric] The space (default: the current directory's) (id)
+          # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+          # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
+          # @param yes [Boolean] Do not ask (-y): every command takes it
+          # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+          # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+          #   is then {"exit" => 0}
+          def render(
+            max_lines: nil,
+            dry_run: nil,
+            space: nil,
+            commit: nil,
+            no_commit: nil,
+            yes: nil,
+            &
+          )
+            params = {
+              "max_lines" => max_lines,
+              "dry_run" => dry_run,
+              "space" => space,
+              "commit" => commit,
+              "no_commit" => no_commit,
+              "yes" => yes
+            }
+            _call("dsm.context.render", params, &)
           end
         end
 

@@ -73,14 +73,21 @@ module Anfs
         def self.move(**params, &) = client.call("wsm.space.move", wire(params), &)
       end
 
-      # What wsm create would ask for a space: each package's block (wsm section: its key section)
+      # What wsm create would ask for a space: each package's block (wsm section: its key space)
       class Section < ::Anfs::Model::Base
         model "wsm.section",
-              key: :section,
+              key: :space,
               list: {
                 method: "wsm.section.list",
                 filters: %w[key tool from default questions package space section],
                 options: %w[sort columns limit after offset space_arg]
+              },
+              update: {
+                method: "wsm.section.update",
+                key: "space",
+                params: %w[value commit no_commit yes space block],
+                assignment: nil,
+                if: nil
               },
               scope: [],
               version: nil
@@ -112,12 +119,18 @@ module Anfs
                   spec_or_repository
                 ]
               },
+              create: {
+                method: "wsm.repo.create",
+                key: nil,
+                params: %w[url instances dry_run commit no_commit yes space name],
+                fields: nil
+              },
               scope: [],
               version: nil
 
         attributes(
           :ahead, :dir, :directories, :name, :path, :repository, :source, :source_dir, :space,
-          :status, :url, :id
+          :status, :url, :id, :instances
         )
 
         # Where a package's instances are, or where a write of them goes (wsm.repo.find)

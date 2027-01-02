@@ -30,7 +30,8 @@ module Anfs
       #   Fake.failed(message, exit:, command: nil) a call whose tool exited N (code N; 77: a terminal)
       #   Fake.field_error(message, field:, code:, exit: 64)
       #                                             a value refused, by its field (core's
-      #                                             cli_field_err: its JSON line the message)
+      #                                             cli_field_err, as the API lifts it: the message
+      #                                             its error, data's field and code)
       #   Fake.unreachable(message)                 the API not reached: ConnectionError
       #   Fake.streaming(lines, error: nil)         a streaming call's lines (each a line of text, or an
       #                                             action's JSON object), then exit 0 or error (one
@@ -59,7 +60,9 @@ module Anfs
         end
 
         def self.field_error(message, field:, code:, exit: 64, command: nil)
-          failed(JSON.generate("error" => message, "field" => field.to_s, "code" => code.to_s), exit:, command:)
+          line = JSON.generate("error" => message, "field" => field.to_s, "code" => code.to_s)
+          data = { "exit" => exit, "command" => command, "stderr" => line, "field" => field.to_s, "code" => code.to_s }
+          Error.new(message:, code: exit, data: data.compact)
         end
 
         def self.unreachable(message) = Unreachable.new(message:)

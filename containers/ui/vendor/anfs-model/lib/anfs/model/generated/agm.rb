@@ -367,6 +367,49 @@ module Anfs
           :ahead, :base, :branch, :main, :origin, :path, :repo, :status
         )
       end
+
+      # The routines the installed spaces run: ROUTINE SPACE ON LAST NEXT (agm routine: its key
+      # routine)
+      class Routine < ::Anfs::Model::Base
+        model "agm.routine",
+              key: :routine,
+              list: {
+                method: "agm.routine.list",
+                filters: %w[
+                  routine space on last next name schedule event manual last_status last_run
+                  audience tags description
+                ],
+                options: %w[all sort columns limit after offset pattern]
+              },
+              show: {
+                method: "agm.routine.show",
+                key: "routine",
+                params: %w[space yes routine]
+              },
+              scope: [],
+              version: nil
+
+        attributes(
+          :audience, :description, :event, :last, :last_run, :last_status, :manual, :name, :next,
+          :on, :routine, :schedule, :space, :tags
+        )
+
+        # Run a routine once in a space: its steps in order, recorded (agm.routine.run)
+        def run(**params, &)
+          run_verb("agm.routine.run", "routine", [], params, &)
+        end
+
+        # Run the routines that are due: what anfsd's clock runs (agm.routine.dispatch)
+        def self.dispatch(**params, &) = client.call("agm.routine.dispatch", wire(params), &)
+
+        # The spaces' rsm: and cxm: blocks, printed as agm.routines entries (agm.routine.migrate)
+        def self.migrate(**params, &) = client.call("agm.routine.migrate", wire(params), &)
+
+        # Routines against their rules: those named, or every one (agm.routine.validate)
+        def validate(**params, &)
+          run_verb("agm.routine.validate", "routine", [], params, &)
+        end
+      end
     end
   end
 end

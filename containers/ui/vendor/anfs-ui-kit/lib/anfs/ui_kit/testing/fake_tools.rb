@@ -35,7 +35,7 @@ class FakeTools < Anfs::RPC
   end
 
   # What `anfs kind list --json` answers (the kinds register: core's, then the installed
-  # packages'), as on a machine with hrm, rsm, vrm, dvm, agm, pim, dsm and wim (a few of their state
+  # packages'), as on a machine with hrm, vrm, dvm, agm, pim, dsm and wim (a few of their state
   # kinds)
   CATALOG_KINDS = [
     *[%w[packages package ppm package.yml installed], %w[containers container pcm compose.yml installed],
@@ -45,7 +45,7 @@ class FakeTools < Anfs::RPC
       { "kind" => kind, "type" => "resource", "noun" => noun, "tool" => tool, "manifest" => manifest,
         "package" => "core", "flags" => flags }
     end,
-    *[%w[people person hrm person.yml], %w[reports report rsm report.md], %w[releases release vrm release.yml],
+    *[%w[people person hrm person.yml], %w[routines routine agm routine.yml], %w[releases release vrm release.yml],
       %w[devices device dvm device.yml], %w[agents agent agm agent.yml], %w[blueprints blueprint pim blueprint.yml],
       %w[targets target pim target.yml]].map do |kind, noun, tool, manifest|
       { "kind" => kind, "type" => "resource", "noun" => noun, "tool" => tool, "manifest" => manifest,

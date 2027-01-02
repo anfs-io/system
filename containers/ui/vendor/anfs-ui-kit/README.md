@@ -117,7 +117,7 @@ A plugin claims a schema's pages with its own, shown only where the store has th
 store without it, or a schema no plugin claims, gets the generic ones:
 
 ```ruby
-Anfs::Plugin.define("rsm", label: "Reports") do
+Anfs::Plugin.define("dsm", label: "Reports") do
   record_view("anfs/report") { |record, context| Views::Reports::Show.new(record:, context:) }
   record_list("anfs/report", label: "Reports") { |records, context| Views::Reports::List.new(records:) }
 end

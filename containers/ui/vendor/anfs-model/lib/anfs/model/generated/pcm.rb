@@ -14,9 +14,9 @@ module Anfs
               list: {
                 method: "pcm.container.list",
                 filters: %w[
-                  container status version from description upstream license url memory toolkit
+                  container status version from description upstream license url memory toolkit tags
                 ],
-                options: %w[all sort columns limit after offset pattern]
+                options: %w[all tag sort columns limit after offset pattern]
               },
               show: {
                 method: "pcm.container.show",
@@ -32,11 +32,11 @@ module Anfs
               version: :version
 
         attributes(
-          :container, :description, :from, :license, :memory, :status, :toolkit, :upstream, :url,
-          :version, :also_in, :bind, :container_mounts, :containers, :data, :data_size, :declared,
-          :depends_on, :env, :images, :ingress, :mounts, :oneoffs, :packages, :path, :plugins,
-          :privileges, :provides, :running_from, :secrets, :settings, :shadowed_by, :snapshots,
-          :state_env, :used_by
+          :container, :description, :from, :license, :memory, :status, :tags, :toolkit, :upstream,
+          :url, :version, :also_in, :bind, :container_mounts, :containers, :data, :data_size,
+          :declared, :depends_on, :env, :images, :ingress, :mounts, :oneoffs, :packages, :path,
+          :plugins, :privileges, :provides, :running_from, :secrets, :settings, :shadowed_by,
+          :snapshots, :state_env, :used_by
         )
 
         # Print a container's directory; none: the containers' directory (pcm.container.path)

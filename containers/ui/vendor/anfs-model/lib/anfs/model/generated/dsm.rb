@@ -172,13 +172,22 @@ module Anfs
                 key: "store",
                 params: %w[path space yes store]
               },
+              create: {
+                method: "dsm.store.create",
+                key: nil,
+                params: %w[
+                  url prefix license schemas item trailer dry_run yes space repo
+                ],
+                fields: nil
+              },
               scope: [],
               version: nil
 
         attributes(
           :above, :deprecated, :file, :format, :id, :ids, :kind, :prefix, :repos, :rules,
           :settings, :source, :source_id, :space, :spaces, :store, :up, :adr, :docs, :for_space,
-          :id_pattern, :planned, :priorities, :register, :unresolved
+          :id_pattern, :planned, :priorities, :register, :unresolved, :url, :license, :schemas,
+          :item, :trailer, :repo
         )
 
         # Print a document store's directory (dsm.store.path)

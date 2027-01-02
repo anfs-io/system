@@ -11,10 +11,8 @@ require_relative "pmm"
 require_relative "wsm"
 require_relative "stm"
 require_relative "agm"
-require_relative "cxm"
 require_relative "dsm"
 require_relative "fleet"
-require_relative "rsm"
 require_relative "tsm"
 require_relative "wim"
 
@@ -22,7 +20,6 @@ module Anfs
   # A noun one tool alone has, by its own name (Anfs::Space is Anfs::Model::Wsm::Space)
   Collection = ::Anfs::Model::Anfs::UiCollection
   Container = ::Anfs::Model::Pcm::Container
-  Definition = ::Anfs::Model::Rsm::Definition
   Guard = ::Anfs::Model::Agm::Guard
   Harness = ::Anfs::Model::Agm::Harness
   Hook = ::Anfs::Model::Agm::Hook
@@ -36,6 +33,7 @@ module Anfs
   Organization = ::Anfs::Model::Anfs::Organization
   Package = ::Anfs::Model::Ppm::Package
   Repo = ::Anfs::Model::Wsm::Repo
+  Routine = ::Anfs::Model::Agm::Routine
   Service = ::Anfs::Model::Anfs::Service
   Session = ::Anfs::Model::Agm::Session
   Source = ::Anfs::Model::Anfs::Source

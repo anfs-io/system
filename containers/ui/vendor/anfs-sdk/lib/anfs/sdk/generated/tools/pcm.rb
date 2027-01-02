@@ -41,10 +41,11 @@ module Anfs
           @installation ||= Installation.new(@client)
         end
 
-        # Write a starter compose.yml here: one service, pcm's keys commented
+        # Write a starter compose.yml here: one service, where pcm's keys go commented
         #
         # Write a starter compose.yml here (or -f FILE before the command): one
-        # service, pcm's keys (x-pcm) commented. Any Compose file is a pcm project:
+        # service, where pcm's keys go (a container.yml beside it) commented. Any
+        # Compose file is a pcm project:
         # pcm help projects
         #
         # Method pcm.init (pcm init). Grant: write. Package: anfs/pcm.
@@ -77,7 +78,8 @@ module Anfs
         class Container < ::Anfs::SDK::Tool
           # The result of pcm.container.list: a row with the fields container (String, nil), description
           # (String, nil), from (String, nil), license (String, nil), memory (String, nil), status (String,
-          # nil), toolkit (String, nil), upstream (String, nil), url (String, nil), version (String, nil).
+          # nil), tags (Array<String>), toolkit (String, nil), upstream (String, nil), url (String, nil),
+          # version (String, nil).
           ListResult = ::Anfs::SDK::Result.define(
             container: nil,
             description: nil,
@@ -85,6 +87,7 @@ module Anfs
             license: nil,
             memory: nil,
             status: nil,
+            tags: :array,
             toolkit: nil,
             upstream: nil,
             url: nil,
@@ -99,8 +102,8 @@ module Anfs
           # (Array<String>), path (String, nil), plugins (Array<Hash>), privileges (Array<Hash>), provides
           # (String, nil), running_from (String, nil), secrets (Array<String>), settings (String, nil),
           # shadowed_by (String, nil), snapshots (Array<Hash>), state_env (String, nil), status (String, nil),
-          # toolkit (String, nil), upstream (String, nil), url (String, nil), used_by (Array<Hash>), version
-          # (String, nil).
+          # tags (Array<String>), toolkit (String, nil), upstream (String, nil), url (String, nil), used_by
+          # (Array<Hash>), version (String, nil).
           #
           # ShowResult::ContainerMountsItem: container (String, nil), destination (String, nil), read_only
           # (Boolean, nil), source (String, nil).
@@ -195,6 +198,7 @@ module Anfs
             ),
             state_env: nil,
             status: nil,
+            tags: :array,
             toolkit: nil,
             upstream: nil,
             url: nil,
@@ -274,6 +278,8 @@ module Anfs
           # Experimental: it may change or go in any release.
           #
           # @param all [Boolean] The catalog too, in a project; every organisation's
+          # @param tag [String, Numeric] Only those with one of its tags (a comma list: any of), its
+          #   container.yml's tags: (TAG)
           # @param yes [Boolean] Do not ask (-y): every command takes it
           # @param container [String, Array<String>] Only the rows whose container matches: globs
           #   (--container=GLOBS)
@@ -288,6 +294,7 @@ module Anfs
           # @param url [String, Array<String>] Only the rows whose url matches: globs (--url=GLOBS)
           # @param memory [String, Array<String>] Only the rows whose memory matches: globs (--memory=GLOBS)
           # @param toolkit [String, Array<String>] Only the rows whose toolkit matches: globs (--toolkit=GLOBS)
+          # @param tags [String, Array<String>] Only the rows whose tags matches: globs (--tags=GLOBS)
           # @param sort [String, Array<String>] By these keys, -key descending (--sort=KEYS)
           # @param columns [String, Array<String>] Only these keys (--columns=KEYS)
           # @param limit [String, Array<String>] At most this many rows, a page (--limit=N; none: all): the
@@ -303,6 +310,7 @@ module Anfs
           #   is then {"exit" => 0}
           def list(
             all: nil,
+            tag: nil,
             yes: nil,
             container: nil,
             status: nil,
@@ -314,6 +322,7 @@ module Anfs
             url: nil,
             memory: nil,
             toolkit: nil,
+            tags: nil,
             sort: nil,
             columns: nil,
             limit: nil,
@@ -324,6 +333,7 @@ module Anfs
           )
             params = {
               "all" => all,
+              "tag" => tag,
               "yes" => yes,
               "container" => container,
               "status" => status,
@@ -335,6 +345,7 @@ module Anfs
               "url" => url,
               "memory" => memory,
               "toolkit" => toolkit,
+              "tags" => tags,
               "sort" => sort,
               "columns" => columns,
               "limit" => limit,
@@ -459,7 +470,7 @@ module Anfs
           # machine, packages, networks, directories, edges, each service started and
           # each bind hook) and changes nothing. --service starts only those compose
           # services of the one named (and what they depend on). A compose service
-          # marked x-pcm.optional: true is started when it can: its failure is said,
+          # its container.yml marks optional is started when it can: its failure is said,
           # not the service's. Other options go on to podman compose
           #
           # Method pcm.container.up (pcm up). Grant: write. Package: anfs/pcm.
@@ -827,7 +838,7 @@ module Anfs
           #
           # A one-off container of a service (compose run): its image, env,
           # network, mounts and labels; removed on exit. No command runs what the service
-          # runs. Starts what it requires (x-pcm.depends_on, compose depends_on) as up
+          # runs. Starts what it requires (its depends_on, compose depends_on) as up
           # does. --setting NAME=VALUE sets one of its .env.schema's variables for this
           # run alone (a secret or one pcm sets is refused): through the toolkit API the
           # caller's environment never reaches the run, its settings are this param.
@@ -1065,8 +1076,8 @@ module Anfs
           #
           # Each container named (a name, <org>/<name>, or a checkout's by its
           # directory: /, ., ~), or every one pcm resolves (in a project, the
-          # project): compose.yml and x-pcm (volumes, privileges, mounts, overrides,
-          # depends_on, ingress), container.yml, .env.schema's shape, the host ports
+          # project): compose.yml (plain Compose, its volumes), container.yml (its
+          # keys: privileges, mounts, overrides, depends_on, ingress), .env.schema's shape, the host ports
           # and hosts it shares with others (from the schema's plain defaults).
           # Static: no varlock, .env or podman (pcm installation validate has those).
           # up, install, build and run run it first and refuse on a fail.

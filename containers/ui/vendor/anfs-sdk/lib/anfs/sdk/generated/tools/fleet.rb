@@ -8,7 +8,7 @@ module Anfs
     module Tools
       # the fleet tool: a fleet's nodes, and this machine's place in its fleet
       #
-      # The tool fleet (anfs/fleet). fleet: 6 methods, the groups node, config, git.
+      # The tool fleet (anfs/fleet). fleet: 7 methods, the groups node, config, git.
       class Fleet < ::Anfs::SDK::Tool
         # The fleet node commands
         def node
@@ -39,6 +39,56 @@ module Anfs
           tailnet: nil
         )
 
+        # Start an organisation's fleet, this machine its first member
+        #
+        # A fleet of one: fleet/fleet.yml, its hub this node, in the repository
+        # that will hold it, and this machine joined as fleet join joins it. The
+        # repository: --repository, else wsm's (repo find fleet --write), else
+        # the organisation's only one that holds instances (its space installed
+        # when not here); none: --url makes one through wsm in --space, its
+        # remote yours to make (private). Refused (73) when the organisation has
+        # a fleet: fleet join it. Never pushes.
+        #
+        # Method fleet.create (fleet create; aliases: new). Grant: write. Package: anfs/fleet.
+        # Experimental: it may change or go in any release.
+        #
+        # @param repository [String, Numeric] A repository (or space) that holds instances, for it (ID)
+        # @param url [String, Numeric] A new repository's remote, when none holds instances (URL)
+        # @param space [String, Numeric] --url's space (default: <organization>/operations) (SPACE)
+        # @param dry_run [Boolean] Say what would be done
+        # @param yes [Boolean] Write into a public repository, and keep a differing machine.yml aside, without
+        #   asking
+        # @param commit [Boolean] Commit what it writes in its source (ANFS_COMMIT=auto: always)
+        # @param no_commit [Boolean] Leave what it writes uncommitted, though ANFS_COMMIT=auto
+        # @param organization [String, Numeric] The organisation, or <organization>/<node> (required; the
+        #   argument organization; organization)
+        # @return [Array<Hash>, String] an action's messages (its JSON Lines), or the text it printed
+        # @yield [Anfs::SDK::Output] with a block (a streaming call): each line as it comes; the result
+        #   is then {"exit" => 0}
+        def create(
+          organization:,
+          repository: nil,
+          url: nil,
+          space: nil,
+          dry_run: nil,
+          yes: nil,
+          commit: nil,
+          no_commit: nil,
+          &
+        )
+          params = {
+            "repository" => repository,
+            "url" => url,
+            "space" => space,
+            "dry_run" => dry_run,
+            "yes" => yes,
+            "commit" => commit,
+            "no_commit" => no_commit,
+            "organization" => organization
+          }
+          _call("fleet.create", params, &)
+        end
+
         # Join this machine to its organisation's fleet, adopting its machine.yml
         #
         # Write the node's entry, fleet/nodes/<node>/node.yml (its host name, OS,
@@ -54,13 +104,17 @@ module Anfs
         # first (-y). <node> defaults to this host's name on the bus (ANFS_HOST,
         # else the short host name). An entry already there wins: a local
         # machine.yml that differs is kept as machine.yml.before-fleet (asked
-        # first; -y). A node in two repositories is refused. Never pushes.
+        # first; -y). A node in two repositories is refused. Then this host's
+        # key and its reading of the organisation's secrets (anfs secret setup,
+        # reader add); the bus to another node's hub: --invite (dvm join).
+        # Joined already: those only. Never pushes.
         #
         # Method fleet.join (fleet join). Grant: write. Package: anfs/fleet.
         # Experimental: it may change or go in any release.
         #
         # @param repository [String, Numeric] The repository (or a space with one) that holds instances to
         #   write the entry into (default: wsm repo find fleet --write) (ID)
+        # @param invite [String, Numeric] The hub's invitation to its bus (its dvm invite) (CODE)
         # @param dry_run [Boolean] Say what would be done
         # @param yes [Boolean] Write into a public repository, and keep a differing machine.yml aside, without
         #   asking
@@ -74,6 +128,7 @@ module Anfs
         def join(
           organization:,
           repository: nil,
+          invite: nil,
           dry_run: nil,
           yes: nil,
           commit: nil,
@@ -82,6 +137,7 @@ module Anfs
         )
           params = {
             "repository" => repository,
+            "invite" => invite,
             "dry_run" => dry_run,
             "yes" => yes,
             "commit" => commit,
