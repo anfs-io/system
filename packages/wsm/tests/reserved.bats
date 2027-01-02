@@ -44,6 +44,10 @@ setup() {
   run wsm create acme/events </dev/null
   [ "$status" -eq 64 ]
   [[ "$output" == *"/acme/.../events is the ui's events page"* ]]
+  # a store's records on the ui's generic pages (beret T047): dsm's, a line of reserved-names
+  run wsm create acme/records </dev/null
+  [ "$status" -eq 64 ]
+  [[ "$output" == *"'records' cannot be a space's name: /acme/.../records is dsm's records page"* ]]
 }
 
 @test "wsm create: refused at any level of the path; a name that only contains one is not" {

@@ -25,9 +25,9 @@ module ModelSchemas
 
   # The answer to one of the models' schema reads; item_type: a store's item type as a test
   # gives it (its states the store's values; its schema's priority, when it differs, the item
-  # schema's)
-  def answer(method, params, item_type: nil)
-    shows = shows(item_type)
+  # schema's); without: schemas the store has not (their addresses)
+  def answer(method, params, item_type: nil, without: [])
+    shows = shows(item_type).except(*without)
     case method
     when "dsm.view.list" then VIEWS
     when "dsm.schema.list" then list(shows)

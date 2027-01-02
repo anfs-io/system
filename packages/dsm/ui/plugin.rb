@@ -39,6 +39,8 @@ Anfs::Plugin.define("docs", label: "Docs store") do
     nav "Decisions", "/docs/decisions"
     # dsm search over the store and those above it (anfs-yntw1, anfs-hw0r8)
     nav "Search", "/docs/search"
+    # every kind of the store's, drawn from its schemas (beret T047: DsmUi::Records)
+    nav "Records", "/records"
   end
   # Every project's open questions (anfs-nvjor: dsm question list; the inbox), a speech bubble's ?
   # (Lucide's message-circle-question)
@@ -196,6 +198,57 @@ Anfs::Plugin.define("docs", label: "Docs store") do
     end
   end
 
+  # The generic pages of a store's records (beret, 1z8u88k7lm, T047: DsmUi::Records): its kinds
+  # (/records), a kind's list (/records/<kind>) and a record's page (/records/<kind>/<id>), each
+  # from its schema on the SDK's models (a class per schema, every store's); a plugin's claim of
+  # the schema (record_list, record_view: the ui's Plugin DSL) is drawn in its place where the
+  # store has the schema. A store's pages, at its space's place: in Admin, the only store's
+  branch "records" do |r|
+    projects, _failed, project = DsmUi.context(plugin, r, self)
+    project = DsmUi.admin_store(self, projects) if DsmUi.org(self).nil?
+    claims = opts[:plugins]
+    store = project&.repo
+    registry = store && DsmUi::Records.result { DsmUi::Records.registry(self, store) }
+    next plugin_page("Records", Views::Records::Index.new(result: registry, project:)) unless registry&.ok?
+
+    registry = registry.rows
+    r.is do
+      kinds = DsmUi::Records.result { DsmUi::Records.kinds(registry) }
+      plugin_page("Records", Views::Records::Index.new(result: kinds, project:))
+    end
+    r.on :record_id do |name|
+      kind = DsmUi::Records.kind(registry, name)
+      next unless kind
+
+      schemas = DsmUi::Records.schemas(registry)
+      r.is do
+        result = DsmUi::Records.list(kind, store)
+        claim = claims&.record_list(kind.addresses, schemas:)
+        context = { kind:, store:, app: self }
+        next plugin_page(claim.label || kind.label, claim.render(result, context)) if claim && result.ok?
+
+        rows = result.ok? ? result.rows : []
+        filters = DsmUi::RecordLists.filters_class(registry, kind).parse(r.query_string, rows)
+        plugin_page(kind.label, Views::Records::Page.new(kind:, result:, filters:, params: r.GET))
+      end
+      r.get :record_id do |id|
+        result = DsmUi::Records.find(kind, store, id)
+        next unless !result.ok? || result.rows
+
+        record = result.rows
+        # a type's page of a record whose kind has a page of its own: that one
+        own = record && !kind.filter && record["kind"] && DsmUi::Records.kind(registry, record["kind"])
+        next r.redirect(DsmUi.at(self, "/records/#{own.name}/#{id}")) if own && own.name != kind.name
+
+        claim = claims&.record_view(kind.addresses, schemas:)
+        next plugin_page(id, claim.render(record, { kind:, store:, app: self })) if claim && record
+
+        body = record && DsmUi::Records.body(plugin, store, id)
+        plugin_page(id, Views::Records::Show.new(kind:, result:, id:, body:))
+      end
+    end
+  end
+
   # The inbox: every project's questions, open ones unless a state filter asks (lib/questions.rb),
   # each at its form on its item's page (wim's plugin's)
   branch "questions" do |r|
@@ -251,5 +304,5 @@ Anfs::Plugin.define("docs", label: "Docs store") do
   # stores only, the space's store (DsmUi.context), every path at the space's (DsmUi.carry); each a
   # record type dsm declares in the kinds register (package.yml meta: kinds), so no space can be
   # named as one
-  organization_pages "docs", "register", "questions", "document" if respond_to?(:organization_pages)
+  organization_pages "docs", "register", "questions", "document", "records" if respond_to?(:organization_pages)
 end

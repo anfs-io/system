@@ -41,5 +41,8 @@ sessions    resource  agm
 # record of the space's store by its name (FORMAT.md 2.4), the ui's pages of wim's and dsm's plugins
 item        resource  wim
 document    resource  dsm
+# a space's store's records on the ui's generic pages (beret T047; dsm's records, a state kind):
+# /<org>/<space path>/records/<kind>/<id>, drawn from the store's schemas (dsm's ui plugin)
+records     resource  dsm
 
 all         name      wsm

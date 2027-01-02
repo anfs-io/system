@@ -63,8 +63,9 @@ class PluginTest < UiTest
 
   def plugin_jobs = (@plugin_jobs ||= RecordingJobs.new)
 
-  # The app with the plugin in dir loaded; its reads are the block's answers
-  def plugin_app(dir, &answer)
+  # The app with the plugin in dir loaded (also: other plugins' dirs after it, a test's own); its
+  # reads are the block's answers
+  def plugin_app(dir, also: [], &answer)
     # the block's answer is the data; one with an exit (a failed run: "exit", "error") is the error,
     # with "code" the API's error of that code (-32601: the method is not there)
     @plugin_tools = FakeTools.new do |method, params|
@@ -77,7 +78,7 @@ class PluginTest < UiTest
     # what anfsd keeps by store version is never kept by the ui (Anfs::KeptByVersion), as on a ui
     # whose API is anfsd's socket
     rpc = Anfs::KeptByVersion.install(@plugin_tools, methods: KEPT_BY_VERSION)
-    plugins = Anfs::Plugins.new([File.expand_path(dir)], rpc:)
+    plugins = Anfs::Plugins.new([dir, *also].map { File.expand_path(it) }, rpc:)
     raise "plugin did not load: #{plugins.failures.map(&:error).join("; ")}" unless plugins.failures.empty?
 
     jobs = plugin_jobs

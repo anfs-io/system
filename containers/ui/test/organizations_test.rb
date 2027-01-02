@@ -141,8 +141,8 @@ class OrganizationsTest < UiTest
   test "reads a space's resources from the same file: what is no kind, the ui's own or a plugin's" do
     skip "core's checkout is not here" unless CORE
 
-    assert_equal({ "events" => "core", "sources" => "core", "repos" => "core", "sessions" => "agm" },
-                 Anfs::ReservedNames.resource_words)
+    assert_equal({ "events" => "core", "sources" => "core", "repos" => "core", "sessions" => "agm", "item" => "wim",
+                   "document" => "dsm", "records" => "dsm" }, Anfs::ReservedNames.resource_words)
     Dir.mktmpdir do |dir|
       File.write(file = File.join(dir, "words"), "admin\nhelp top\nitems resource wim\nspaces  resource\n")
       assert_equal %w[admin help], Anfs::ReservedNames.words(file)

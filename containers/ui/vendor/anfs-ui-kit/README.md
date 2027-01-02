@@ -111,6 +111,19 @@ Anfs::Plugin.define("pcm", label: "Containers") do
 end
 ```
 
+Every kind of a document store has the ui's generic pages, from its schema (dsm's plugin: a list
+whose columns and facets are its fields, a record's page with its front matter, body and links).
+A plugin claims a schema's pages with its own, shown only where the store has the schema; a
+store without it, or a schema no plugin claims, gets the generic ones:
+
+```ruby
+Anfs::Plugin.define("rsm", label: "Reports") do
+  record_view("anfs/report") { |record, context| Views::Reports::Show.new(record:, context:) }
+  record_list("anfs/report", label: "Reports") { |records, context| Views::Reports::List.new(records:) }
+end
+# the host: plugins.record_view(%w[anfs/report anfs/document], schemas: store_schemas) => a claim or nil
+```
+
 ## Using it
 
 The apps vendor it, as they vendor the SDK (no gem install, no image rebuild):

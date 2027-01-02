@@ -7,6 +7,7 @@ require_relative "plugin_sections"
 require_relative "plugin_organizations"
 require_relative "plugin_attentions"
 require_relative "plugin_kinds"
+require_relative "plugin_record_views"
 require_relative "read_cache"
 require_relative "concurrent"
 
@@ -37,6 +38,8 @@ module Anfs
   #     branch("units") { |r| r.get(:unit) { |unit| plugin_page(unit, ...) } }   # /units/...
   #     space_section("Records") { |space| Views::Items::SpaceSection.new(...) }   # or nil: none
   #     organization_pages "items", "units"                         # /<org>/items/...: its routes again
+  #     record_view("anfs/report") { |record, context| Views::Report.new(record:) }   # a schema's pages
+  #     record_list("anfs/report") { |records, context| ... }       # (PluginRecordViews), where a store has it
   #   end
   #
   # A plugin's routes run under its prefix (/<name>); branch(<name>) mounts another top-level
@@ -74,6 +77,7 @@ module Anfs
     include PluginOrganizations
     include PluginAttentions
     include PluginKinds
+    include PluginRecordViews
 
     # What a plugin may not be called: the toolkit's own paths (and every kind's, checked at load);
     # an app adds its own (Plugins.reserved: anfs's ui /admin/events, /<org>/spaces) and the words
@@ -222,6 +226,7 @@ module Anfs
 
     include Enumerable
     include RouteNames::Mount
+    include PluginRecordViews::Host
 
     attr_reader :failures
 
@@ -339,6 +344,7 @@ module Anfs
       prefixes_free(plugin)
       organization_pages_reserved(plugin)
       names_free(plugin)
+      record_claims_free(plugin)
       register_kinds(plugin)
       @plugins[plugin.name] = plugin
       install(plugin)
