@@ -75,7 +75,7 @@
 # build is made aside and copied in through SQLite's backup API (.restore), moved in only when
 # that fails.
 
-IDX_SCHEMA=20
+IDX_SCHEMA=21
 # The records' tables, Quire's (spigot Q13)
 # shellcheck source=/dev/null
 source "${BASH_SOURCE[0]%/*}/schema.sh"
@@ -159,7 +159,13 @@ IDX_SCHEMA_SQL='
 PRAGMA journal_mode=DELETE;
 CREATE TABLE internal_metadata(key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE docs(id INTEGER PRIMARY KEY, path TEXT UNIQUE, record_id TEXT, type TEXT, title TEXT,
-  description TEXT, body TEXT, blob_sha TEXT, commit_sha TEXT, unit_id TEXT, item_ids TEXT, doc_id TEXT, name TEXT);
+  description TEXT, body TEXT, blob_sha TEXT, commit_sha TEXT, unit_id TEXT, item_ids TEXT, doc_id TEXT, name TEXT,
+  kind TEXT, typed INTEGER, att_id TEXT, att_kind TEXT, d_title TEXT, d_desc TEXT, d_date TEXT, d_status TEXT,
+  d_unit TEXT, d_items TEXT, d_decisions TEXT, d_supersedes TEXT, d_supby TEXT, d_gen TEXT, d_verified TEXT,
+  d_tags TEXT, d_fm TEXT);
+CREATE TABLE doc_links(path TEXT, target TEXT);
+CREATE INDEX index_doc_links_on_path ON doc_links(path);
+CREATE INDEX index_doc_links_on_target ON doc_links(target);
 CREATE INDEX index_docs_on_doc_id ON docs(doc_id);
 CREATE INDEX index_docs_on_name ON docs(name);
 CREATE TABLE attachments(path TEXT PRIMARY KEY, record_id TEXT, part TEXT, type TEXT, blob_sha TEXT, commit_sha TEXT);
@@ -663,7 +669,7 @@ _idx_src_script() {
     _idx_schema_spec || printf '.exit 1\n'
     _idx_schema_deletes all
     printf 'DELETE FROM records; DELETE FROM record_links;\n'
-    printf 'DELETE FROM docs; DELETE FROM attachments; DELETE FROM questions; DELETE FROM notices; DELETE FROM notice_responses; DELETE FROM links; DELETE FROM bad_refs;\n'
+    printf 'DELETE FROM docs; DELETE FROM doc_links; DELETE FROM attachments; DELETE FROM questions; DELETE FROM notices; DELETE FROM notice_responses; DELETE FROM links; DELETE FROM bad_refs;\n'
     mapfile -d '' -t paths < <(git -C "$FMT_SRC" -c core.quotepath=off ls-files -z --cached --others --exclude-standard 2>/dev/null)
   else
     if [[ -n "$IDX_NOW_HEAD" && "$old" != "$IDX_NOW_HEAD" ]]; then
@@ -676,16 +682,19 @@ _idx_src_script() {
     while IFS= read -r line; do [[ -z "$line" ]] || paths+=("${line#* }"); done <<< "${IDX_M[source_dirty]:-}"$'\n'"$IDX_NOW_DIRTY"
   fi
   # the records' front matter's type and kind, read at once (records.sh's _rec_classify)
+  # (every .md: a kind the store's schemas declare is a record wherever it is, 1o6wghg85q)
   local -a rps=()
-  for p in "${paths[@]}"; do [[ -z "$p" ]] || ! _rec_path "$p" || rps+=("$p"); done
+  for p in "${paths[@]}"; do [[ -z "$p" || "$p" != *.md ]] || rps+=("$p"); done
   _rec_forget "${rps[@]}"
   [[ ${#rps[@]} -eq 0 ]] || _rec_classify "${rps[@]}"
   for p in "${paths[@]}"; do
     [[ -n "$p" && -z "${seen[$p]:-}" ]] || continue
     seen[$p]=1
     # a record of a type the store keeps (records.sh's _rec_type_of: its declaration's files)
+    # or of a kind the store's schemas declare, whichever tool (or none) writes it (_rec_declared:
+    # its rows beside its document's, 1o6wghg85q)
     local isrec=false
-    if _rec_type_of "$p"; then
+    if _rec_type_of "$p" || _rec_declared "$p"; then
       isrec=true
       [[ ! -f "$FMT_SRC/$p" ]] || recs+=("$p")
     fi
@@ -713,6 +722,7 @@ _idx_src_script() {
   printf 'DELETE FROM records WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM record_links WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM docs WHERE path IN (SELECT path FROM chg);\n'
+  printf 'DELETE FROM doc_links WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM attachments WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM questions WHERE path IN (SELECT path FROM chg);\n'
   printf 'DELETE FROM notices WHERE path IN (SELECT path FROM chg);\n'
@@ -722,6 +732,7 @@ _idx_src_script() {
   _idx_stamps "$full" "${recs[@]}" "${docs[@]}" "${atts[@]}" "${notices[@]}" "${nqas[@]}"
   [[ ${#recs[@]} -eq 0 ]] || _idx_records_script "${recs[@]}"
   [[ ${#docs[@]} -eq 0 ]] || _idx_docs_script "${docs[@]}"
+  _idx_doc_links_script "${recs[@]}" "${docs[@]}"
   [[ ${#atts[@]} -eq 0 ]] || _idx_atts_script "${atts[@]}"
   [[ ${#qas[@]} -eq 0 ]] || _idx_qa_script "${qas[@]}"
   [[ ${#notices[@]} -eq 0 ]] || _idx_notices_script "${notices[@]}"
@@ -869,6 +880,23 @@ _idx_docs_script() {
     # as docs.sh's D_ITEMS: the quotes dropped, a word an entry
     v="${DOC_VAL["$i$US"item_ids]:-}"; v="${v//\"/}"; fitems[$rel]="${v//$RS/ }"
   done
+  # each one's row as dsm document list gives it (docs.sh's _doc_load, the same code: its kind,
+  # its place's, what it is attached to, its written fields, its first heading's), kept so the list
+  # reads the index alone (1o6wghg85q); none when the store's document schema cannot be read
+  local drow=false
+  if DSM_SCHEMA_STORE="$FMT_SRC" dsm_schema_load document 2>/dev/null; then
+    # (its settings, its kinds' homes; an attachment's unit is the list's, from the items' table)
+    _fmt_config
+    declare -p I_UNIT >/dev/null 2>&1 || declare -gA I_UNIT=()
+    _doc_schemas
+    DOC_LOAD_ONLY=1 DOC_LOAD_PATHS=("$@")
+    _doc_load
+    unset DOC_LOAD_ONLY
+    # and its front matter as written (yq's JSON: dsm document list --front-matter's fields)
+    declare -gA DOC_FM=()
+    [[ ${#DOCS[@]} -eq 0 ]] || _doc_front_matters "${DOCS[@]}"
+    drow=true
+  fi
   {
     for rel in "$@"; do
       _idx_attachment_of "$rel"; item="${IDX_ATT_ITEM}"
@@ -876,18 +904,39 @@ _idx_docs_script() {
       [[ -n "$type" ]] || type="$IDX_ATT_TYPE"
       title="${ftitle[$rel]:-}" desc="${fdesc[$rel]:-}"
       v="$rel$US$item$US$type$US$title$US$desc$US${IDX_BLOB[$rel]:-}$US${IDX_COMMIT[$rel]:-}$US${funit[$rel]:-}$US${fitems[$rel]:-}$US${fid[$rel]:-}$US${fname[$rel]:-}"
+      if $drow && [[ -n "${D_TYPE[$rel]+x}" ]]; then
+        v+="$US${D_TYPE[$rel]}$US${D_TYPED[$rel]:+1}$US${D_ATT[$rel]}$US${D_ATTKIND[$rel]}$US${D_TITLE[$rel]}$US${D_DESC[$rel]}"
+        v+="$US${D_DATE[$rel]}$US${D_STATUS[$rel]}$US${D_UNIT[$rel]}$US${D_ITEMS[$rel]}$US${D_DECISIONS[$rel]}$US${D_SUPERSEDES[$rel]}"
+        v+="$US${D_SUPBY[$rel]}$US${D_GEN[$rel]}$US${D_VERIFIED[$rel]}$US${D_TAGS[$rel]}$US${DOC_FM[$rel]:-\{\}}"
+      else
+        v+="$US$US$US$US$US$US$US$US$US$US$US$US$US$US$US$US$US"
+      fi
       printf '%s\n' "${v//[$IDX_NLRS]/ }"
     done
   } > "$IDX_TMP/docs"
   _idx_bodies "${abs[@]}" > "$IDX_TMP/doc_texts"
   {
-    printf 'CREATE TEMP TABLE dc_in(path, record_id, type, title, description, blob_sha, commit_sha, unit_id, item_ids, doc_id, name);\nCREATE TEMP TABLE dc_txt(file, heading, body);\n'
+    printf 'CREATE TEMP TABLE dc_in(path, record_id, type, title, description, blob_sha, commit_sha, unit_id, item_ids, doc_id, name, kind, typed, att_id, att_kind, d_title, d_desc, d_date, d_status, d_unit, d_items, d_decisions, d_supersedes, d_supby, d_gen, d_verified, d_tags, d_fm);\nCREATE TEMP TABLE dc_txt(file, heading, body);\n'
     printf ".import --ascii '%s' dc_in\n" "$IDX_TMP/docs"
   } | _idx_ascii_rs $'\n'
   printf ".import --ascii '%s' dc_txt\n" "$IDX_TMP/doc_texts" | _idx_ascii_rs "$RS"
   _idx_q "$FMT_SRC/"
-  printf "INSERT INTO docs(path, record_id, type, title, description, body, blob_sha, commit_sha, unit_id, item_ids, doc_id, name) SELECT d.path, NULLIF(d.record_id, ''), NULLIF(d.type, ''), COALESCE(NULLIF(d.title, ''), NULLIF(t.heading, '')), NULLIF(d.description, ''), t.body, d.blob_sha, NULLIF(d.commit_sha, ''), d.unit_id, d.item_ids, NULLIF(d.doc_id, ''), NULLIF(d.name, '') FROM dc_in d LEFT JOIN dc_txt t ON t.file = %s || d.path;\n" "$REPLY"
+  printf "INSERT INTO docs(path, record_id, type, title, description, body, blob_sha, commit_sha, unit_id, item_ids, doc_id, name, kind, typed, att_id, att_kind, d_title, d_desc, d_date, d_status, d_unit, d_items, d_decisions, d_supersedes, d_supby, d_gen, d_verified, d_tags, d_fm) SELECT d.path, NULLIF(d.record_id, ''), NULLIF(d.type, ''), COALESCE(NULLIF(d.title, ''), NULLIF(t.heading, '')), NULLIF(d.description, ''), t.body, d.blob_sha, NULLIF(d.commit_sha, ''), d.unit_id, d.item_ids, NULLIF(d.doc_id, ''), NULLIF(d.name, ''), NULLIF(d.kind, ''), CASE WHEN d.kind <> '' THEN COALESCE(NULLIF(d.typed, ''), 0) END, d.att_id, d.att_kind, d.d_title, d.d_desc, d.d_date, d.d_status, d.d_unit, d.d_items, d.d_decisions, d.d_supersedes, d.d_supby, d.d_gen, d.d_verified, d.d_tags, NULLIF(d.d_fm, '') FROM dc_in d LEFT JOIN dc_txt t ON t.file = %s || d.path;\n" "$REPLY"
   printf 'DROP TABLE dc_in; DROP TABLE dc_txt;\n'
+}
+
+# The relative links between the store's Markdown files <path>... (docs.sh's _DOC_AWK_LINKS: a
+# Markdown link's target, a backticked path of records/), into doc_links: each pair once, none to
+# itself (dsm document list's linked_from, read from here: 1o6wghg85q)
+_idx_doc_links_script() {
+  local p
+  local -a mds=()
+  for p in "$@"; do [[ "$p" != *.md || ! -f "$FMT_SRC/$p" ]] || mds+=("$p"); done
+  [[ ${#mds[@]} -gt 0 ]] || return 0
+  ( cd "$FMT_SRC" && printf '%s\0' "${mds[@]}" | LC_ALL=C xargs -0 awk -v RDIRS="$DSM_RECORDS_DIR" "$_DOC_AWK_LINKS" ) 2>/dev/null |
+    awk -F'\t' -v US="$US" '$2 != "" && $1 != $2 && !seen[$0]++ { print $1 US $2 }' > "$IDX_TMP/doc_links"
+  printf "CREATE TEMP TABLE dl_in(path, target);\n.import --ascii '%s' dl_in\n" "$IDX_TMP/doc_links" | _idx_ascii_rs $'\n'
+  printf 'INSERT INTO doc_links(path, target) SELECT path, target FROM dl_in ORDER BY rowid;\nDROP TABLE dl_in;\n'
 }
 
 # What a file of records/ is attached to: IDX_ATT_ITEM (the id its name starts with, else the stem
@@ -1571,7 +1620,7 @@ _idx_cmd() {
   [[ "${CLI_OPT[rebuild]:-false}" != true ]] || full=full
   _idx_refresh "$full" || anfs_fail 1 "the index of $(anfs_display "$FMT_SRC") could not be brought current (above)"
   ms=$(( (${EPOCHREALTIME/./} - ${t0/./}) / 1000 ))
-  counts=$(_idx_sql -separator ' ' "SELECT (SELECT count(*) FROM records), (SELECT count(*) FROM docs), (SELECT count(*) FROM questions), (SELECT count(*) FROM commits), (SELECT count(*) FROM events);")
+  counts=$(_idx_sql -separator ' ' "SELECT (SELECT count(*) FROM records WHERE type <> 'docs'), (SELECT count(*) FROM docs), (SELECT count(*) FROM questions), (SELECT count(*) FROM commits), (SELECT count(*) FROM events);")
   local ni nd nq nc ne
   read -r ni nd nq nc ne <<< "$counts"
   if anfs_json_on; then
@@ -1634,7 +1683,7 @@ _idx_show_state() {
     age=""
     [[ -z "$at" ]] || age=$(( EPOCHSECONDS - at ))
     local counts
-    counts=$(IDX_TARGET="$db" _idx_sql -separator ' ' "SELECT (SELECT count(*) FROM records), (SELECT count(*) FROM docs), (SELECT count(*) FROM attachments), (SELECT count(*) FROM questions), (SELECT count(*) FROM notices), (SELECT count(*) FROM commits), (SELECT count(*) FROM events), (SELECT count(*) FROM links);" 2>/dev/null) || counts=""
+    counts=$(IDX_TARGET="$db" _idx_sql -separator ' ' "SELECT (SELECT count(*) FROM records WHERE type <> 'docs'), (SELECT count(*) FROM docs), (SELECT count(*) FROM attachments), (SELECT count(*) FROM questions), (SELECT count(*) FROM notices), (SELECT count(*) FROM commits), (SELECT count(*) FROM events), (SELECT count(*) FROM links);" 2>/dev/null) || counts=""
     local ni nd na nq nn nc ne nl
     read -r ni nd na nq nn nc ne nl <<< "$counts"
     if $json; then

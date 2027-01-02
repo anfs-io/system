@@ -1199,7 +1199,17 @@ store: declarations equal the kinds register's (until the fold), and a
 warning for each JSON Schema key dsm's readers do not read."
 CLI_VALIDATE_ARG[schema]="[schema...]"
 # item validate and unit validate: each record's own rules (pre-commit's, --staged)
-CLI_VALIDATE_KINDS="item unit"
+CLI_VALIDATE_KINDS="item unit index"
+CLI_VALIDATE_HELP[index]="The index against its store's files and schemas: read only
+
+Walks the store's files and its schemas on its own (never through the
+loader) and compares them with the index as it is: its schema; the store's
+schemas the index's (each one's hash); every record of every kind the
+schemas declare in records, its type's table and its kind's; no row
+without its file; each row's blob its file's. Every finding's fix is dsm
+index --rebuild. DIR: the store (default: this directory's)."
+CLI_VALIDATE_ARG[index]="[dir]"
+CLI_VALIDATE_EXAMPLES[index]="dsm index validate"
 CLI_VALIDATE_HELP[item]="Items against their own rules: front matter, type, id, title, kind, state
 
 Each item named (an id, or its file), or every one of the current
@@ -1532,9 +1542,28 @@ cmd_validate() {
 }
 # the store's rules (format/) and its work's (commands/item-validate.sh: the items', the units',
 # their catalogs and lists, tags, blocked_by_ids, decisions), one family
-cli_validate_store() { _fmt_validate_store "$@"; _itm_lint_lib; _itm_validate_store "$@"; }
+cli_validate_store() {
+  _fmt_validate_store "$@"
+  # the items' and units' rules read the store as this format's: an older one's migrate row says
+  # what to do first (its records are read after it moves)
+  _doc_declared
+  [[ -z "$FMT_DECLARED" ]] || _fmt_at_least "$FMT_DECLARED" "$FMT_VERSION" || return 0
+  _itm_lint_lib
+  _itm_validate_store "$@"
+}
 cli_validate_item() { _itm_lint_lib; _itm_validate_records item "$@"; }
 cli_validate_unit() { _itm_lint_lib; _itm_validate_records unit "$@"; }
+# the index against the files and schemas it is made from (index/validate.sh: never its loader)
+cli_validate_index() {
+  _schema_lib
+  _index_lib
+  (( $# <= 1 )) || cli_usage_err "index validate: one store (a directory)"
+  _fmt_source "${1:-}"
+  _fmt_require_v2
+  # shellcheck source=/dev/null
+  source "$ANFS_DSM_LIB_HOME/index/validate.sh"
+  _ixv_validate
+}
 cmd_create() { _format_lib; _write_lib; _rec_cmd_create "$@"; }
 cmd_update() { _format_lib; _write_lib; _rec_cmd_update "$@"; }
 cmd_commit() { _format_lib; _rec_cmd_commit "$@"; }

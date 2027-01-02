@@ -30,7 +30,8 @@
 # not read does not. The spec (the tables, their columns, the SQL) is kept in dsm's cache under
 # that hash: a read composes nothing.
 
-# The schema types the store's records are of (the kinds register's quire:, records.sh), into REPLY
+# The schema types the store's records are of (the kinds register's quire:, records.sh, and the
+# store's schemas' types: SCH_TYPE_HASH, _sch_load's), into REPLY
 # (space-separated, sorted)
 _idx_schema_types() {
   local t q
@@ -40,6 +41,9 @@ _idx_schema_types() {
     q="${REC_QUIRE[$t]:-}" q="${q%%/*}"
     [[ -z "$q" ]] || seen[$q]=1
   done
+  # and every type of the store's schemas (their records are loaded whatever keeps them:
+  # _rec_declared, 1o6wghg85q)
+  for t in "${!SCH_TYPE_HASH[@]}"; do seen[$t]=1; done
   REPLY=$(printf '%s\n' "${!seen[@]}" | sort | tr '\n' ' ')
   REPLY="${REPLY% }"
 }

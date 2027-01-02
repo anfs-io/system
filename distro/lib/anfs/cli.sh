@@ -1977,6 +1977,12 @@ _cli_find() {
   [[ -n "${CLI_KIND[$w1]:-}" ]] || cli_has "$w1" || return 1
   _CLI_NAME="$w1" _CLI_SHIFT=$(( 1 + noun ))
   shift
+  # a command whose word is a validate subject's noun too (dsm index, dsm index validate): the
+  # subject's validate when it is typed
+  if [[ "${CLI_KIND[$_CLI_NAME]:-}" == cmd && "${1:-}" == validate && "${CLI_KIND[$_CLI_NAME validate]:-}" == cmd ]]; then
+    _CLI_NAME+=" validate" _CLI_SHIFT=$(( _CLI_SHIFT + 1 ))
+    return 0
+  fi
   # a group holds sub-commands, and groups (git history list): down to the command
   while [[ "${CLI_KIND[$_CLI_NAME]:-}" == group ]]; do
     w1="$_CLI_NAME" w2="${1:-}"
@@ -2017,7 +2023,8 @@ cli_dispatch() {
   # completion and the plumbing; never a plain command's run, nor the bare help
   if [[ -n "$_CLI_VALIDATE_SUBS" && -n "${1:-}" ]]; then
     case "${CLI_KIND[${CLI_ALIAS_TO[$1]:-$1}]:-}" in
-      cmd) [[ "$1" != help ]] || _cli_validate_subs ;;
+      # (a command whose noun is a validate subject too: dsm index, dsm index validate)
+      cmd) [[ "$1" != help && "${2:-}" != validate ]] || _cli_validate_subs ;;
       group) case "${2:-}" in validate|""|-h|--help|help) _cli_validate_subs ;; esac ;;
       *) _cli_validate_subs ;;
     esac

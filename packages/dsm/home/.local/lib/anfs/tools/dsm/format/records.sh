@@ -270,6 +270,55 @@ _rec_type_of() {
   _rec_kind_by_tk "${_REC_TK[$FMT_SRC/$p]:-/}"
 }
 
+# The store's declared kinds (beret, 1o6wghg85q: the index is driven by the schemas): every kind
+# of the schemas its store.yml names and the core, composed (schema/catalog.sh's _sch_load), each
+# as <type>/<kind> in _REC_DECL, and a type's default kind as <type>/ too (a record of it that
+# says no kind); once a source. None when the schemas cannot be read
+declare -gA _REC_DECL=()
+_REC_DECL_FOR=""
+_rec_declared_load() {
+  [[ "$_REC_DECL_FOR" != "$FMT_SRC" ]] || return 0
+  _REC_DECL_FOR="$FMT_SRC" _REC_DECL=()
+  declare -F _sch_load >/dev/null || return 0
+  _sch_load "$FMT_SRC" 2>/dev/null || return 0
+  local tk
+  while IFS= read -r tk; do [[ -z "$tk" ]] || _REC_DECL[$tk]=1; done < <(jq -r '(.type_of // {}) as $t
+    | ((.kind // {}) | to_entries[] | select(($t[.value] // "") != "") | "\($t[.value])/\(.key)"),
+      ((.types // {}) | to_entries[] | select((.value.default_kind // "") != "") | "\(.key)/", "\(.key)/\(.value.default_kind)")' \
+    <<< "${SCH_COMPOSED:-{\}}" 2>/dev/null)
+}
+
+# Whether the file <rel> (relative to the store; a .md of records/, or any other of the store's)
+# is a record of a kind the store's schemas declare that no kind of the register keeps
+# (_rec_type_of's): its front matter's <type>/<kind> in _REC_DECL. REPLY the register kind it is
+# kept as, dsm's documents' (docs); 1 when it is not one
+_rec_declared() {
+  local p="$1" tk
+  REPLY=""
+  [[ "$p" == *.md && "$p" != .* && "$p" != */.* ]] || return 1
+  _rec_declared_load
+  (( ${#_REC_DECL[@]} )) || return 1
+  _rec_classify "$p"
+  tk="${_REC_TK[$FMT_SRC/$p]:-/}"
+  [[ "$tk" != / && -n "${_REC_DECL[$tk]:-}" ]] || return 1
+  REPLY=docs
+}
+
+# The key of a declared kind's record that has no id of its own (_rec_declared: a record's
+# attachment, <id>-<slug>.<part>.md, is <id>.<part>; a document outside records/, its path): the
+# index's key for its rows, into REPLY. A record file's is its id (_rec_stem_id)
+_rec_declared_key() {
+  local rel="$1"
+  # (one whose name starts with no id, a store before ids: its path, never a word a name may be)
+  if _rec_path "$rel"; then
+    REPLY="${rel##*/}" REPLY="${REPLY%.md}"
+    if [[ "$REPLY" =~ ^($FMT_ID_PAT)(-|$) ]]; then REPLY="${BASH_REMATCH[1]}"; else REPLY="$rel"; fi
+    return 0
+  fi
+  _idx_attachment_of "$rel"
+  if [[ -n "$IDX_ATT_ITEM" && -n "$IDX_ATT_PART" ]]; then REPLY="$IDX_ATT_ITEM.$IDX_ATT_PART"; else REPLY="$rel"; fi
+}
+
 # Every record file of the store (records/<stem>.md: _rec_path) classified, once a source:
 # _REC_ALL (relative, sorted), _REC_KIND[<rel>] the kind dsm keeps it as ("" none: a document of
 # dsm's), _REC_BYID[<id>] its file (the id its name starts with, else its stem). _rec_files
@@ -410,9 +459,17 @@ _idx_records_script() {
   printf 'CREATE TEMP TABLE IF NOT EXISTS rc_first(path, sha);\n'
   : > "$IDX_TMP/rec_in"
   for rel in "$@"; do
-    _rec_type_of "$rel" || continue
-    t="$REPLY"
-    _rec_stem_id "$t" "$rel"
+    if _rec_type_of "$rel"; then
+      t="$REPLY"
+      _rec_stem_id "$t" "$rel"
+    elif _rec_declared "$rel"; then
+      # a kind the schemas declare and no tool keeps (an ADR, a note, a release, a research
+      # attachment): dsm's documents, its key its id, else _rec_declared_key's
+      t="$REPLY"
+      _rec_declared_key "$rel"
+    else
+      continue
+    fi
     abs+=("$FMT_SRC/$rel")
     printf '%s\n' "$rel$US$t$US$REPLY$US${IDX_BLOB[$rel]:-}$US${IDX_COMMIT[$rel]:-}$US${IDX_FIRST[$rel]:-}" >> "$IDX_TMP/rec_in"
   done
@@ -424,6 +481,8 @@ _idx_records_script() {
     spec=$(jq -c --arg t "$ty" --arg a "${REC_AFIELDS[$ty]}" --arg l "${REC_LINKS[$ty]}" --arg q "$q" \
       '. + {($t): {a: ($a | split(" ") | map(select(. != ""))), l: ($l | split(" ") | map(select(. != ""))), q: ($q | split("/")[0]), k: ($q | split("/")[1] // "")}}' <<< "$spec")
   done
+  # dsm's documents of the declared kinds: a name, no link fields, the type its front matter's
+  spec=$(jq -c '. + {docs: {a: ["name"], l: [], q: "@", k: ""}}' <<< "$spec")
   _idx_schema_rows_jq
   # F <path> <kind> <created_at> <name> <id> <title>; L <path> <field> <position> <id> (lines);
   # then the tables' rows, each ended by RS (R: a value's newlines GS)
@@ -449,9 +508,10 @@ _idx_records_script() {
         ($s.l[] as $l | ($fm[$l] | words) | to_entries[] | (["L", $rel, $l, (.key | tostring), .value] | join($us)) + "\n")),
       $rs,
       ($rs0[] | .[0] as $rel | .[1] as $t | .[2] as $sid
-      | ($m[$src + $rel] // {}) as $fm | ($spec[$t] // {q: ""}) as $s | select($s.q != "")
+      | ($m[$src + $rel] // {}) as $fm | ($spec[$t] // {q: ""}) as $s
+      | (if $s.q == "@" then ($fm.type | one) else $s.q end) as $ty | select($ty != "")
       | (($fm.id | one) | if . == "" then $sid else . end) as $id
-      | rows($q; $id; (($fm.kind | one) | if . == "" then ($s.k // "") else . end); $fm; $s.q; $us) | "R" + $us + (gsub("[\u001e]"; " ") | gsub("\n"; "\u001d")) + $rs)
+      | rows($q; $id; (($fm.kind | one) | if . == "" then ($s.k // "") else . end); $fm; $ty; $us) | "R" + $us + (gsub("[\u001e]"; " ") | gsub("\n"; "\u001d")) + $rs)
   ' > "$IDX_TMP/rec_fm"; then
     anfs_warn "dsm index: the records' front matter could not be read"
     printf '.exit 1\n'
@@ -511,6 +571,8 @@ _rec_find() {
   else
     _idx_ready
   fi
+  # (dsm's documents, a declared kind's rows, are found as documents: _doc_find, dsm show's)
+  tsel="type <> 'docs'"
   if [[ -n "$want" ]]; then _idx_q "$want"; tsel="type = $REPLY"; fi
   # an address: its name (or id) among the records of its type (item: the items' kind; document:
   # every other kind dsm keeps)
@@ -1392,6 +1454,9 @@ _rec_list_sql() {
       _idx_q "$t"; ts+="${ts:+, }$REPLY"
     done
     w+=" AND r.type IN ($ts)"
+  else
+    # the documents are records of the index too (1o6wghg85q), listed by dsm document list
+    w+=" AND r.type <> 'docs'"
   fi
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue

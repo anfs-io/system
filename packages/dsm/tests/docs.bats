@@ -181,7 +181,7 @@ setup() {
   # another kind's file names are no ADR numbers: a note's dated name, one whose name is <prefix>-NNN
   printf -- '---\ntype: document\nkind: note\nid: note000002\ntitle: Feedback\n---\n\n# Feedback\n' > records/note000002-acme-2026-12-16-feedback.md
   git add -A && git commit -qm note
-  run dsm doc create -n --kind adr "Leases"
+  run dsm document create -n --kind adr "Leases"
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" =~ ^~/docs/records/[0-9a-z]{10}-acme-003-leases\.md$ ]]
   # a project's pattern (docs.adr's), its ADRs' numbers in their titles only (dsm migrate --to 4
@@ -192,12 +192,12 @@ setup() {
   printf -- '---\ntype: document\nkind: adr\nid: adr0000008\ntitle: Engines\nstatus: accepted\ncreated_at: "2026-12-02T00:00:00+00:00"\n---\n\n# ADR 0008: Engines\n' > records/adr0000008-engines.md
   printf -- '---\ntype: document\nkind: note\nid: note000003\ntitle: Feedback\n---\n\n# Feedback\n' > records/note000003-2026-10-24-feedback.md
   git add -A && git commit -qm adrs
-  run dsm doc create -n --kind adr "x"
+  run dsm document create -n --kind adr "x"
   [ "$status" -eq 0 ]
   [[ "${lines[0]}" =~ ^~/docs/records/[0-9a-z]{10}-0009-x\.md$ ]]
   # no ADR: the first
   rm records/adr000000*.md && git add -A && git commit -qm none
-  run dsm doc create -n --kind adr "x"
+  run dsm document create -n --kind adr "x"
   [[ "${lines[0]}" =~ ^~/docs/records/[0-9a-z]{10}-0001-x\.md$ ]]
 }
 

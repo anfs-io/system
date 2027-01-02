@@ -1537,7 +1537,7 @@ _fmt_findings() {
 # dsm validate [dir] (the validate group's default): the store's rules of FORMAT.md over it
 # (_fmt_lint: its records' files, ids and references, documents, the register, the glossaries; a
 # record's own rules are its tool's validate), a row per finding; a clean one, an ok row of its
-# format and counts (its records: the index's)
+# format and counts (its records: the index's, the documents apart)
 _fmt_validate_store() {
   local n
   (( $# <= 1 )) || cli_usage_err "validate: one store (a directory), or --store or --space"
@@ -1545,7 +1545,7 @@ _fmt_validate_store() {
   _fmt_lint
   _fmt_findings || return 0
   n=0
-  if _index_lib && _idx_usable && _idx_ready 2>/dev/null; then n=$(_idx_sql "SELECT count(*) FROM records;" 2>/dev/null) || n=0; fi
+  if _index_lib && _idx_usable && _idx_ready 2>/dev/null; then n=$(_idx_sql "SELECT count(*) FROM records WHERE type <> 'docs';" 2>/dev/null) || n=0; fi
   anfs_finding "$(anfs_display "$FMT_SRC")" store ok \
     "format ${FMT_DECLARED:-$FMT_VERSION}, clean (${n:-0} records$($FMT_V21 && _doc_count && printf ', %s documents' "$REPLY"))"
   return 0

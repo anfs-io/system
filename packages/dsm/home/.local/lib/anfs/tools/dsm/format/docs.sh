@@ -129,10 +129,11 @@ _doc_fm_key() {
 # type outside records/)
 _doc_place() {
   local rel="$1" base stem dir part id pr
+  # (the records' scan first: its first run leaves a REPLY of its own)
+  _rec_scan
   REPLY="" DC_ATT="" DC_ATTKIND=""
   base="${rel##*/}" stem="${base%.md}"
   dir=""; [[ "$rel" != */* ]] || dir="${rel%/*}"
-  _rec_scan
   # a record of a kind a tool keeps is no document
   [[ -z "${_REC_KIND[$rel]:-}" ]] || return 1
   if [[ "$stem" == *.* ]]; then
@@ -803,8 +804,10 @@ _fmt_cmd_doc() {
   local -a ps=()
   _fmt_source "${1:-}"
   _fmt_require_v2
-  _fmt_load
-  _doc_ready
+  # a document's columns (the list declares a unit's, a feature's and a decision's too)
+  cli_table_as record "documents"
+  # from the index alone, brought current first (1o6wghg85q): never the files nor git's log
+  _doc_index_ready
   [[ "${CLI_OPT[front-matter]:-false}" != true ]] || fm=true
   for p in "${DOCS[@]}"; do
     if _fmt_in "${D_TYPE[$p]}" "$FMT_DOC_RAW"; then
@@ -813,9 +816,75 @@ _fmt_cmd_doc() {
     ps+=("$p")
   done
   declare -gA DOC_FM=()
-  [[ -z "$fm" || ${#ps[@]} -eq 0 ]] || _doc_front_matters "${ps[@]}"
+  [[ -z "$fm" || ${#ps[@]} -eq 0 ]] || _doc_index_front_matters
   for p in "${ps[@]}"; do rows+=("$(_doc_row "$p")"); done
   if [[ ${#rows[@]} -gt 0 ]]; then printf '%s\n' "${rows[@]}" | anfs_table; else anfs_table < /dev/null; fi
+}
+
+# The documents as dsm document list gives them, from the index (index.sh's docs: each one's row
+# as _doc_load makes it, kept when its file is read; doc_links: the links between the store's
+# files; commits: each one's last), the index brought current first: DOCS and the D_* of
+# _doc_load, LINKED_FROM, D_UPDATED (its last commit's date), and what _doc_relations derives of
+# them (D_SUPBYD, JUSTIFIES). No file is read, nor git's log (1o6wghg85q)
+_doc_index_ready() {
+  [[ -z "${_DOC_READY:-}" ]] || return 0
+  local p k t ty att attk ti de da st un it dc su sb ge ve ta id up rows
+  _fmt_config
+  _doc_schemas
+  _index_lib
+  _idx_ready || anfs_fail_next 1 "dsm index --rebuild" "the index of $(anfs_display "$FMT_SRC") could not be brought current"
+  DOCS=() DOC_UNTYPED=() DOC_ALL=() DOC_MISPLACED=()
+  declare -gA D_TYPE=() D_TYPED=() D_OLD=() D_FM=() D_PLACE=() D_DOC=() D_TITLE=() D_DESC=() D_DATE=() D_STATUS=()
+  declare -gA D_UNIT=() D_ATT=() D_ATTKIND=() D_ITEMS=() D_DECISIONS=() D_SUPERSEDES=() D_SUPBY=() D_MAKERS=() D_BYID=()
+  declare -gA D_TAGS=() D_GEN=() D_GENAT=() D_VERIFIED=() D_H1=() D_HEAD=()
+  declare -gA LINKS_TO=() LINKED_FROM=() D_UPDATED=() D_SUPBYD=() JUSTIFIES=() DOCS_OF=()
+  # an attachment's unit is its item's (the items' table) or its unit's; its last commit's date
+  # as git log's %cs
+  declare -p ALIAS >/dev/null 2>&1 || declare -gA ALIAS=()
+  rows=$(_idx_sql -noheader -list -separator "$US" -nullvalue '' "
+    SELECT d.path, d.kind, d.typed, coalesce(d.att_id, ''), coalesce(d.att_kind, ''), d.d_title, d.d_desc, d.d_date, d.d_status,
+      CASE WHEN coalesce(d.d_unit, '') <> '' THEN d.d_unit
+        WHEN d.att_kind = 'item' THEN coalesce((SELECT i.unit_id FROM items i WHERE i.id = d.att_id LIMIT 1), '')
+        WHEN d.att_kind = 'unit' THEN d.att_id ELSE '' END,
+      d.d_items, d.d_decisions, d.d_supersedes, d.d_supby, d.d_gen, d.d_verified, d.d_tags, coalesce(d.doc_id, ''),
+      coalesce((SELECT date(c.committed_at, 'unixepoch', 'localtime') FROM commits c WHERE c.sha = d.commit_sha LIMIT 1), '')
+    FROM docs d WHERE d.kind IS NOT NULL ORDER BY d.path;" 2>/dev/null) ||
+    anfs_fail_next 1 "dsm index --rebuild" "the index of $(anfs_display "$FMT_SRC") could not be read"
+  while IFS="$US" read -r p ty k att attk ti de da st un it dc su sb ge ve ta id up; do
+    [[ -n "$p" ]] || continue
+    DOCS+=("$p")
+    D_TYPE[$p]="$ty" D_TYPED[$p]="" D_ATT[$p]="$att" D_ATTKIND[$p]="$attk" D_TITLE[$p]="$ti" D_DESC[$p]="$de"
+    [[ "$k" != 1 ]] || D_TYPED[$p]=1
+    D_DATE[$p]="$da" D_STATUS[$p]="$st" D_UNIT[$p]="$un" D_ITEMS[$p]="$it" D_DECISIONS[$p]="$dc"
+    D_SUPERSEDES[$p]="$su" D_SUPBY[$p]="$sb" D_GEN[$p]="$ge" D_VERIFIED[$p]="$ve" D_TAGS[$p]="$ta"
+    [[ -z "$id" ]] || D_BYID[$id]="$p"
+    [[ -z "$up" ]] || D_UPDATED[$p]="$up"
+    # what it is, known: no file read for it (_fmt_url's _rec_type_of: no record of a tool's)
+    _REC_TK[$FMT_SRC/$p]="/"
+  done <<< "$rows"
+  # the links to each, from the store's Markdown files (those still there)
+  while IFS="$US" read -r p t; do
+    [[ -n "$p" && -n "$t" ]] || continue
+    LINKED_FROM[$t]+="${LINKED_FROM[$t]:+ }$p"
+  done < <(_idx_sql -noheader -list -separator "$US" "SELECT l.path, l.target FROM doc_links l
+    WHERE l.target GLOB '*.md' AND (l.target IN (SELECT path FROM docs) OR l.target IN (SELECT path FROM records))
+    ORDER BY l.path, l.rowid;" 2>/dev/null)
+  # what is derived of their fields (its lint part: the links and the dates are the index's, kept)
+  local lf up_s
+  lf=$(declare -p LINKED_FROM) up_s=$(declare -p D_UPDATED)
+  _doc_relations lint
+  eval "${lf/declare -A/declare -gA}"; eval "${up_s/declare -A/declare -gA}"
+  _DOC_READY=1
+}
+
+# Each listed document's front matter whole (--front-matter), as the index keeps it (docs.d_fm:
+# yq's JSON of it, read with its file), into DOC_FM[path] ({} none)
+_doc_index_front_matters() {
+  local p f
+  while IFS="$US" read -r p f; do
+    [[ -z "$p" ]] || DOC_FM[$p]="${f:-\{\}}"
+  done < <(_idx_sql -noheader -list -separator "$US" "SELECT path, coalesce(d_fm, '{}') FROM docs WHERE kind IS NOT NULL;" 2>/dev/null)
+  for p in "${DOCS[@]}"; do : "${DOC_FM[$p]:={\}}"; done
 }
 
 # The front matter of documents <path>... (the source's), each whole as compact JSON ({} with none,
