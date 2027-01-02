@@ -1,5 +1,12 @@
 # anfs-ui
 
+**How it runs: the native service** (anfs-0ha10). The ui ships as a service of yours, not a
+container: the package `anfs/ui` (`packages/ui`) runs this app on Homebrew's Ruby as a launchd agent
+(`io.anfs.ui`, macOS) or a systemd user unit (`anfs-ui.service`, Linux), run and inspected with
+`anfs ui` (`status`, `restart`, `logs`, `console`: its README). The container way (`compose.yml`,
+`container.yml`, the `Containerfile`, the stack `anfs/ui`, `pcm up ui`) is on hold, not developed
+further. This directory holds the app's code, which both ways run.
+
 anfs's ui (anfs-k61py): spaces, items, agents, the bus, reports and contexts, on the toolkit
 anfs-ui-kit ("Layout"). An optional package (`anfs/ui`, the stack `anfs/ui`), which brings pcm.
 System's content (the node, Tailscale, the sources against the kinds, the secrets backends) is the
