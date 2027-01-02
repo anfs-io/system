@@ -845,6 +845,20 @@ _mg4_write() {
 
 # --- To 5: the store's schemas (beret, 1z8u88k7lm; FORMAT.md 2.6, 11) ----------------------------
 
+# The kinds the store's records say (records/*.md front matter's kind:), each once, into
+# MG5_KINDS: every record's, whichever tool keeps its kind
+_mg5_record_kinds() {
+  MG5_KINDS=()
+  local d="$FMT_SRC/${DSM_RECORDS_DIR:-records}"
+  [[ -d "$d" ]] || return 0
+  # xargs: a store of thousands of records is past one command line's length
+  mapfile -t MG5_KINDS < <(find "$d" -maxdepth 1 -type f -name '*.md' -print0 | xargs -0 awk '
+    FNR == 1 { fm = ($0 ~ /^---[ \t]*$/); next }
+    fm && /^---[ \t]*$/ { fm = 0; nextfile }
+    fm && /^kind:[ \t]*/ { k = $0; sub(/^kind:[ \t]*/, "", k); gsub(/["'\'' \t\r]/, "", k); if (k != "") print k; fm = 0; nextfile }
+  ' | LC_ALL=C sort -u)
+}
+
 # dsm migrate --to 5 [dir] [-n] [--item id]: a format 4 store moved to format 5 in one commit of
 # its store.yml (and its quire.yml, removed): schemas: written from the kinds its records hold
 # (each kind's schema, found in the catalog by the kinds it declares; anfs/unit when it holds
@@ -892,12 +906,17 @@ _mg5_cmd() {
       anfs_fail 1 "the store has changes not committed: commit or put them aside first (--to 5 commits only its store.yml)"
   fi
   # the kinds its records hold: its units (anfs/unit, as every kind, only when it holds one; dsm
-  # store create gives it every new store: beret Q5), its documents' (docs.sh)
+  # store create gives it every new store: beret Q5), its documents' (docs.sh), and every kind
+  # its records' front matter says, whichever package declares it (a report, a context: a tool's
+  # record type is no document of docs.sh's, but its schema is the store's all the same)
   _fmt_load
   _doc_ready
   (( ${#UNITS[@]} == 0 )) || want+=(anfs/unit)
-  for p in "${DOCS[@]}"; do
-    k="${D_TYPE[$p]}"
+  local -a kinds=()
+  for p in "${DOCS[@]}"; do kinds+=("${D_TYPE[$p]}"); done
+  _mg5_record_kinds
+  kinds+=("${MG5_KINDS[@]}")
+  for k in "${kinds[@]}"; do
     [[ -n "$k" && -z "${seen[$k]:-}" ]] || continue
     seen[$k]=1
     if _sch_kind_schema "$k"; then

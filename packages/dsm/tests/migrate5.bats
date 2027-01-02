@@ -106,3 +106,15 @@ setup() {
   run dsm validate
   [ "$status" -eq 0 ] || { echo "$output"; false; }
 }
+
+@test "migrate --to 5: a kind a tool declares (its record type, no document of dsm's): its schema all the same" {
+  # a tool's record type kept by dsm (store: dsm), as rsm's reports were and a context keeper's
+  # are: dsm's documents leave it out, but the store's schemas: name its schema (the live anfs
+  # and rws stores lost anfs/report this way)
+  printf '%s\n' "reports record report acme - files=records/*.md store=dsm place=records/{id}-{slug}.md id=engine quire=document/report package=acme/reports -- A tool's reports" \
+    >> "${XDG_STATE_HOME:-$HOME/.local/state}/anfs/kinds/declared"
+  git rm -q quire.yml && git commit -qm "no quire.yml"
+  run --separate-stderr dsm migrate --to 5
+  [ "$status" -eq 0 ] || { echo "$stderr"; false; }
+  [ "$(yq -o=json -I0 '.schemas | keys' store.yml)" = '["anfs/adr","anfs/report","anfs/unit"]' ]
+}
