@@ -339,14 +339,38 @@ _sch_kind_schema() {
   REPLY="${_SCH_KIND_ADDR[$1]}"
 }
 
-# A schema directory's address (<org>/<name>), by the source it is in, into REPLY
+# A schema directory's address (<org>/<name>), by the source it is in, into REPLY. A directory of a
+# staged tree (validate --staged: _ANFS_VALIDATE_TREE, standing for ANFS_VALIDATE_REAL) is its
+# repository's; a directory of another worktree of a source's clone (a job's) is that source's
+# (its git common directory the source's, the kind's directory at the same path in it): then
+# _SCH_AT_SRC is the source's index and _SCH_AT_KDIR that worktree's kind directory (a staged
+# tree's: its worktree's, where what the schema depends on is)
 _sch_address_of() {
-  local i d="${1%/}"
+  local i d="${1%/}" top common rel kd st
+  _SCH_AT_SRC="" _SCH_AT_KDIR=""
   _sch_catalog
   for i in "${!ANFS_SRC_KDIRS[@]}"; do
     [[ "${d%/*}" != "${ANFS_SRC_KDIRS[$i]%/}" ]] || { REPLY="${ANFS_SRC_NAMES[$i]}/${d##*/}"; return 0; }
   done
   REPLY="${d##*/}"
+  if [[ -n "${_ANFS_VALIDATE_TREE:-}" && -n "${ANFS_VALIDATE_REAL:-}" && "$d" == "${_ANFS_VALIDATE_TREE%/}"/* ]]; then
+    d="${ANFS_VALIDATE_REAL%/}/${d#"${_ANFS_VALIDATE_TREE%/}"/}"
+  fi
+  [[ -d "${d%/*}" ]] || return 0
+  top=$(git -C "${d%/*}" rev-parse --show-toplevel 2>/dev/null) || return 0
+  common=$(cd "${d%/*}" && cd -P "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null && pwd -P) || return 0
+  top=$(cd -P "$top" && pwd -P) d="$(cd -P "${d%/*}" && pwd -P)/${d##*/}" _SCH_AT_KDIR="${d%/*}"
+  rel="${d#"$top"/}"
+  for i in "${!ANFS_SRC_KDIRS[@]}"; do
+    kd="${ANFS_SRC_KDIRS[$i]%/}"
+    [[ -d "$kd" ]] || continue
+    st=$(git -C "$kd" rev-parse --show-toplevel 2>/dev/null) || continue
+    st=$(cd -P "$st" && pwd -P)
+    [[ "$(cd "$kd" && cd -P "$(git rev-parse --git-common-dir 2>/dev/null)" 2>/dev/null && pwd -P)" == "$common" ]] || continue
+    [[ "$(cd -P "$kd" && pwd -P)/${d##*/}" == "$st/$rel" ]] || continue
+    REPLY="${ANFS_SRC_NAMES[$i]}/${d##*/}" _SCH_AT_SRC="$i"
+    return 0
+  done
 }
 
 # A store's name as --store takes it (its store.yml's prefix:, else its directory), into REPLY

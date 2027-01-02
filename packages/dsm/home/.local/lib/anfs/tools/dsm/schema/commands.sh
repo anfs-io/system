@@ -9,7 +9,7 @@ _DSM_SCHEMA_COMMANDS_SH=1
 
 # the keys a manifest has: the head (sage Q7), the behaviours, the store's declarations (beret Q1)
 SCH_HEAD_KEYS="name version description depends"
-SCH_BEHAVIOUR_KEYS="kinds default_kind states default_state categories lifecycles capabilities tags store"
+SCH_BEHAVIOUR_KEYS="kinds default_kind states default_state categories lifecycles capabilities tags store ui"
 # the capabilities the engine has (a schema naming another: a fail)
 SCH_CAPABILITIES="workflow log sections rollup progress graph generated attached frozen index part raw"
 # the JSON Schema a schema.json may hold: what lib/anfs/schema.sh reads and what the reflection
@@ -43,10 +43,11 @@ _sch_cmd_list() {
     for a in "${SCH_SET[@]}"; do
       _sch_manifest "${SCH_DIR[$a]}"; m="$REPLY"
       IFS=$'\t' read -r v k < <(jq -r '[(.version // "" | tostring), ((.kinds // []) | join(","))] | @tsv' <<< "$m")
-      anfs_row "$a" "$v" "${k//,/ }" ok "$(_sch_how "$a")" "$(_sch_source_of "${SCH_DIR[$a]}")" "${SCH_DIR[$a]}"
+      anfs_row "$a" "$v" "${k//,/ }" ok "$(_sch_how "$a")" "$(_sch_source_of "${SCH_DIR[$a]}")" "${SCH_DIR[$a]}" \
+        "$(_sch_hash_short "${SCH_HASH[$a]:-}")" "$(jq -c --arg a "$a" '.[$a] // {} | if type == "object" then . else {} end' <<< "$SCH_ENTRIES")"
     done
     for a in "${SCH_MISSING[@]}"; do
-      anfs_row "$a" - "" missing "${SCH_MISSING_WHY[$a]}" - ""
+      anfs_row "$a" - "" missing "${SCH_MISSING_WHY[$a]}" - "" "" "{}"
     done
     return 0
   fi
@@ -57,8 +58,23 @@ _sch_cmd_list() {
   for d in "${dirs[@]}"; do
     _sch_address_of "$d"; a="$REPLY"
     IFS=$'\t' read -r v k < <(jq -r '[(.version // "" | tostring), ((.kinds // []) | join(","))] | @tsv' <<< "${_SCH_MAN[$d]}")
-    anfs_row "$a" "$v" "${k//,/ }" "" "" "$(_sch_source_of "$d")" "$d"
+    anfs_row "$a" "$v" "${k//,/ }" "" "" "$(_sch_source_of "$d")" "$d" "$(_sch_dir_hash "$d")" "{}"
   done
+}
+
+# A schema's content hash as a list gives it (a client's key for the model it builds of it): the
+# heads of its two files' hashes (SCH_HASH's: schema.yml's, then schema.json's), into stdout
+_sch_hash_short() {
+  local h="$1"
+  [[ ${#h} -ge 80 ]] || { printf '%s' "$h"; return; }
+  printf '%s%s' "${h:0:8}" "${h:40:8}"
+}
+
+# The same of a directory of the catalog, its two files hashed (one git)
+_sch_dir_hash() {
+  local h
+  h=$(git hash-object -- "$1/$SCH_MANIFEST" "$1/$SCH_CONTENT" 2>/dev/null | tr -d '\n') || h=""
+  _sch_hash_short "$h"
 }
 
 # How a schema is in the store's set: core, listed (its store.yml's), or depends (another's)
@@ -139,6 +155,7 @@ _sch_cmd_show() {
        categories: ($t.categories // []),
        lifecycles: (($t.lifecycles // {}) | with_entries(select(.key as $x | $ks | index([$x])))),
        capabilities: (($t.capabilities // {}) | with_entries(select(((.value.kinds // []) | map(. as $x | $ks | index([$x]) != null) | any)))),
+       moves: ($t.moves // {}), validates: ($t.validates // {}), ui: ($m.ui // {}),
        tags: ($t.tags // []), store: ($m.store // {}), schemas: $mem,
        required: [($t.required // [])[] | select(. as $f | $fs | index([$f]))], fields: $fs,
        schema: (($t.schema // {}) | .properties = ($p | with_entries(select(.key as $f | $fs | index([$f])))))}' <<< "$json" 2>&1) ||
@@ -162,6 +179,9 @@ _sch_cmd_show() {
     (select((.lifecycles // {}) != {}) | "b\tlifecycles\t\(.lifecycles | tojson)"),
     (.tags[] | "g\t\(.tag)\t\(.on | gsub("[\t\n]"; " "))\t\(.means | gsub("[\t\n]"; " "))"),
     (select((.capabilities // {}) != {}) | "b\tcapabilities\t\(.capabilities | tojson)"),
+    (select((.moves // {}) != {}) | "b\tmoves\t\(.moves | tojson)"),
+    (select((.validates // {}) != {}) | "b\tvalidates\t\(.validates | tojson)"),
+    (select((.ui // {}) != {}) | "b\tui\t\(.ui | tojson)"),
     (select((.store // {}) != {}) | "b\tstore\t\(.store | tojson)"),
     "l\tschemas\t\(.schemas | join(" "))",
     "l\trequired\t\(.required | join(" "))",
@@ -252,9 +272,23 @@ _sch_validate() {
   for d in "${dirs[@]}"; do _sch_validate_one "$d"; done
 }
 
+# One schema directory checked. One in another worktree of a source's clone (a job's, or the
+# staged tree of one) is checked as that source's: its address the source's, what it depends on
+# read beside it (the source's kind directory that worktree's for the check)
 _sch_validate_one() {
-  local d="$1" a m f j rc
-  _sch_address_of "$d"; a="$REPLY"
+  local saved=""
+  _sch_address_of "$1"
+  if [[ -n "$_SCH_AT_SRC" ]]; then
+    saved="${ANFS_SRC_KDIRS[$_SCH_AT_SRC]}" ANFS_SRC_KDIRS[_SCH_AT_SRC]="$_SCH_AT_KDIR"
+    _sch_validate_dir "$1" "$REPLY"
+    ANFS_SRC_KDIRS[_SCH_AT_SRC]="$saved"
+  else
+    _sch_validate_dir "$1" "$REPLY"
+  fi
+}
+
+_sch_validate_dir() {
+  local d="$1" a="$2" m f j rc
   f="$d/$SCH_MANIFEST"
   if [[ ! -f "$f" ]]; then anfs_finding "$a" manifest fail "no $SCH_MANIFEST: a schema is schemas/<name>/$SCH_MANIFEST beside $SCH_CONTENT" file="$d"; return; fi
   _sch_manifest "$d"; m="$REPLY"
@@ -320,12 +354,40 @@ _sch_validate_one() {
       | "\($f): x-anfs-kinds names \($k), no kind of this schema (\($m.kinds | join(", ")))"' "$j" 2>/dev/null)
   # its closure: every schema it depends on found, no cycle, no kind twice (compose.jq)
   if _sch_resolve "$a" 2>/dev/null; then
-    :
+    _sch_validate_ui "$a" "$m" "$f"
   else
     anfs_finding "$a" resolve fail "$SCH_WHY" file="$f"
   fi
   _sch_validate_store_decl "$a" "$m" "$f"
   anfs_finding "$a" schema ok "$a ${SCH_HASH[$a]:-}" file="$d"
+}
+
+# The ui's display hints (beret Q11: schema.yml's ui:, data the generic pages read, no Ruby): a
+# mapping of label (its list's name), icon (a rail icon's name or SVG path data), title (the field a
+# row's link shows), columns and facets (fields), sort (a field, then asc or desc); each field one
+# of the schema's, merged down what it builds on (SCH_ODIRS: _sch_resolve's closure)
+SCH_UI_KEYS="label icon title columns facets sort"
+_sch_validate_ui() {
+  local a="$1" m="$2" f="$3" fields rule st msg d
+  [[ "$(jq -r 'has("ui")' <<< "$m" 2>/dev/null)" == true ]] || return 0
+  fields=$(for d in "${SCH_ODIRS[@]}"; do jq -c '(.properties // {}) | keys' "$d/$SCH_CONTENT" 2>/dev/null; done | jq -s -c 'add // [] | unique')
+  while IFS=$'\t' read -r rule st msg; do
+    [[ -n "$rule" ]] || continue
+    anfs_finding "$a" "$rule" "$st" "$msg" file="$f"
+  done < <(jq -r --argjson fs "$fields" --arg keys "$SCH_UI_KEYS" '
+    ($keys | split(" ")) as $ok | .ui as $u
+    | def field($k; $v): select(($fs | index([$v])) == null) | "ui\tfail\tui.\($k): \($v) is no field of the schema (\($fs | join(", ")))";
+      if ($u | type) != "object" then "ui\tfail\tui: a mapping (\($ok | join(", ")))"
+      else ($u | keys[] | select(. as $k | $ok | index([$k]) | not) | "ui\tfail\tui.\(.): not one of \($ok | join(", "))"),
+        ((("label", "icon", "title")) as $k | select($u[$k] != null and ($u[$k] | type) != "string") | "ui\tfail\tui.\($k): a string"),
+        (select($u.title != null and ($u.title | type) == "string") | field("title"; $u.title)),
+        ((("columns", "facets")) as $k | select($u[$k] != null)
+          | if ($u[$k] | type) != "array" or ([$u[$k][] | type == "string"] | all | not) then "ui\tfail\tui.\($k): a list of fields"
+            else $u[$k][] | field($k; .) end),
+        (select($u.sort != null) | ($u.sort | tostring | split(" ")) as $s
+          | if ($u.sort | type) != "string" or ($s | length) > 2 or (($s | length) == 2 and ($s[1] | IN("asc", "desc") | not))
+            then "ui\tfail\tui.sort: a field, then asc or desc (window_to_at desc)" else field("sort"; $s[0]) end)
+      end' <<< "$m" 2>/dev/null)
 }
 
 # Whether core's schema library reads <file> (lib/anfs/schema.sh: its subset)

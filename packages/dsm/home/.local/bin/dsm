@@ -671,19 +671,23 @@ what it reads: the core (anfs/record, anfs/item, anfs/document), those its
 store.yml's schemas: names and what they depend on, each with STATUS ok, or
 missing (no source here has it) and HOW (core, listed, depends; unnamed: a
 store.yml with no schemas: reads the core and anfs/unit, report, release,
-context and adr)." \
+context and adr). --json: each schema's content hash too (its two files'),
+and with --store what the store declares over it (its store.yml's entry):
+what a client keeps a schema's model and a store's values by." \
   --opt "--store store: The store's set: its id, wsm repository id or label" \
-  --table "SCHEMA:schema VERSION:version KINDS:kinds[] STATUS:status HOW:how :source :dir"
+  --table "SCHEMA:schema VERSION:version KINDS:kinds[] STATUS:status HOW:how :source :dir :hash :declared{}"
 cli_cmd "schema show" "One schema: its head, kinds, states, capabilities and fields
 
 Its fields merged down what it builds on (depends:), kept to its kinds (or
 --kind's): a kind's own fields, the record's and its type's. --store: as the
-store applies it (what its store.yml's schemas: adds). --json: the whole." \
+store applies it (what its store.yml's schemas: adds: states, moves,
+validates). ui: its display hints (the ui's generic pages: label, icon, title,
+columns, facets, sort). --json: the whole." \
   --arg "address: The schema (<org>/<name>: dsm schema list)" \
   --opt "--kind kind: One kind of it" \
   --opt "--store store: As this store applies it" \
   --example "dsm schema show anfs/item --kind plan" \
-  --detail "address:Schema version description type source kind default_kind default_state depends[] kinds[] states[name,category] categories[] lifecycles{} tags[tag,on,means] capabilities{} store{} schemas[] required[] fields[] schema{}:-"
+  --detail "address:Schema version description type source kind default_kind default_state depends[] kinds[] states[name,category] categories[] lifecycles{} tags[tag,on,means] capabilities{} moves{} validates{} ui{} store{} schemas[] required[] fields[] schema{}:-"
 cli_cmd "schema resolve" "The schemas an address needs, in dependency order: SCHEMA DIR
 
 Each one's depends: through the sources' catalog (anfs_resolve, the packages'
