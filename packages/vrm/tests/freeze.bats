@@ -12,8 +12,11 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
 
 @test "cut, gate, freeze stopped at runtime's sums (not there in time), resumed as they appear, record: every part tagged and pushed in order" {
   vrm cut acme
+  # the notes, written before the gate (the person's, the release-notes skill): the gate names them
+  notes_write
   vrm gate acme
   [ -n "$(notes_at 06:00)" ]
+  [ "$HOME/spaces/acme/docs/$(jq -r .gate.notes "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = "$(notes_at 06:00)" ]
   run vrm freeze acme
   [ "$status" -eq 1 ]
   url="${SUMS_URL/\{tag\}/v0.2.0}"
@@ -82,6 +85,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   run vrm show acme
   [[ "$output" == *"core acme/core pins packages/acmed/pins.yml version_file lib/acme/VERSION"* ]]
   vrm cut acme
+  notes_write
   vrm gate acme
   run vrm freeze acme
   [ "$status" -eq 0 ]
@@ -138,11 +142,12 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   [[ "$output" == *"steps.freeze names wrangler-build: vrm runs no plugins yet"* ]]
 }
 
-@test "gate -y goes on past blocking findings: overridden, the notes written; the record names the override and its findings (anfs-ov2uo)" {
+@test "gate -y goes on past blocking findings: overridden, the notes named; the record names the override and its findings (anfs-ov2uo)" {
   publish_sums v0.2.0
   commit_at spaces/acme/docs 9000 "done too" records/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit_id: core\nrepo_names: [events]\n')"
-  export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
+  export _DSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
   vrm cut acme
+  notes_write
   run vrm gate acme -y
   [ "$status" -eq 0 ]
   [[ "$output" == *"the gate overridden (-y), past 1 findings"* ]]
@@ -163,7 +168,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
 @test "freeze -y on a gate that stopped: gated again and gone on past, then frozen" {
   publish_sums v0.2.0
   commit_at spaces/acme/docs 9000 "done too" records/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit_id: core\nrepo_names: [events]\n')"
-  export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
+  export _DSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
   vrm cut acme
   run vrm gate acme
   [ "$status" -eq 1 ]

@@ -10,10 +10,11 @@
 #            the parts' last release tags) to each part's branch now; the version
 #   gate     the validate family on each part's repo at the cut (anfs source validate, each
 #            tool's validate <noun> --at, the hooks path from anfs installation validate): a fail
-#            stops it; rsm's reconcile of the window (the notes' report resource): blocking
-#            findings stop it (the resource's gate.waits), unless the person goes on past them
-#            (asked at a terminal; -y), which the record names; then the release notes, written
-#            in the store; with perf: in the resource, the benchmark set timed and compared with
+#            stops it; the reconcile of the window (dsm fact list: the facts and their
+#            reconcile, of the parts' items): blocking findings stop it (the resource's
+#            gate.waits), unless the person goes on past them (asked at a terminal; -y), which
+#            the record names; then the release notes the store holds for the window (written
+#            by the person, or the release-notes routine: the gate writes none); with perf: in the resource, the benchmark set timed and compared with
 #            the history's last release (releases/<name>/perf.tsv): over +100% stops it unless
 #            --perf-why. One table of rows, THING RULE STATUS DETAIL (the validate family's)
 #   freeze   part by part: its CI at the cut's commit, the versions, the perf rows (appended to
@@ -32,7 +33,7 @@
 # between releases. A resource's steps: (plugins) are the next slice: one named stops its stage.
 #
 # Exit codes: 0 done; 1 not found or stopped (the gate, a step);
-# 64 usage; 69 unavailable (no rsm, no dsm); 73 a release under way (cut -f to replace it).
+# 64 usage; 69 unavailable (no dsm); 73 a release under way (cut -f to replace it).
 set -euo pipefail
 # lib/anfs: ANFS_LIB when set, else the installed anfs's: <prefix>/lib/anfs beside the anfs on PATH,
 # <prefix>/bin/anfs, its links followed until one has it (core AGENTS.md, "Where the library is")
@@ -104,19 +105,20 @@ would do, and writes nothing." \
   --opt "-f --force: Replace a cut not yet frozen" \
   "${_VR_STORE_OPTS[@]}" \
   --example "vrm cut anfs -n"
-cli_cmd "release gate" "The validate family on the parts, and rsm's reconcile of the window
+cli_cmd "release gate" "The validate family on the parts, and the reconcile of the window
 
 One table, THING RULE STATUS DETAIL (the validate family's rows): each
 part's repo at the cut's commit through the family (anfs source validate,
 each installed tool's validate <noun> --at for the kinds it holds, the
 git hooks path from anfs installation validate) and its check: command
-(not under -n): a fail stops the release. Then rsm's facts for the
-window, of the parts' items, with the notes' report resource (published
-notes: their items tagged public, or a fail): a row a finding; the resource's gate.waits (none, blocking: the default, all)
+(not under -n): a fail stops the release. Then the window's facts and
+their reconcile (dsm fact list), of the parts' items (published notes:
+their items tagged public, or a fail): a row a finding; the resource's gate.waits (none, blocking: the default, all)
 decides. On findings that stop it, it asks to go on at a terminal; -y
 goes on without one, and the record names the override and the
-findings. When it passes, the release notes are written in the docs
-store. With perf: in the resource, the benchmark set is timed (minutes)
+findings. When it passes, the notes row names the release notes the
+store holds for the window (a report of the notes' entry), which freeze
+publishes; the gate writes none. With perf: in the resource, the benchmark set is timed (minutes)
 and compared with the last release's rows (vrm perf list), a row a
 benchmark: over +20% warns, over +100% stops the release, unless
 --perf-why says why it goes on (the record and the notes say it). A
@@ -242,8 +244,8 @@ checkout (at the cut's commit, no changes of its own): its exit fails the
 gate (its tests, its lint). ci: required: no CI run found at the cut stops
 the freeze as a failed run does (optional, the default: unknown, said).
 formula: the formula in a tap repo that the part's tag tarball goes into,
-or a list of them (vrm help formula). notes: the rsm report resource the
-gate runs (default release-notes), where freeze publishes it in the notes'
+or a list of them (vrm help formula). notes: the entry of the reports the
+gate takes as the notes (default release-notes), where freeze publishes them in the notes'
 part (default the last), as <major>-<minor>.md. The notes, and the
 reconcile, are of the release's items: those whose commits touch its
 parts' repos, or whose repo_names name one. Published (publish:), they
@@ -560,7 +562,7 @@ _vr_plan() {
           anfs_item "${VP_NAME[$i]}" "would pin" "${VP_PINS[$i]}:${pins:- nothing an earlier part releases} at $(_vr_tag "$VC_VERSION"; echo "$REPLY") and its sums" ;;
         notes)
           n="${VC_VERSION%.*}"
-          if [[ -n "$VR_NOTES_PUBLISH" ]]; then anfs_item "${VP_NAME[$i]}" "would publish" "notes: ${VR_NOTES_PUBLISH%/}/${n//./-}.md (rsm's $VR_NOTES_REPORT)"
+          if [[ -n "$VR_NOTES_PUBLISH" ]]; then anfs_item "${VP_NAME[$i]}" "would publish" "notes: ${VR_NOTES_PUBLISH%/}/${n//./-}.md (the store's $VR_NOTES_REPORT report for the window)"
           else anfs_item "${VP_NAME[$i]}" "would publish" "notes: none here (notes.publish is not set: the store's only)"; fi ;;
         tag) anfs_item "${VP_NAME[$i]}" "would tag" "$(_vr_tag "$VC_VERSION"; echo "$REPLY") on ${VP_BRANCH[$i]}" ;;
         push) anfs_item "${VP_NAME[$i]}" "would push" "${VP_BRANCH[$i]} and the tag to ${VP_REMOTE[$i]} ($(git -C "${VP_DIR[$i]}" remote get-url "${VP_REMOTE[$i]}" 2>/dev/null))" ;;
@@ -666,7 +668,7 @@ _vr_load() {
 
 cmd_gate() {
   local dry=${CLI_OPT[dry-run]:-false} facts nb nm since until outcome notes="" rc=0 f override=null fam
-  command -v rsm >/dev/null 2>&1 || anfs_fail_next 69 "ppm install anfs/rsm" "rsm is not installed: the gate is its reconcile"
+  command -v dsm >/dev/null 2>&1 || anfs_fail_next 69 "ppm install anfs/dsm" "dsm is not installed: the gate is its reconcile"
   _vr_load "$1"
   jq -e '(.steps // []) | any(.stage == "freeze" and .outcome != "failed")' <<< "$VST" >/dev/null &&
     anfs_fail_next 1 "vrm freeze $VR_NAME" "$VR_NAME $VR_VERSION: its freeze has begun; the gate is behind it"
@@ -677,18 +679,20 @@ cmd_gate() {
   # the family on each part's repo at the cut: a fail stops the release, past no -y
   _vr_gate_family
   fam=${_ANFS_V_N[fail]:-0}
-  _vr_rsm_store_args
+  _vr_fact_args
   since=$(jq -r '.cut.from.at' <<< "$VST") until=$(jq -r '.cut.to.at' <<< "$VST")
   [[ -n "$since" ]] || since=$(jq -r '.cut.to.at' <<< "$VST" | cut -c1-10)
-  _vr_call "gate: the facts of $VR_NAME's window" -- rsm fact list "$VR_NOTES_REPORT" --since "$since" --until "$until" "${VR_RSM_ARGS[@]}" --json </dev/null
+  # the window's facts and their reconcile (dsm fact list: dsm fact reconcile's, with the items'
+  # tags and what waits, which the notes' check reads)
+  _vr_call "gate: the facts of $VR_NAME's window" -- dsm fact list --entry "$VR_NOTES_REPORT" --since "$since" --until "$until" "${VR_FACT_ARGS[@]}" --json </dev/null
   facts="$REPLY"
   # a gate that could not look must not pass: no facts, facts that are no JSON, or no counts in
   # their reconcile fail its row and stop the release
   if ! _vr_facts_ok "$facts"; then
-    anfs_finding "$VR_NAME $VR_VERSION" reconcile fail "rsm fact list $VR_NOTES_REPORT gave $REPLY: the gate could not look" \
-      fix="rsm fact list $VR_NOTES_REPORT --since '$since' --until '$until' ${VR_RSM_ARGS[*]} --json"
+    anfs_finding "$VR_NAME $VR_VERSION" reconcile fail "dsm fact list gave $REPLY: the gate could not look" \
+      fix="dsm fact reconcile --since '$since' --until '$until' ${VR_FACT_ARGS[*]}"
     _vr_gate_end || true
-    anfs_fail 1 "$VR_NAME: the gate could not look: rsm fact list $VR_NOTES_REPORT gave $REPLY"
+    anfs_fail 1 "$VR_NAME: the gate could not look: dsm fact list gave $REPLY"
   fi
   # the notes publish no item the release may not show (notes.items): a fail stops it, as the family's
   _vr_gate_public "$facts"
@@ -727,18 +731,24 @@ cmd_gate() {
   fi
   _vr_gate_reconcile "$facts" "$outcome" "$nb" "$nm"
   if [[ "$outcome" != stopped ]]; then
-    # The notes: rsm's report of the window, in the store (1 is written with findings)
-    _vr_call --soft "gate: the notes" -- rsm run "$VR_NOTES_REPORT" --since "$since" --until "$until" -f "${VR_RSM_ARGS[@]}" </dev/null || rc=$?
-    [[ $rc -le 1 ]] || { _vr_gate_end || true; anfs_fail 1 "$REPLY"; }
-    _vr_call "gate: the notes" -- rsm list "$VR_NOTES_REPORT" "${VR_RSM_STORE[@]}" --json </dev/null
-    notes=$(jq -r --arg e "$until" 'map(select(.window_to_at == $e)) | last | .path // ""' <<< "$REPLY") ||
-      anfs_fail 1 "gate: the notes: rsm list $VR_NOTES_REPORT --json gave no JSON list"
+    # The notes: the store's report of the notes' entry whose window ends at the cut, written by
+    # the person or a routine (the release-notes skill); the gate writes none. The reports as dsm
+    # fact list reads them (dsm record list --type reports: their fields, the index's)
+    _vr_call --in "$VS_DIR" "gate: the notes" -- dsm record list --type reports --json </dev/null
+    notes=$(jq -r --arg e "$until" --arg n "$VR_NOTES_REPORT" \
+      'map(select(.fields.window_to_at == $e and ((.fields.entry // "") == $n or ((.fields.report_definition // "") | sub("^.*/"; "")) == $n))) | last | .path // ""' <<< "$REPLY") ||
+      anfs_fail 1 "gate: the notes: dsm record list --type reports --json gave no JSON list"
     [[ -z "$notes" ]] || notes="${notes#"$VS_DIR"/}"
-    anfs_finding "$VR_NAME $VR_VERSION" notes ok "${notes:-none: nothing done in the window}" ${notes:+file="$VS_DIR/$notes"}
+    if [[ -n "$notes" ]]; then
+      anfs_finding "$VR_NAME $VR_VERSION" notes ok "$notes" file="$VS_DIR/$notes"
+    else
+      anfs_finding "$VR_NAME $VR_VERSION" notes skip "none in the store for the window: the person writes them (the release-notes skill, dsm fact list --entry $VR_NOTES_REPORT --since '$since' --until '$until'), then gate again; after vrm record, agm routine run release-notes --input release='$VR_NAME $VR_VERSION'"
+    fi
   fi
   _vr_iso "$EPOCHSECONDS"
-  _vr_state_set '.gate = {at:$at, waits:$w, blocking:$b, minor:$m, outcome:$o, notes:(if $n == "" then null else $n end), findings:$f} + (if $ov == null then {} else {override:$ov} end)' \
+  _vr_state_set '.gate = {at:$at, waits:$w, blocking:$b, minor:$m, outcome:$o, notes:(if $n == "" then null else $n end), item_ids:$i, findings:$f} + (if $ov == null then {} else {override:$ov} end)' \
     --arg at "$REPLY" --arg w "$VR_WAITS" --argjson b "$nb" --argjson m "$nm" --arg o "$outcome" --arg n "$notes" \
+    --argjson i "$(jq -c '(.reconcile.claims.done // []) + (.reconcile.claims.dropped // []) | map(.id) | unique' <<< "$facts")" \
     --argjson f "$(jq -c '.reconcile.findings | map({check, severity, subject, detail, fix})' <<< "$facts")" --argjson ov "$override"
   if [[ "$outcome" == stopped ]]; then
     _vr_gate_end || true
@@ -757,7 +767,7 @@ cmd_gate() {
 # dropped and added, and those waiting) is tagged public, else a fail row each, naming it: the
 # release stops before the notes are written. notes.items: all (every item of a public store's),
 # or no notes.publish (the notes stay in the store): an ok row, nothing checked. The facts are the
-# release's (rsm's, narrowed to its parts' repos: their items only)
+# release's (dsm fact list's, narrowed to its parts' repos: their items only)
 _vr_gate_public() {
   local facts="$1" id n=0 where
   [[ -n "$VR_NOTES_PUBLISH" ]] || return 0
@@ -776,7 +786,7 @@ _vr_gate_public() {
   (( n )) || anfs_finding "$VR_NAME $VR_VERSION" notes.items ok "public: every item the notes hold is tagged public" tool=vrm
 }
 
-# True when <facts> are rsm's facts with a reconcile the gate can count: a JSON object, its
+# True when <facts> are dsm fact list's facts with a reconcile the gate can count: a JSON object, its
 # reconcile's findings an array (each with a severity) and its counts numbers; else REPLY says
 # what they were instead
 _vr_facts_ok() {
@@ -982,15 +992,9 @@ cmd_record() {
   notes=$(jq -r '.gate.notes // ""' <<< "$VST")
   nb=$(jq -r .gate.blocking <<< "$VST") nm=$(jq -r .gate.minor <<< "$VST")
   title="$VR_NAME $VR_VERSION"
-  # the items the notes' report counted (done and dropped in the window): dsm lists the record
-  # beside them (the notes' report: rsm show --json)
-  items='[]'
-  if [[ -n "$notes" && -f "$VS_DIR/$notes" ]]; then
-    _vr_rsm_store_args
-    _vr_call --in "$VS_DIR" "the record of $title: the notes' items" -- rsm show "$VS_DIR/$notes" "${VR_RSM_STORE[@]}" --json </dev/null
-    items=$(jq -c '.item_ids // []' <<< "$REPLY") || anfs_fail 1 "the record of $title: rsm show $notes --json gave no JSON"
-    [[ -n "$items" ]] || items='[]'
-  fi
+  # the items the gate's facts counted (done and dropped in the window, of the parts' repos): dsm
+  # lists the record beside them
+  items=$(jq -c '.gate.item_ids // []' <<< "$VST")
   # its fields, from the release's state (vrm's behaviour), as Quire's kind has them (checked)
   fm=$(jq -c --arg at "$at" --arg tag "$tag" --arg title "$title" --argjson items "$items" '
       {title:$title,
@@ -1011,7 +1015,7 @@ cmd_record() {
     printf -- '---\n'
     yq -p=json -o=yaml -P '.' <<< "$fm"
     printf -- '---\n\n# %s\n\n' "$title"
-    printf 'Frozen %s: %s, each tagged `%s`. The gate (rsm'\''s reconcile of the window, `gate.waits: %s`) %s with %s blocking and %s minor findings.\n\n' \
+    printf 'Frozen %s: %s, each tagged `%s`. The gate (the reconcile of the window, `gate.waits: %s`) %s with %s blocking and %s minor findings.\n\n' \
       "$(jq -r '.frozen.at' <<< "$VST")" "$(jq -r '[.parts[].name] | join(", ")' <<< "$VST")" "$tag" "$(jq -r .gate.waits <<< "$VST")" \
       "$(jq -r .gate.outcome <<< "$VST")" "$nb" "$nm"
     if jq -e '.gate.override' <<< "$VST" >/dev/null; then
@@ -1038,7 +1042,7 @@ Gone on past by %s at %s, past these findings:
     jq -r '.steps[] | "| \(.stage) | \(.part) | \(.step) | \(.outcome) | \(.detail | gsub("\\|"; "/")) |"' <<< "$VST"
     if [[ -n "$notes" ]]; then printf '\n## Notes\n\nThe release notes: [%s](../%s).\n' "${notes##*/}" "$notes"; fi
   }) || anfs_fail 1 "the record of $title: not made"
-  # the notes first (rsm's report, when the gate's write left it uncommitted), then the record,
+  # the notes first (the store's report, when left uncommitted), then the record,
   # dsm's: a document of the store at its type's home, written again when it is there
   if $commit && [[ -n "$notes" && -f "$VS_DIR/$notes" && -n "$(git -C "$VS_DIR" status --porcelain -- "$notes")" ]]; then
     git -C "$VS_DIR" add -- "$notes" && git -C "$VS_DIR" commit -q -m "release: $title: notes" --only -- "$notes" ||

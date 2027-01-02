@@ -349,17 +349,14 @@ _vr_store() {
   [[ -d "$VS_DIR" ]] || { REPLY="the store $(jq -r .store <<< "$VS_JSON") is not checked out here"; return 1; }
 }
 
-# rsm's options for the store found (VR_RSM_STORE; its directory: rsm finds it as dsm does) and
-# (VR_RSM_ARGS, with the store's) the release's
-# repos: its parts' checkouts (--repos, by path), so the facts, the reconcile and the notes are of
-# the items whose commits touch them, or that name them (repo_names), never the whole store's
-# (anfs-5a2ey)
-_vr_rsm_store_args() {
+# dsm fact's options (VR_FACT_ARGS): the store found (--store, its id) and the release's repos:
+# its parts' checkouts (--repos, by path), so the facts and the reconcile are of the items whose
+# commits touch them, or that name them (repo_names), never the whole store's (anfs-5a2ey)
+_vr_fact_args() {
   local i dirs=""
   for i in "${!VP_NAME[@]}"; do [[ -z "${VP_DIR[$i]}" ]] || dirs+="${dirs:+,}${VP_DIR[$i]}"; done
-  VR_RSM_STORE=(--store "$(jq -r .source_id <<< "$VS_JSON")")
-  VR_RSM_ARGS=("${VR_RSM_STORE[@]}")
-  [[ -z "$dirs" ]] || VR_RSM_ARGS+=(--repos "$dirs")
+  VR_FACT_ARGS=(--store "$(jq -r .source_id <<< "$VS_JSON")")
+  [[ -z "$dirs" ]] || VR_FACT_ARGS+=(--repos "$dirs")
 }
 
 # --- The record: Quire's ------------------------------------------------------------------------

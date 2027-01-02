@@ -1,8 +1,8 @@
 # Shared setup for vrm's tests.
 #
-# rsm's helper first (which loads dsm's): a temp HOME with every XDG directory in it, this
-# checkout's anfs, dsm and rsm, the stubs of anfs and wsm (they print what the test registered),
-# the sources mine (the test's) and core (this checkout: its report-definitions/). Then vrm,
+# dsm's facts helper first (which loads dsm's): a temp HOME with every XDG directory in it, this
+# checkout's anfs, dsm, wim and quire, the stubs of anfs and wsm (they print what the test
+# registered), the sources mine (the test's) and core (this checkout). Then vrm,
 # linked as ppm links it, and a release of three parts, each a repo with a bare remote in the
 # test's temp directory: nothing here reaches a real remote.
 #
@@ -15,35 +15,38 @@
 #   (~/spaces/acme/homebrew-tap, a repo of the space, with a bare remote), its url TAP_URL.
 #   Each part's repo has core.hooksPath at HOOKS_STUB, a runner with no hooks in it (vrm gate).
 
-load "${BATS_TEST_DIRNAME}/../../rsm/tests/helper.bash"
-
-# rsm's helper (space, code_repo) still gives wsm_repo a role before the space; dsm's takes <id>
-# <dir> [space], every repository's role code: the role dropped, so the space is the space
-eval "_dsm_$(declare -f wsm_repo)"
-wsm_repo() { if (( $# == 4 )); then _dsm_wsm_repo "$1" "$2" "$4"; else _dsm_wsm_repo "$@"; fi; }
+load "${BATS_TEST_DIRNAME}/../../dsm/tests/facts-helper.bash"
 
 # The release notes' report whose window ends at <HH:MM> of 15 Dec 2026 (+08), its path; none: ""
 notes_at() {
-  rsm list release-notes --json 2>/dev/null |
-    jq -r --arg e "2026-12-15T$1:00+08:00" 'map(select(.window_to_at == $e)) | last | .path // empty'
+  (cd "$HOME/spaces/acme/docs" && dsm record list --type reports --json 2>/dev/null) |
+    jq -r --arg e "2026-12-15T$1:00+08:00" 'map(select(.fields.window_to_at == $e)) | last | .path // empty'
+}
+
+# The release notes of the release under way, as the person writes them before the gate (the
+# release-notes skill): dsm fact list of the cut's window and the parts' repos, the draft (its
+# report front matter, heading, a body, the appendix), dsm doc create --kind report, committed
+notes_write() {
+  local st="$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json" d="$BATS_TEST_TMPDIR/notes"
+  mkdir -p "$d"
+  (cd "$HOME/spaces/acme/docs" &&
+    dsm fact list --entry release-notes --definition anfs/release-notes --title "Release notes" \
+      --since "$(jq -r .cut.from.at "$st")" --until "$(jq -r .cut.to.at "$st")" \
+      --repos "$HOME/spaces/acme/events,$HOME/spaces/acme/runtime,$HOME/mine" --json > "$d/facts.json") || return 1
+  { echo ---; jq '.report' "$d/facts.json" | yq -p json -o yaml -P; echo ---; echo
+    jq -r '.heading' "$d/facts.json"; echo; printf '## New\n\n- The API (acme-d0n1).\n\n'; jq -r '.appendix' "$d/facts.json"; } > "$d/draft.md"
+  (cd "$HOME/spaces/acme/docs" && dsm doc create --kind report --from "$d/draft.md" --commit --json >/dev/null)
 }
 
 vrm_setup() {
-  rsm_setup
+  facts_setup
   VPKG=$(cd -P "$BATS_TEST_DIRNAME/.." && pwd -P)
-  # rsm's helper links rsm from the package the test is in: rsm's own, instead
-  local rpkg
-  rpkg=$(cd -P "$VPKG/../rsm" && pwd -P)
-  ln -sfn "$rpkg/home/.local/bin/rsm" "$HOME/.local/bin/rsm"
-  mkdir -p "$HOME/.local/lib/anfs/tools"
-  ln -sfn "$rpkg/home/.local/lib/anfs/tools/rsm" "$HOME/.local/lib/anfs/tools/rsm"
-  ln -sfn "$rpkg/home/.config/anfs/tools/rsm/rsm.env" "$HOME/.config/anfs/tools/rsm/rsm.env"
   ln -s "$VPKG/home/.local/bin/vrm" "$HOME/.local/bin/vrm"
   ln -s "$VPKG/home/.local/lib/anfs/tools/vrm" "$HOME/.local/lib/anfs/tools/vrm"
   mkdir -p "$HOME/.config/anfs/tools/vrm"
   ln -s "$VPKG/home/.config/anfs/tools/vrm/vrm.env" "$HOME/.config/anfs/tools/vrm/vrm.env"
   unset "${!ANFS_VRM_@}"
-  export _VRM_NOW="$_RSM_NOW"
+  export _VRM_NOW="$_DSM_NOW"
   export PATH="$BATS_TEST_TMPDIR/bin:$HOME/.local/bin:$PATH"
   VRM="$HOME/.local/bin/vrm"
   REMOTES="$BATS_TEST_TMPDIR/remotes"

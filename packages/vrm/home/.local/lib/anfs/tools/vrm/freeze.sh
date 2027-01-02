@@ -333,7 +333,7 @@ _vr_do_pins() {
 _vr_do_notes() {
   local i="$1" src rel file mm
   src=$(jq -r '.gate.notes // ""' <<< "$VST")
-  if [[ -z "$src" ]]; then VR_DETAIL="no notes: the window had nothing to note"; return 0; fi
+  if [[ -z "$src" ]]; then VR_DETAIL="no notes: the store held none for the window at the gate"; return 0; fi
   [[ -n "$VR_NOTES_PUBLISH" ]] || { VR_DETAIL="notes.publish is not set: they are in the store only ($src)"; return 0; }
   [[ -f "$VS_DIR/$src" ]] || { VR_DETAIL="the gate's notes are gone: $(anfs_display "$VS_DIR/$src") (vrm gate again)"; return 1; }
   mm="${VR_VERSION%%-*}" mm="${mm%.*}"
@@ -345,7 +345,7 @@ _vr_do_notes() {
   {
     printf '<!-- vrm: the release notes of %s %s, from the store'\''s %s -->\n' "$VR_NAME" "$VR_VERSION" "$src"
     printf '# %s %s\n' "$VR_NAME" "$VR_VERSION"
-    # rsm's report less its front matter and its own title
+    # the store's report less its front matter and its own title
     awk 'NR == 1 && /^---[ \t]*$/ { fm = 1; next } fm && /^---[ \t]*$/ { fm = 0; next } fm { next } !t && /^# / { t = 1; next } { print }' "$VS_DIR/$src"
     if jq -e '.perf.table // empty' <<< "$VST" >/dev/null; then printf '\n'; _vr_perf_md; fi
   } > "$file.vrm" && mv -f -- "$file.vrm" "$file"

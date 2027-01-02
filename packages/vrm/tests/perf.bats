@@ -116,6 +116,7 @@ calls() { grep -c . "$PERF_T/calls" 2>/dev/null || echo 0; }
   before=$(cat "$HIST")
   publish_sums v0.2.0
   vrm cut acme
+  notes_write
   vrm gate acme
   run vrm freeze acme
   [ "$status" -eq 0 ] || { echo "$output"; false; }

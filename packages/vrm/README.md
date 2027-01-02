@@ -15,15 +15,19 @@ A release goes through four stages. vrm writes each one to the release's state a
    its tree then (core's layering, ownership and calls rules, where the repo declares them),
    each installed tool's `validate <noun> --at <commit>` for the kinds the commit holds
    (`ppm validate`, ...), and its git hooks path (`anfs installation validate`: none, or one
-   not there, fails). A fail there stops the release, past no `-y`: fix it, cut again. Then rsm
-   reconciles the window, using the notes' report definition, a row a finding: of the release's
-   items only, those whose commits touch its parts' repos or whose `repo_names` name one (rsm's
+   not there, fails). A fail there stops the release, past no `-y`: fix it, cut again. Then the
+   window's facts and their reconcile (`dsm fact list`), a row a finding: of the release's
+   items only, those whose commits touch its parts' repos or whose `repo_names` name one (dsm's
    `--repos`, the parts' checkouts), never the whole store's. A part's `check:` runs with the
    family, and published notes must hold only items tagged `public` (`notes.items`). Blocking findings
    stop the release. That is a setting: the resource's `gate.waits`. The person may go on past
    them: the gate asks at a terminal, and `-y` goes on without one; the release's record names the
-   override and the findings it passed. When the gate passes, rsm writes the release notes into
-   the store.
+   override and the findings it passed. When the gate passes, its `notes` row names the release
+   notes the store holds for the window (a report of the notes' entry, as `dsm fact list` reads
+   them), which freeze publishes; the gate writes none. The person writes them before the gate
+   (the release-notes skill over `dsm fact list --entry release-notes --since ... --until ...`), or,
+   after the record, the routine does (`agm routine run release-notes --input release='<name>
+   <version>'`).
 3. **Freeze.** vrm goes through the parts in order. For each one it first reads the part's last
    CI run at the commit the cut found (GitHub Actions'): a failure stops the freeze before the
    part is changed, asked first at a terminal, and `-y` tags anyway (the step `waived`, in the
@@ -52,7 +56,7 @@ vrm publishes `release.frozen` and `release.recorded` on the bus. Both have the 
 ppm install anfs/vrm
 ```
 
-It depends on anfs/core, anfs/quire and anfs/rsm, and reads the document store through dsm.
+It depends on anfs/core, anfs/quire and anfs/dsm, and reads the document store through dsm.
 
 ## Commands
 
@@ -62,12 +66,12 @@ It depends on anfs/core, anfs/quire and anfs/rsm, and reads the document store t
 | `vrm show <release>` | One resource: its parts, notes and gate, and where each part's checkout is |
 | `vrm status <release>` | The release under way: `STAGE PART STEP OUTCOME DETAIL` |
 | `vrm cut <release> [-n] [-f] [--version X.Y.Z]` | Start a release: its window and its version (default: the resource's, without its pre-release) |
-| `vrm gate <release> [-n] [-y] [--json]` | The validate family on each part at the cut (`anfs source validate`, each tool's `validate <noun> --at`, the hooks path from `anfs installation validate`: a fail stops it), then the reconcile of the window (`rsm run`): blocking findings stop it, unless the person goes on past them (asked; `-y`); then perf. One table, THING RULE STATUS DETAIL. A part whose repo runs no git hooks fails it, naming the fix: its `core.hooksPath` at core's runner (`git config core.hooksPath ~/.local/lib/anfs-git-hooks`; a source's is set by `anfs source pull`) |
+| `vrm gate <release> [-n] [-y] [--json]` | The validate family on each part at the cut (`anfs source validate`, each tool's `validate <noun> --at`, the hooks path from `anfs installation validate`: a fail stops it), then the reconcile of the window (`dsm fact list`): blocking findings stop it, unless the person goes on past them (asked; `-y`); then perf. One table, THING RULE STATUS DETAIL. A part whose repo runs no git hooks fails it, naming the fix: its `core.hooksPath` at core's runner (`git config core.hooksPath ~/.local/lib/anfs-git-hooks`; a source's is set by `anfs source pull`) |
 | `vrm freeze <release> [-n] [-y]` | Check each part's CI, version, tag and push it in order, watch its tag's run and wait for what it releases, set a tap's formula. `-n` lists the steps left, and prints the formula as it would be; `-y` goes on past a failed CI or a stopped gate |
 | `vrm perf list <release> [--last] [--host=H]` | The performance history: `RELEASE DATE HOST BENCHMARK SIZE MS`, `--last` the last release's rows (of `--host`'s host when it names one) |
 | `vrm perf list <release> --now [package...]` | The benchmark set timed here, by hand: its rows on stdout and only they, `BENCHMARK SIZE MS` (piped, TSV to redirect; `--header` a first line of the keys; `--json`); on stderr each row against the history's last release of this host (the resource's `perf.warn`, `perf.fail`, `perf.floor`): over +20% warns, over +100% fails (exit 1). No package: the packages of the checkout that holds the release (minutes; `--sizes 1000` for a quick one); a package or a source's directory: its. Writes nothing but its fixtures (`~/.cache/anfs/bench`) |
 | `vrm part update <release> <part> head=<commit>` | Record a part's new head (default: its branch's now) in the release under way, once its freeze has begun |
-| `vrm record <release> [--no-commit]` | Write the release's record in the document store, and commit it with the notes report |
+| `vrm record <release> [--no-commit]` | Write the release's record in the document store, and commit it with the notes' report when left uncommitted |
 | `vrm migrate [-n] [--item id] [--no-commit]` | Move the store's release records written before Quire 3 (`type: release`) to `type: document, kind: release`, nothing else changed; one commit. `vrm cut` stops on one not moved, naming this |
 | `vrm validate [release...] [--json]` | Each release's rules: its resource (`release.yml`), then its records in the document store by Quire's (each field, its value, the required ones; one not moved a fail, fixed by `vrm migrate`). Under `--at` and `--staged` (the gate's, a hook's) the resource only |
 | `vrm config list \| set NAME=value` | vrm's settings |
@@ -77,7 +81,7 @@ It depends on anfs/core, anfs/quire and anfs/rsm, and reads the document store t
 `cut -n` changes nothing. It prints the window of each part and every step that freeze would
 take.
 
-The document store is chosen like rsm's: `--store <store>` (any of its names), `--space`, else the current
+The document store is chosen like dsm's: `--store <store>` (any of its names), `--space`, else the current
 directory's store, else the only one.
 
 Exit codes:
@@ -85,7 +89,7 @@ Exit codes:
 - 0: done.
 - 1: not found; stopped by the gate or by a step.
 - 64: usage.
-- 69: unavailable (no rsm, no dsm).
+- 69: unavailable (no dsm).
 - 73: a release is already under way (`cut -f` replaces it, but only before its freeze begins).
 
 ## Resources
@@ -124,7 +128,7 @@ steps: {}                  # plugins by stage: not yet (see below)
 | `parts[].check` | A command the gate runs with bash in the part's checkout, which must be at the cut's commit with no changes of its own (a Go repo's `go test ./... && go vet ./...`): its exit fails the gate, as a family's fail does. Its output is kept beside the release's state (`check-<part>.log`); `gate -n` does not run it |
 | `parts[].ci` | `required`: no CI run found at the cut's commit (or a forge vrm does not read) stops the freeze's `ci` step as a failed run does (asked at a terminal, `-y` goes on, waived). `optional` (the default): unknown, said |
 | `parts[].formula` | A Homebrew formula the part's release sets to its tag's tarball: `repo` (the tap, `owner/name`, found like a part's checkout), `file` (one, or a list: several formulas from the one tarball), `url` (a template, as `releases_to.sums`); `remote:` and `branch:` as a part's (below) |
-| `notes.report` | The rsm report definition that the gate runs (default `release-notes`) |
+| `notes.report` | The entry of the store's reports the gate takes as the notes (default `release-notes`) |
 | `notes.publish` | Where freeze publishes the notes in the notes' part, as `<major>-<minor>.md`. A page already there that vrm did not write is kept |
 | `notes.part` | The part that holds the notes (default: the last part) |
 | `notes.items` | What published notes may hold: `public` (the default) only items tagged `public` (an item's `tags:`), else the gate stops, naming each; `all` every item of the release (a public store's). Notes not published (no `notes.publish`) are not checked |

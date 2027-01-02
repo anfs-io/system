@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # vrm: the resources (list, show), cut (the window, the version, -n's plan) and the gate (the
-# validate family's rows of each part at the cut, then rsm's reconcile; a fail or a blocking
+# validate family's rows of each part at the cut, then the reconcile of its facts (dsm fact list); a fail or a blocking
 # finding stops it). Run: bats packages/vrm/tests/vrm.bats </dev/null
 
 load helper
@@ -90,10 +90,10 @@ setup() { vrm_setup; acme_release; }
 }
 
 @test "gate: a blocking finding stops the release (gate.waits: blocking); none lets it through" {
-  # an item of the release (it names a part's repo) done with no commit naming it: rsm's claim
+  # an item of the release (it names a part's repo) done with no commit naming it: the reconcile's claim
   # finding, blocking
   commit_at spaces/acme/docs 9000 "done too" records/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit_id: core\nrepo_names: [events]\n')"
-  export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
+  export _DSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
   vrm cut acme
   run vrm gate acme
   [ "$status" -eq 1 ]
@@ -112,19 +112,31 @@ setup() { vrm_setup; acme_release; }
   [[ "$output" == *"acme-n0ev"$'\t'"reconcile.claim"$'\t'"warn"* ]] || { echo "$output"; false; }
   [[ "$output" == *"passed"*"gate.waits: none"* ]]
   [ -z "$(notes_at 07:00)" ]
+  # the gate writes no notes: its notes row says who does
   run vrm gate acme
   [ "$status" -eq 0 ]
-  [ -n "$(notes_at 07:00)" ]
+  [ -z "$(notes_at 07:00)" ]
+  [[ "$output" == *"notes"$'\t'"skip"$'\t'"none in the store for the window: the person writes them (the release-notes skill, dsm fact list --entry release-notes"*"agm routine run release-notes --input release='acme 0.2.0'"* ]] || { echo "$output"; false; }
+  [ "$(jq -r '"\(.gate.notes) \(.gate.item_ids | join(","))"' "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = "null acme-d0n1,acme-n0ev" ]
+  # written for the window (as the person does), the gate names them, and freeze publishes them
+  notes_write
+  f=$(notes_at 07:00)
+  [ -n "$f" ]
+  f="${f#"$HOME/spaces/acme/docs/"}"
+  run vrm gate acme
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"notes"$'\t'"ok"$'\t'"$f"* ]] || { echo "$output"; false; }
+  [ "$(jq -r .gate.notes "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = "$f" ]
 }
 
-@test "gate: rsm giving no facts, facts that are no JSON or a reconcile with no counts fails the reconcile row: a gate that could not look never passes (7502a24b)" {
-  export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
+@test "gate: dsm fact list giving no facts, facts that are no JSON or a reconcile with no counts fails the reconcile row: a gate that could not look never passes (7502a24b)" {
+  export _DSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
   vrm cut acme
-  # rsm's fact list as the test says (_VRM_TEST_FACTS: its stdout, exit 0); else rsm itself
-  local real; real=$(readlink "$HOME/.local/bin/rsm")
-  printf '#!/usr/bin/env bash\nif [[ "$1 $2" == "fact list" && -n "${_VRM_TEST_FACTS+set}" ]]; then printf "%%s" "$_VRM_TEST_FACTS"; exit 0; fi\nexec %q "$@"\n' "$real" > "$BATS_TEST_TMPDIR/bin/rsm"
-  chmod +x "$BATS_TEST_TMPDIR/bin/rsm"; hash -r
-  [ "$(type -P rsm)" = "$BATS_TEST_TMPDIR/bin/rsm" ]
+  # dsm's fact list as the test says (_VRM_TEST_FACTS: its stdout, exit 0); else dsm itself
+  local real; real=$(readlink "$HOME/.local/bin/dsm")
+  printf '#!/usr/bin/env bash\nif [[ "$1 $2" == "fact list" && -n "${_VRM_TEST_FACTS+set}" ]]; then printf "%%s" "$_VRM_TEST_FACTS"; exit 0; fi\nexec %q "$@"\n' "$real" > "$BATS_TEST_TMPDIR/bin/dsm"
+  chmod +x "$BATS_TEST_TMPDIR/bin/dsm"; hash -r
+  [ "$(type -P dsm)" = "$BATS_TEST_TMPDIR/bin/dsm" ]
   local f
   for f in '' '{"reconcile":' '{"reconcile":{"findings":[]}}' '{"reconcile":{"findings":[],"counts":{"claims":0,"backed":0,"commits":0}}}' '{}'; do
     _VRM_TEST_FACTS="$f" run vrm gate acme
@@ -136,14 +148,14 @@ setup() { vrm_setup; acme_release; }
   done
   [ "$(jq -r '.gate // "none"' "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = none ]
   [ -z "$(notes_at 07:00)" ]
-  # rsm's own facts: the gate looks, and passes
+  # dsm's own facts: the gate looks, and passes
   run vrm gate acme
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *"passed: 0 blocking"* ]] || { echo "$output"; false; }
 }
 
 @test "cut with ANFS_SPACE set (every agm job's) reads the store's release records; a call that fails stops vrm naming the step, the command and its stderr (be1edb93)" {
-  export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
+  export _DSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
   # the space acme in the spaces home (an organisation's root space), as ANFS_SPACE names one
   mkdir -p "$XDG_DATA_HOME/anfs/organizations/acme/spaces"
   ln -s "$HOME/spaces/acme/space.yml" "$XDG_DATA_HOME/anfs/organizations/acme/spaces/space.yml"
@@ -164,7 +176,7 @@ setup() { vrm_setup; acme_release; }
 }
 
 @test "gate: one table, the family's rows of each part at the cut, then the reconcile's; a part whose repo runs no git hooks (no hooksPath, one not there) fails it, naming the fix" {
-  export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
+  export _DSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
   vrm cut acme
   run --separate-stderr vrm gate acme -n --json
   [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }

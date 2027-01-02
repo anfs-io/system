@@ -8,8 +8,10 @@
 # HOME as ppm links them. The reports kind (a record type dsm keeps: its reports' window) in the
 # kinds register's cache. The usual fixture: acme, a space with its store and a code repo.
 
-load helper
-_FA_PKG=$(cd -P "$BATS_TEST_DIRNAME/.." && pwd -P)
+# dsm's own package (this file's), whoever's tests load it (vrm's do: the gate's facts)
+_FA_PKG=$(cd -P "${BASH_SOURCE[0]%/*}/.." && pwd -P)
+# shellcheck source=helper.bash
+source "$_FA_PKG/tests/helper.bash"
 _FA_WIM="${WIM_TEST_PKG:-$_FA_PKG/../wim}"
 _FA_QUIRE="${QUIRE_TEST_PKG:-$_FA_PKG/../quire}"
 

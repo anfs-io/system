@@ -15,7 +15,7 @@ teardown() { sums_server_stop; }
 
 REL=releases/acme/release.yml
 
-@test "gate: the release's items are its parts' (their commits, their repo_names); another repo's item neither blocks the reconcile nor is in the notes (0baf7c20)" {
+@test "gate: the release's items are its parts' (their commits, their repo_names); another repo's item neither blocks the reconcile nor is among the release's items (0baf7c20)" {
   # infra: a repo of the store, no part of the release; an item done there, one done with no commit
   code_repo acme infra
   commit_at spaces/acme/infra 3000 "$(printf 'the vault\n\nDsm-Item: acme-1nfr')" vault.tf 'v\n'
@@ -29,6 +29,10 @@ REL=releases/acme/release.yml
   [ "$(jq -r '[.[] | select(.rule == "reconcile.claim")] | length' <<< "$output")" = 0 ]
   run vrm gate acme
   [ "$status" -eq 0 ] || { echo "$output"; false; }
+  # the release's items (the record's item_ids): its parts' only
+  [ "$(jq -r '.gate.item_ids | join(",")' "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = acme-d0n1 ]
+  # the notes written for the window hold them alone too (dsm fact list --repos, as the gate's)
+  notes_write
   f=$(notes_at 06:00)
   [ -n "$f" ]
   grep -q 'acme-d0n1' "$f"
