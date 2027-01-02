@@ -1069,27 +1069,29 @@ _fmt_cmd_attachment_show() {
 # --- dsm doc create, doc create --attach -----------------------------------------------------
 
 # The next ADR's file name for <slug> into REPLY: the project's pattern's numbering (docs.adr's
-# pattern: 0008-<slug>.md), else <prefix>-NNN-<slug>.md, one past the highest there
+# pattern: 0008-<slug>.md), else <prefix>-NNN-<slug>.md, one past the highest of the store's ADRs
+# (the index's documents of kind adr, never another kind's: a note's dated name is no number,
+# 9d7df4ea). An ADR's number: its file's (after the record's id), else its title's or its first
+# heading's ("ADR 0008: ...", "ADR acme-003: ..."; a file whose number was left out of its name,
+# dsm migrate --to 4). After _idx_ready
 _doc_adr_name() {
-  local slug="$1" dir="$2" f base n max=0 width=3 pre=""
+  local slug="$1" p title h1 base n max=0 width=3 pre="" fre tre
   _fmt_prefix
   if [[ -n "${_CFG_ADR_PATTERN:-}" && "$_CFG_ADR_PATTERN" =~ ^((\[0-9\])+) ]]; then
-    width=$(( ${#BASH_REMATCH[1]} / 5 ))
+    width=$(( ${#BASH_REMATCH[1]} / 5 )) fre='^([0-9]+)[-_]' tre='^ADR[[:space:]]+([0-9]+)([^0-9]|$)'
   else
-    pre="$FMT_PREFIX-"
+    pre="$FMT_PREFIX-" fre="^$FMT_PREFIX-([0-9]+)-" tre="^ADR[[:space:]]+$FMT_PREFIX-([0-9]+)([^0-9]|$)"
   fi
-  shopt -s nullglob
-  for f in "$FMT_SRC/$dir"/*.md; do
-    base="${f##*/}"
+  while IFS="$US" read -r p title h1; do
+    [[ -n "$p" ]] || continue
+    base="${p##*/}"
     # in records/, after the record's id (<id>-<number>-<slug>.md)
     [[ ! "$base" =~ ^[0-9a-z]{$DSM_ID_LEN}-(.+)$ ]] || base="${BASH_REMATCH[1]}"
-    if [[ -n "$pre" ]]; then [[ "$base" =~ ^$pre([0-9]+)- ]] || continue
-    else [[ "$base" =~ ^([0-9]+)[-_] ]] || continue
-    fi
+    [[ "$base" =~ $fre || "$title" =~ $tre || "$h1" =~ $tre ]] || continue
     n=$(( 10#${BASH_REMATCH[1]} ))
     (( n <= max )) || max=$n
-  done
-  shopt -u nullglob
+  done < <(_idx_sql -noheader -list -separator "$US" -nullvalue '' \
+    "SELECT path, title, CASE WHEN substr(body, 1, 2) = '# ' THEN substr(body, 3, instr(body || char(10), char(10)) - 3) ELSE '' END FROM docs WHERE type = 'adr';" 2>/dev/null)
   printf -v REPLY '%s%0*d-%s.md' "$pre" "$width" $(( max + 1 )) "$slug"
 }
 
@@ -1193,7 +1195,7 @@ _fmt_cmd_new_doc() {
   else
     _fmt_slug "$title"
     # records/<id>-<slug>.md; an ADR's number in its slug (<id>-0009-<slug>.md: cited "ADR 0009")
-    if [[ "$type" == adr ]]; then _doc_adr_name "$REPLY" "$dir"; name="${did:+$did-}$REPLY"
+    if [[ "$type" == adr ]]; then _doc_adr_name "$REPLY"; name="${did:+$did-}$REPLY"
     elif [[ "$type" == glossary ]]; then name=GLOSSARY.md
     elif [[ -n "$did" ]]; then name="$did-$REPLY.md"
     else name="$REPLY.md"; fi

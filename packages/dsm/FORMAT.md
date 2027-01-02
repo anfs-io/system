@@ -650,7 +650,9 @@ Agents find standards by `dsm doc list --kind standard`.
 - `dsm show <path>`: a document, its fields and both directions of every relation; `dsm show`
   and `wim show` of an item or a unit list its `documents`.
 - `dsm doc create --kind adr|standard|guide|glossary|note "<title>"` writes the front matter
-  (`type: document`, its `kind`) at the kind's home; an ADR gets the next `<prefix>-NNN` (or the project's `docs.adr.pattern` numbering)
+  (`type: document`, its `kind`) at the kind's home; an ADR gets the next `<prefix>-NNN` (or the project's `docs.adr.pattern` numbering),
+  one past the highest of the store's ADRs (each one's number its file name's, else its title's or
+  first heading's, "ADR 0008: ..."; never another kind's file name)
   and `status: proposed`; the glossary is `GLOSSARY.md` at the root, its shape's first lines (2.13). `dsm doc create --attach research|review|findings <id>` writes a
   typed attachment of an item: its skeleton, or with `--from` the document given, its front matter
   merged (type, created_at, the description); `-n`, `--replace` and `--commit` as a document's.
