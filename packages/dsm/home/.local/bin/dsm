@@ -658,7 +658,8 @@ CLI_GIT_REPO_KIND=none
 CLI_GIT_OPTS=("--source dir: The store's source (default: the current directory's project's)"
   "--store store: The store: its id, wsm repository id or label"
   "--space id: The store's source: this wsm space's document store")
-declare -A CLI_GIT_RECORD_MATCH=([items]="^$DSM_ID_PAT")
+# every record of records/ by its id (FORMAT.md 1: <id>-<slug>.md, <id>.qa.yml, <id>.yml)
+declare -A CLI_GIT_RECORD_MATCH=([items]="^$DSM_ID_PAT" [docs]="^$DSM_ID_PAT" [questions]="^$DSM_ID_PAT" [register]="^$DSM_ID_PAT")
 CLI_GIT_HISTORY_TABLE="REPOSITORY:repository COMMIT:commit DATE:date ITEMS:items[] SUBJECT:subject :sha :time# :author :store? :files[]"
 CLI_GIT_HISTORY_HELP="The repos whose commits count for its items (its space's tree, its
 sources: dsm store show's Repos) and the store itself, each on its default
@@ -814,7 +815,7 @@ topic_documents() {
   cat <<'TOPIC'
 A document store is in format 2 (FORMAT.md, beside dsm's README). Its records
 are any tool's kinds that declare store: dsm (wim's items and units,
-items/<id>-<slug>.md and units/<unit>.md): dsm places each by its kind's
+records/<id>-<slug>.md, typed in front matter): dsm places each by its kind's
 declaration, gives its id (<prefix>-<hash>, anfs-7k3q, never changed) and
 its name, and keeps its files; their fields are their tool's (wim's: wim
 list, wim show).

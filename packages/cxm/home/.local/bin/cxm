@@ -225,7 +225,7 @@ cmd_list() {
     due=false
     if _cx_is_due "$(jq -r .schedule <<< "$CX_DEF")" "$now" "$last"; then due=true; fi
     rec=-
-    if _cx_last; then rec="${CX_LAST#context/}"; rec="${rec%.md}"; fi
+    if _cx_last; then rec="${CX_LAST##*/}"; rec="${rec%.md}"; [[ ! "$rec" =~ ^[0-9a-z]{10}-(.+)$ ]] || rec="${BASH_REMATCH[1]}"; fi
     anfs_row "$CX_SPACE" "$(jq -r .schedule <<< "$CX_DEF")" "$shown" "$due" "$rec" "$CX_DIR" "$CX_STORE_ID" "$CX_SRCDIR/CONTEXT.md"
   done < <(_cx_with_context) | anfs_table
 }
@@ -390,11 +390,13 @@ cmd_record_list() {
   _cx_lib
   _cx_space "${1:-}"
   _cx_quire
-  local rel fm
+  local rel fm nm
   while IFS= read -r rel; do
     fm=$(_cx_fm "$CX_STORE_DIR/$rel") || continue
+    # its name: its file's, less its id (records/<id>-<time>-<space>.md)
+    nm=$(basename "$rel" .md); [[ ! "$nm" =~ ^[0-9a-z]{10}-(.+)$ ]] || nm="${BASH_REMATCH[1]}"
     # its front matter as written (Quire's fields), then what cxm derives (anfs_rows_json)
-    anfs_row "$(jq -c . <<< "$fm")" "$(basename "$rel" .md)" "$(jq -r '.generated.at // ""' <<< "$fm")" \
+    anfs_row "$(jq -c . <<< "$fm")" "$nm" "$(jq -r '.generated.at // ""' <<< "$fm")" \
       "$(jq -r '.summary.by // "cxm"' <<< "$fm")" "$CX_STORE_DIR/$rel"
   done < <(_cx_records) | anfs_rows_json id date summary_by file | anfs_table
 }

@@ -17,16 +17,16 @@ setup() {
   git init -q -b main "$HOME/docs"
   file docs/README.md "# Docs\n"
   file docs/store.yml "format: \"3.1\"\n"
-  file docs/items/acme-k3q7-build-the-one.md "---\ntype: item\nid: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\n---\n\n# One\n"
-  file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: document\nkind: research\n---\n\n# Research\n\n![flow](acme-k3q7-build-the-one.research/flow.png)\n"
-  png docs/items/acme-k3q7-build-the-one.research/flow.png
-  png docs/items/acme-k3q7-build-the-one.sketch.png
-  file docs/items/acme-k3q7-build-the-one.research/plan.svg '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>\n'
-  file docs/items/acme-k3q7-build-the-one.research/notes.txt "not an image\n"
-  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first\nstate: active\n---\n\n# Alpha\n"
-  png docs/units/alpha.map.png
-  file docs/notes/idea.md "---\ntype: document\nkind: note\ntitle: An idea\n---\n\n# An idea\n"
-  png docs/notes/idea/one.PNG
+  file docs/records/acme-k3q7-build-the-one.md "---\ntype: item\nid: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\n---\n\n# One\n"
+  file docs/records/acme-k3q7-build-the-one.research.md "---\ntype: document\nkind: research\n---\n\n# Research\n\n![flow](acme-k3q7-build-the-one.research/flow.png)\n"
+  png docs/records/acme-k3q7-build-the-one.research/flow.png
+  png docs/records/acme-k3q7-build-the-one.sketch.png
+  file docs/records/acme-k3q7-build-the-one.research/plan.svg '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>\n'
+  file docs/records/acme-k3q7-build-the-one.research/notes.txt "not an image\n"
+  file docs/records/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first\nstate: active\n---\n\n# Alpha\n"
+  png docs/records/alpha.map.png
+  file docs/records/note000001-idea.md "---\ntype: document\nkind: note\nid: note000001\ntitle: An idea\n---\n\n# An idea\n"
+  png docs/records/note000001-idea/one.PNG
   png docs/notes/loose.png
   png docs/.anfs/hidden.png
   png outside.png
@@ -36,39 +36,39 @@ setup() {
 }
 
 @test "attachment show: an attachment directory's image, its type, size and bytes (base64 in --json)" {
-  run dsm attachment show items/acme-k3q7-build-the-one.research/flow.png --json
+  run dsm attachment show records/acme-k3q7-build-the-one.research/flow.png --json
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" '"\(.path) \(.type) \(.size)"')" = "items/acme-k3q7-build-the-one.research/flow.png image/png 70" ]
+  [ "$(jf "$output" '"\(.path) \(.type) \(.size)"')" = "records/acme-k3q7-build-the-one.research/flow.png image/png 70" ]
   [ "$(jf "$output" '.content')" = "$PNG_B64" ]
   # the bytes are the file's
-  cmp <(jf "$output" '.content' | base64 -d) items/acme-k3q7-build-the-one.research/flow.png
+  cmp <(jf "$output" '.content' | base64 -d) records/acme-k3q7-build-the-one.research/flow.png
   # the text: what it is, never its bytes
-  run dsm attachment show items/acme-k3q7-build-the-one.research/flow.png
+  run dsm attachment show records/acme-k3q7-build-the-one.research/flow.png
   [ "$status" -eq 0 ]
-  [[ "$output" == *"Path: items/acme-k3q7-build-the-one.research/flow.png"* ]]
+  [[ "$output" == *"Path: records/acme-k3q7-build-the-one.research/flow.png"* ]]
   [[ "$output" == *"Type: image/png"* && "$output" == *"Size: 70"* ]]
   [[ "$output" != *"$PNG_B64"* ]]
 }
 
 @test "attachment show: an item's or a unit's attachment, a document's directory; an absolute path in the store; svg" {
-  run dsm attachment show items/acme-k3q7-build-the-one.sketch.png --json
+  run dsm attachment show records/acme-k3q7-build-the-one.sketch.png --json
   [ "$status" -eq 0 ]
-  run dsm attachment show units/alpha.map.png --json
+  run dsm attachment show records/alpha.map.png --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.type')" = image/png ]
-  # beside notes/idea.md, its directory's; the extension's case is not the type's
-  run dsm attachment show notes/idea/one.PNG --json
+  # beside records/note000001-idea.md, its directory's; the extension's case is not the type's
+  run dsm attachment show records/note000001-idea/one.PNG --json
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" '"\(.path) \(.type)"')" = "notes/idea/one.PNG image/png" ]
-  run dsm attachment show "$HOME/docs/units/alpha.map.png" --json
+  [ "$(jf "$output" '"\(.path) \(.type)"')" = "records/note000001-idea/one.PNG image/png" ]
+  run dsm attachment show "$HOME/docs/records/alpha.map.png" --json
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" '.path')" = units/alpha.map.png ]
-  run dsm attachment show items/acme-k3q7-build-the-one.research/plan.svg --json
+  [ "$(jf "$output" '.path')" = records/alpha.map.png ]
+  run dsm attachment show records/acme-k3q7-build-the-one.research/plan.svg --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.type')" = image/svg+xml ]
   # from anywhere, the store by --store
   cd "$HOME"
-  run dsm attachment show units/alpha.map.png --store acme/docs --json
+  run dsm attachment show records/alpha.map.png --store acme/docs --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.size')" = 70 ]
 }
@@ -79,11 +79,11 @@ setup() {
   [[ "$output" == *"../outside.png: no attachment"* ]]
   run dsm attachment show "$HOME/outside.png"
   [ "$status" -eq 1 ]
-  run dsm attachment show items/../../outside.png
+  run dsm attachment show records/../../outside.png
   [ "$status" -eq 1 ]
   # a link that leads out of the store
-  ln -s "$HOME/outside.png" items/acme-k3q7-build-the-one.research/out.png
-  run dsm attachment show items/acme-k3q7-build-the-one.research/out.png
+  ln -s "$HOME/outside.png" records/acme-k3q7-build-the-one.research/out.png
+  run dsm attachment show records/acme-k3q7-build-the-one.research/out.png
   [ "$status" -eq 1 ]
   [[ "$output" == *"no attachment"* ]]
   # a dot-directory's, and a file beside no document of its name
@@ -91,19 +91,19 @@ setup() {
   [ "$status" -eq 1 ]
   run dsm attachment show notes/loose.png
   [ "$status" -eq 1 ]
-  run dsm attachment show items/acme-k3q7-build-the-one.research/nope.png
+  run dsm attachment show records/acme-k3q7-build-the-one.research/nope.png
   [ "$status" -eq 1 ]
-  run dsm attachment show items/acme-k3q7-build-the-one.research
+  run dsm attachment show records/acme-k3q7-build-the-one.research
   [ "$status" -eq 64 ]
-  run dsm attachment show items/acme-k3q7-build-the-one.research/notes.txt
+  run dsm attachment show records/acme-k3q7-build-the-one.research/notes.txt
   [ "$status" -eq 64 ]
   [[ "$output" == *"not a type dsm reads"* ]]
 }
 
 @test "attachment show: over ANFS_DSM_ATTACHMENT_MAX bytes it is refused, its size said" {
-  ANFS_DSM_ATTACHMENT_MAX=69 run dsm attachment show units/alpha.map.png --json
+  ANFS_DSM_ATTACHMENT_MAX=69 run dsm attachment show records/alpha.map.png --json
   [ "$status" -eq 1 ]
   [[ "$output" == *"70 bytes, over ANFS_DSM_ATTACHMENT_MAX (69)"* ]]
-  ANFS_DSM_ATTACHMENT_MAX=70 run dsm attachment show units/alpha.map.png --json
+  ANFS_DSM_ATTACHMENT_MAX=70 run dsm attachment show records/alpha.map.png --json
   [ "$status" -eq 0 ]
 }

@@ -250,8 +250,8 @@ jf() { jq -r "$2" <<< "$1"; }
 
 
 # wim_stub: a wim first on PATH answering what dsm asks the kinds' tool (anfs-l2a6f): list --json
-# (each item's id and state, from the current store's items/*.md), list --kind decision --json (each
-# unit's ### D<n>. as its ref, units/<unit>.md#d<n>); anything else, 64. The real wim is wim's
+# (each item's id and state, from the current store's records/*.md), list --kind decision --json (each
+# unit's ### D<n>. as its ref, records/<unit>.md#d<n>); anything else, 64. The real wim is wim's
 # tests' (features.bats, commands.bats): dsm's own read the answers' shape only
 wim_stub() {
   cat > "$BATS_TEST_TMPDIR/bin/wim" <<'SH'
@@ -259,13 +259,14 @@ wim_stub() {
 set -u
 case "$*" in
   "list --json")
-    for f in items/*.md; do
+    for f in records/*.md; do
       [ -f "$f" ] || continue
-      yq --front-matter=extract -o json -I0 '{"id": .id, "state": .state}' "$f"
+      yq --front-matter=extract -o json -I0 'select(.type == "item") | {"id": .id, "state": .state}' "$f"
     done | jq -s . ;;
   "list --kind decision --json")
-    for f in units/*.md; do
+    for f in records/*.md; do
       [ -f "$f" ] || continue
+      [ "$(yq --front-matter=extract '.type' "$f")" != item ] || continue
       grep -oE '^### D[0-9]+\. ' "$f" | sed -E "s|^### D([0-9]+)\. |$f#d\1|"
     done | jq -R . | jq -s 'map({ref: .})' ;;
   *) exit 64 ;;

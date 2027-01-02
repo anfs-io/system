@@ -7,8 +7,8 @@ progress and graph, is [wim](../wim/README.md)'s (anfs-rp3dk): wim reads and wri
 dsm's `record` commands.
 
 A **document store** is the repository a space's `space.yml` names in `dsm.stores.docs`. It holds
-**units** (`units/<unit>.md`: a part of the project, its decisions, its feature catalog), **items**
-(`items/<id>-<slug>.md`: one file per piece of work, plan, bug, idea or task) and **documents**
+**units** (`records/<id>-<slug>.md`, kind unit: a part of the project, its decisions, its feature catalog), **items**
+(`records/<id>-<slug>.md`, type item: one file per piece of work, plan, bug, idea or task) and **documents**
 (ADRs, standards, guides, research, notes), each typed in its front matter. Whether an item is
 being worked on or merged is never written by hand: dsm reads it from git, from the trailer
 `Dsm-Item: <id>` on the commits in the space's repositories. The rules are
@@ -63,16 +63,17 @@ id, its label) or `--space` to address a store from anywhere.
 
 ```
 <store>/
-  .anfs/id                 the store's id (wsm repo show --new <repo>, then commit it)
-  .anfs/store.yml          its settings: prefix, format, planned, priorities, docs
-  .anfs/commits-map.tsv    commits from before dsm, to their items (read, never written now)
+  store.yml                its id and settings: id, prefix, format, planned, priorities, docs
+  commits-map.tsv          commits from before dsm, to their items (read, never written now)
   GLOSSARY.md              the developers' glossary (FORMAT.md 2.13): one word per concept
-  units/  items/  adr/  standards/  notes/  guides/  notices/
+  records/                 every record, item or document: <id>-<slug>.md, its type and kind in
+                           its front matter, its attachments beside it (FORMAT.md 1)
 ```
 
 ```yaml
-# .anfs/store.yml
-format: "3"
+# store.yml
+id: vl3fvukzbv        # the store's id: its index's name, its references across stores
+format: "4"
 prefix: anfs          # its items' ids are anfs-<hash>, and it is named anfs
 glossary:             # optional (FORMAT.md 2.13)
   vocabulary: info    # an avoided word in open work: warning (default), info or off
@@ -115,8 +116,8 @@ trailer (`Claude-Session=...`, `Co-Authored-By`) through the index, which keeps 
 `dsm git history show <commit>` names a commit's items. (`wim log create` is not git's: it writes a line
 in an item's log.)
 
-A register can be a store of its own with no items: a repository with `.anfs/id`,
-`.anfs/store.yml` and `notices/`. `dsm validate` checks only its notices.
+A register can be a store of its own with no items: a repository with `store.yml`, its
+notices `records/<id>.yml`. `dsm validate` checks only its notices.
 
 ## Settings
 

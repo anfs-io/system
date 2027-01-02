@@ -16,14 +16,14 @@
 load helper
 bats_require_minimum_version 1.5.0
 
-item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
+item() { file "docs/records/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 
 setup() {
   wim_setup
   export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   repo code
   git init -q -b main "$HOME/docs"
-  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  file docs/records/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\ncreated_at: 2026-12-01\n" "# One\n\n## Spec\n\nIt.\n\n**Needs the person:** a key.\n"
   item acme-r3p0-a-report "id: acme-r3p0\ntitle: A report\nkind: bug\nstate: ready\nname: heron\ncreated_at: 2026-12-01\n" "# A report\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
@@ -48,7 +48,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
     '["bug","ready","alpha",1,["a","b"],"kestrel","2026-12-14T09:00:00+00:00","process"]' ]
   [ "$(sed -n '/^---$/,/^---$/!p' "$f")" = "$(printf '\n# ppm: it broke, "quoted"\n\nFiled by a tool.\n\n### What happened\n\nIt broke.')" ]
   # one commit: the item and its unit's list, the trailers
-  [ "$(last_files)" = "${f#"$HOME/docs/"} units/alpha.md " ]
+  [ "$(last_files)" = "$(printf '%s\n' "${f#"$HOME/docs/"}" records/alpha.md | sort | tr '\n' ' ')" ]
   [[ "$(last_msg)" == *"Dsm-Item: $id"*"Generated-By: a test"* ]]
   [ -z "$(git status --porcelain)" ]
   run wim validate
@@ -79,9 +79,9 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 @test "log: a line under today's entry, --more under it; a line the log has already changes nothing; one commit" {
   run wim log create acme-k3q7 'r-20261201-1: fixed in anfs/kernel 1a2b3c4 (2026-12-15)' --more - <<< $'The failing test:\n\n  bats x'
   [ "$status" -eq 0 ]
-  f=items/acme-k3q7-build-the-one.md
+  f=records/acme-k3q7-build-the-one.md
   [ "$(sed -n '/^## Log$/,$p' "$f")" = "$(printf '## Log\n\n### 2026-12-15\n\n- r-20261201-1: fixed in anfs/kernel 1a2b3c4 (2026-12-15)\n  The failing test:\n\n    bats x')" ]
-  [ "$(last_files)" = "items/acme-k3q7-build-the-one.md " ]
+  [ "$(last_files)" = "records/acme-k3q7-build-the-one.md " ]
   [[ "$(last_msg)" == "acme-k3q7: log: r-20261201-1: fixed"*"Dsm-Item: acme-k3q7" ]]
   head=$(git rev-parse HEAD)
   run wim log create acme-k3q7 -- '- r-20261201-1: fixed in anfs/kernel 1a2b3c4 (2026-12-15)'
@@ -111,14 +111,14 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '[.[] | .id + ":" + .state] | sort | join(",")')" = "acme-k3q7:ready,acme-r3p0:ready" ]
   [ "$(jf "$output" '.[] | select(.id == "acme-k3q7") | .needs_line')" = "**Needs the person:** a key." ]
-  [ "$(jf "$output" '.[] | select(.id == "acme-k3q7") | .path')" = "$HOME/docs/items/acme-k3q7-build-the-one.md" ]
+  [ "$(jf "$output" '.[] | select(.id == "acme-k3q7") | .path')" = "$HOME/docs/records/acme-k3q7-build-the-one.md" ]
   [ "$(jf "$output" '[.[].progress] | unique | join(",")')" = "" ]
   [ "$(wim list --json | jq -r '.[] | select(.id == "acme-k3q7") | .state')" = done ]
   # the units then: alpha's counts as its items were
-  file docs/units/beta.md "---\ntype: document\nkind: unit\nid: beta\nobjective: Later\nstate: active\n---\n\n# Beta\n"
-  git add units/beta.md && git commit -qm beta
+  file docs/records/beta.md "---\ntype: document\nkind: unit\nid: beta\nobjective: Later\nstate: active\n---\n\n# Beta\n"
+  git add records/beta.md && git commit -qm beta
   [ "$(wim list --kind unit --at "$first" --json | jq -c '[.[] | [.id, .open, .done]]')" = '[["alpha","1","0"]]' ]
-  [ "$(wim list --kind unit --at "$first" --json | jq -r '.[0].path')" = "$HOME/docs/units/alpha.md" ]
+  [ "$(wim list --kind unit --at "$first" --json | jq -r '.[0].path')" = "$HOME/docs/records/alpha.md" ]
   [ "$(wim list --kind unit --json | jq -r '[.[].id] | join(",")')" = "alpha,beta" ]
   run wim list --at nosuchrev
   [ "$status" -eq 1 ]
@@ -177,7 +177,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [ "$(wim list --json | jq -c '[.[] | {id, needs_at}] | sort_by(.id)')" = '[{"id":"acme-k3q7","needs_at":18},{"id":"acme-r3p0","needs_at":null}]' ]
   [ "$(wim list --at HEAD --json | jq -r '.[] | select(.id == "acme-k3q7") | .needs_at')" = 18 ]
   [ "$(wim show acme-k3q7 --json | jq -r .needs_at)" = 18 ]
-  [ "$(sed -n 18p items/acme-k3q7-build-the-one.md)" = "**Needs the person:** a key." ]
+  [ "$(sed -n 18p records/acme-k3q7-build-the-one.md)" = "**Needs the person:** a key." ]
 }
 
 

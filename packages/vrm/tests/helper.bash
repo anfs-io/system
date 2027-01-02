@@ -102,13 +102,13 @@ acme_release() {
   # the window's work: an item done, a commit in each part naming it
   local s=spaces/acme/docs
   commit_at "$s" -3600 "items" \
-    units/core.md '---\ntype: unit\nid: core\nobjective: the core\nstate: active\n---\n\n# core\n' \
-    items/acme-d0n1-the-api.md "$(item acme-d0n1 'The API' plan ready 'unit_id: core\n')"
+    records/core.md '---\ntype: unit\nid: core\nobjective: the core\nstate: active\n---\n\n# core\n' \
+    records/acme-d0n1-the-api.md "$(item acme-d0n1 'The API' plan ready 'unit_id: core\n')"
   commit_at spaces/acme/events 1800 "$(printf 'spec: the api event\n\nDsm-Item: acme-d0n1')" SPEC.md 'the api\n'
   commit_at spaces/acme/runtime 3600 "$(printf 'runtime: the api\n\nDsm-Item: acme-d0n1')" main.go 'package main\n' docs/api.md '# API\n'
   commit_at mine 5400 "$(printf 'app: the api\n\nDsm-Item: acme-d0n1')" packages/app/api.sh 'api\n' packages/app/README.md '# app\n'
   commit_at "$s" 7200 "$(printf 'acme-d0n1: done\n\nDsm-Item: acme-d0n1')" \
-    items/acme-d0n1-the-api.md "$(item acme-d0n1 'The API' plan done 'unit_id: core\n')"
+    records/acme-d0n1-the-api.md "$(item acme-d0n1 'The API' plan done 'unit_id: core\n')"
   # each part's repo wired to a runner, as vrm gate wants (its run, and no hook in it: git runs none)
   HOOKS_STUB="$BATS_TEST_TMPDIR/git-hooks"
   mkdir -p "$HOOKS_STUB"; printf '#!/bin/sh\nexit 0\n' > "$HOOKS_STUB/run"; chmod +x "$HOOKS_STUB/run"
@@ -172,3 +172,6 @@ publish_sums() {
     done > "$d/SHA256SUMS.part" && mv "$d/SHA256SUMS.part" "$d/SHA256SUMS"
   ) </dev/null >/dev/null 2>&1 3>&- &
 }
+
+# relrec <name>: a release's record in the current directory's store, records/<id>-<name> (FORMAT.md 1)
+relrec() { local f; for f in records/*-"$1"; do [ -e "$f" ] && { printf '%s' "$f"; return 0; }; done; return 1; }

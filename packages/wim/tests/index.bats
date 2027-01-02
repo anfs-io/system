@@ -8,8 +8,8 @@
 load helper
 bats_require_minimum_version 1.5.0
 
-# item <id-slug> <front matter lines, \n-escaped> [body]: items/<id-slug>.md in ~/docs
-item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
+# item <id-slug> <front matter lines, \n-escaped> [body]: records/<id-slug>.md in ~/docs
+item() { file "docs/records/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 commit_docs() { git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm "${1:-docs}"; }
 code_commit() { git -C "$HOME/code" commit -q --allow-empty -m "$(printf '%s\n\nDsm-Item: %s' "$1" "$2")"; }
 # The store's index: named by its id (store.yml's id:, anfs-49apq)
@@ -47,10 +47,10 @@ setup() {
   command -v sqlite3 >/dev/null || skip "no sqlite3"
   git init -q -b main "$HOME/docs"
   repo code
-  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Features\n\n| P | Feature | Item |\n|---|---|---|\n| P1 | Login | acme-k3q7 |\n| P2 | Search the store | |\n"
+  file docs/records/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Features\n\n| P | Feature | Item |\n|---|---|---|\n| P1 | Login | acme-k3q7 |\n| P2 | Search the store | |\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\ncreated_at: 2026-12-01\npriority: 1\n" "# One\n\nThe sqlite index of a source.\n\n## Tasks\n\n- [x] a\n- [ ] b\n"
   item acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: draft\nunit_id: alpha\nblocked_by_ids: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
-  file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: document\nkind: research\ndescription: What we found\n---\n\n# Found\n\nText.\n"
+  file docs/records/acme-k3q7-build-the-one.research.md "---\ntype: document\nkind: research\ndescription: What we found\n---\n\n# Found\n\nText.\n"
   file docs/notes/plan.md "# A note\n\nOn indexes.\n"
   file docs/store.yml "id: acme2store\n"
   commit_docs init
@@ -121,7 +121,7 @@ setup() {
   out=$(wim ls --json --limit 4)
   cur=$(jq -r .next_cursor <<< "$out")
   item "acme-a000-first" "id: acme-a000\ntitle: First\nkind: task\nstate: ready\nunit_id: alpha\n"
-  git -C "$HOME/docs" rm -q items/acme-p002-page.md items/acme-p004-page.md
+  git -C "$HOME/docs" rm -q records/acme-p002-page.md records/acme-p004-page.md
   commit_docs churn
   [ "$(wim ls --json --limit 4 --after "$cur" | jq -r '[.rows[].id] | join(",")')" = "acme-p005,acme-p006,acme-p007,acme-p008" ]
   # --sort: anfs_table pages, ties by the id; its cursor is its order's, refused in another

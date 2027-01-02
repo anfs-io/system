@@ -12,7 +12,7 @@
 load helper
 bats_require_minimum_version 1.5.0
 
-item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
+item() { file "docs/records/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 
 setup() {
   wim_setup
@@ -41,7 +41,7 @@ setup() {
 words: words.txt
 '
   file docs/words.txt '# the store'"'"'s own\nquartz\nzephyr\n'
-  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  file docs/records/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-s001-shipped-one "id: acme-s001\ntitle: Shipped one\nkind: task\nstate: shipped\nunit_id: alpha\nname: falcon\ncreated_at: \"2026-12-01T09:00:00+00:00\"\nclosed_at: \"2026-12-02T09:00:00+00:00\"\n" "# Shipped one\n"
   item acme-t001-waits-on-it "id: acme-t001\ntitle: Waits on it\nkind: task\nstate: triage\nunit_id: alpha\nblocked_by_ids: [acme-s001]\nname: heron\ncreated_at: \"2026-12-03T09:00:00+00:00\"\n" "# Waits\n"
   item acme-i001-an-idea "id: acme-i001\ntitle: An idea\nkind: idea\nstate: idea\nunit_id: alpha\nblocked_by_ids: [acme-t001]\nname: osprey\ntags: [urgent]\ncreated_at: \"2026-12-04T09:00:00+00:00\"\n" "# Idea\n"
@@ -113,21 +113,21 @@ words: words.txt
   # moves: triage → doing → shipped writes closed_at; shipped → triage takes it out
   run wim update acme-t001 state=doing
   [ "$status" -eq 0 ]
-  [ "$(yq --front-matter=extract '.closed_at // "none"' items/acme-t001-waits-on-it.md)" = none ]
+  [ "$(yq --front-matter=extract '.closed_at // "none"' records/acme-t001-waits-on-it.md)" = none ]
   run wim update acme-t001 state=shipped
   [ "$status" -eq 0 ]
-  [ "$(yq --front-matter=extract '.closed_at' items/acme-t001-waits-on-it.md)" != null ]
+  [ "$(yq --front-matter=extract '.closed_at' records/acme-t001-waits-on-it.md)" != null ]
   run wim update acme-t001 state=triage
   [ "$status" -eq 0 ]
-  [ "$(yq --front-matter=extract '.closed_at // "none"' items/acme-t001-waits-on-it.md)" = none ]
-  grep -q '^name: heron$' items/acme-t001-waits-on-it.md
+  [ "$(yq --front-matter=extract '.closed_at // "none"' records/acme-t001-waits-on-it.md)" = none ]
+  grep -q '^name: heron$' records/acme-t001-waits-on-it.md
 }
 
 @test "moves: one quire.yml does not list is refused (64), naming those allowed; none declared, any" {
   run wim update acme-i001 state=shipped
   [ "$status" -eq 64 ]
   [[ "$output" == *"idea → shipped is no move of the store's workflow"*"from idea, triage dropped"* ]]
-  grep -q '^state: idea$' items/acme-i001-an-idea.md
+  grep -q '^state: idea$' records/acme-i001-an-idea.md
   run wim update acme-i001 state=triage
   [ "$status" -eq 0 ]
   # a state of Quire's the store lacks: refused as no state

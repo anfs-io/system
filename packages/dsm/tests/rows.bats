@@ -7,7 +7,7 @@
 
 load helper
 
-item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
+item() { file "docs/records/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 code_commit() { git -C "$HOME/code" commit -q --allow-empty -m "$(printf '%s\n\nDsm-Item: %s' "$1" "$2")"; }
 
 setup() {
@@ -15,7 +15,7 @@ setup() {
   git init -q -b main "$HOME/docs"
   repo code
   # the catalog as a person writes it: dsm reads none of it; the stub's answer is the rows
-  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Features\n\n| P | Feature | Item |\n|---|---|---|\n| P1 | Login | acme-k3q7 |\n| P2 | Search | |\n"
+  file docs/records/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Features\n\n| P | Feature | Item |\n|---|---|---|\n| P1 | Login | acme-k3q7 |\n| P2 | Search | |\n"
   item acme-k3q7-one "id: acme-k3q7\ntitle: One\nkind: plan\nstate: ready\nunit_id: alpha\nname: robin\n" "# One\n"
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
@@ -50,7 +50,7 @@ items_by_subject() { jf "$1" '[.[] | select(.repository == "code") | "\(.subject
   # the same version: the cache's answer, no call; a new one: asked again
   run dsm git history ls --json
   [ "$(wc -l < "$HOME/wim.calls")" -eq 1 ]
-  printf '\n' >> units/alpha.md && git add -A && git commit -qm "the catalog changed"
+  printf '\n' >> records/alpha.md && git add -A && git commit -qm "the catalog changed"
   run dsm git history ls --json
   [ "$(wc -l < "$HOME/wim.calls")" -eq 2 ]
 }

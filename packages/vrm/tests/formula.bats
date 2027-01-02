@@ -51,7 +51,7 @@ tap_remote() { git --git-dir="$REMOTES/acme/homebrew-tap.git" "$@"; }
   [ -z "$(tap_remote tag -l)" ]
   # the record has the step
   vrm record acme --no-commit
-  grep -q '| core | formula | ok | acme/homebrew-tap Formula/acme.rb' releases/acme-0.2.0.md
+  grep -q '| core | formula | ok | acme/homebrew-tap Formula/acme.rb' "$(relrec acme-0-2-0.md)"
 }
 
 @test "-n writes nothing: cut -n and freeze -n print the formula as it would be and the commands" {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # dsm ask, answer, wait and questions (anfs-nvjor; FORMAT.md 2.10): questions beside an item in
-# items/<id>.qa.yml, one commit per ask and answer, the events that wake a wait, validate's check. The
+# records/<id>.qa.yml, one commit per ask and answer, the events that wake a wait, validate's check. The
 # fixture is project acme's, its source ~/docs (a space: ~/space.yml), its code ~/code.
 # Run: bats packages/dsm/tests/qa.bats </dev/null
 
@@ -11,15 +11,15 @@ setup() {
   export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   repo code
   git init -q -b main "$HOME/docs"
-  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
-  file docs/items/acme-k3q7-build-the-one.md "---\ntype: item\nid: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\ncreated_at: 2026-12-01\n---\n\n# One\n"
-  file docs/items/acme-x9z2-two.md "---\ntype: item\nid: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit_id: alpha\ncreated_at: 2026-12-02\n---\n\n# Two\n"
+  file docs/records/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  file docs/records/acme-k3q7-build-the-one.md "---\ntype: item\nid: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\ncreated_at: 2026-12-01\n---\n\n# One\n"
+  file docs/records/acme-x9z2-two.md "---\ntype: item\nid: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit_id: alpha\ncreated_at: 2026-12-02\n---\n\n# Two\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
   cd "$HOME/docs"
   git add -A && git commit -qm init
 }
 
-QA=items/acme-k3q7.qa.yml
+QA=records/acme-k3q7.qa.yml
 last_msg() { git log -1 --format=%B; }
 last_files() { git show --name-only --format= HEAD | tr '\n' ' '; }
 yqv() { yq -r "$1" "$QA"; }
@@ -30,7 +30,7 @@ ask_three() {
   dsm ask acme-k3q7 --from "$BATS_TEST_TMPDIR/q.yml" >/dev/null
 }
 
-@test "ask: a round in items/<id>.qa.yml, the ids numbered on, one commit of the file with the trailer; validate clean" {
+@test "ask: a round in records/<id>.qa.yml, the ids numbered on, one commit of the file with the trailer; validate clean" {
   export ANFS_ACTOR=agent-a:s-1
   run dsm ask acme-k3q7 --question "Ship it?" --type bool
   [ "$status" -eq 0 ]
@@ -173,7 +173,7 @@ ask_three() {
   [ "$(jq -c '[.[] | .value]' <<< "$output")" = '[null,"sqlite",null]' ]
   [ "$(grep -c 'qa\.yml' "$HOME/yq.log")" -eq 1 ]
   # its name: the item it is
-  sed -i.bak 's/^id: acme-k3q7$/id: acme-k3q7\nname: falcon/' items/acme-k3q7-build-the-one.md && rm -f items/*.bak
+  sed -i.bak 's/^id: acme-k3q7$/id: acme-k3q7\nname: falcon/' records/acme-k3q7-build-the-one.md && rm -f records/*.bak
   git commit -qam name
   run dsm --json question list falcon
   [ "$status" -eq 0 ]
@@ -202,7 +202,7 @@ ask_three() {
   ask_three
   yq -i '.type = "x" | .rounds[0].questions[1].state = "answered" | .rounds[0].questions[1].value = "postgres"
     | .rounds[0].questions[2].id = "Q1" | .rounds[0].questions[0].options = ["a", "b"]' "$QA"
-  printf 'type: qa\n' > items/acme-zzzz.qa.yml
+  printf 'type: qa\n' > records/acme-zzzz.qa.yml
   run dsm validate
   [ "$status" -eq 1 ]
   [[ "$output" == *"type: x: a Q&A sidecar has type: qa"* ]]
@@ -265,7 +265,7 @@ events_on() {
 }
 
 @test "completion (anfs-glxb9 Q8): a record by id, name or unit; a question's ids; the records with questions; from the index" {
-  printf -- "---\ntype: item\nid: acme-z7z7\ntitle: Three\nkind: idea\nstate: ready\nunit_id: alpha\nname: heron\ncreated_at: \"2026-12-02T09:00:00+00:00\"\n---\n\n# Three\n" > items/acme-z7z7-three.md
+  printf -- "---\ntype: item\nid: acme-z7z7\ntitle: Three\nkind: idea\nstate: ready\nunit_id: alpha\nname: heron\ncreated_at: \"2026-12-02T09:00:00+00:00\"\n---\n\n# Three\n" > records/acme-z7z7-three.md
   git add -A && git commit -qm three
   ask_three
   run dsm __complete show ""

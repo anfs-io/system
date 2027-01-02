@@ -57,7 +57,7 @@ deep_notes() {
   seg=$(printf 'd%.0s' {1..200})
   dir="deep/a$seg/b$seg/c$seg"
   mkdir -p "$dir"
-  f=$(ls items/syn-*.md | grep -v '\..*\.md$' | head -1)
+  f=$(ls records/syn-*.md | grep -v '\..*\.md$' | head -1)
   id=$(sed -n 's/^id: //p' "$f")
   n=$(( $(getconf ARG_MAX) / (${#PWD} + ${#dir} + 20) + 200 ))
   (( n <= 6000 )) || skip "ARG_MAX $(getconf ARG_MAX): too many notes to pass it"
@@ -86,7 +86,7 @@ deep_notes() {
   was=$(sqlite3 "$db" "SELECT count(*) FROM links;")
   [ "$was" -gt 0 ]
   touch "$HOME/awk.fail"
-  printf '\nSee the first.\n' >> "$(ls items/syn-*.md | grep -v '\..*\.md$' | head -1)"
+  printf '\nSee the first.\n' >> "$(ls records/syn-*.md | grep -v '\..*\.md$' | head -1)"
   git commit -qam edit
   run dsm index --rebuild
   [ "$status" -ne 0 ]

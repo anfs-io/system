@@ -20,8 +20,8 @@ REL=releases/acme/release.yml
   code_repo acme infra
   commit_at spaces/acme/infra 3000 "$(printf 'the vault\n\nDsm-Item: acme-1nfr')" vault.tf 'v\n'
   commit_at spaces/acme/docs 7300 "$(printf 'more done\n\nDsm-Item: acme-1nfr')" \
-    items/acme-1nfr-the-private-vault.md "$(item acme-1nfr 'The private vault' plan done 'unit_id: core\n')" \
-    items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The secret CLI' plan done 'unit_id: core\n')"
+    records/acme-1nfr-the-private-vault.md "$(item acme-1nfr 'The private vault' plan done 'unit_id: core\n')" \
+    records/acme-n0ev-the-cli.md "$(item acme-n0ev 'The secret CLI' plan done 'unit_id: core\n')"
   rm -f "$HOME/.cache/anfs/tools/dsm/stores.tsv"
   vrm cut acme
   run --separate-stderr vrm gate acme -n --json
@@ -45,7 +45,7 @@ REL=releases/acme/release.yml
   [ -z "$(notes_at 06:00)" ]
   # tagged public (before the window's end): the gate goes on
   commit_at spaces/acme/docs 7400 "$(printf 'public\n\nDsm-Item: acme-d0n1')" \
-    items/acme-d0n1-the-api.md "$(item acme-d0n1 'The API' plan done 'unit_id: core\ntags: [public]\n')"
+    records/acme-d0n1-the-api.md "$(item acme-d0n1 'The API' plan done 'unit_id: core\ntags: [public]\n')"
   run --separate-stderr vrm gate acme -n --json
   [ "$status" -eq 0 ] || { echo "$output $stderr"; false; }
   [ "$(jq -r '.[] | select(.rule == "notes.items") | "\(.status) \(.detail)"' <<< "$output")" = "ok public: every item the notes hold is tagged public" ]

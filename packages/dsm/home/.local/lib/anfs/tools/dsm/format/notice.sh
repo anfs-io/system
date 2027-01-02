@@ -242,7 +242,7 @@ _nt_register() {
     [[ "${P_STATUS[$i]}" == ok && "${P_SID[$i]}" == "$repo" ]] || continue
     NT_RI="$i"; break
   done
-  [[ -n "$NT_RI" ]] || anfs_fail_next 1 "dsm store list" "the register of $s is $repo: not a store dsm reads here (cloned, with $DSM_STORE_FILE and notices/)"
+  [[ -n "$NT_RI" ]] || anfs_fail_next 1 "dsm store list" "the register of $s is $repo: not a store dsm reads here (cloned, with $DSM_STORE_FILE)"
   NT_REPO="$repo" NT_RFROM="$from"
   FMT_SRC="${P_SCANON[$NT_RI]}" FMT_PI="$NT_RI"
 }
@@ -264,7 +264,7 @@ NT_JQ_QA='[.[] | select(.data | type == "object") | {(.file | sub(".*/"; "") | r
 _nt_load() {
   local f any=""
   NT_ALL="[]" NT_QA="{}" NT_UP="[]"
-  for f in "$FMT_SRC"/notices/*.yml; do [[ ! -f "$f" || "$f" == *.qa.yml ]] || { any=1; break; }; done
+  for f in "$FMT_SRC/$DSM_RECORDS_DIR"/*.yml; do [[ ! -f "$f" || "$f" == *.qa.yml ]] || { any=1; break; }; done
   [[ -n "$any" ]] || return 0
   _nt_load_index || anfs_fail 1 "the index of $(anfs_display "$FMT_SRC") could not be read (dsm index --rebuild)"
 }
@@ -331,7 +331,7 @@ _nt_find() {
   NT_ROW=$(jq -c --arg id "$id" 'map(select(.id == $id)) | first // empty' <<< "$NT_ROWS")
   NT_DOC=$(jq -c --arg id "$id" 'map(select(.id == $id)) | first // empty' <<< "$NT_ALL")
   [[ -n "$NT_ROW" ]] || anfs_fail_next "$EX_NOTFOUND" "dsm notice list" "$id: no notice of the register ${P_NAME[$NT_RI]} (of $NT_AS) has that id"
-  NT_ID="$id" NT_FILE="$FMT_SRC/notices/$id.yml" NT_QAFILE="$FMT_SRC/notices/$id.qa.yml"
+  NT_ID="$id" NT_FILE="$FMT_SRC/$DSM_RECORDS_DIR/$id.yml" NT_QAFILE="$FMT_SRC/$DSM_RECORDS_DIR/$id.qa.yml"
 }
 
 # --- Writing --------------------------------------------------------------------------------------
@@ -444,7 +444,7 @@ _nt_cmd_post() {
   _nt_by; by="$REPLY"
   _now; _rp_iso_now "$REPLY"; at="$REPLY"
   _fmt_new_id; id="$REPLY"
-  file="$FMT_SRC/notices/$id.yml" qafile="$FMT_SRC/notices/$id.qa.yml"
+  file="$FMT_SRC/$DSM_RECORDS_DIR/$id.yml" qafile="$FMT_SRC/$DSM_RECORDS_DIR/$id.qa.yml"
   local jr jc ji ja
   _nt_jarr "$resp"; jr="$REPLY"
   _nt_jarr "$cons"; jc="$REPLY"
@@ -579,7 +579,7 @@ _nt_cmd_respond() {
   st=$(jq -r '.state' <<< "$NT_ROW")
   [[ "$st" == proposed || "$st" == final ]] || anfs_fail 1 "notice $id is $st: no response is owed"
   [[ -f "$NT_QAFILE" ]] || anfs_fail 1 "notice $id names no Responsible or Consulted space: nothing to respond to"
-  QA_ID="$id" QA_FILE="$NT_QAFILE" QA_REL="notices/$id.qa.yml"
+  QA_ID="$id" QA_FILE="$NT_QAFILE" QA_REL="$DSM_RECORDS_DIR/$id.qa.yml"
   _nt_by; by="$REPLY"
   _now; _rp_iso_now "$REPLY"; at="$REPLY"
   _nt_lock "$id"
@@ -672,15 +672,17 @@ _nt_cmd_withdraw() {
 
 # Every notices/*.yml checked (FORMAT.md 2.12), as LINT rows [notice]: YAML, type notice, its id
 # its file's and of the id grammar (FORMAT.md 2.4), the fields and their shapes, superseded_id a notice here,
-# the document a reference that resolves; each notices/<id>.qa.yml a sidecar of a notice, in
+# the document a reference that resolves; each records/<id>.qa.yml beside one a sidecar of a notice, in
 # Q&A's shape, each question naming its space and role
 _fmt_lint_notices() {
   local f rel id json errs line ids
   local -a files=() qas=()
   shopt -s nullglob
-  for f in "$FMT_SRC"/notices/*; do
-    if [[ "$f" == *.qa.yml ]]; then qas+=("$f"); elif [[ "$f" == *.yml ]]; then files+=("$f")
-    else _lint "${f#"$FMT_SRC"/}" 0 notice error "notices/ holds <id>.yml (a notice) and <id>.qa.yml (its responses) only"
+  # records/<id>.yml, a notice; records/<id>.qa.yml beside one, its responses (a record's
+  # questions, beside its <id>-<slug>.md, are qa.sh's)
+  for f in "$FMT_SRC/$DSM_RECORDS_DIR"/*.yml; do
+    if [[ "$f" == *.qa.yml ]]; then [[ ! -f "${f%.qa.yml}.yml" ]] || qas+=("$f")
+    else files+=("$f")
     fi
   done
   shopt -u nullglob
@@ -726,7 +728,7 @@ _fmt_lint_notices() {
   done
   for f in "${qas[@]}"; do
     rel="${f#"$FMT_SRC"/}" id="${f##*/}" id="${id%.qa.yml}"
-    if [[ "$ids" != *" $id "* ]]; then _lint "$rel" 0 notice error "responses of no notice: notices/$id.yml is none"; continue; fi
+    if [[ "$ids" != *" $id "* ]]; then _lint "$rel" 0 notice error "responses of no notice: $DSM_RECORDS_DIR/$id.yml is none"; continue; fi
     if ! json=$(yq -o=json -I=0 '.' "$f" 2>/dev/null) || [[ "$json" != "{"* ]]; then
       _lint "$rel" 0 notice error "not YAML, or not a mapping (type: qa, record_id, rounds)"
       continue

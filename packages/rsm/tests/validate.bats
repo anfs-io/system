@@ -84,7 +84,7 @@ definition() { mkdir -p "$HOME/mine/report-definitions/$1"; cat > "$HOME/mine/re
   [ "$status" -eq 0 ]
   [ "$(jq -r '.[0].thing + " " + .[0].rule + " " + .[0].status' <<< "$output")" = "$id report ok" ]
   [ "$(jq -r '.[0].file' <<< "$output")" = "$F" ]
-  run rsm report validate "reports/${F##*/}" --json
+  run rsm report validate "records/${F##*/}" --json
   [ "$status" -eq 0 ]
   # none named: every report of the store
   run rsm validate --json

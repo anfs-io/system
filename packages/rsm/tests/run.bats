@@ -23,8 +23,8 @@ report() {
   run rsm run weekly-summary --since "$SINCE"
   [ "$status" -eq 1 ]   # written, with findings
   F=$(report)
-  # its file: the kind's place, reports/<id>-<slug>, the id the store's, the slug its derived name's
-  [[ "$F" =~ ^reports/([0-9a-z]{10})-weekly-summary-2026-12-15\.md$ ]]
+  # its file: the kind's place, records/<id>-<slug>, the id the store's, the slug its derived name's
+  [[ "$F" =~ ^records/([0-9a-z]{10})-weekly-summary-2026-12-15\.md$ ]]
   id="${BASH_REMATCH[1]}"
   [[ "$output" == *"$id"*"written"*"2 findings"*"$F"* ]]
   sid=$(dsm store show --json | jq -r .id)
@@ -268,7 +268,7 @@ report() {
   run rsm run --due
   [ "$status" -eq 1 ]   # odd's schedule
   [[ "$output" == *"odd: schedule: hourly"* ]]
-  [[ "$output" == *"written"*"reports/"*"-weekly-summary-2026-12-15.md"* ]]
+  [[ "$output" == *"written"*"records/"*"-weekly-summary-2026-12-15.md"* ]]
   [[ "$output" != *"never"* ]]
   run rsm run --due -a
   [[ "$output" == *"nothing is due"* ]]

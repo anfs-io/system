@@ -1,11 +1,11 @@
 ---
 type: document
 kind: note
-title: Format 3.2
-format: "3.2"
+title: Format 4
+format: "4"
 ---
 
-# Format 3.2
+# Format 4
 
 The one source of the rules for a document store that dsm reads (its *source*): its units, items,
 documents, questions, notices and the progress derived from git. Version 2, decided 2026-12-15
@@ -35,67 +35,73 @@ matter, 2.9):
 
 1. **Write intent, derive progress.** A document says what is meant (`state`); whether work is
    active or merged comes from git (commit trailers, branches), never from prose.
-2. **One record per file.** Every piece of work, plan or backlog entry, is one file under
-   `items/`. Two agents never edit the same file to add work.
+2. **One record per file.** Every record, item or document, is one file of `records/`. Two agents never edit the same file to add work.
 3. **Ids never change.** An item's id is random, allocated once, and stays when its kind, unit or
    title changes.
 4. **A closed set of fields and markers**, checked by `dsm validate`.
 
 ## 1. Files
 
+Format 4 (spigot, 43zj1tmiuo): a store is a directory with `store.yml` at its root, and every
+record of it, item or document, is one file in one directory, `records/`, its type and kind in its
+front matter.
+
 ```
-<source>/
+<store>/
+  store.yml                       the store's id and every setting of it: prefix, format, docs, ... (2.6)
+  commits-map.tsv                 written once by `dsm migrate`: commits from before dsm, to their items (7)
+  index.md                        OKF's bundle fields (okf_version, title, description, license) and a short body (1)
   README.md                       what the project is
-  index.md                        OKF's bundle fields (okf_version, title, description) and a short body (1)
-  .anfs/id                        the store's id (2.6)
-  .anfs/store.yml                 the store's own settings: its name (prefix), its format, its documents (2.6)
-  .anfs/commits-map.tsv           written once by `dsm migrate`: commits from before dsm, to their items (7)
-  units/<unit>.md                 a unit (2.2)
-  units/<unit>.<part>.<ext>       a unit's attachment (a README, an old log): MAY
-  units/<unit>.features.md        its feature catalog, when not a section of the unit (2.7): MAY
-  items/<id>-<slug>.md            an item: every piece of work (2.3)
-  items/<id>-<slug>.log.md        its log, when it is long (2.5)
-  items/<id>-<slug>.<part>[.<ext>]  its other attachments: research, a review, findings, a directory
-                                  of transcripts (2.9). Anything in items/ starting with "<id>-" is the item's
-  adr/                            decision records, type adr only (3, 2.9)
-  standards/                      standards, type standard only (2.9)
-  reports/<id>-<slug>.md          a report: a record rsm writes (its kind reports, Quire's document of kind report)
-  releases/                       releases' records vrm writes (type release)
-  notes/ guides/                  loose documents: notes, guides; anywhere else the project's own (2.9)
-  ROADMAP.md DELIVERABLE.md       optional: the order, the milestones (5; epics replace them, 2.2)
   GLOSSARY.md                     optional: the developers' glossary, one a store (2.13)
-  notices/<id>.yml                a notice, in a store that is a register: written by dsm notice only (2.12)
-  notices/<id>.qa.yml             its responses (2.12, 2.10's shape)
-  MIGRATION.md                    written once by the format 1 migration (gone): old path → id, its ids kept
+  ROADMAP.md DELIVERABLE.md       optional: the order, the milestones (5)
+  quire.yml                       optional: the store's own fields (QUIRE.md)
+  records/<id>-<slug>.md          a record: an item (type: item), a unit (type: document, kind: unit), a
+                                  report, an ADR (<id>-NNNN-<slug>.md), a standard, a guide, a note, ...
+  records/<id>-<slug>.<part>[.<ext>]  its attachments: its log, research, a review, findings, a
+                                  feature catalog, a directory of transcripts (2.9): anything in records/
+                                  starting with "<id>-<slug>." is that record's
+  records/<id>.qa.yml             the questions asked about record <id> (2.10)
+  records/<id>.yml                a notice, in a store that is a register: written by dsm notice only (2.12)
+  <dir>/store.yml                 a child store: the directory is a store of its own (1.1)
 ```
 
-- **[lint: frontmatter]** a `.md` file directly under `units/` or `items/` (not an attachment of
-  an item, and not a log) opens with YAML front matter that closes (`---` ... `---`).
-- **[lint: attachment]** a file in `items/` that is not `<id>-<slug>.md` starts with the id of an
-  item; one in `units/` that is not `<unit>.md` starts with `<unit>.` of a unit.
-- **[lint: path]** nothing under `units/` or `items/` is a directory, but an item's attachment
-  directory (`<id>-<slug>.<part>/`). The v1 layout (`units/<unit>/NN-name/plan.md`) is an error:
-  `dsm migrate` moves it.
-- Files elsewhere are the project's own: dsm reads them for links (**[lint: link]**) and, in 2.1,
-  as documents when they have a type (2.9).
-- **The places and fields are declared** (sagebrush, anfs-89xei): `units/` and `items/` above are
-  wim's declarations, not dsm's. dsm finds every record directory in the kinds register (a kind's
-  `files:` and `place:`, its `id:` rule (`engine`, the store engine's ids, or `name`): the items the
-  kind of `id: engine` that declares `type:`, the units the kind that has parts (`decisions:`,
-  `rows:`)), a store by its `.anfs/store.yml`, and reads a record's
-  fields for what they are by the kind's `roles:` (`state`, `closed`, `unit`: wim's items
-  `{state: state, closed: closed_at, unit: unit_id}`, its units `{state: state}`, dsm's notices
-  `{state: state}`) and its name by `alias:`; it names no field or place of another's kind (core's
-  `tests/store-side.sh`).
-- Nothing generated is committed but a unit's item list (2.2), `MIGRATION.md` and the
-  commits' map (7).
+- **[lint: type]** a `.md` file of `records/` (not an attachment) is a record: Quire's `item` or
+  `document` (`type:` in its front matter, `kind:` a document's), its front matter opening and
+  closing (`---` ... `---`) **[lint: frontmatter]**. Which tool keeps it is its type and kind, the
+  kinds register's `quire:` (wim: `{type: item}` and `{type: document, kind: unit}`; rsm:
+  `{type: document, kind: report}`), never its directory.
+- **[lint: id]** a record's file is `<id>-<slug>.md`: its id (the store engine's, 10 of `0-9a-z`
+  with a digit and a letter, 2.4; an item's, its store's prefix and the engine's), then lowercase
+  words; an ADR's number is in its slug (`<id>-0009-<slug>.md`, cited "ADR 0009").
+- **[lint: attachment]** any other file of `records/` starts with a record's stem or id, or is a
+  notice or questions file.
+- **[lint: doc-type]** a file with Quire's type outside `records/` is an error (`dsm migrate --to 4`
+  moves a store's), but the root's `GLOSSARY.md`, `ROADMAP*.md` and `DELIVERABLE.md`. An untyped
+  file elsewhere is the project's own: dsm reads it for links (**[lint: link]**).
+- **The reserved names** are `store.yml` and `records` alone. A directory with its own `store.yml`
+  is a child store (1.1): its parent's records stop at it.
+- **The kinds are declared** (sagebrush, anfs-89xei): dsm finds every record type in the kinds
+  register (a kind's `files:`, `place:` and `quire:`, its `id:` rule: `engine`, the store engine's
+  ids, or `name`), a store by its `store.yml`, and reads a record's fields for what they are by the
+  kind's `roles:` (`state`, `closed`, `unit`) and its name by `alias:`; it names no field of another's
+  kind (core's `tests/store-side.sh`).
+- Nothing generated is committed but a unit's item list (2.2), `MIGRATION.md` and the commits'
+  map (7).
 - **The bundle** (format 3, OKF's 3 and 8.1): a store's root `index.md` says it is an OKF bundle,
-  front matter `okf_version: "0.3"`, `title` and `description` (one sentence: what the store holds
-  and when to read it), then a short body naming its top directories, written by hand (the format
-  3 migration wrote the first). There are no per-directory indexes (`dsm doc list`,
-  `wim list` and the ui are them). **[lint: reserved]** `index.md` and `log.md` are OKF's reserved
-  names: no document or record of the store is called so but the root's `index.md` (an error; a
-  log is `<id>-<slug>.log.md`, 2.5).
+  front matter `okf_version: "0.3"`, `title`, `description` (one sentence: what the store holds
+  and when to read it) and `license`, then a short body, written by hand. A child store has no
+  `index.md` front matter: its description is its `store.yml`'s. **[lint: reserved]** `index.md`
+  and `log.md` are OKF's reserved names: no record of the store is called so.
+- **A store before format 4** (its settings in `.anfs/store.yml`, its id in `.anfs/id`, its
+  records in each kind's directory) is read where its files are, for `dsm migrate` alone: `dsm
+  validate` fails it (**[lint: migrate]**) until `dsm migrate --to 4` moves it.
+
+### 1.1 Child stores
+
+A directory of a store with its own `store.yml` is a store of its own: a child store. Its
+records are its `records/`; the parent's lint, index and search stop at it. A child space's store
+is a child store in its parent space's repository at the same relative path, declared in the
+child space's `dsm` block (`{repo, path}`) and found by the stores' finder; the link itself is wsm's.
 
 ## 2. Front matter
 
@@ -113,14 +119,14 @@ a document is).
 
 | Field | Type | Rule |
 |---|---|---|
-| `type` | `unit`, `item`; a document's type (2.9) | required on a unit and an item **[lint: type]**: `unit` under `units/`, `item` under `items/`; on a document, 2.9 |
+| `type` | `unit`, `item`; a document's type (2.9) | required on a unit and an item **[lint: type]**: `item` an item, `document` with `kind: unit` a unit, in `records/`; on a document, 2.9 |
 | `generated` | map `{by: <actor>, at: <datetime>}` | SHOULD when an agent wrote the document; actor `<harness>/<version>` (`claude-code/2.3.1`), `human:<id>`, `process:<id>`. `at` is OKF's: the last meaningful change to the content (a format, whitespace or link fix does not move it); the creation is `created_at` (2.3, 2.9.2). OKF's map, kept as a map: the standard's named exception |
 | `verified` | list of `{by, at}` | MAY: a person's review, OKF's list of events (each kept as history; a map, not flattened). A report marks a claim that rests on a document an agent generated and nobody verified since (`verified[].at` ≥ `generated.at`). `wim update <id> verified=true` adds one (the person's; refused for an agent) |
 | `tags` | list of strings | MAY; the namespaces dsm reads are 2.8's |
 | `status` | `draft`, `stable`, `deprecated` | MAY: OKF's meaning (settledness), never work state |
 | `x-<name>` | any | MAY: OKF's extension prefix, never checked, kept by every writer (Quire's `patternProperties: {"^x-": {}}`); a key another tool shares is `x-anfs-<name>` |
 
-### 2.2 Units: `units/<id>-<slug>.md`
+### 2.2 Units: `records/<id>-<slug>.md`, kind unit
 
 | Field | Type | Req | Rule |
 |---|---|---|---|
@@ -137,7 +143,7 @@ A unit is a **part of the project**, long-lived: its decisions (`D<n>`, 3) and i
 (2.7). Grouping work has a second axis, never a hierarchy over units: an **epic** is an outcome
 that crosses units, ordered against other epics and done when its items are (derived); an item has
 one unit and at most one epic, and the groups inside an epic are **child epics** (anfs-pfjaa Q30).
-An epic is an item of kind `epic` (2.3; crag, anfs-e1zqi, Q1): in `items/`, it moves through the
+An epic is an item of kind `epic` (2.3; crag, anfs-e1zqi, Q1): in `records/`, it moves through the
 workflow as any item, has no unit of its own (it crosses them), and its items name it in `epic_id`;
 a child epic names its epic in `parent_id`. A subtask with no `epic_id` is in its parent's epic
 (up the chain: Quire's `x-quire-inherit`), derived, never written. An epic's progress is the items
@@ -158,7 +164,7 @@ Body: the case; `## Features`, its feature catalog (2.7), when it keeps one; `##
 
 **[lint: items-list]** a unit's list differs from what `wim render` would write (warning).
 
-### 2.3 Items: `items/<id>-<slug>.md`
+### 2.3 Items: `records/<id>-<slug>.md`, type item
 
 | Field | Type | Req | Rule |
 |---|---|---|---|
@@ -289,14 +295,14 @@ What happened, apart from the spec: `## Log` at the end of the item, or a siblin
 named `repo@sha`. A new log file has no front matter (OKF's `log.md`); a log migrated from format
 1 keeps its own.
 
-### 2.6 The store: a space's `dsm.stores`, `.anfs/store.yml`
+### 2.6 The store: a space's `dsm.stores`, `store.yml`
 
 A source is a **document store**: the repository its space's `space.yml` names in `dsm: {stores: {docs:}}`,
 by its name (wsm's: the URL's last part, or the entry's `name:`; `wsm repo list --json`). Every
 host gets the same definition from `git pull`, and dsm *finds* the stores, never registers them:
 through wsm (`wsm ls`, `wsm repo list`). What is the store's own (its prefix, its format, its
-documents) is its `.anfs/store.yml`, beside its id, `.anfs/id`, on its default branch (`wsm repo
-id --new <repository>`, then commit it); its index is named by the id. Each package reads only its
+documents) and its id (`id:`) are its `store.yml`, at its root, on its default branch (`dsm store
+create` writes it); its index is named by the id. Each package reads only its
 own block of a `space.yml`, keyed by its name (anfs-98gdy: wsm's `repositories` and `wsm:`; dsm's
 `dsm:`, its `stores` and `notices`; anfsd's `anfsd:`; ...), through `wsm ls --json`'s `sections`: a
 workflow layer above dsm (a guard, reports) keeps its own block there and its own file in the
@@ -323,7 +329,7 @@ anfsd:
 ```
 
 ```yaml
-# the store's .anfs/store.yml
+# the store's store.yml
 format: "3"                     # the format it declares (3: the naming standard, 11); below 3: refused, the migration named
 prefix: anfs                    # its name (its label; a second store with the same one is named
                                 # <prefix>.<space>); the ids given before 3.3 start with it, no id now (2.4)
@@ -360,14 +366,14 @@ glossary:                       # optional: its glossaries (2.13)
   list` says its space beside it, and in `--json` its `spaces`: each installed space that reads it, its
   directory and register.
 - **A register-only store** (anfs-4ysxi). The repository a space's `dsm.stores.register` names is a
-  store when it has `.anfs/id`, `.anfs/store.yml` and `notices/`, though it holds no `items/` and
+  store when it has `store.yml`, its notices `records/<id>.yml`, though it holds no items and
   no space calls it its docs: `dsm store list` lists it, kind `register`. `dsm validate` checks only
   what a register holds: its settings and its notices (2.12).
-- **[lint: project]** `.anfs/store.yml` is YAML, a map; `prefix` the store's name (a word, 2.4's shape); `format` a
+- **[lint: project]** `store.yml` is YAML, a map; `id` the store's id (10 of `a-z0-9`); `prefix` the store's name (a word, 2.4's shape); `format` a
   version of this format. A file that is not right is an error and the store is skipped. A store
-  with no `.anfs/id` is a warning.
-- **[lint: migrate]** a store with no `.anfs/store.yml` (its settings still in the old file,
-  `chorus.yml`, read for a while) is an error naming `dsm migrate`: its items' progress is not read
+  with no `id:` is a warning.
+- **[lint: migrate]** a store with no `store.yml` (its settings still in `.anfs/store.yml`, a store
+  before format 4) is an error naming `dsm migrate --to 4`: its items' progress is not read
   until it is migrated (an error, not a silent zero). Its old `name:` and `repos:` are read by
   nothing (a **[lint: project]** warning each; `dsm migrate` takes them out, refusing while
   `repos:` names a repo not in the store's tree); the keys dsm does not own stay there for the
@@ -488,7 +494,7 @@ attachment's directory, or in the directory beside a document of the same name (
 |---|---|---|---|---|
 | decision | `adr` | a decision that crosses units, layers or projects (MADR 4) | `adr/` (`docs.adr`) | standalone; a unit's own decisions stay `### D<n>.` (3) |
 | norm | `standard` | a living rule developers follow: a convention, a contract, a style | `standards/` (`docs.standard`) | standalone, owned by its `unit_id` |
-| norm | `guide` | a developers' explanation: how something works inside, how the project is developed | anywhere but `units/`, `items/`; `guides/` suggested | standalone |
+| norm | `guide` | a developers' explanation: how something works inside, how the project is developed | in `records/`; once `guides/` suggested | standalone |
 | snapshot | `research` | an evaluation, a survey, a comparison, an inventory: things outside, options | `<id>-<slug>.research.md`; a unit's `<unit>.research-<topic>.md` | **attached** |
 | snapshot | `review` | an assessment of something of ours: a review, an audit, a critique | `<id>-<slug>.review.md` (`.critique.md`, `.audit-<x>.md`); `<unit>.review-<topic>-<date>.md` | **attached** |
 | snapshot | `findings` | what a piece of work turned up: residue, a bug hunt's results | `<id>-<slug>.findings.md` (`.inventory.md`, `.residue.md`) | attached |
@@ -638,7 +644,7 @@ repository is at `admin` (the ui's Admin, every organisation's stores; `_fmt_ui_
 has one store: one that ever declares several would need its store in the path, which is not
 built. A link is always the one dsm prints, never built by hand.
 
-### 2.10 Questions: `items/<id>.qa.yml`
+### 2.10 Questions: `records/<id>.qa.yml`
 
 A question for the person about an item is a record beside it, not prose in it and not a chat
 message (anfs-nvjor): asked with `dsm ask`, answered in the ui's answer panel on the item's
@@ -705,7 +711,7 @@ stores"). There are no wiki-style links or embeds: front matter, ids in prose, a
 links.
 
 - **The canonical form** is a map, `{store_id: <store id>, record_id: <item id or doc path>}`: the store's id
-  is its `.anfs/id` (the one that names its index; its wsm repository id, `rws/docs`, is read too),
+  is its `store.yml`'s `id:` (the one that names its index; its wsm repository id, `rws/docs`, is read too),
   the id an item's id, a unit's id, or a document's path from the store's root. It is what a key
   holding a reference to another store takes (a notice's `document`, 2.12).
 - **`refs:`** is the list of an item's, a unit's or a document's references, in front matter. An
@@ -758,8 +764,8 @@ is **in force** is what a newcomer reads first (anfs-ici0c, "Announcements inste
 
 - **Where.** A space's register is its space.yml's `dsm.stores.register`, found up the tree
   (none declared anywhere: the top's document store). The register is a document store dsm reads
-  (`dsm store list`); its notices are files of its own, `notices/<id>.yml`, ids the store engine's
-  (2.4), written only by `dsm notice`. A store that is no register has no `notices/`.
+  (`dsm store list`); its notices are files of its own, `records/<id>.yml`, ids the store engine's
+  (2.4), written only by `dsm notice`. A store that is no register has no notice.
 - **Who asks.** Every `dsm notice` command acts for an asking space: `--space`, else the space of
   `--store`'s store, else the space the current directory is in. It is the poster, the responder,
   and the one a list is read for (its role, its status, what it may see).
@@ -770,7 +776,7 @@ is **in force** is what a newcomer reads first (anfs-ici0c, "Announcements inste
 ```yaml
 # A notice of the register (FORMAT.md 2.12). Written by dsm notice ...: not by hand.
 type: notice
-id: q7f2m0x4ka                 # the store engine's (2.4); the file is notices/<id>.yml
+id: q7f2m0x4ka                 # the store engine's (2.4); the file is records/<id>.yml
 title: Brand guideline v2
 summary: Use the new logo from 1 February.   # markdown
 poster_id: org/marketing       # the posting space (Accountable)
@@ -802,7 +808,7 @@ withdrawn_reason: "..."
 - **In force**: the state is final (not withdrawn, superseded or expired) and the notice is visible
   to the asking space: the audience is all, it is the poster, or it, a space above it or a space
   below it is named in the audience or the RACI.
-- **Responses** are a Q&A sidecar (2.10's shape), `notices/<id>.qa.yml` (`record_id:` the notice's
+- **Responses** are a Q&A sidecar (2.10's shape), `records/<id>.qa.yml` (`record_id:` the notice's
   id), written at posting when the notice names Responsible or Consulted spaces: one `bool`
   question per such space, with `space_id` and `role` (keys of its own beside 2.10's). `dsm notice respond`
   answers the asking space's question (or `--question Q<n>`): `--ack yes|no`, `--comment TEXT` (the
@@ -831,7 +837,7 @@ withdrawn_reason: "..."
   (2.11). The ui: the Register page (`/register`), a notice's page with its RACI and the answer
   panel, the rail's count and Home's "Notices for you".
 
-**[lint: notice]** `notices/` holds `<id>.yml` and `<id>.qa.yml` only; a notice is YAML, `type:
+**[lint: notice]** a notice is `records/<id>.yml`, its responses `<id>.qa.yml`; a notice is YAML, `type:
 notice`, `id:` its file's and of the id's grammar (2.4), with `title`, `summary`, `poster_id` (a space
 id), `posted_at` and a written `state`; `audience` all or spaces; the four roles'
 `responsible_ids`, `accountable_ids`, `consulted_ids` and `informed_ids` each a list of spaces,
@@ -903,11 +909,10 @@ For <who reads it>: one or two lines.
   `units/records.md#d20`, or by its id (a part's, under its heading: `<!-- id: <id> -->`, 2.4; the
   units' tool gives it as `part_id`). Decisions numbered in a list before format 2 stay as they
   are, their id at their line's end (`1. **Title** ... <!-- id: <id> -->`).
-- An ADR when a decision crosses units, layers or projects: `adr/<prefix>-NNN-<slug>.md`, MADR 4, a
-  document of type `adr` (2.9: its front matter, its lifecycle, frozen once accepted). `dsm doc
-  create --type adr` numbers it. A project whose ADRs are published under other names
-  (`adrs/0008-sessions.md`, cited as "ADR 0008") keeps them: `docs.adr` in its `.anfs/store.yml` (2.6)
-  names their directory and pattern.
+- An ADR when a decision crosses units, layers or projects: `records/<id>-<prefix>-NNN-<slug>.md`,
+  MADR 4, a document of kind `adr` (2.9: its front matter, its lifecycle, frozen once accepted).
+  `dsm doc create --kind adr` numbers it. A project whose ADRs are numbered otherwise
+  (`<id>-0008-sessions.md`, cited as "ADR 0008") says so: `docs.adr.pattern` in its `store.yml` (2.6).
 - `dsm decision list` lists the ADRs and `wim list --kind decision` the units' decisions, each newest
   first.
 
@@ -1047,7 +1052,7 @@ as OKF's rules say:
   above the last, in a repo a store counts, and warns of one with none. The index keeps every
   trailer of each commit (key, value, whether in the last paragraph): `dsm git history ls
   --trailer KEY[=VALUE]` reads them.
-- **The commits' map**, `.anfs/commits-map.tsv`: the commits made before dsm, under the old trailer
+- **The commits' map**, `commits-map.tsv` beside `store.yml`: the commits made before dsm, under the old trailer
   (`Chorus-Item:`), each named once for its item, so they keep counting. `dsm migrate` writes it:
   two `#` header lines, then `<full sha>` TAB `<ref>` a line, sorted, one line per commit and ref;
   never edited by hand. dsm reads only `Dsm-Item:` and the map. Running `dsm migrate` again adds
@@ -1138,6 +1143,15 @@ units is refused on a fail among them (core's pre-commit); the rest are the stor
 
 ## 11. Changes
 
+- **4**, 2027-01-02 (spigot 43zj1tmiuo, judge anfs-836z7): a store is a directory with `store.yml`
+  at its root, its id (`id:`, was `.anfs/id`) and every setting (was `.anfs/store.yml`);
+  `commits-map.tsv` beside it. Every record, item or document, is `records/<id>-<slug>.md`, its
+  attachments beside it, its type and kind in its front matter (the kinds' directories, `items/`,
+  `units/`, `reports/`, `adr/`, `standards/`, `guides/`, `notes/`, `releases/`, `context/`,
+  `notices/`, are gone); a notice is `records/<id>.yml`, questions `records/<id>.qa.yml`. A typed
+  file outside `records/` fails validate but the root's glossary, roadmap and deliverable. A
+  directory with its own `store.yml` is a child store (1.1). The kinds register's `quire:` says
+  which tool keeps a record. A store still in `.anfs/` is read for `dsm migrate` alone.
 - **3.3**, 2027-01-01 (thistle anfs-mdzl4): ids are opaque, the store engine's for every record
   (2.4): ten of `0-9a-z`, no prefix, unique across the stores, a record's store found through the
   stores' indexes (the prefix lookup is gone); one given before stays valid, never rewritten. A

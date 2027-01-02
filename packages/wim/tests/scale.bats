@@ -45,9 +45,9 @@ validate_rows() { wim validate 2>&1 || true; }
 @test "scale: validate from the index: each rule's finding, the same again from its cache and after a merge" {
   local id f out
   # a title changed with no unit sync; an item done with its branch not merged
-  sed -i.bak -e 's/^title: .*/title: Retitled/' "$(ls items/syn-*.md | grep -v '\..*\.md$' | sed -n 9p)" && rm -f items/*.bak
+  sed -i.bak -e 's/^title: .*/title: Retitled/' "$(ls records/syn-*.md | grep -v '\..*\.md$' | sed -n 9p)" && rm -f records/*.bak
   id=$(git -C ../code for-each-ref refs/heads --format='%(refname:short)' | sed -n 's/-wip$//p' | head -1)
-  sed -i.bak 's/^state: .*/state: done/' items/"$id"-*.md && rm -f items/*.bak
+  sed -i.bak 's/^state: .*/state: done/' records/"$id"-*.md && rm -f records/*.bak
   git add -A && git commit -qm edits
   run validate_rows
   [ "$status" -eq 0 ]

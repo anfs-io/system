@@ -430,8 +430,10 @@ _wim_validate_store() {
 }
 
 # The front matter of files <file>... (absolute; those with none, or one never closed, said into
-# WM_NODOC and WM_OPEN: their rel) as dsm record list's JSON rows (type: units for a file of
-# <dir> units, else items), relative to <root>, into the file REPLY names
+# WM_NODOC and WM_OPEN: their rel) as dsm record list's JSON rows (type: items for an item's front
+# matter, type: item; units for a unit's, type: document and kind: unit, or Quire 2's type: unit;
+# any other file left out: a store's records are in one directory, FORMAT.md 1), relative to
+# <root>, into the file REPLY names
 _wim_files_json() {
   local root="$1" f rel fm t first
   shift
@@ -448,8 +450,8 @@ _wim_files_json() {
       awk 'NR > 1 && /^(---|\.\.\.)[ \t]*$/ { found = 1; exit } END { exit !found }' "$f" || { WM_OPEN+=("$rel"); continue; }
       fm=$(yq --front-matter=extract -o=json -I0 '.' "$f" 2>/dev/null) || fm=null
       [[ "$fm" == \{* ]] || fm='{}'
-      t=items
-      [[ "${rel%/*}" != "$WM_UDIR" ]] || t=units
+      t=$(jq -r 'if .type == "item" or .type == null then "items" elif (.type == "document" and .kind == "unit") or .type == "unit" then "units" else "" end' <<< "$fm")
+      [[ -n "$t" ]] || continue
       $first || printf ','
       first=false
       jq -c --arg t "$t" --arg rel "$rel" --arg path "$f" --arg idp "$WM_ID_PAT" --argjson fm "$fm" -n '
@@ -492,6 +494,8 @@ _wim_validate_records() {
       base="${f##*/}" stem="${base%.md}"
       [[ "$base" == *.md && "$stem" != *.* ]] || continue
       [[ "${f%/*}" == */"$dir" ]] || cli_usage_err "validate $noun: $ref is not in a store's $dir/"
+      # a record of the other kind (both in records/): the other validate's
+      _wim_is_noun "$f" "$noun" || continue
       root="${f%/"$dir"/*}"
     else
       [[ -n "${WM_LOADED:-}" ]] || { _wim_source ""; _wim_load; }
@@ -512,6 +516,15 @@ _wim_validate_records() {
     _wim_lint_records "$noun" "$what" "$root" "${these[@]}"
   done
   return 0
+}
+
+# 0 when file <f>'s front matter is of <noun> (item: type: item, or none: an item's error; unit: type: document, kind:
+# unit, or Quire 2's type: unit)
+_wim_is_noun() {
+  local t k
+  t=$(awk 'NR == 1 && !/^---/ { exit } NR > 1 && /^(---|\.\.\.)/ { exit } NR > 1 && /^type:/ { sub(/^type:[ \t]*/, ""); gsub(/["\047]/, ""); print; exit }' "$1")
+  k=$(awk 'NR == 1 && !/^---/ { exit } NR > 1 && /^(---|\.\.\.)/ { exit } NR > 1 && /^kind:/ { sub(/^kind:[ \t]*/, ""); gsub(/["\047]/, ""); print; exit }' "$1")
+  if [[ "$2" == item ]]; then [[ "$t" == item || -z "$t" ]]; else [[ "$t" == unit || ( "$t" == document && "$k" == unit ) ]]; fi
 }
 
 # The loaded records' own rules (item|unit validate's), their rows; each file's ok row when it had

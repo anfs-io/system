@@ -34,7 +34,7 @@ _sr_types_init() {
     n="${REC_NOUN[$t]}"
     SR_REC[$n]="$t" SR_TCOL[$n]=title SR_BCOL[$n]=body
     out+="$n "
-    SR_RECS+="${SR_RECS:+ }${REC_DIR[$t]}:$n:$t:${REC_IDRULE[$t]}:${REC_ROLE[$t:state]:-}:${REC_ROLE[$t:unit]:-}"
+    SR_RECS+="${SR_RECS:+ }${REC_DIR[$t]}:$n:$t:${REC_IDRULE[$t]}:${REC_ROLE[$t:state]:-}:${REC_ROLE[$t:unit]:-}:${REC_QUIRE[$t]}"
   done
   SR_TYPES="$out$SR_TYPES"
 }
@@ -461,25 +461,34 @@ function unq(v) {
   else sub(/[ \t]+#.*$/, "", v)
   return v
 }
-# a record type in its directory (RECS: dir:noun:kind:idrule:state:unit, space-separated, the last
-# two the fields its kind names as roles; NST the field of a notice state, the register kind role): a .md in a
-# directory of it is a document, <id>.qa.yml its questions, any other file of it nothing; its own
-# .md (no dot in its stem) the record
-function kindof(rel,   base, stem, i, n, r, d, sub2) {
+# the records (RECS: dir:noun:kind:idrule:state:unit:quire, space-separated; state and unit the
+# fields its kind names as roles, quire its Quire type/kind; NST the field of a notice state, the
+# register kind role), all in records/ (RDIR): a .md with no dot in its stem is a record ("rec":
+# its kind by its front matter, recof), <id>.qa.yml questions, <id>.yml a notice, another .md an
+# attachment (a document), any other file nothing; a .md elsewhere a document
+function kindof(rel,   base, stem, sub2) {
   base = rel; sub(/^.*\//, "", base); stem = base; sub(/\.md$/, "", stem)
-  for (i = 1; i <= NREC; i++) {
-    d = RD[i]
-    if (substr(rel, 1, length(d) + 1) != d "/") continue
-    sub2 = substr(rel, length(d) + 2)
+  if (substr(rel, 1, length(RDIR) + 1) == RDIR "/") {
+    sub2 = substr(rel, length(RDIR) + 2)
     if (sub2 ~ /^[^\/]+\/.*\.md$/) return "doc"
-    if (sub2 ~ /^[^\/]+\.qa\.yml$/) return "qa"
-    if (sub2 ~ /^[^\/]+\.md$/) { if (stem ~ /\./) return "doc"; RI = i; return RN[i] }
+    if (sub2 ~ /\//) return ""
+    if (sub2 ~ /\.qa\.yml$/) return "qa"
+    if (sub2 ~ /\.yml$/) return "notice"
+    if (sub2 ~ /\.md$/) return (stem ~ /\./) ? "doc" : "rec"
     return ""
   }
-  if (rel ~ /^notices\/[^\/]+\.qa\.yml$/ || rel ~ /^notices\/[^\/]+\/.*/) return ""
-  if (rel ~ /^notices\/[^\/]+\.yml$/) return "notice"
   if (rel ~ /\.md$/) return "doc"
   return ""
+}
+# the kind of the record whose front matter M holds (its Quire type and kind: RQ), into RI; its
+# noun, or doc (a document of a kind no tool keeps)
+function recof(   i, q) {
+  q = M["type"] "/" M["kind"]
+  for (i = 1; i <= NREC; i++) if (RQ[i] == q) { RI = i; return RN[i] }
+  for (i = 1; i <= NREC; i++) if (RQ[i] == M["type"]) { RI = i; return RN[i] }
+  # a type that is a kind (type: unit, of Quire 2)
+  for (i = 1; i <= NREC; i++) if (RQ[i] == "document/" M["type"]) { RI = i; return RN[i] }
+  return "doc"
 }
 # the file <f>: its keys into M[], a heading into H, the question around line <ln> into QID, QP
 function meta(f, type, ln,   line, n, fm, k, v, yml) {
@@ -519,15 +528,18 @@ function cut(t,   n, w, i, at, a, b, out) {
 BEGIN {
   FS = US
   NREC = split(RECS, rr, " ")
-  for (i = 1; i <= NREC; i++) { split(rr[i], f, ":"); RD[i] = f[1]; RN[i] = f[2]; RK[i] = f[3]; RID[i] = f[4]; RSF[i] = f[5]; RUF[i] = f[6]; ORD[f[2]] = i }
+  for (i = 1; i <= NREC; i++) { split(rr[i], f, ":"); RD[i] = f[1]; RN[i] = f[2]; RK[i] = f[3]; RID[i] = f[4]; RSF[i] = f[5]; RUF[i] = f[6]; RQ[i] = f[7]; ORD[f[2]] = i }
   split("doc qa notice", o, " "); for (i in o) ORD[o[i]] = NREC + i
 }
 {
   path = $1; ln = $2 + 0; text = $0; sub(/^[^\037]*\037[^\037]*\037/, "", text)
   rel = substr(path, length(DIR) + 2)
   type = kindof(rel)
-  if (type == "" || index(" " WANT " ", " " type " ") == 0) next
-  meta(path, type, ln)
+  if (type == "") next
+  got = 0
+  if (type == "rec") { meta(path, type, ln); got = 1; type = recof() }
+  if (index(" " WANT " ", " " type " ") == 0) next
+  if (!got) meta(path, type, ln)
   base = rel; sub(/^.*\//, "", base); stem = base; sub(/\.(md|qa\.yml|yml)$/, "", stem)
   nid = split(stem, ip, "-"); fid = (nid >= 2) ? ip[1] "-" ip[2] : stem
   ref = ""; title = ""; kind = ""; state = ""; unit = ""; date = ""; url = ""
@@ -593,7 +605,7 @@ _sr_grep_cmd() {
         _fmt_ui_base "$j"; base="$REPLY"
       fi
       [[ -z "$j" ]] || label="${P_NAME[$j]}" sid="${P_STORE[$j]}"
-      "${rg[@]}" --field-match-separator "$US" -g '*.md' -g '*.yml' -r '«$0»' -e "$pat" -- "$FMT_SRC" 2>>"$err" | awk -v US="$US" -v DIR="$FMT_SRC" -v SO="$k" -v WANT="$SR_WANT" -v BASE="$base" -v Q="$q" -v RECS="$SR_RECS" -v NST="$nst" \
+      "${rg[@]}" --field-match-separator "$US" -g '*.md' -g '*.yml' -r '«$0»' -e "$pat" -- "$FMT_SRC" 2>>"$err" | awk -v US="$US" -v DIR="$FMT_SRC" -v SO="$k" -v WANT="$SR_WANT" -v BASE="$base" -v Q="$q" -v RECS="$SR_RECS" -v RDIR="$DSM_RECORDS_DIR" -v NST="$nst" \
           -v LABEL="$label" -v SID="$sid" "$_SR_GREP_AWK"
     done | LC_ALL=C sort -t "$US" -k1,1n -k2,2n -k3,3 |
       awk -v US="$US" '

@@ -9,8 +9,8 @@
 load helper
 bats_require_minimum_version 1.5.0
 
-# item <id-slug> <front matter lines, \n-escaped> [body]: items/<id-slug>.md in ~/docs
-item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
+# item <id-slug> <front matter lines, \n-escaped> [body]: records/<id-slug>.md in ~/docs
+item() { file "docs/records/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 commit_docs() { git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm "${1:-docs}"; }
 code_commit() { git -C "$HOME/code" commit -q --allow-empty -m "$(printf '%s\n\nDsm-Item: %s' "$1" "$2")"; }
 # The store's index: named by its id (store.yml's id:, anfs-49apq)
@@ -73,10 +73,10 @@ setup() {
   command -v sqlite3 >/dev/null || skip "no sqlite3"
   git init -q -b main "$HOME/docs"
   repo code
-  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Features\n\n| P | Feature | Item |\n|---|---|---|\n| P1 | Login | acme-k3q7 |\n| P2 | Search the store | |\n"
+  file docs/records/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Features\n\n| P | Feature | Item |\n|---|---|---|\n| P1 | Login | acme-k3q7 |\n| P2 | Search the store | |\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\ncreated_at: 2026-12-01\npriority: 1\n" "# One\n\nThe sqlite index of a source.\n\n## Tasks\n\n- [x] a\n- [ ] b\n"
   item acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: draft\nunit_id: alpha\nblocked_by_ids: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
-  file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: document\nkind: research\ndescription: What we found\n---\n\n# Found\n\nText.\n"
+  file docs/records/acme-k3q7-build-the-one.research.md "---\ntype: document\nkind: research\ndescription: What we found\n---\n\n# Found\n\nText.\n"
   file docs/notes/plan.md "# A note\n\nOn indexes.\n"
   file docs/store.yml "id: acme2store\n"
   commit_docs init
@@ -94,7 +94,7 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"3 records, 2 documents, 0 questions, 4 commits, 2 events"* ]]
   # a record's stamp: its blob as git hashes it, the commit that last changed it
-  [ "$(DB "SELECT blob_sha FROM records WHERE id = 'acme-x9z2'")" = "$(git hash-object items/acme-x9z2-two.md)" ]
+  [ "$(DB "SELECT blob_sha FROM records WHERE id = 'acme-x9z2'")" = "$(git hash-object records/acme-x9z2-two.md)" ]
   [ "$(DB "SELECT commit_sha FROM records WHERE id = 'acme-x9z2'")" = "$(git rev-parse HEAD)" ]
   # an attachment: its item, its type; a document's title its heading when it has none
   [ "$(DB "SELECT record_id || ' ' || type FROM attachments")" = "acme-k3q7 research" ]
@@ -107,11 +107,11 @@ setup() {
   dsm index >/dev/null
   [ "$(DB "SELECT coalesce(commit_sha, 'none') FROM records WHERE id = 'acme-n3w1'")" = none ]
   # the Q&A sidecars' questions (FORMAT.md 2.10)
-  file docs/items/acme-k3q7.qa.yml "type: qa\nrecord_id: acme-k3q7\nrounds:\n  - round: 1\n    asked_by: agent-a\n    session_id: s1\n    asked_at: \"2026-12-19T14:00:00+08:00\"\n    questions:\n      - id: Q1\n        prompt: Ship the index?\n        kind: bool\n        state: answered\n        value: true\n        answered_by: human:rj\n        answered_at: \"2026-12-19T15:00:00+08:00\"\n      - id: Q2\n        prompt: Which store?\n        kind: select\n        options: [sqlite, duckdb]\n        state: open\n"
+  file docs/records/acme-k3q7.qa.yml "type: qa\nrecord_id: acme-k3q7\nrounds:\n  - round: 1\n    asked_by: agent-a\n    session_id: s1\n    asked_at: \"2026-12-19T14:00:00+08:00\"\n    questions:\n      - id: Q1\n        prompt: Ship the index?\n        kind: bool\n        state: answered\n        value: true\n        answered_by: human:rj\n        answered_at: \"2026-12-19T15:00:00+08:00\"\n      - id: Q2\n        prompt: Which store?\n        kind: select\n        options: [sqlite, duckdb]\n        state: open\n"
   run dsm index
   [[ "$output" == *"2 questions"* ]]
   [ "$(DB "SELECT group_concat(label || ':' || state || ':' || coalesce(value, '-') || ':' || asked_by, ' ') FROM questions")" = "Q1:answered:true:agent-a Q2:open:-:agent-a" ]
-  [ "$(DB "SELECT type FROM attachments WHERE path = 'items/acme-k3q7.qa.yml'")" = qa ]
+  [ "$(DB "SELECT type FROM attachments WHERE path = 'records/acme-k3q7.qa.yml'")" = qa ]
   [ "$(DB "SELECT label FROM questions_fts JOIN questions ON questions.id = questions_fts.rowid WHERE questions_fts MATCH 'store'")" = Q2 ]
 }
 
@@ -138,7 +138,7 @@ setup() {
   [ "$status" -eq 0 ]
   [[ "$output" == *current ]]
   # a commit in the source: stale; the next list has the new title without dsm index
-  sed -i.bak 's/^title: Build the one/title: Build it now/' items/acme-k3q7-build-the-one.md && rm -f items/*.bak
+  sed -i.bak 's/^title: Build the one/title: Build it now/' records/acme-k3q7-build-the-one.md && rm -f records/*.bak
   commit_docs retitle
   run dsm index --check
   [ "$status" -eq 1 ]
@@ -147,12 +147,12 @@ setup() {
   run dsm index --check
   [ "$status" -eq 0 ]
   # an edit not committed, then another edit of the same file
-  sed -i.bak 's/^state: ready/state: done/' items/acme-k3q7-build-the-one.md && rm -f items/*.bak
+  sed -i.bak 's/^state: ready/state: done/' records/acme-k3q7-build-the-one.md && rm -f records/*.bak
   [ "$(dsm ls --json | jq -r '.[0].fields.state')" = done ]
-  sed -i.bak 's/^state: done/state: dropped/' items/acme-k3q7-build-the-one.md && rm -f items/*.bak
+  sed -i.bak 's/^state: done/state: dropped/' records/acme-k3q7-build-the-one.md && rm -f records/*.bak
   [ "$(dsm ls --json | jq -r '.[0].fields.state')" = dropped ]
   # and changed back: the file is as committed again
-  git checkout -q -- items/acme-k3q7-build-the-one.md
+  git checkout -q -- records/acme-k3q7-build-the-one.md
   [ "$(dsm ls --json | jq -r '.[0].fields.state')" = ready ]
   # a commit in a code repo, a branch, the event log growing
   code_commit "more" acme-x9z2
@@ -199,13 +199,13 @@ setup() {
   item acme-n3w1-new "id: acme-n3w1\ntitle: New\nkind: idea\nstate: draft\n"
   dsm ls >/dev/null
   commit_docs new
-  sed -i.bak 's/^needs: person/needs: [person, ops]/' items/acme-x9z2-two.md && rm -f items/*.bak
+  sed -i.bak 's/^needs: person/needs: [person, ops]/' records/acme-x9z2-two.md && rm -f records/*.bak
   dsm ls >/dev/null
-  git rm -q items/acme-k3q7-build-the-one.research.md
-  printf '| P3 | Login two | |\n' >> units/alpha.md
+  git rm -q records/acme-k3q7-build-the-one.research.md
+  printf '| P3 | Login two | |\n' >> records/alpha.md
   dsm ls >/dev/null
   commit_docs more
-  file docs/items/acme-x9z2.qa.yml "type: qa\nrecord_id: acme-x9z2\nrounds:\n  - round: 1\n    questions:\n      - id: Q1\n        prompt: Which key?\n        kind: text\n        state: open\n"
+  file docs/records/acme-x9z2.qa.yml "type: qa\nrecord_id: acme-x9z2\nrounds:\n  - round: 1\n    questions:\n      - id: Q1\n        prompt: Which key?\n        kind: text\n        state: open\n"
   dsm ls >/dev/null
   # the code repo: commits on main, one naming a catalog row, a branch; then main rewritten
   code_commit "via a row" "alpha#login-two"
@@ -256,23 +256,23 @@ setup() {
   at 2026-12-02T09:00:00+08:00 commit_docs format
   item acme-p0p0-pear "id: acme-p0p0\ntitle: \"Pear: one\"\nkind: idea\nstate: draft\nunit: alpha\nafter:\n  - acme-k3q7\ncreated: 2026-12-02\n"
   at 2026-12-02T10:00:00+08:00 commit_docs pear
-  sed -i.bak 's/^state: draft/state: ready/' items/acme-p0p0-pear.md && rm -f items/*.bak
+  sed -i.bak 's/^state: draft/state: ready/' records/acme-p0p0-pear.md && rm -f records/*.bak
   at 2026-12-03T11:00:00+08:00 commit_docs ready
   # the migration: the format moved, every key renamed, a value reshaped: no change recorded
   file docs/store.yml "id: acme2store\nprefix: acme\nformat: \"3.1\"\n"
   item acme-p0p0-pear "id: acme-p0p0\ntitle: \"Pear: one\"\nkind: idea\nstate: ready\nunit_id: alpha\nblocked_by_ids: [acme-k3q7]\ncreated_at: \"2026-12-02T14:00:00+08:00\"\n"
   at 2026-12-04T08:00:00+08:00 commit_docs migrate
   # a rename of its file: none either
-  git mv items/acme-p0p0-pear.md items/acme-p0p0-pear-renamed.md
+  git mv records/acme-p0p0-pear.md records/acme-p0p0-pear-renamed.md
   at 2026-12-04T09:00:00+08:00 commit_docs rename
-  awk '/^state: ready$/ { print "state: done"; print "closed_at: \"2026-12-05T09:30:00+08:00\""; next } { print }' items/acme-p0p0-pear-renamed.md > x && mv x items/acme-p0p0-pear-renamed.md
+  awk '/^state: ready$/ { print "state: done"; print "closed_at: \"2026-12-05T09:30:00+08:00\""; next } { print }' records/acme-p0p0-pear-renamed.md > x && mv x records/acme-p0p0-pear-renamed.md
   at 2026-12-05T09:30:00+08:00 commit_docs done
   # an attachment of no record type beside them, NULs in it, then a record in the same commit
   local n
-  for n in 1 2 3 4 5 6; do printf 'PNG%s\0\0\r\n\0bin\0\n---\nid: acme-zzzz\n---\n' "$n" > "items/acme-p0p0-$n.png"; done
+  for n in 1 2 3 4 5 6; do printf 'PNG%s\0\0\r\n\0bin\0\n---\nid: acme-zzzz\n---\n' "$n" > "records/acme-p0p0-$n.png"; done
   item acme-m1m1-melon "id: acme-m1m1\ntitle: Melon\nkind: idea\nstate: draft\n" "a NUL\0in its body\n"
   at 2026-12-05T10:00:00+08:00 commit_docs attachment
-  git rm -q items/acme-x9z2-two.md
+  git rm -q records/acme-x9z2-two.md
   at 2026-12-06T12:00:00+08:00 commit_docs gone
   want="type|-|item|2026-12-02T10:00:00+08:00
 id|-|acme-p0p0|2026-12-02T10:00:00+08:00

@@ -92,7 +92,7 @@ setup() { vrm_setup; acme_release; }
 @test "gate: a blocking finding stops the release (gate.waits: blocking); none lets it through" {
   # an item of the release (it names a part's repo) done with no commit naming it: rsm's claim
   # finding, blocking
-  commit_at spaces/acme/docs 9000 "done too" items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit_id: core\nrepo_names: [events]\n')"
+  commit_at spaces/acme/docs 9000 "done too" records/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit_id: core\nrepo_names: [events]\n')"
   export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
   vrm cut acme
   run vrm gate acme

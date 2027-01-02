@@ -43,7 +43,8 @@ meta:
     view: {sql: home/.local/lib/anfs/tools/rsm/views.sql, rows: rsm_report_list_json}
   # kinds: the reports, rsm's record type kept in a docs store by dsm (store: dsm: dsm's store
   # layer keeps their files, from this declaration; their fields Quire's document of kind report):
-  # place: where a new one goes, id: prefix (the store's prefix and a hash: no meaning in it),
+  # place: where a new one goes (records/, with every record of the store; quire: what its front
+  # matter says it is, a document of kind report), id: prefix (the store's prefix and a hash: no meaning in it),
   # links: the fields that hold ids (the index's links: an item's reports). Then the report
   # definitions (a resource) and the state its commands name (anfs-gptfs Q8: every noun a kind):
   # a space's entries (rsm.reports), an entry's facts, a space's activity
@@ -51,10 +52,11 @@ meta:
     - name: reports
       class: record
       noun: report
-      files: ["reports/*.md"]
+      files: ["records/*.md"]
       fields: [report_definition, entry, window_to_at]
       store: dsm
-      place: "reports/{id}-{slug}.md"
+      place: "records/{id}-{slug}.md"
+      quire: {type: document, kind: report}
       id: engine
       links: [item_ids]
       summary: "Reports: a space's, from its records and repos"

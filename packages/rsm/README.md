@@ -4,7 +4,7 @@ A space's reports: what its document store claims was done, checked against what
 show, written for a reader as a record in the store. A report is Quire's document of kind report
 (`type: document, kind: report`; `quire show --kind report`, QUIRE.md in anfs/quire): its id the
 store's, its name derived, its fields flat, read and checked through core's reflection library
-(`lib/anfs/quire.sh`); rsm keeps the kind (`reports`, `reports/<id>-<slug>.md`) and its
+(`lib/anfs/quire.sh`); rsm keeps the kind (`reports`, `records/<id>-<slug>.md`) and its
 behaviour (the reconcile, the narrative, the run), dsm its files.
 
 Every report runs one process over a window, from where the last report of its entry ended to
@@ -47,7 +47,7 @@ ppm install anfs/rsm
 | `rsm entry list` | The space's entries (`space.yml`'s `rsm.reports`): `ENTRY DEFINITION AUDIENCE READS LAST` |
 | `rsm fact list <entry> [--since] [--until] [--repos a,b]` | The facts of the entry's window, gathered with no AI: claims, evidence, findings, scores (`--json`: what the narrative is given); `--repos` in the entry's `repos:` place (a name, or a clone's path: vrm's gate names a release's parts) |
 | `rsm activity show [--since] [--until] [--repos a,b]` | What the space did in a window, with no entry and no reconcile: its repos' commits by trailer, versions, branches, the store's items and decisions, the events (`--json`: what other tools read; cxm does) |
-| `rsm run <entry>... [-n] [-f] [--repos a,b] [--commit] [--notify]`; `rsm run --due [-a]` | Write the reports: a record each, `reports/<id>-<slug>.md` in the store (`dsm record create`: the id the store's) |
+| `rsm run <entry>... [-n] [-f] [--repos a,b] [--commit] [--notify]`; `rsm run --due [-a]` | Write the reports: a record each, `records/<id>-<slug>.md` in the store (`dsm record create`: the id the store's) |
 | `rsm validate [report...]` | A written report's narrative against its window's facts, gathered again (the store and its repos' history): its checks' findings (`trace.commit`, `trace.version`, `trace.item`, `internals`, `percent`), each a fail; none named: every report of the store; `rsm run` checks a draft with the same rules. The validate group's rows: `THING RULE STATUS DETAIL` |
 | `rsm definition validate [definition...]` | The definitions' `report.md`: its front matter as rsm reads it (each setting, `since:` a time, `schedule:` one rsm runs), a key it does not read, a body; static, `--staged` at pre-commit |
 | `rsm config list \| set NAME=value` | rsm's settings |
@@ -171,7 +171,7 @@ not list). A rollup adds up its child spaces' counts.
 
 A record of the store, Quire's document of kind report (`quire show --kind report`; QUIRE.md, "The
 report", has every field), each value checked by Quire before it is written: written by `dsm record create --type reports --from` (the store gives its id, its
-file the kind's place, `reports/<id>-<slug>.md`, the slug its name's), read back through `dsm
+file the kind's place, `records/<id>-<slug>.md`, the slug its name's), read back through `dsm
 record list --type reports` and `dsm show <id> --text`. Its fields are flat, named by the naming
 standard (`_id`, `_ids`, `_at`, `_count`; no map of rsm's own: cowboy, anfs-stvz8), in the kind's
 order:

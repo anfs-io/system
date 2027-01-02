@@ -11,7 +11,7 @@
 load helper
 bats_require_minimum_version 1.5.0
 
-item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
+item() { file "docs/records/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 
 setup() {
   wim_setup
@@ -19,7 +19,7 @@ setup() {
   repo code
   git init -q -b main "$HOME/docs"
   file docs/store.yml 'prefix: acme\nformat: "3.1"\n'
-  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  file docs/records/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\ncreated_at: 2026-12-01\n" "# One\n"
   item acme-d0n1-old-heron "id: acme-d0n1\ntitle: Old heron\nkind: idea\nstate: done\nname: heron\nclosed_at: \"2026-12-02T09:00:00+00:00\"\n" "# Old heron\n"
   item acme-d0n2-closed-unnamed "id: acme-d0n2\ntitle: Closed, no name\nkind: idea\nstate: dropped\nclosed_at: \"2026-12-10T09:00:00+00:00\"\n" "# Closed\n"
@@ -100,28 +100,28 @@ setup() {
   # the files' reading says the same (a write: update, log)
   run wim log create heron 'looked at'
   [ "$status" -eq 0 ]
-  grep -q 'looked at' items/acme-d0n1-old-heron.md
+  grep -q 'looked at' records/acme-d0n1-old-heron.md
   # a closed item with no name is given none by a write
   run wim log create acme-d0n2 'looked at too'
   [ "$status" -eq 0 ]
-  [ "$(yq --front-matter=extract '.name // "none"' items/acme-d0n2-closed-unnamed.md)" = none ]
+  [ "$(yq --front-matter=extract '.name // "none"' records/acme-d0n2-closed-unnamed.md)" = none ]
   # update, log and ask by name
   run wim update falcon priority=1
   [ "$status" -eq 0 ]
-  grep -q '^priority: 1$' items/acme-k3q7-build-the-one.md
+  grep -q '^priority: 1$' records/acme-k3q7-build-the-one.md
   [[ "$(git log -1 --format=%B)" == *"Dsm-Item: acme-k3q7"* ]]
   run dsm ask falcon --question 'Go?' --type bool --no-commit
   [ "$status" -eq 0 ]
-  [ -f items/acme-k3q7.qa.yml ]
+  [ -f records/acme-k3q7.qa.yml ]
   # blocked_by_ids: keeps the id
   run wim update heron blocked_by_ids=falcon
-  grep -q '^blocked_by_ids: \[acme-k3q7\]$' items/acme-d0n1-old-heron.md
+  grep -q '^blocked_by_ids: \[acme-k3q7\]$' records/acme-d0n1-old-heron.md
 }
 
 @test "update name=: its word; another item's refused, closed too; made active again, it keeps its word; none, one given" {
   run wim update acme-k3q7 name=osprey
   [ "$status" -eq 0 ]
-  grep -q '^name: osprey$' items/acme-k3q7-build-the-one.md
+  grep -q '^name: osprey$' records/acme-k3q7-build-the-one.md
   run wim update acme-k3q7 name=alpha/01
   [ "$status" -eq 64 ]
   run wim update acme-k3q7 name=heron
@@ -134,16 +134,16 @@ setup() {
   # acme-d0n1 made ready keeps its word
   run wim update acme-d0n1 state=ready
   [ "$status" -eq 0 ]
-  grep -q '^name: heron$' items/acme-d0n1-old-heron.md
+  grep -q '^name: heron$' records/acme-d0n1-old-heron.md
   # acme-d0n2, closed with none, made active: given a word, logged
   _DSM_ALIAS_TRY="heron osprey kestrel" run wim update acme-d0n2 state=draft
   [ "$status" -eq 0 ]
-  grep -q '^name: kestrel$' items/acme-d0n2-closed-unnamed.md
-  grep -q '^- name: none → kestrel$' items/acme-d0n2-closed-unnamed.md
+  grep -q '^name: kestrel$' records/acme-d0n2-closed-unnamed.md
+  grep -q '^- name: none → kestrel$' records/acme-d0n2-closed-unnamed.md
   # one closed and made active again keeps it
   run wim update acme-k3q7 state=done
   run wim update acme-k3q7 state=ready
-  grep -q '^name: osprey$' items/acme-k3q7-build-the-one.md
+  grep -q '^name: osprey$' records/acme-k3q7-build-the-one.md
   run wim validate
   [ "$status" -eq 0 ]
 }
@@ -171,11 +171,11 @@ setup() {
 }
 
 @test "create --from a catalog's row: the item's name a word (the row's Item cell names it)" {
-  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Features\n\n| P | Feature | What | Item |\n|---|---|---|---|\n| P1 | Login | A login | |\n"
+  file docs/records/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n\n## Features\n\n| P | Feature | What | Item |\n|---|---|---|---|\n| P1 | Login | A login | |\n"
   git add -A && git commit -qm catalog
   _DSM_ALIAS_TRY=osprey run wim create --from 'alpha#login'
   [ "$status" -eq 0 ]
-  grep -q '^name: osprey$' items/*-login.md
+  grep -q '^name: osprey$' records/*-login.md
 }
 
 @test "a store below format 3 (aliases, the old names): wim refuses it (no dsm moves it: anfs-89xei)" {

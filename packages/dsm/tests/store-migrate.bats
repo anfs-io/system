@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # A store from before format 4 (its settings and its id in .anfs/: .anfs/store.yml, .anfs/id):
 # validate says it is not migrated, naming dsm migrate --to 4 (spigot, 43zj1tmiuo). And a register
-# that is no space's docs (anfs-4ysxi): store.yml and notices/ make it a store.
+# that is no space's docs (anfs-4ysxi): store.yml makes it a store.
 # Run: bats packages/dsm/tests/store-migrate.bats </dev/null
 
 load helper
@@ -35,13 +35,13 @@ setup() {
   [ "$(jf "$output" '.[0].deprecated | index("unmigrated") != null')" = true ]
 }
 
-@test "a register that is no space's docs: store.yml and notices/ make it a store; validate reads its notices only" {
+@test "a register that is no space's docs: store.yml makes it a store; validate reads its notices only" {
   # the store moved off .anfs/ (its id and settings in store.yml)
   { printf 'id: acmestore1\n'; cat .anfs/store.yml; } > store.yml && git rm -rq .anfs && git add store.yml && git commit -qm store
   repo reg
-  mkdir -p "$HOME/reg/notices"
+  mkdir -p "$HOME/reg/records"
   printf 'id: regid00001\nprefix: reg\n' > "$HOME/reg/store.yml"
-  : > "$HOME/reg/notices/.keep"
+  : > "$HOME/reg/records/.keep"
   git -C "$HOME/reg" add -A && git -C "$HOME/reg" commit -qm reg
   wsm_repo acme/reg "$HOME/reg" acme
   printf 'repositories: [{source: code}]\ndsm:\n  stores:\n    docs: docs\n    register: reg\n' > "$SPY"
@@ -61,5 +61,5 @@ setup() {
   [ "$status" -eq 0 ]
   # in the register's store (its file there: an id says nothing of its store)
   id=$(jf "$output" '.result.id')
-  [ -f "$HOME/reg/notices/$id.yml" ]
+  [ -f "$HOME/reg/records/$id.yml" ]
 }

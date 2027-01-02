@@ -63,21 +63,20 @@ meta:
   kinds:
     - {name: records, class: state, noun: record}
     # the questions asked of the person about a record (FORMAT.md 2.10): <id>.qa.yml beside it
-    - {name: questions, class: record, noun: question, files: ["*/*.qa.yml"]}
+    - {name: questions, class: record, noun: question, files: ["records/*.qa.yml"]}
     # the documents: Quire's document type (type: document, its kinds, their fields, lifecycles and
-    # capabilities: quire show document, read through core's lib/anfs/quire.sh), each kind at its
-    # home (files:); none of them listed here
+    # capabilities: quire show document, read through core's lib/anfs/quire.sh), each in records/
+    # with every record (FORMAT.md 1), the glossary at the root; none of them listed here
     - name: docs
       class: record
       noun: doc
-      files: ["adr/*.md", "standards/*.md", "guides/*.md", "notes/*.md", "releases/*.md",
-        "context/*.md", GLOSSARY.md]
+      files: ["records/*.md", GLOSSARY.md]
       # the references only dsm writes (FORMAT.md 2.9), though a report's item_ids is a field of the
       # same name (the store side, lib/anfs/ownership.sh: a field the store tool declares is its own)
       fields: [item_ids, decision_ids, superseded_ids]
     # roles: the fields dsm reads for what they are (a notice's state; anfs-89xei: one way to read
     # a record's state, dsm's own kinds' too)
-    - {name: register, class: record, noun: notice, files: ["notices/*.md"], roles: {state: state}}
+    - {name: register, class: record, noun: notice, files: ["records/*.yml"], roles: {state: state}}
     - {name: decisions, class: state, noun: decision}
     # the files of a record's attachment or a document's directory (dsm attachment show: an
     # image a document links, which the ui serves; anfs-7hf2x): a part of other kinds' records

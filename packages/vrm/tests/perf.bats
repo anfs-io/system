@@ -135,7 +135,7 @@ calls() { grep -c . "$PERF_T/calls" 2>/dev/null || echo 0; }
   [ "$(jq -r 'map(.release) | unique | join(",")' <<< "$output")" = 0.2.0 ]
   run vrm record acme
   [ "$status" -eq 0 ]
-  grep -q '^## Performance' releases/acme-0.2.0.md
-  grep -q '| fast lint | 100 | 1000 | 1000 | +0% | ok |' releases/acme-0.2.0.md
-  grep -q '| gate | core | perf | ok |' releases/acme-0.2.0.md
+  grep -q '^## Performance' "$(relrec acme-0-2-0.md)"
+  grep -q '| fast lint | 100 | 1000 | 1000 | +0% | ok |' "$(relrec acme-0-2-0.md)"
+  grep -q '| gate | core | perf | ok |' "$(relrec acme-0-2-0.md)"
 }

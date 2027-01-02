@@ -350,9 +350,12 @@ _rs_docs_facts() {
   fi
   from="$base"
   [[ -n "$from" ]] || from=$(git -C "$dir" hash-object -t tree /dev/null)
-  _rs_report_home; home="$REPLY"
-  local -a ex=()
-  [[ -z "$home" ]] || ex=(":(exclude)$home/")
+  # the reports left out: their files (a store's records share records/, FORMAT.md 1: a report
+  # is one by its kind, never its directory)
+  local -a ex=() reps=()
+  _rs_records "$dir"
+  while IFS= read -r home; do [[ -z "$home" ]] || { ex+=(":(exclude)$home"); reps+=("$home"); }; done \
+    < <(jq -r '.[] | .file // empty' <<< "${RS_RECORDS[$dir]}" 2>/dev/null)
   tmp=$(mktemp -d "${TMPDIR:-/tmp}/rsm-docs.XXXXXX")
   : > "$tmp/diff"
   if [[ -n "$head" && "$from" != "$head" ]]; then
@@ -362,7 +365,8 @@ _rs_docs_facts() {
   local uncommitted=0
   _rs_now
   if (( end >= REPLY - 60 )); then
-    uncommitted=$(git -C "$dir" status --porcelain 2>/dev/null | { if [[ -n "$home" ]]; then grep -vcF " $home/"; else grep -c .; fi; } || true)
+    uncommitted=$(git -C "$dir" status --porcelain 2>/dev/null |
+      awk -v R="${reps[*]:-}" 'BEGIN { n = split(R, a, " "); for (i = 1; i <= n; i++) x[a[i]] = 1 } { p = substr($0, 4); if (!(p in x)) c++ } END { print c + 0 }' || true)
   fi
   _rs_docs "$dir" > "$tmp/docs.json"
   jq -n --arg p "$dir" --arg base "${from:0:7}" --arg head "${head:0:7}" --argjson unc "${uncommitted:-0}" \

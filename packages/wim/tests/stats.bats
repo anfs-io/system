@@ -8,9 +8,9 @@
 load helper
 bats_require_minimum_version 1.5.0
 
-# item <id> <state> [unit] [blocked_by_ids] [more front matter, \n-escaped]: items/<id>-x.md
+# item <id> <state> [unit] [blocked_by_ids] [more front matter, \n-escaped]: records/<id>-x.md
 item() {
-  file "docs/items/$1-x.md" "---\ntype: item\nid: $1\ntitle: Item $1\nkind: task\nstate: $2\n${3:+unit_id: $3\n}${4:+blocked_by_ids: [$4]\n}${5:-}---\n\n# Item $1\n"
+  file "docs/records/$1-x.md" "---\ntype: item\nid: $1\ntitle: Item $1\nkind: task\nstate: $2\n${3:+unit_id: $3\n}${4:+blocked_by_ids: [$4]\n}${5:-}---\n\n# Item $1\n"
 }
 # at <ISO time> <cmd...>: a git command at that time (author and committer)
 at() { local t="$1"; shift; GIT_COMMITTER_DATE="$t" GIT_AUTHOR_DATE="$t" "$@"; }
@@ -18,7 +18,7 @@ commit_docs() { git -C "$HOME/docs" add -A && at "$1" git -C "$HOME/docs" commit
 code() { at "$1" git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'work\n\nDsm-Item: %s' "$2")"; }
 # state <id> <from> <to> [closed_at]
 state() {
-  local f="$HOME/docs/items/$1-x.md"
+  local f="$HOME/docs/records/$1-x.md"
   awk -v a="state: $2" -v b="state: $3" -v c="${4:-}" '$0 == a { print b; if (c != "") print "closed_at: \"" c "\""; next } { print }' "$f" > "$f.n" && mv "$f.n" "$f"
 }
 
@@ -29,9 +29,9 @@ setup() {
   export _DSM_NOW
   git init -q -b main "$HOME/docs"
   repo code
-  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first\nstate: active\n---\n\n# Alpha\n"
-  file docs/units/beta.md "---\ntype: document\nkind: unit\nid: beta\nobjective: The second\nstate: active\n---\n\n# Beta\n"
-  file docs/units/gamma.md "---\ntype: document\nkind: unit\nid: gamma\nobjective: None yet\nstate: active\n---\n\n# Gamma\n"
+  file docs/records/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first\nstate: active\n---\n\n# Alpha\n"
+  file docs/records/beta.md "---\ntype: document\nkind: unit\nid: beta\nobjective: The second\nstate: active\n---\n\n# Beta\n"
+  file docs/records/gamma.md "---\ntype: document\nkind: unit\nid: gamma\nobjective: None yet\nstate: active\n---\n\n# Gamma\n"
   item acme-a1a1 ready alpha '' 'priority: 1\n'
   item acme-a2a2 draft alpha acme-a1a1 'needs: person\n'
   item acme-a3a3 ready beta
@@ -48,7 +48,7 @@ setup() {
   commit_docs 2026-12-22T10:00:00Z done
   state acme-b1b1 ready dropped 2026-12-24T10:00:00Z
   commit_docs 2026-12-24T10:00:00Z dropped
-  file docs/items/acme-a2a2.qa.yml "type: qa\nrecord_id: acme-a2a2\nrounds:\n  - round: 1\n    asked_by: test\n    asked_at: \"2026-12-25T10:00:00Z\"\n    questions:\n      - id: Q1\n        prompt: Which?\n        kind: text\n        state: answered\n        answered_by: human:me\n        answered_at: \"2026-12-26T16:00:00Z\"\n        value: this\n      - id: Q2\n        prompt: And?\n        kind: text\n        state: open\n"
+  file docs/records/acme-a2a2.qa.yml "type: qa\nrecord_id: acme-a2a2\nrounds:\n  - round: 1\n    asked_by: test\n    asked_at: \"2026-12-25T10:00:00Z\"\n    questions:\n      - id: Q1\n        prompt: Which?\n        kind: text\n        state: answered\n        answered_by: human:me\n        answered_at: \"2026-12-26T16:00:00Z\"\n        value: this\n      - id: Q2\n        prompt: And?\n        kind: text\n        state: open\n"
   item acme-a6a6 ready alpha acme-a1a1
   item acme-a7a7 ready alpha acme-a1a1
   commit_docs 2026-12-28T10:00:00Z more

@@ -284,7 +284,7 @@ _rs_rules() {
   fi
   anfs_quire_record_rules "$RS_QTYPE" "$fm"
   if [[ "$(jq -r '.kind // "" | tostring' <<< "$fm")" != "$RS_QKIND" ]]; then
-    printf 'kind\x1fkind\x1ferror\x1fkind: %s in reports/: a report is kind: report\n' "$(jq -r '.kind // "none" | tostring' <<< "$fm")"
+    printf 'kind\x1fkind\x1ferror\x1fkind: %s: a report is kind: report\n' "$(jq -r '.kind // "none" | tostring' <<< "$fm")"
   fi
 }
 

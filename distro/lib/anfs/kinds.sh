@@ -34,7 +34,7 @@ _ANFS_KINDS_SH=1
 #                                   dsm: the store layer writes them, its tool their fields; empty:
 #                                   its own tool keeps both)
 #   ANFS_KIND_PLACE[<name>]         where the store writes a new record (place:, e.g.
-#                                   "items/{id}-{slug}.md"); ANFS_KIND_ID[<name>] how its id is given
+#                                   "records/{id}-{slug}.md"); ANFS_KIND_ID[<name>] how its id is given
 #                                   (id: prefix, the store's prefix and a hash; name, the name given)
 #   ANFS_KIND_ALIAS[<name>]         the rule for its aliases (alias:, base64 of its JSON, as
 #                                   ANFS_KIND_STACK: {"while": {<field>: [<value>...]}}, while a
@@ -54,6 +54,10 @@ _ANFS_KINDS_SH=1
 #   ANFS_KIND_LIST[<name>]          the command of its tool that lists a store's records of it
 #                                   (list:, e.g. "list --json": each one's id and state): what the
 #                                   store chooses its records by state from (anfs-l2a6f)
+#   ANFS_KIND_QUIRE[<name>]         the Quire type (and kind) a stored record kind's records are
+#                                   (quire:, {type: item} or {type: document, kind: unit}: "item",
+#                                   "document/unit"): a store's records are all in records/, each
+#                                   one's kind by its front matter (spigot, 43zj1tmiuo); empty: none
 #   ANFS_KIND_ROLES[<name>]         the fields the store reads for what they are (roles:, a map of a
 #                                   role to a field: state, the workflow state; closed, when it was
 #                                   closed; unit, the unit it is of), "<role>:<field>" space-separated
@@ -82,7 +86,7 @@ ANFS_KINDS=()
 declare -gA ANFS_KIND_CLASS=() ANFS_KIND_NOUN=() ANFS_KIND_TOOL=() ANFS_KIND_MANIFEST=() ANFS_KIND_FLAGS=() ANFS_KIND_PACKAGE=()
 declare -gA ANFS_KIND_SUMMARY=() ANFS_KIND_ORDER=() ANFS_KIND_STACK=() ANFS_KIND_FILES=() _ANFS_KIND_CORE=()
 declare -gA ANFS_KIND_FIELDS=() ANFS_KIND_STORE=() ANFS_KIND_PLACE=() ANFS_KIND_ID=() ANFS_KIND_ALIAS=() ANFS_KIND_LINKS=() ANFS_KIND_PATH=()
-declare -gA ANFS_KIND_TYPE=() ANFS_KIND_ROWS=() ANFS_KIND_DECISIONS=() ANFS_KIND_LIST=() ANFS_KIND_ROLES=()
+declare -gA ANFS_KIND_TYPE=() ANFS_KIND_ROWS=() ANFS_KIND_DECISIONS=() ANFS_KIND_LIST=() ANFS_KIND_ROLES=() ANFS_KIND_QUIRE=()
 _ANFS_KINDS_LOADED=""
 
 anfs_kinds_load() {
@@ -175,7 +179,8 @@ anfs_kinds_declare_json() {
 
 # One package's declarations ($v, its meta.kinds; $p, its name) as lines of the register's format:
 # the cache's (with package=<org>/<name> when the caller adds it), order= and stack= flags, and a
-# record kind's files=, fields=, store=, place=, id=, alias= (base64 JSON), links=, type=, rows=, decisions=, list= and roles=
+# record kind's files=, fields=, store=, place=, id=, alias= (base64 JSON), links=, type=, rows=, decisions=, list=, roles= and quire=
+# (<type>[/<kind>])
 _ANFS_KINDS_EXPR='([$v] | flatten | .[]) | select(tag == "!!map")
     | (.class // "resource") as $c | (.noun // (.name | sub("s$"; ""))) as $n
     | (if $c == "resource" then $n + ".yml" else "-" end) as $m
@@ -196,6 +201,7 @@ _ANFS_KINDS_EXPR='([$v] | flatten | .[]) | select(tag == "!!map")
        (if ((.decisions // []) | length) > 0 then "decisions=" + ([.decisions[] | tostring] | join(",")) else "" end),
        (if ((.list // []) | length) > 0 then "list=" + ([.list[] | tostring] | join(",")) else "" end),
        (if ((.roles // {}) | length) > 0 then "roles=" + ([.roles | to_entries[] | .key + ":" + (.value | tostring)] | join(",")) else "" end),
+       (if (.quire.type // "") != "" then "quire=" + (.quire.type | tostring) + (if (.quire.kind // "") != "" then "/" + (.quire.kind | tostring) else "" end) else "" end),
        (if (.path // "") != "" then "path=" + (.path | tostring) else "" end),
        (if (.summary // "") != "" then "-- " + .summary else "" end)] | map(select(. != "")) | join(" ")'
 
@@ -214,7 +220,7 @@ _anfs_kinds_read() {
     elif [[ "$flags" == *" -- "* ]]; then sum="${flags#* -- }" flags="${flags%% -- *}"
     fi
     sum="${sum# }"
-    local o="" st="" fl="" fd="" so="" pl="" ir="" al="" ln="" pa="" ty="" rw="" dc="" li="" ro=""
+    local o="" st="" fl="" fd="" so="" pl="" ir="" al="" ln="" pa="" ty="" rw="" dc="" li="" ro="" qu=""
     for x in $flags; do
       case "$x" in
         package=*) p="${x#package=}" ;;
@@ -232,6 +238,7 @@ _anfs_kinds_read() {
         decisions=*) dc="${x#decisions=}" dc="${dc//,/ }" ;;
         list=*) li="${x#list=}" li="${li//,/ }" ;;
         roles=*) ro="${x#roles=}" ro="${ro//,/ }" ;;
+        quire=*) qu="${x#quire=}" ;;
         path=*) pa="${x#path=}" ;;
         *) f+="${f:+ }$x" ;;
       esac
@@ -243,6 +250,8 @@ _anfs_kinds_read() {
     ANFS_KIND_ID[$name]="$ir" ANFS_KIND_ALIAS[$name]="$al" ANFS_KIND_LINKS[$name]="$ln"
     ANFS_KIND_PATH[$name]="$pa" ANFS_KIND_TYPE[$name]="$ty" ANFS_KIND_ROWS[$name]="$rw"
     ANFS_KIND_DECISIONS[$name]="$dc" ANFS_KIND_LIST[$name]="$li" ANFS_KIND_ROLES[$name]="$ro"
+    [[ "$qu" =~ ^[a-z][a-z0-9_-]*(/[a-z][a-z0-9_-]*)?$ ]] || qu=""
+    ANFS_KIND_QUIRE[$name]="$qu"
     ANFS_KINDS+=("$name")
     ANFS_KIND_CLASS[$name]="$class" ANFS_KIND_NOUN[$name]="${noun:-${name%s}}" ANFS_KIND_TOOL[$name]="${tool:--}"
     ANFS_KIND_MANIFEST[$name]="${manifest:--}" ANFS_KIND_FLAGS[$name]="$f" ANFS_KIND_PACKAGE[$name]="${p:-core}"

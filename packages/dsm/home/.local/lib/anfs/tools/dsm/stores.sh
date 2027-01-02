@@ -6,8 +6,8 @@
 # name as `wsm repo list --json` gives it; anfs-pvkbg), read through wsm ls --json's sections. A
 # space with none reads its parent's, up the tree; `dsm.stores.register` likewise (absent: the
 # parent's; at the top, the top's docs). The repository `dsm.stores.register` names is a store of its
-# own when it is no space's docs (a register only, anfs-4ysxi): it has store.yml and notices/, no
-# items needed. A store is a directory with store.yml at its root (FORMAT.md 1, 2.6; spigot,
+# own when it is no space's docs (a register only, anfs-4ysxi): it has store.yml, its notices in
+# records/, no items needed. A store is a directory with store.yml at its root (FORMAT.md 1, 2.6; spigot,
 # 43zj1tmiuo): its id (`id:`, which names its index and its references across stores) and every
 # setting, `prefix`, `planned`, `priorities`, `docs`, `glossary`, `format`.
 #
@@ -441,7 +441,7 @@ _pj_line() {
 }
 
 # The cache's content (see the header): every space's docs store cloned here is a store, and every
-# register that is no space's docs but has store.yml and notices/ (a register only). Two of one
+# register that is no space's docs but has store.yml (a register only). Two of one
 # label: the second is skipped, naming the first
 _pj_discover() {
   local id dir f line name w mode
@@ -457,9 +457,9 @@ _pj_discover() {
   for id in "${!regs[@]}"; do
     dir="${PJ_DIR[$id]:-}"
     [[ -z "${PJ_STORE_OF[$id]:-}" && -n "$dir" ]] || continue
-    # what makes it a store, each watched: its store.yml and notices/
-    PJ_WATCH+=("$dir/$PJ_FILE" "$dir/notices")
-    [[ -f "$dir/$PJ_FILE" && -d "$dir/notices" ]] && cands+=("register$US$id")
+    # what makes it a store, watched: its store.yml (its notices are records/<id>.yml, FORMAT.md 1)
+    PJ_WATCH+=("$dir/$PJ_FILE")
+    [[ -f "$dir/$PJ_FILE" ]] && cands+=("register$US$id")
   done
   for w in "${cands[@]}"; do
     mode="${w%%"$US"*}" id="${w#*"$US"}"

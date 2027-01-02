@@ -8,7 +8,10 @@ load helper
 setup() { cxm_setup; acme_context; }
 
 CTX() { cat "$HOME/src/spaces/acme/CONTEXT.md"; }
-records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
+# the context records (records/<id>-<time>-<space>.md, FORMAT.md 1): their names, oldest first;
+# recpath <name>: one's file
+records() { local f; for f in "$HOME/spaces/acme/docs/records/"*-20*-acme.md; do [ -e "$f" ] && basename "$f" | cut -c12-; done | sort | tr '\n' ' '; }
+recpath() { local f; for f in "$HOME/spaces/acme/docs/records/"*-"$1"; do [ -e "$f" ] && { printf '%s' "$f"; return 0; }; done; return 1; }
 
 @test "help: bare, -h and --help within their sizes; the topic; an unknown command" {
   run cxm
@@ -54,25 +57,25 @@ records() { ls "$HOME/spaces/acme/docs/context" 2>/dev/null | tr '\n' ' '; }
 @test "gather: a record in the store, committed there; CONTEXT.md beside space.yml, from it" {
   run cxm gather acme
   [ "$status" -eq 0 ]
-  [ "$(records)" = "2026-12-15T0600-acme.md " ]
-  local rec="$HOME/spaces/acme/docs/context/2026-12-15T0600-acme.md"
+  [ "$(records)" = "2026-12-15t0600-acme.md " ]
+  local rec; rec=$(recpath 2026-12-15t0600-acme.md)
   # a record of Quire's document type, its kind context: type and kind first, then the kind's
   # fields in Quire's schema's order
   [ "$(yq --front-matter=extract -r '.type + " " + .kind + " " + .space + " " + .store + " " + .window.from.at' "$rec")" = "document context acme acme/docs 2026-12-13T06:00:00+08:00" ]
-  [ "$(yq --front-matter=extract -r 'keys | join(" ")' "$rec")" = "type kind title description created_at generated space_id window space store definition digest summary facts" ]
+  [ "$(yq --front-matter=extract -r 'keys | join(" ")' "$rec")" = "type kind id title description created_at generated space_id window space store definition digest summary facts" ]
   [[ "$(yq --front-matter=extract -r .digest "$rec")" == sha256:* ]]
   # dsm reads it as a document of its kind, and its store stays valid
-  [ "$(cd "$HOME/spaces/acme/docs" && dsm doc list --kind context --json | jq -r '.[].path')" = context/2026-12-15T0600-acme.md ]
+  [ "$(cd "$HOME/spaces/acme/docs" && dsm doc list --kind context --json | jq -r '.[].path')" = "${rec#"$HOME/spaces/acme/docs/"}" ]
   (cd "$HOME/spaces/acme/docs" && dsm validate >/dev/null)
   [ "$(git -C "$HOME/spaces/acme/docs" log -1 --format=%s)" = "context: acme, 2026-12-15T06:00:00+08:00" ]
   [ -z "$(git -C "$HOME/spaces/acme/docs" status --porcelain)" ]
   run CTX
-  [[ "${lines[0]}" == "<!-- Written by cxm from acme/docs:context/2026-12-15T0600-acme.md"* ]]
+  [[ "${lines[0]}" == "<!-- Written by cxm from acme/docs:records/"*"-2026-12-15t0600-acme.md"* ]]
   [[ "$output" == *"# Context: acme"* ]]
   [[ "$output" == *"acme makes the API and the CLI"* ]]          # AGENTS.md's first paragraph
   [[ "$output" == *"- acme-d0n1: The API (2 commits)"* ]]
   [[ "$output" == *"Waiting on the person: acme-w41t."* ]]
-  [[ "$output" == *"D1. One API (units/core.md)"* ]]
+  [[ "$output" == *"D1. One API (records/core.md)"* ]]
   [[ "$output" == *"Languages: ruby 100%."* ]]
   [[ "$output" == *"carries the trailer Dsm-Item: <id>"* ]]
   # linked into the space beside space.yml? no: it is in the source; not committed without --commit
@@ -116,10 +119,10 @@ quire_as() {
   cxm gather acme
   run cxm record validate acme
   [ "$status" -eq 0 ]
-  [[ "$output" == $'acme:2026-12-15T0600-acme.md\trecord\tok\tby Quire\'s document kind context'* ]] || { echo "$output"; false; }
+  [[ "$output" == "acme:"*$'-2026-12-15t0600-acme.md\trecord\tok\tby Quire\'s document kind context'* ]] || { echo "$output"; false; }
   run cxm record validate
   [ "$status" -eq 0 ]
-  local rec="$HOME/spaces/acme/docs/context/2026-12-15T0600-acme.md"
+  local rec; rec=$(recpath 2026-12-15t0600-acme.md)
   yq --front-matter=process -i '.colour = "blue" | .created_at = "yesterday"' "$rec"
   run cxm record validate acme --json
   [ "$status" -eq 1 ]
@@ -137,15 +140,15 @@ quire_as() {
   run cxm gather acme
   [ "$status" -eq 0 ]
   [[ "$output" == *"unchanged"* ]]
-  [ "$(records)" = "2026-12-15T0600-acme.md " ]
+  [ "$(records)" = "2026-12-15t0600-acme.md " ]
   [ "$(git -C "$HOME/spaces/acme/docs" rev-parse HEAD)" = "$before" ]
   commit_at spaces/acme/app 6600 "$(printf 'more api\n\nDsm-Item: acme-d0n1')" src/more.rb 'more\n'
   run cxm gather acme
   [ "$status" -eq 0 ]
-  [ "$(records)" = "2026-12-15T0600-acme.md 2026-12-15T0610-acme.md " ]
+  [ "$(records)" = "2026-12-15t0600-acme.md 2026-12-15t0610-acme.md " ]
   [[ "$(CTX)" == *"acme-d0n1: The API (3 commits)"* ]]
   run cxm record list acme --json
-  [ "$(jf "$output" 'map(.id) | join(" ")')" = "2026-12-15T0600-acme 2026-12-15T0610-acme" ]
+  [ "$(jf "$output" 'map(.id) | join(" ")')" = "2026-12-15t0600-acme 2026-12-15t0610-acme" ]
   # Quire's fields of a context record (trinket, anfs-y3nnh): its summary as written, who wrote it
   [ "$(jf "$output" '.[0] | [.summary_by, (.summary | type), .kind, (.digest | length > 0)] | @tsv')" = $'cxm\tobject\tcontext\ttrue' ]
 }
@@ -269,7 +272,7 @@ quire_as() {
   run cxm path acme
   [ "$output" = "$HOME/src/spaces/acme/CONTEXT.md" ]
   run cxm path acme --record
-  [ "$output" = "$HOME/spaces/acme/docs/context/2026-12-15T0600-acme.md" ]
+  [ "$output" = "$(recpath 2026-12-15t0600-acme.md)" ]
   run cxm show acme --json
   [ "$(jf "$output" '"\(.space) \(.declared) \(.definition.since) \(.summary.by) \(.facts.store.open)"')" = "acme true 2d cxm 2" ]
   run cxm show acme

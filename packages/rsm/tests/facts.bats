@@ -128,8 +128,8 @@ facts() { rsm fact list weekly-summary --json --since "2026-12-15 00:00 +08" "$@
   local s=spaces/acme/docs
   # acme-l1b0 done by a commit in lib; acme-r3po done with none, naming app (repo_names)
   commit_at "$s" 7300 "$(printf 'more done\n\nDsm-Item: acme-l1b0')" \
-    items/acme-l1b0-the-lib.md "$(item acme-l1b0 'The secret lib' plan done 'unit_id: core\n')" \
-    items/acme-r3po-the-app-doc.md "$(item acme-r3po 'The app doc' plan done 'unit_id: core\nrepo_names: [app]\n')"
+    records/acme-l1b0-the-lib.md "$(item acme-l1b0 'The secret lib' plan done 'unit_id: core\n')" \
+    records/acme-r3po-the-app-doc.md "$(item acme-r3po 'The app doc' plan done 'unit_id: core\nrepo_names: [app]\n')"
   commit_at spaces/acme/lib 3000 "$(printf 'the lib\n\nDsm-Item: acme-l1b0')" src/lib.rb 'lib\n'
   run rsm fact list weekly-summary --json --since "2026-12-15 00:00 +08" --until "2026-12-15 06:00 +08" --repos app
   [ "$status" -eq 0 ] || { echo "$output"; false; }
@@ -156,7 +156,7 @@ facts() { rsm fact list weekly-summary --json --since "2026-12-15 00:00 +08" "$@
   local s=spaces/acme/docs
   # acme-0app: an open plan of the app's (repo_names), so in the narrowed scope
   commit_at "$s" 7300 "$(printf 'the app plan\n\nDsm-Item: acme-0app')" \
-    items/acme-0app-the-app-plan.md "$(item acme-0app 'The app plan' plan draft 'unit_id: core\nrepo_names: [app]\n')"
+    records/acme-0app-the-app-plan.md "$(item acme-0app 'The app plan' plan draft 'unit_id: core\nrepo_names: [app]\n')"
   run rsm fact list weekly-summary --json --since "2026-12-15 00:00 +08" --until "2026-12-15 06:00 +08" --repos app
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [ "$(jf "$output" '.docs.open_items | map("\(.id) \(.kind)") | join(" ")')" = "acme-0app plan" ]

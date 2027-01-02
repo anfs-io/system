@@ -9,14 +9,14 @@ load helper
 
 bats_require_minimum_version 1.5.0
 
-item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
+item() { file "docs/records/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 
 setup() {
   wim_setup
   export TZ=UTC _DSM_NOW=1797292800   # 2026-12-15 00:00 UTC
   git init -q -b main "$HOME/docs"
   file docs/store.yml 'prefix: acme\nformat: "3.1"\n'
-  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  file docs/records/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-k3q7-one "id: acme-k3q7\ntitle: One\nkind: plan\nstate: ready\nname: falcon\nunit_id: alpha\ncreated_at: \"2026-12-01T00:00:00+00:00\"\n" "# One\n"
   project acme "source: {type: docs, path: ~/docs}\nprefix: acme\n"
   cd "$HOME/docs"
@@ -52,18 +52,18 @@ no_quire() {
   run --separate-stderr wim create --kind chore --commit "A chore"
   [ "$status" -eq 0 ]
   local f
-  f=$(grep -l 'A chore' items/*.md)
+  f=$(grep -l 'A chore' records/*.md)
   grep -q '^kind: chore$' "$f"
   run --separate-stderr wim update acme-k3q7 state=doing
   [ "$status" -eq 0 ]
-  grep -q '^state: doing$' items/acme-k3q7-one.md
+  grep -q '^state: doing$' records/acme-k3q7-one.md
   run --separate-stderr wim validate
   [ "$status" -eq 0 ]
   [[ "$output" != *"is not one of"* ]]
-  run --separate-stderr wim item validate items/acme-k3q7-one.md
+  run --separate-stderr wim item validate records/acme-k3q7-one.md
   [ "$status" -eq 0 ]
   # without the stub, the same item's state is refused: the values are the command's, not wim's
-  PATH="${PATH#"$STUB:"}" run --separate-stderr wim item validate items/acme-k3q7-one.md
+  PATH="${PATH#"$STUB:"}" run --separate-stderr wim item validate records/acme-k3q7-one.md
   [ "$status" -eq 1 ]
   [[ "$output" == *"state: doing is not one of draft ready done dropped"* ]]
 }
@@ -74,7 +74,7 @@ no_quire() {
   run --separate-stderr wim create --commit "Defaults"
   [ "$status" -eq 0 ]
   local f
-  f=$(grep -l 'Defaults' items/*.md)
+  f=$(grep -l 'Defaults' records/*.md)
   grep -q '^kind: chore$' "$f"
   grep -q '^state: ready$' "$f"
 }
@@ -89,7 +89,7 @@ no_quire() {
   run --separate-stderr wim validate
   [ "$status" -eq 69 ]
   [[ "$stderr" == *"ppm install anfs/quire"* ]]
-  run --separate-stderr wim item validate items/acme-k3q7-one.md
+  run --separate-stderr wim item validate records/acme-k3q7-one.md
   [ "$status" -eq 69 ]
   # a list's columns are Quire's (trinket, anfs-y3nnh): none without it
   run --separate-stderr wim list

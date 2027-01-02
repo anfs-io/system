@@ -47,14 +47,14 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   # the record: a document of the store, committed, with every step's outcome
   run vrm record acme
   [ "$status" -eq 0 ]
-  f=releases/acme-0.2.0.md
+  f=$(relrec acme-0-2-0.md)
   [ -f "$f" ]
   [ "$(git log -1 --format=%s)" = "release: acme 0.2.0" ]
   [ -z "$(git status --porcelain -- "$f" reports)" ]
   fm=$(yq --front-matter=extract -o=json -I=0 . "$f")
   [ "$(jq -r '"\(.type) \(.kind) \(.release) \(.version) \(.tag) \(.gate.outcome) \(.item_ids | join(","))"' <<< "$fm")" = "document release acme 0.2.0 v0.2.0 passed acme-d0n1" ]
   # Quire's kind: its fields in the schema's order, type and kind first
-  [ "$(jq -r 'keys_unsorted[0:4] | join(",")' <<< "$fm")" = "type,kind,title,description" ]
+  [ "$(jq -r 'keys_unsorted[0:5] | join(",")' <<< "$fm")" = "type,kind,id,title,description" ]
   [ "$(jq -r '[.steps[] | select(.outcome == "failed")] | length' <<< "$fm")" = 0 ]
   [ "$(jq -r '.window.to.commits.core' <<< "$fm")" = "$(git -C $HOME/mine rev-parse v0.2.0^{commit})" ]
   grep -q '| runtime | artifacts | ok | 4 artifacts of v0.2.0 |' "$f"
@@ -66,7 +66,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   # the next release starts where this one ended: the record's window
   run vrm cut acme -n
   [ "$status" -eq 0 ]
-  [[ "$output" == *"acme 0.3.0: 0.2.0..now"*"from the record acme-0.2.0.md"* ]]
+  [[ "$output" == *"acme 0.3.0: 0.2.0..now"*"from the record "*"-acme-0-2-0.md"* ]]
   [[ "$output" == *"core"*"window"*"0 commits"* ]]
 }
 
@@ -140,7 +140,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
 
 @test "gate -y goes on past blocking findings: overridden, the notes written; the record names the override and its findings (anfs-ov2uo)" {
   publish_sums v0.2.0
-  commit_at spaces/acme/docs 9000 "done too" items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit_id: core\nrepo_names: [events]\n')"
+  commit_at spaces/acme/docs 9000 "done too" records/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit_id: core\nrepo_names: [events]\n')"
   export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
   vrm cut acme
   run vrm gate acme -y
@@ -153,7 +153,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   [ "$status" -eq 0 ]
   run vrm record acme
   [ "$status" -eq 0 ]
-  f=releases/acme-0.2.0.md
+  f=$(relrec acme-0-2-0.md)
   fm=$(yq --front-matter=extract -o=json -I=0 . "$f")
   [ "$(jq -r '"\(.gate.outcome) \(.gate.override.by) \(.gate.override.findings[0].check) \(.gate.override.findings[0].subject)"' <<< "$fm")" = "overridden -y claim acme-n0ev" ]
   grep -q '^## The gate overridden$' "$f"
@@ -162,7 +162,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
 
 @test "freeze -y on a gate that stopped: gated again and gone on past, then frozen" {
   publish_sums v0.2.0
-  commit_at spaces/acme/docs 9000 "done too" items/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit_id: core\nrepo_names: [events]\n')"
+  commit_at spaces/acme/docs 9000 "done too" records/acme-n0ev-the-cli.md "$(item acme-n0ev 'The CLI' plan done 'unit_id: core\nrepo_names: [events]\n')"
   export _RSM_NOW=$(( T0 + 7 * 3600 )) _VRM_NOW=$(( T0 + 7 * 3600 ))
   vrm cut acme
   run vrm gate acme
@@ -215,7 +215,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   [ "$status" -eq 0 ]
   run vrm record acme -n
   [ "$status" -eq 0 ] && [[ "$output" == *"would record"* ]]
-  [ ! -e releases/acme-0.2.0.md ]
+  ! relrec acme-0-2-0.md
   # Quire's rules hold the record: a schema it breaks (a tag of another form) refuses it, naming
   # the field; nothing written
   local q="$HOME/.local/share/anfs/tools/quire" orig copy="$BATS_TEST_TMPDIR/quire-data"
@@ -225,9 +225,9 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   run vrm record acme
   [ "$status" -eq 1 ]
   [[ "$output" == *"the record of acme 0.2.0: not as Quire's release"*"tag: "* ]] || { echo "$output"; false; }
-  [ ! -e releases/acme-0.2.0.md ]
+  ! relrec acme-0-2-0.md
   rm "$q" && ln -s "$orig" "$q"
   vrm record acme
-  grep -q "| cut | runtime | head | ok | ${old:0:12}..${new:0:12}: 1 commits, recorded by vrm part update |" releases/acme-0.2.0.md
-  [ "$(yq --front-matter=extract -r '.window.to.commits.runtime' releases/acme-0.2.0.md)" = "$new" ]
+  grep -q "| cut | runtime | head | ok | ${old:0:12}..${new:0:12}: 1 commits, recorded by vrm part update |" "$(relrec acme-0-2-0.md)"
+  [ "$(yq --front-matter=extract -r '.window.to.commits.runtime' "$(relrec acme-0-2-0.md)")" = "$new" ]
 }

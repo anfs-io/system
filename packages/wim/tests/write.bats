@@ -7,7 +7,7 @@
 load helper
 bats_require_minimum_version 1.5.0
 
-item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
+item() { file "docs/records/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 
 setup() {
   wim_setup
@@ -16,8 +16,8 @@ setup() {
   git init -q -b main "$HOME/docs"
   # format 3.1, as every store is now (an active item is given a word: FORMAT.md 2.4)
   file docs/store.yml 'prefix: acme\nformat: "3.1"\n'
-  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
-  file docs/units/beta.md "---\ntype: document\nkind: unit\nid: beta\nobjective: The second\nstate: idea\n---\n\n# Beta\n"
+  file docs/records/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  file docs/records/beta.md "---\ntype: document\nkind: unit\nid: beta\nobjective: The second\nstate: idea\n---\n\n# Beta\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\ncreated_at: 2026-12-01\ngenerated: {by: agent-a, at: \"2026-12-01T00:00:00+08:00\"}\n" "# One\n\n## Spec\n\nIt.\n\n## Log\n\n### 2026-12-01\n\nStarted.\n"
   item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: idea\nstate: draft\nunit_id: alpha\ncreated_at: 2026-12-02\n" "# Two\n\nAn idea, in one paragraph.\n"
   project acme "source: {type: docs, path: ~/docs}\nrepos: [~/code]\nprefix: acme\n"
@@ -34,15 +34,15 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   file docs/notes/scratch.md "unrelated, uncommitted\n"
   run wim update acme-k3q7 state=done --note "shipped in 1.0"
   [ "$status" -eq 0 ]
-  f=items/acme-k3q7-build-the-one.md
+  f=records/acme-k3q7-build-the-one.md
   grep -q '^state: done$' "$f"
   # closed_at: after created_at, the time now, the generated map untouched
   [ "$(sed -n '/^created_at:/{n;p;}' "$f")" = 'closed_at: "2026-12-15T00:00:00+00:00"' ]
   grep -q '^generated: {by: agent-a' "$f"
   [ "$(sed -n '/^## Log/,$p' "$f")" = "$(printf '## Log\n\n### 2026-12-15\n\n- state: ready → done (human:tester): shipped in 1.0\n\n### 2026-12-01\n\nStarted.')" ]
-  grep -q 'acme-k3q7.*plan, done: Build the one' units/alpha.md
+  grep -q 'acme-k3q7.*plan, done: Build the one' records/alpha.md
   [[ "$(last_msg)" == "acme-k3q7: done: shipped in 1.0"*"Dsm-Item: acme-k3q7"* ]]
-  [ "$(last_files)" = "items/acme-k3q7-build-the-one.md units/alpha.md " ]
+  [ "$(last_files)" = "records/acme-k3q7-build-the-one.md records/alpha.md " ]
   [ -z "$(git status --porcelain -- items units)" ]
   [ "$(git status --porcelain -- notes)" = "?? notes/" ]
   run wim validate
@@ -65,10 +65,10 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   run wim update acme-x9z2 state=dropped --no-commit
   [ "$status" -eq 0 ]
   [ "$(git rev-parse HEAD)" = "$before" ]
-  f=items/acme-x9z2-two.md
+  f=records/acme-x9z2-two.md
   grep -q '^closed_at: "2026-12-15T00:00:00+00:00"$' "$f"
   [ "$(tail -5 "$f")" = "$(printf '## Log\n\n### 2026-12-15\n\n- state: draft → dropped (agent-a)')" ]
-  grep -q 'acme-x9z2.*idea, dropped' units/alpha.md
+  grep -q 'acme-x9z2.*idea, dropped' records/alpha.md
   # the same state again changes nothing
   run wim update acme-x9z2 state=dropped
   [[ "$output" == *"dropped already"* ]]
@@ -82,7 +82,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   run wim update acme-k3q7 state=done
   [ "$status" -eq 1 ]
   [[ "$output" == *"code:acme-k3q7-work"* ]]
-  grep -q '^state: ready$' items/acme-k3q7-build-the-one.md
+  grep -q '^state: ready$' records/acme-k3q7-build-the-one.md
   [ "$(git rev-parse HEAD)" = "$before" ]
   git -C "$HOME/code" merge -q --ff-only acme-k3q7-work
   git -C "$HOME/code" branch -qd acme-k3q7-work
@@ -96,7 +96,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   run wim update acme-k3q7 state=done
   [ "$status" -eq 0 ]
   [[ "$output" == *"warning:"*"acme-k3q7: no commit in the space's repos names it yet (Dsm-Item: acme-k3q7)"* ]]
-  grep -q '^state: done$' items/acme-k3q7-build-the-one.md
+  grep -q '^state: done$' records/acme-k3q7-build-the-one.md
   # a commit with both trailers backs both
   git -C "$HOME/code" commit -q --allow-empty -m "$(printf 'both\n\nDsm-Item: acme-x9z2\nDsm-Item: acme-k3q7')"
   wim update acme-k3q7 state=ready >/dev/null 2>&1
@@ -115,7 +115,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   run wim update acme-x9z2 state=ready
   [ "$status" -eq 1 ]
   [[ "$output" == *"cannot take a commit now: a rebase is under way"* ]]
-  grep -q '^state: ready$' items/acme-x9z2-two.md
+  grep -q '^state: ready$' records/acme-x9z2-two.md
   run dsm ask acme-k3q7 --question "Which one?" --type text
   [ "$status" -eq 1 ]
   [[ "$output" == *"a rebase is under way"* ]]
@@ -148,13 +148,13 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 @test "kind=plan (cove: promote folded): the plan's sections it lacks below the body (Quire's sections), nothing removed, state unchanged; one commit" {
   run wim update acme-x9z2 kind=plan
   [ "$status" -eq 0 ]
-  f=items/acme-x9z2-two.md
+  f=records/acme-x9z2-two.md
   grep -q '^kind: plan$' "$f"
   grep -q '^state: draft$' "$f"
   grep -q 'An idea, in one paragraph.' "$f"
   [ "$(grep '^## ' "$f" | tr '\n' '|')" = "## Spec|## Plan|## Tasks|## Log|" ]
   grep -q '^- kind: idea → plan (human:tester)$' "$f"
-  grep -q 'acme-x9z2.*plan, draft: Two' units/alpha.md
+  grep -q 'acme-x9z2.*plan, draft: Two' records/alpha.md
   [[ "$(last_msg)" == *"Dsm-Item: acme-x9z2"* ]]
   run wim validate
   [ "$status" -eq 0 ]
@@ -164,40 +164,40 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [[ "$output" == *"kind plan already: nothing changed"* ]]
   [ "$(git rev-parse HEAD)" = "$before" ]
   run wim update acme-k3q7 kind=plan
-  [ "$(grep '^## ' items/acme-k3q7-build-the-one.md | tr '\n' '|')" = "## Spec|## Plan|## Tasks|## Log|" ]
-  grep -q '^- sections added: ' items/acme-k3q7-build-the-one.md
-  grep -q '^It\.$' items/acme-k3q7-build-the-one.md
+  [ "$(grep '^## ' records/acme-k3q7-build-the-one.md | tr '\n' '|')" = "## Spec|## Plan|## Tasks|## Log|" ]
+  grep -q '^- sections added: ' records/acme-k3q7-build-the-one.md
+  grep -q '^It\.$' records/acme-k3q7-build-the-one.md
 }
 
 @test "set: priority, unit_id, blocked_by_ids, tags, name; each checked; - takes a field out; a unit change rewrites both lists" {
   run wim update acme-x9z2 priority=1
   [ "$status" -eq 0 ]
   # a key it lacks: the store engine's place, before generated: or the front matter's end (zinc)
-  [ "$(sed -n '/^priority:/{n;p;}' items/acme-x9z2-two.md)" = "---" ]
+  [ "$(sed -n '/^priority:/{n;p;}' records/acme-x9z2-two.md)" = "---" ]
   [[ "$(last_msg)" == "acme-x9z2: priority 1"*"Dsm-Item: acme-x9z2"* ]]
   run wim update acme-x9z2 priority=5
   [ "$status" -eq 64 ]
   run wim update acme-x9z2 assignee="human:rob jones"
   [ "$status" -eq 64 ]
   run wim update acme-x9z2 blocked_by_ids="acme-k3q7, acme-k3q7"
-  grep -q '^blocked_by_ids: \[acme-k3q7\]$' items/acme-x9z2-two.md
+  grep -q '^blocked_by_ids: \[acme-k3q7\]$' records/acme-x9z2-two.md
   run wim update acme-x9z2 blocked_by_ids=acme-zzzz
   [ "$status" -eq 1 ]
   run wim update acme-x9z2 blocked_by_ids=acme-x9z2
   [ "$status" -eq 1 ]
   run wim update acme-x9z2 tags=ui,cli
-  grep -q '^tags: \[ui, cli\]$' items/acme-x9z2-two.md
+  grep -q '^tags: \[ui, cli\]$' records/acme-x9z2-two.md
   run wim update acme-x9z2 tags="two words"
   [ "$status" -eq 64 ]
   run wim update acme-x9z2 unit_id=nope
   [ "$status" -eq 1 ]
   run wim update acme-x9z2 unit_id=beta
   [ "$status" -eq 0 ]
-  not grep -q acme-x9z2 units/alpha.md
-  grep -q acme-x9z2 units/beta.md
-  [ "$(last_files)" = "items/acme-x9z2-two.md units/alpha.md units/beta.md " ]
+  not grep -q acme-x9z2 records/alpha.md
+  grep -q acme-x9z2 records/beta.md
+  [ "$(last_files)" = "records/acme-x9z2-two.md records/alpha.md records/beta.md " ]
   run wim update acme-x9z2 tags=-
-  not grep -q '^tags:' items/acme-x9z2-two.md
+  not grep -q '^tags:' records/acme-x9z2-two.md
   run wim update acme-x9z2 colour=red
   [ "$status" -eq 64 ]
   run wim ls --json
@@ -209,7 +209,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
 @test "set: needs=person puts the person's step on, needs= takes it off; another value is refused" {
   run wim update acme-x9z2 needs=person
   [ "$status" -eq 0 ]
-  grep -q '^needs: person$' items/acme-x9z2-two.md
+  grep -q '^needs: person$' records/acme-x9z2-two.md
   [[ "$(last_msg)" == "acme-x9z2: needs person"*"Dsm-Item: acme-x9z2"* ]]
   run wim ls --needs person --json
   [ "$(jf "$output" '[.[] | .id] | join(",")')" = "acme-x9z2" ]
@@ -218,7 +218,7 @@ last_files() { git show --name-only --format= HEAD | sort | tr '\n' ' '; }
   [[ "$output" == *"needs: person, or empty"* ]]
   run wim update acme-x9z2 needs=
   [ "$status" -eq 0 ]
-  not grep -q '^needs:' items/acme-x9z2-two.md
+  not grep -q '^needs:' records/acme-x9z2-two.md
   [[ "$(last_msg)" == "acme-x9z2: needs unset"* ]]
   run wim update acme-x9z2 needs=
   [ "$status" -eq 0 ]
@@ -240,13 +240,13 @@ STUB
   [ "$(jf "$output" .result.to)" = plan ]
   run wim update acme-x9z2 state=ready --store acme/docs
   [ "$status" -eq 0 ]
-  grep -q '^state: ready$' "$HOME/docs/items/acme-x9z2-two.md"
+  grep -q '^state: ready$' "$HOME/docs/records/acme-x9z2-two.md"
   run wim update acme-x9z2 state=ready --project acme
   [ "$status" -eq 64 ]
 }
 
 @test "version: show's and list's are the item's blob; update --if refuses another (75), nothing written (anfs-sbfx0)" {
-  f=items/acme-x9z2-two.md
+  f=records/acme-x9z2-two.md
   blob=$(git hash-object "$f")
   run wim show acme-x9z2 --json
   [ "$status" -eq 0 ]
@@ -293,7 +293,7 @@ STUB
 }
 
 @test "log create on an item larger than a pipe's buffer (anfs-livyz): the line written, one commit, --trailer on it" {
-  f=items/acme-k3q7-build-the-one.md
+  f=records/acme-k3q7-build-the-one.md
   # 200 KiB of body: more than a pipe holds (64 KiB), so a reader that stops early would break it
   { cat "$f"; for i in $(seq 1 2000); do printf 'A line of the plan, number %d, long enough to fill the buffer up.\n' "$i"; done; } > "$f.big"
   mv "$f.big" "$f"
@@ -319,23 +319,23 @@ STUB
   git add -A && git commit -qm another
   run wim update acme-m4n5 title="A new name, at last"
   [ "$status" -eq 0 ]
-  [ ! -e items/acme-m4n5-old-name.md ]
-  f=items/acme-m4n5-a-new-name-at-last.md
+  [ ! -e records/acme-m4n5-old-name.md ]
+  f=records/acme-m4n5-a-new-name-at-last.md
   grep -q '^title: "A new name, at last"$' "$f"
   [ "$(sed -n '/^---$/,/^---$/!p' "$f" | sed -n 2p)" = "# A new name, at last" ]
   # one commit: the rename (git sees it), the unit's list; its trailer; nothing left over
-  [ "$(git show --format= --name-status -M HEAD | sort | tr '\t\n' '  ')" = "M units/alpha.md R100 items/acme-m4n5-old-name.md items/acme-m4n5-a-new-name-at-last.md " ] ||
-    [[ "$(git show --format= --name-status -M HEAD)" == *"items/acme-m4n5-old-name.md"*"items/acme-m4n5-a-new-name-at-last.md"* ]]
+  [ "$(git show --format= --name-status -M HEAD | sort | tr '\t\n' '  ')" = "M records/alpha.md R100 records/acme-m4n5-old-name.md records/acme-m4n5-a-new-name-at-last.md " ] ||
+    [[ "$(git show --format= --name-status -M HEAD)" == *"records/acme-m4n5-old-name.md"*"records/acme-m4n5-a-new-name-at-last.md"* ]]
   [[ "$(last_msg)" == "acme-m4n5: title A new name, at last"*"Dsm-Item: acme-m4n5"* ]]
   [ -z "$(git status --porcelain)" ]
-  grep -q 'A new name, at last' units/alpha.md
+  grep -q 'A new name, at last' records/alpha.md
   # found by id and name as before; the heading a person changed is left
   run wim show heron --json
   [ "$(jf "$output" '"\(.id) \(.title)"')" = "acme-m4n5 A new name, at last" ]
   run wim update acme-k3q7 title="Build the first" --json
   [ "$status" -eq 0 ]
-  [[ "$(jf "$output" .result.path)" == */docs/items/acme-k3q7-build-the-first.md ]]
-  [ "$(sed -n '/^---$/,/^---$/!p' items/acme-k3q7-build-the-first.md | sed -n 2p)" = "# One" ]
+  [[ "$(jf "$output" .result.path)" == */docs/records/acme-k3q7-build-the-first.md ]]
+  [ "$(sed -n '/^---$/,/^---$/!p' records/acme-k3q7-build-the-first.md | sed -n 2p)" = "# One" ]
   run wim validate
   [ "$status" -eq 0 ]
   # refused: empty, two lines, over 100
@@ -354,7 +354,7 @@ STUB
   run --separate-stderr wim update acme-p001 kind=epic
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"acme-p001: kind epic has no epic_id (the kinds that have it: plan, bug, idea, task): take it out with it, epic_id=-"* ]]
-  grep -q '^kind: plan$' items/acme-p001-plan.md
+  grep -q '^kind: plan$' records/acme-p001-plan.md
   # its sub plan names it in parent_id, a plan's
   run --separate-stderr wim update acme-p001 kind=epic epic_id=-
   [ "$status" -eq 1 ]
@@ -373,7 +373,7 @@ STUB
   # made an epic: nothing it needs lost; the log says it; one commit, the trailer
   run wim update acme-p002 kind=epic parent_id=- --note "an outcome"
   [ "$status" -eq 0 ]
-  f=items/acme-p002-sub.md
+  f=records/acme-p002-sub.md
   grep -q '^kind: epic$' "$f"
   grep -q -- '- kind: plan → epic (human:tester): an outcome' "$f"
   [[ "$(last_msg)" == "acme-p002: kind epic, parent_id unset: an outcome"*"Dsm-Item: acme-p002"* ]]
@@ -392,26 +392,26 @@ STUB
   grep -q '^kind: epic$' "$f"
   run wim update acme-e001 kind=plan
   [ "$status" -eq 0 ]
-  grep -q '^kind: plan$' items/acme-e001-launch.md
+  grep -q '^kind: plan$' records/acme-e001-launch.md
   run wim validate
   [ "$status" -eq 0 ]
 }
 
 @test "migrate (cove): -n plans the units written type: unit; the run writes type: document, kind: unit, one commit; again, nothing to do; validate warns before" {
-  file docs/units/gamma.md "---\ntype: unit\nid: gamma\nobjective: Old\nstate: idea\n---\n\n# Gamma\n"
+  file docs/records/gamma.md "---\ntype: unit\nid: gamma\nobjective: Old\nstate: idea\n---\n\n# Gamma\n"
   git add -A && git commit -qm gamma
   run wim validate
   [[ "$output" == *"type: unit is Quire 2's"* ]]
   [[ "$output" == *"wim migrate"* ]]
   run wim migrate -n
   [ "$status" -eq 0 ]
-  [[ "$output" == *units/gamma.md* ]]
-  [[ "$output" != *units/alpha.md* ]]
-  grep -q '^type: unit$' units/gamma.md
+  [[ "$output" == *records/gamma.md* ]]
+  [[ "$output" != *records/alpha.md* ]]
+  grep -q '^type: unit$' records/gamma.md
   run wim migrate --item acme-k3q7
   [ "$status" -eq 0 ]
-  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind, .id, .objective, .state]' units/gamma.md)" = '["document","unit","gamma","Old","idea"]' ]
-  [ "$(last_files)" = "units/gamma.md " ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind, .id, .objective, .state]' records/gamma.md)" = '["document","unit","gamma","Old","idea"]' ]
+  [ "$(last_files)" = "records/gamma.md " ]
   [[ "$(last_msg)" == *"Dsm-Item: acme-k3q7"* ]]
   [ -z "$(git status --porcelain)" ]
   run wim migrate
@@ -424,14 +424,14 @@ STUB
 # three units written before Quire 3, committed, the index current
 old_units() {
   local u
-  for u in gamma delta epsilon; do file "docs/units/$u.md" "---\ntype: unit\nid: $u\nobjective: Old $u\nstate: idea\n---\n\n# $u\n"; done
+  for u in gamma delta epsilon; do file "docs/records/$u.md" "---\ntype: unit\nid: $u\nobjective: Old $u\nstate: idea\n---\n\n# $u\n"; done
   git add -A && git commit -qm "old units"
   dsm index >/dev/null
 }
 moved_all() {
   local u
   for u in gamma delta epsilon; do
-    [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind, .id]' "units/$u.md")" = "[\"document\",\"unit\",\"$u\"]" ] || return 1
+    [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind, .id]' "records/$u.md")" = "[\"document\",\"unit\",\"$u\"]" ] || return 1
   done
 }
 
@@ -445,7 +445,7 @@ moved_all() {
   chmod 644 "$db" 2>/dev/null || true
   [ "$status" -eq 0 ]
   moved_all
-  [ "$(last_files)" = "units/delta.md units/epsilon.md units/gamma.md " ]
+  [ "$(last_files)" = "records/delta.md records/epsilon.md records/gamma.md " ]
   [[ "$(last_msg)" == *"Dsm-Item: acme-k3q7"* ]]
   [ -z "$(git status --porcelain)" ]
   # brought current once, after (rebuilt: it could not be written in place)
@@ -464,7 +464,7 @@ moved_all() {
   [ "$status" -eq 0 ]
   [[ "$output" == *"could not be brought current"*"the units are moved"* ]]
   moved_all
-  [ "$(last_files)" = "units/delta.md units/epsilon.md units/gamma.md " ]
+  [ "$(last_files)" = "records/delta.md records/epsilon.md records/gamma.md " ]
   [ -z "$(git status --porcelain)" ]
 }
 
@@ -475,15 +475,15 @@ moved_all() {
   moved_all
   [ "$(git status --porcelain | wc -l | tr -d ' ')" -eq 3 ]
   # a unit still to move beside them
-  file docs/units/zeta.md "---\ntype: unit\nid: zeta\nobjective: Old zeta\nstate: idea\n---\n\n# zeta\n"
-  git add units/zeta.md && git commit -qm zeta
+  file docs/records/zeta.md "---\ntype: unit\nid: zeta\nobjective: Old zeta\nstate: idea\n---\n\n# zeta\n"
+  git add records/zeta.md && git commit -qm zeta
   run wim migrate -n
   [ "$status" -eq 0 ]
-  [[ "$output" == *"units/gamma.md"*"earlier run"* ]]
+  [[ "$output" == *"records/gamma.md"*"earlier run"* ]]
   run wim migrate --item acme-k3q7
   [ "$status" -eq 0 ]
   [[ "$output" == *"1 of 1 unit(s) moved"*"3 moved before committed"* ]]
-  [ "$(last_files)" = "units/delta.md units/epsilon.md units/gamma.md units/zeta.md " ]
+  [ "$(last_files)" = "records/delta.md records/epsilon.md records/gamma.md records/zeta.md " ]
   [ -z "$(git status --porcelain)" ]
   run wim migrate
   [[ "$output" == *"nothing to move"* ]]

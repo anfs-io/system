@@ -1,7 +1,7 @@
 # wim — work item manager
 
-A space's work: its **items** (`items/<id>-<slug>.md`: one file per piece of work, plan, bug, idea
-or task), its **units** (`units/<unit>.md`: a part of the project, its decisions, its feature catalog),
+A space's work: its **items** (`records/<id>-<slug>.md`, type item: one file per piece of work, plan, bug, idea
+or task), its **units** (`records/<id>-<slug>.md`, kind unit: a part of the project, its decisions, its feature catalog),
 the blocked-by graph between items (`blocked_by_ids`) and what git says of each (its progress). wim keeps the items'
 and units' fields; their files are kept in a space's document store by dsm (wim's kinds declare
 `store: dsm`), so wim names no path and reads or writes no file of its own: it calls dsm's
@@ -182,7 +182,7 @@ params: `core/containers/ui/bin/plugin-test packages/wim/ui`.
   `rollup`); nothing under it, not done. `wim update` takes `kind=` (the new kind's rules from
   the schema: a field it cannot have, its `parent_id`, the items naming it, a done it would
   derive: refused, naming them; a line in its log) and
-  `title=` (its heading follows, its file renamed by the store's place, `items/<id>-<slug>.md`,
+  `title=` (its heading follows, its file renamed by the store's place, `records/<id>-<slug>.md`,
   in the same commit: dsm record update's).
 - **0.53.0-dev.1**, 2026-12-31 (yardstick, anfs-6blnc, step 1; crag, anfs-e1zqi): epics. Kind
   `epic` (Quire's item type), `epic_id` (an epic, on a plan, bug, idea or task) and `parent_id`

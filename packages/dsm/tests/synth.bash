@@ -47,7 +47,7 @@ synth_store() {
     split("done done done done done done done done done done done ready ready ready ready draft draft draft draft dropped", ST, " ")
     split("task task task plan plan bug idea", KD, " ")
     U = int(N / 18); if (U < 3) U = 3
-    system("mkdir -p " D "/items " D "/units " D "/notes " D "/adr")
+    system("mkdir -p " D "/records")
     # the store: its settings, its glossary
     printf "id: syn0store1\nprefix: syn\nformat: \"3.1\"\nglossary:\n  vocabulary: info\n" > (D "/store.yml")
     printf "---\ntype: document\nkind: glossary\ntitle: Glossary\ndescription: The words of the synthetic store\n---\n\n# Glossary\n\n## Words\n\n### store\n\nWhere the items are.\n\n- Avoid: repository of docs, the backlog database\n\n### unit\n\nA part of the work.\n\n- Avoid: epic, workstream\n" > (D "/GLOSSARY.md")
@@ -55,7 +55,7 @@ synth_store() {
     ops = "M 100644 :" blob("id: syn0store1\nprefix: syn\nformat: \"3.1\"\nglossary:\n  vocabulary: info\n") " store.yml\n"
     commit(DS, "the store", ops)
     for (u = 1; u <= U; u++) {
-      f = D "/units/u" u ".md"
+      f = D "/records/u" u ".md"
       printf "---\ntype: unit\nid: u%d\nobjective: The %s of part %d\nstate: active\n---\n\n# u%d\n\n%s\n\n%s\n", u, W[u % NW + 1], u, u, para(40), para(30) > f
       close(f)
       UB[u] = rnd(1000) "x"
@@ -82,11 +82,11 @@ synth_store() {
       nm = ""; for (q = i; q > 0; q = int((q - 1) / 26)) nm = substr("abcdefghijklmnopqrstuvwxyz", (q - 1) % 26 + 1, 1) nm
       final = fm "state: " st "\n" tail (st == "done" || st == "dropped" ? "closed_at: \"2026-01-" sprintf("%02d", rnd(28) + 1) "T10:00:00+00:00\"\n" : "name: syn" nm "\n") "---\n" body
       draft = fm "state: draft\n" tail "name: syn" nm "\n---\n" body
-      path = "items/" id "-" slugof(i) ".md"; P[i] = path
+      path = "records/" id "-" slugof(i) ".md"; P[i] = path
       printf "%s", final > (D "/" path); close(D "/" path)
       ops = "M 100644 :" blob(draft) " " path "\n"
       if (rnd(10) == 0) {
-        ap = "items/" id "-" slugof(i) ".findings.md"
+        ap = "records/" id "-" slugof(i) ".findings.md"
         at = "---\ntype: document\nkind: findings\ncreated_at: \"" created "T11:00:00+00:00\"\ndescription: What item " i " found\n---\n\n# Findings of item " i "\n\n" para(80) "\n"
         printf "%s", at > (D "/" ap); close(D "/" ap)
         ops = ops "M 100644 :" blob(at) " " ap "\n"
@@ -103,14 +103,14 @@ synth_store() {
     # notes and ADRs, naming items
     ops = ""
     for (k = 1; k <= int(N / 50) + 1; k++) {
-      f = "notes/note-" k ".md"
-      t = "---\ntype: document\nkind: note\ntitle: Note " k "\ndescription: On " W[k % NW + 1] "\n---\n\n# Note " k "\n\n" para(50) " See " ID[rnd(N) + 1] " and [an item](../" P[rnd(N) + 1] ").\n\n" para(60) "\n"
+      f = sprintf("records/n%09d-note-%d.md", k, k)
+      t = "---\ntype: document\nkind: note\nid: " sprintf("n%09d", k) "\ntitle: Note " k "\ndescription: On " W[k % NW + 1] "\n---\n\n# Note " k "\n\n" para(50) " See " ID[rnd(N) + 1] " and [an item](../" P[rnd(N) + 1] ").\n\n" para(60) "\n"
       printf "%s", t > (D "/" f); close(D "/" f)
       ops = ops "M 100644 :" blob(t) " " f "\n"
     }
     for (k = 1; k <= int(N / 200) + 1; k++) {
-      f = sprintf("adr/syn-%03d-decision-%d.md", k, k)
-      t = "---\ntype: document\nkind: adr\ntitle: Decision " k "\ncreated_at: \"2026-01-01T09:00:00+00:00\"\nstatus: accepted\ndecision_makers: [person]\nitem_ids: [" ID[rnd(N) + 1] "]\n---\n\n# Decision " k "\n\n## Context\n\n" para(40) "\n\n## Decision\n\n" para(30) "\n"
+      f = sprintf("records/a%09d-%04d-decision-%d.md", k, k, k)
+      t = "---\ntype: document\nkind: adr\nid: " sprintf("a%09d", k) "\ntitle: Decision " k "\ncreated_at: \"2026-01-01T09:00:00+00:00\"\nstatus: accepted\ndecision_makers: [person]\nitem_ids: [" ID[rnd(N) + 1] "]\n---\n\n# Decision " k "\n\n## Context\n\n" para(40) "\n\n## Decision\n\n" para(30) "\n"
       printf "%s", t > (D "/" f); close(D "/" f)
       ops = ops "M 100644 :" blob(t) " " f "\n"
     }

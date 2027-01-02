@@ -13,7 +13,7 @@
 load helper
 bats_require_minimum_version 1.5.0
 
-item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
+item() { file "docs/records/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 fm() { yq --front-matter=extract "$1" "$2"; }
 
 setup() {
@@ -22,7 +22,7 @@ setup() {
   repo code
   git init -q -b main "$HOME/docs"
   file docs/store.yml 'prefix: acme\nformat: "3.1"\n'
-  file docs/units/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  file docs/records/alpha.md "---\ntype: document\nkind: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-e001-launch "id: acme-e001\ntitle: Launch\nkind: epic\nstate: draft\nname: summit\ncreated_at: \"2026-12-01T09:00:00+00:00\"\n" "# Launch\n"
   item acme-e002-beta "id: acme-e002\ntitle: Beta\nkind: epic\nstate: draft\nname: ridge\nparent_id: acme-e001\ncreated_at: \"2026-12-01T10:00:00+00:00\"\n" "# Beta\n"
   item acme-t001-open-one "id: acme-t001\ntitle: Open one\nkind: task\nstate: ready\nunit_id: alpha\nname: heron\ncreated_at: \"2026-12-02T09:00:00+00:00\"\n" "# Open one\n"
@@ -64,7 +64,7 @@ setup() {
 @test "update epic_id: by name or id, checked (an epic, not on an epic), taken out with -" {
   run wim update acme-t001 epic_id=summit
   [ "$status" -eq 0 ]
-  [ "$(fm .epic_id items/acme-t001-open-one.md)" = acme-e001 ]
+  [ "$(fm .epic_id records/acme-t001-open-one.md)" = acme-e001 ]
   [[ "$(git log -1 --format=%s)" == "acme-t001: epic_id acme-e001" ]]
   run --separate-stderr wim update acme-t001 epic_id=falcon
   [ "$status" -eq 1 ]
@@ -78,7 +78,7 @@ setup() {
   [[ "$stderr" == *"kind epic has no epic_id (the kinds that have it: plan, bug, idea, task)"* ]]
   run wim update acme-t001 epic_id=-
   [ "$status" -eq 0 ]
-  [ "$(fm '.epic_id // "none"' items/acme-t001-open-one.md)" = none ]
+  [ "$(fm '.epic_id // "none"' records/acme-t001-open-one.md)" = none ]
 }
 
 @test "update parent_id: an item of its own kind; across kinds refused; a cycle refused" {
@@ -87,12 +87,12 @@ setup() {
   [[ "$stderr" == *"acme-e001 is of kind epic, not task: parent_id names an item of its own kind"* ]]
   run wim update acme-t001 parent_id=falcon
   [ "$status" -eq 0 ]
-  [ "$(fm .parent_id items/acme-t001-open-one.md)" = acme-t002 ]
+  [ "$(fm .parent_id records/acme-t001-open-one.md)" = acme-t002 ]
   # summit is ridge's parent: summit under ridge comes back to it
   run --separate-stderr wim update acme-e001 parent_id=ridge
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"a cycle: acme-e001's parent_id acme-e002 leads back to acme-e001"* ]]
-  [ "$(fm '.parent_id // "none"' items/acme-e001-launch.md)" = none ]
+  [ "$(fm '.parent_id // "none"' records/acme-e001-launch.md)" = none ]
 }
 
 @test "list --epic_id: by the epic's id or name; the column on --columns, not by default" {
@@ -152,7 +152,7 @@ setup() {
   [[ "$output" != *"acme-t002:"* && "$output" != *"acme-e001:"* && "$output" != *"acme-e002:"* ]]
   run wim validate --json
   [ "$(jf "$output" '[.[] | select(.rule == "validates")] | length')" = 1 ]
-  [ "$(jf "$output" '.[] | select(.rule == "validates") | "\(.status) \(.file)"')" = "fail items/acme-t001-open-one.md" ]
+  [ "$(jf "$output" '.[] | select(.rule == "validates") | "\(.status) \(.file)"')" = "fail records/acme-t001-open-one.md" ]
   run wim update acme-t001 epic_id=summit
   [ "$status" -eq 0 ]
   run wim validate
@@ -161,10 +161,11 @@ setup() {
 
 @test "quire.yml validates: create and update refuse what breaks a rule (1), naming the field" {
   printf 'item:\n  validates:\n    epic_id: {presence: true, if: open}\n' > quire.yml
+  local before; before=$(ls records)
   run --separate-stderr wim create --kind task "No epic"
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"epic_id can't be blank (the store's quire.yml: item.validates.epic_id, presence, if open)"* ]]
-  [ "$(ls items | wc -l | tr -d ' ')" = 4 ]
+  [ "$(ls records)" = "$before" ]
   run wim create --kind task --field epic_id=summit "With epic"
   [ "$status" -eq 0 ]
   # an epic has no epic_id: created without one
@@ -174,7 +175,7 @@ setup() {
   run --separate-stderr wim update acme-t001 priority=1 --json
   [ "$status" -eq 1 ]
   [ "$(jq -r .field <<< "$stderr")" = epic_id ]
-  [ "$(fm '.priority // "none"' items/acme-t001-open-one.md)" = none ]
+  [ "$(fm '.priority // "none"' records/acme-t001-open-one.md)" = none ]
   run wim update acme-t001 priority=1 epic_id=summit
   [ "$status" -eq 0 ]
   run --separate-stderr wim update acme-t001 epic_id=-
@@ -240,7 +241,7 @@ setup() {
   wim update acme-t001 epic_id=ridge >/dev/null
   run wim list --epic_id ridge --json
   [ "$(jf "$output" '[.[].id] | join(" ")')" = "acme-t001 acme-t003 acme-t004" ]
-  [ "$(fm '.epic_id // "none"' items/acme-t004-subsub.md)" = none ]
+  [ "$(fm '.epic_id // "none"' records/acme-t004-subsub.md)" = none ]
 }
 
 @test "quire.yml validates presence: an inherited epic is present (validate, create, update); its own differing: a warning" {
@@ -262,7 +263,7 @@ setup() {
   run wim update acme-t003 epic_id=ridge
   [ "$status" -eq 0 ]
   run wim validate --json
-  [ "$(jf "$output" '.[] | select(.rule == "inherit") | "\(.status) \(.file)"')" = "warn items/acme-t003-sub.md" ]
+  [ "$(jf "$output" '.[] | select(.rule == "inherit") | "\(.status) \(.file)"')" = "warn records/acme-t003-sub.md" ]
   run wim validate
   [[ "$output" == *"epic_id: acme-e002, not its parent_id acme-t001's (acme-e001)"* ]]
 }
@@ -293,7 +294,7 @@ setup() {
   run --separate-stderr wim update summit state=done
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"acme-e001: done is derived for kind epic, never set"*"(1 of 3 now)"* ]]
-  [ "$(fm .state items/acme-e001-launch.md)" = draft ]
+  [ "$(fm .state records/acme-e001-launch.md)" = draft ]
   run --separate-stderr wim create --kind epic --state done "Done already"
   [ "$status" -eq 1 ]
   # dropped is intent: allowed
@@ -305,7 +306,7 @@ setup() {
   run wim list --kind epic --json
   [ "$(jf "$output" '[.[] | "\(.id)=\(.progress):\(.state)"] | join(" ")')" = \
     "acme-e001=3/3:done acme-e002=2/2:done acme-e003=0/0:dropped" ]
-  [ "$(fm .state items/acme-e002-beta.md)" = draft ]
+  [ "$(fm .state records/acme-e002-beta.md)" = draft ]
   # wim's own load (--at: a commit's store) derives the same
   run wim list --at HEAD --kind epic --json
   [ "$(jf "$output" '[.[] | "\(.id)=\(.progress):\(.state)"] | join(" ")')" = \
@@ -333,5 +334,5 @@ setup() {
   item acme-e004-hand "id: acme-e004\ntitle: By hand\nkind: epic\nstate: shipped\nname: mesa\n"
   wim update acme-t001 epic_id=mesa >/dev/null
   run wim validate --json
-  [ "$(jf "$output" '.[] | select(.rule == "rollup") | "\(.status) \(.file)"')" = "warn items/acme-e004-hand.md" ]
+  [ "$(jf "$output" '.[] | select(.rule == "rollup") | "\(.status) \(.file)"')" = "warn records/acme-e004-hand.md" ]
 }

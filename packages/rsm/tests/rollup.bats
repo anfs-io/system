@@ -11,9 +11,9 @@ setup() {
   space acme/eng eng
   space acme/ops ops
   code_repo acme/eng svc
-  commit_at spaces/acme/eng/docs -3600 "items" items/eng-a1b2-the-svc.md "$(item eng-a1b2 'The service' plan ready)"
+  commit_at spaces/acme/eng/docs -3600 "items" records/eng-a1b2-the-svc.md "$(item eng-a1b2 'The service' plan ready)"
   commit_at spaces/acme/eng/svc 3600 "$(printf 'the svc\n\nDsm-Item: eng-a1b2')" src/svc.rb 'svc\n' README.md 'svc\n'
-  commit_at spaces/acme/eng/docs 4000 "$(printf 'done\n\nDsm-Item: eng-a1b2')" items/eng-a1b2-the-svc.md "$(item eng-a1b2 'The service' plan done)"
+  commit_at spaces/acme/eng/docs 4000 "$(printf 'done\n\nDsm-Item: eng-a1b2')" records/eng-a1b2-the-svc.md "$(item eng-a1b2 'The service' plan done)"
   rm -f "$HOME/.cache/anfs/tools/dsm/stores.tsv"
   ( cd "$HOME/spaces/acme/eng/docs" && rsm run weekly-summary --since "2026-12-15 00:00 +08" >/dev/null )
   cd "$HOME/spaces/acme/docs"
@@ -34,7 +34,7 @@ setup() {
   run rsm run rollup --since "2026-12-15 00:00 +08"
   [ "$status" -eq 1 ]
   f=$(dsm record list --type reports --json | jq -r '.[0].path')
-  [[ "$f" == */reports/*-rollup-2026-12-15.md ]]
+  [[ "$f" == */records/*-rollup-2026-12-15.md ]]
   [ "$(yq --front-matter=extract -o=json -I=0 '.child_report_ids' "$f")" = "[{\"store_id\":\"$engsid\",\"record_id\":\"$eng\"}]" ]
   grep -q 'acme/eng: 1 report' "$f"
 }

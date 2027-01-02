@@ -550,10 +550,29 @@ anfs_git_tree() {
     done | git -C "$ANFS_GIT_DIR" checkout-index --prefix="$ANFS_GIT_TREE/" -z --stdin 2>/dev/null || ok=false
   fi
   $ok || { rm -rf -- "$ANFS_GIT_TREE"; ANFS_GIT_TREE=""; anfs_die "validate: git could not read ${rev:-the index}"; }
-  # a resource removed whole has no folder in the tree: nothing to validate
+  # a resource removed whole has no folder in the tree: nothing to validate; a record of a kind
+  # Quire types (its quire:), only the files whose front matter says it (a store's records share
+  # one directory: FORMAT.md 1)
+  local q="${ANFS_KIND_QUIRE[$kind]:-}"
   for root in "${roots[@]}"; do
-    [[ ! -e "$ANFS_GIT_TREE/$root" ]] || ANFS_GIT_RECORDS+=("$ANFS_GIT_TREE/$root")
+    [[ -e "$ANFS_GIT_TREE/$root" ]] || continue
+    [[ -z "$q" || -d "$ANFS_GIT_TREE/$root" ]] || anfs_git_is_quire "$ANFS_GIT_TREE/$root" "$q" || continue
+    ANFS_GIT_RECORDS+=("$ANFS_GIT_TREE/$root")
   done
+}
+
+# 0 when file <file>'s front matter says Quire's <type>[/<kind>] (its type: and kind: keys; a
+# type that is the kind, Quire 2's type: unit, too). Usage: anfs_git_is_quire <file> <type[/kind]>
+anfs_git_is_quire() {
+  LC_ALL=C awk -v Q="$2" '
+    NR == 1 { if ($0 !~ /^---[ \t\r]*$/) exit 1; next }
+    /^(---|\.\.\.)[ \t\r]*$/ { exit }
+    /^(type|kind)[ \t]*:/ { k = $0; sub(/[ \t]*:.*/, "", k); v = $0; sub(/^[^:]*:[ \t]*/, "", v)
+      sub(/[ \t\r]*(#.*)?$/, "", v); gsub(/^["\047]|["\047]$/, "", v); F[k] = v }
+    END { t = Q; k = ""; if (index(Q, "/")) { t = substr(Q, 1, index(Q, "/") - 1); k = substr(Q, index(Q, "/") + 1) }
+      if (F["type"] == t && (k == "" || F["kind"] == k)) exit 0
+      if (k != "" && F["type"] == k) exit 0
+      exit 1 }' "$1"
 }
 
 # The paths anfs_git_tree maps: S TAB path a line (A: there, D: gone); the index's changes, or every

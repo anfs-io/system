@@ -23,7 +23,7 @@ store() {
   file "$d/store.yml" "id: $id\nprefix: $p\n"
   file "$d/README.md" "# $s\n"
   printf 'format: "3.1"\n' >> "$d/store.yml"
-  mkdir -p "$HOME/$d/items"
+  mkdir -p "$HOME/$d/records"
   while [[ $# -ge 2 ]]; do file "$d/$1" "$2"; shift 2; done
   git -C "$HOME/$d" add -A && git -C "$HOME/$d" commit -q -m docs
   wsm_repo "$s/docs" "$d" "$s"
@@ -33,7 +33,7 @@ item() { printf -- '---\ntype: item\nid: %s\ntitle: %s\nkind: plan\nstate: %s\n%
 
 tree() {
   store org org a1b2c3d4e5
-  store org/marketing mkt m1m2m3m4m5 items/mkt-br4n-brand-guideline.md "$(item mkt-br4n 'Brand guideline' ready 'The logo and its colours.')"
+  store org/marketing mkt m1m2m3m4m5 records/mkt-br4n-brand-guideline.md "$(item mkt-br4n 'Brand guideline' ready 'The logo and its colours.')"
   store org/tech tech f6g7h8i9j0
   local s
   for s in org org/marketing org/tech org/product; do wsm_space "$s" "spaces/$s"; done
@@ -47,7 +47,7 @@ tree() {
 
 # An item of org/tech acting on notice <id>, in state <state>, committed
 acts() {
-  file spaces/org/tech/docs/items/tech-a1a1-apply-the-brand.md "$(item tech-a1a1 'Apply the brand' "$2" 'The pages follow it.' "refs: [{store_id: a1b2c3d4e5, record_id: $1}]\n")"
+  file spaces/org/tech/docs/records/tech-a1a1-apply-the-brand.md "$(item tech-a1a1 'Apply the brand' "$2" 'The pages follow it.' "refs: [{store_id: a1b2c3d4e5, record_id: $1}]\n")"
   git -C spaces/org/tech/docs add -A && git -C spaces/org/tech/docs commit -q -m "tech: the brand"
 }
 
@@ -57,7 +57,7 @@ acts() {
   _DSM_ID_TRY=aaaaaaaaaa run dsm notice post --json 'A notice' --summary 'Its summary.' --responsible org/tech
   [ "$status" -eq 0 ]
   [ "$(jf "$output" .result.id)" = aaaaaaaaaa ]
-  [ -f notices/aaaaaaaaaa.yml ]
+  [ -f records/aaaaaaaaaa.yml ]
   # the item's id skips the notice's
   printf -- '---\ntype: item\ntitle: An item\nkind: task\nstate: draft\n---\n\n# An item\n' > "$BATS_TEST_TMPDIR/item.md"
   _DSM_ID_TRY="aaaaaaaaaa bbbbbbbbbb" run dsm create --type items --from "$BATS_TEST_TMPDIR/item.md" --json
@@ -81,11 +81,11 @@ acts() {
   [ "$(jf "$output" '.result | .state + "|" + .poster_id + "|" + .register')" = "final|org/marketing|org" ]
   # in the register (org's docs), the notice and its responses' sidecar, one commit with the trailer
   local reg="$HOME/spaces/org/docs"
-  [ -f "$reg/notices/$id.yml" ] && [ -f "$reg/notices/$id.qa.yml" ]
+  [ -f "$reg/records/$id.yml" ] && [ -f "$reg/records/$id.qa.yml" ]
   [ "$(git -C "$reg" log -1 --format=%B)" = "notice $id: Brand guideline v2 (final)"$'\n\n'"Dsm-Item: $id" ]
-  [ "$(git -C "$reg" show --name-only --format= HEAD | sort | tr '\n' ' ')" = "notices/$id.qa.yml notices/$id.yml " ]
-  [ "$(yq -r '.document.store_id + ":" + .document.record_id' "$reg/notices/$id.yml")" = "m1m2m3m4m5:mkt-br4n" ]
-  [ "$(yq -r '.accountable_ids[0] + " " + .responsible_ids[0] + " " + .consulted_ids[0] + " " + .audience' "$reg/notices/$id.yml")" = "org/marketing org/tech org/product all" ]
+  [ "$(git -C "$reg" show --name-only --format= HEAD | sort | tr '\n' ' ')" = "records/$id.qa.yml records/$id.yml " ]
+  [ "$(yq -r '.document.store_id + ":" + .document.record_id' "$reg/records/$id.yml")" = "m1m2m3m4m5:mkt-br4n" ]
+  [ "$(yq -r '.accountable_ids[0] + " " + .responsible_ids[0] + " " + .consulted_ids[0] + " " + .audience' "$reg/records/$id.yml")" = "org/marketing org/tech org/product all" ]
   # the statuses: owed, none given yet
   run dsm notice show "$id" --json
   [ "$status" -eq 0 ]
@@ -144,7 +144,7 @@ acts() {
   run dsm notice post 'Use our API' --summary 'x' --space org/tech --responsible org/marketing
   [ "$status" -eq 1 ]
   [[ "$output" == *"org/tech may not name org/marketing Responsible or Consulted"* ]]
-  [ ! -d spaces/org/docs/notices ]
+  ! compgen -G "spaces/org/docs/records/*.yml" >/dev/null
   # informing is anyone's
   run dsm notice post 'Our API is up' --summary 'x' --space org/tech --informed org/marketing
   [ "$status" -eq 0 ]
@@ -205,7 +205,7 @@ acts() {
   # validate: the register clean; a notice written by hand that is wrong is found
   run dsm validate --store org/docs
   [ "$status" -eq 0 ]
-  file spaces/org/docs/notices/org-zzzz.yml 'type: notice\nid: org-zzzz\ntitle: x\nstate: superseded\nsuperseded_id: org-nope\n'
+  file spaces/org/docs/records/org-zzzz.yml 'type: notice\nid: org-zzzz\ntitle: x\nstate: superseded\nsuperseded_id: org-nope\n'
   run dsm validate --store org/docs --json
   [ "$status" -eq 1 ]
   [ "$(jf "$output" '[.[] | select(.rule == "notice") | .detail] | join("|")')" = \
@@ -252,10 +252,10 @@ acts() {
   [ "$(sqlite3 "$db" "SELECT count(*) FROM notices WHERE data IS NOT NULL; SELECT group_concat(notice_id) FROM notice_responses;" | tr '\n' ' ')" = "3 $tech,$v2 " ]
   # a response not committed yet is read (the working tree's), as dsm list reads an item's
   dsm notice respond "$tech" --space org/tech --no-commit >/dev/null
-  [ -n "$(git -C spaces/org/docs status --porcelain -- "notices/$tech.qa.yml")" ]
+  [ -n "$(git -C spaces/org/docs status --porcelain -- "records/$tech.qa.yml")" ]
   [ "$(dsm notice show "$tech" --space org/tech --json | jq -r '.statuses[0].status')" = acknowledged ]
   # a notice changed by hand in the working tree: the index follows it
-  yq -i '.title = "Deploy freeze, extended"' "spaces/org/docs/notices/$tech.yml"
+  yq -i '.title = "Deploy freeze, extended"' "spaces/org/docs/records/$tech.yml"
   [ "$(dsm notice list --space org/tech --json | jq -r --arg t "$tech" '.[] | select(.id == $t) | .title')" = "Deploy freeze, extended" ]
   [ "$(sqlite3 "$db" "SELECT json_extract(data, '\$.title') FROM notices WHERE id = '$tech';")" = "Deploy freeze, extended" ]
   # counts' notices are the register's, from the index too

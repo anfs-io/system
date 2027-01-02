@@ -10,8 +10,8 @@
 load helper
 bats_require_minimum_version 1.5.0
 
-# item <id-slug> <front matter lines, \n-escaped> [body]: items/<id-slug>.md in ~/docs
-item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
+# item <id-slug> <front matter lines, \n-escaped> [body]: records/<id-slug>.md in ~/docs
+item() { file "docs/records/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 
 # acme's store (~/docs): items of every shape the view derives (a unit, tags, priority, tasks, a
 # blocked_by_ids of an item and of words, needs), and a code repo whose commits are progress
@@ -31,9 +31,9 @@ setup() {
 
   repo code
   git init -q -b main "$HOME/docs"
-  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
-  file docs/units/zeta.md "---\ntype: unit\nid: zeta\nobjective: \"Two lines:\\\\nthe second\"\nstate: planned\n---\n\n# Zeta\n"
-  file docs/units/beta.md "---\ntype: unit\nid: beta\nobjective: Nested\n---\n\n# Beta\n"
+  file docs/records/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  file docs/records/zeta.md "---\ntype: unit\nid: zeta\nobjective: \"Two lines:\\\\nthe second\"\nstate: planned\n---\n\n# Zeta\n"
+  file docs/records/beta.md "---\ntype: unit\nid: beta\nobjective: Nested\n---\n\n# Beta\n"
   item acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\ncreated_at: 2026-12-01\ntags: [ui, cli]\npriority: 1\n" "# One\n\n## Tasks\n\n- [x] a\n- [ ] b\n"
   item acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: draft\nunit_id: alpha\nblocked_by_ids: [acme-k3q7]\nneeds: person\n" "**Needs the person:** a key.\n"
   item acme-d0n3-old "id: acme-d0n3\ntitle: Old\nkind: idea\nstate: done\nunit_id: alpha\nclosed_at: 2026-12-02\n"
@@ -190,11 +190,11 @@ store() {
 @test "where wim list --json differs: another store's entries, which wim resolves (wim_ext) and the view does not" {
   cd "$HOME"
   store beta bet bbbbbbbbb1 \
-    items/bet-b2b2-two.md '---\ntype: item\nid: bet-b2b2\ntitle: Beta two\nkind: plan\nstate: done\n---\n'
+    records/bet-b2b2-two.md '---\ntype: item\nid: bet-b2b2\ntitle: Beta two\nkind: plan\nstate: done\n---\n'
   store alpha alp aaaaaaaaa1 \
-    items/alp-a1a1-one.md '---\ntype: item\nid: alp-a1a1\ntitle: One\nkind: plan\nstate: ready\nblocked_by_ids: [alp-a2a2]\n---\n' \
-    items/alp-a2a2-two.md '---\ntype: item\nid: alp-a2a2\ntitle: Two\nkind: plan\nstate: done\n---\n' \
-    items/alp-a8a8-eight.md '---\ntype: item\nid: alp-a8a8\ntitle: Eight\nkind: plan\nstate: ready\nblocked_by_ids: [bbbbbbbbb1:bet-b2b2]\n---\n'
+    records/alp-a1a1-one.md '---\ntype: item\nid: alp-a1a1\ntitle: One\nkind: plan\nstate: ready\nblocked_by_ids: [alp-a2a2]\n---\n' \
+    records/alp-a2a2-two.md '---\ntype: item\nid: alp-a2a2\ntitle: Two\nkind: plan\nstate: done\n---\n' \
+    records/alp-a8a8-eight.md '---\ntype: item\nid: alp-a8a8\ntitle: Eight\nkind: plan\nstate: ready\nblocked_by_ids: [bbbbbbbbb1:bet-b2b2]\n---\n'
   rm -f .cache/anfs/tools/dsm/projects.tsv .cache/anfs/tools/dsm/stores.tsv
   view=$(dsm record list --view wim --json --store alpha/docs)
   list=$(wim list --json --store alpha/docs)

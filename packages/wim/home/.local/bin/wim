@@ -2,7 +2,7 @@
 # wim — the work item manager: a docs store's items and units, the work it holds (FORMAT.md beside
 # dsm's README: the rules of the store; this package's README: wim's commands)
 #
-# A store's items (items/<id>-<slug>.md) and units (units/<unit>.md, their feature catalogs and
+# A store's items (records/<id>-<slug>.md) and units (records/, their feature catalogs and
 # decisions) are records of kinds wim declares with store: dsm (its package.yml): dsm keeps their
 # files (where they are, their ids and names, the index, git), wim their fields and what they
 # mean: an item's state and its log, a unit's list of its items, the graph of blocked_by_ids, progress
@@ -91,7 +91,7 @@ OBJECTIVE; OPEN the items draft or ready, DONE done or dropped), feature (a
 unit's catalog, a row per feature in build order, FORMAT.md 2.7: ITEM UNIT
 RANK PRIORITY STATE PROGRESS FEATURE AREA; --unit one unit's) or decision
 (the units' ### D<n>., newest first: DECISION DATE STATUS UNIT TITLE; ref
-units/<unit>.md#d<n>; the ADRs are dsm decision list's). An item's NAME is
+<its file>#d<n>; the ADRs are dsm decision list's). An item's NAME is
 the word it is said by (FORMAT.md 2.4); STATE is written; PROGRESS is what
 git says (repo_names:, else the space's tree): active, merged, or -; an
 epic's are derived from the items under it: PROGRESS n/m done or dropped,
@@ -231,7 +231,7 @@ cli_cmd render "Rewrite the generated parts of the units: each one's list of its
   --opt "--store store: The store: its id, wsm repository id or label" \
   --space "id: The source: this wsm space's document store"
 
-cli_cmd "item create" "A new item with a fresh id: items/<id>-<slug>.md
+cli_cmd "item create" "A new item with a fresh id: records/<id>-<slug>.md
 
 Prints its path, then its link in the anfs ui when ANFS_DSM_UI_URL is set
 (--json: id, path, url). Commit it with your paths (Dsm-Item: <id>), or --commit.

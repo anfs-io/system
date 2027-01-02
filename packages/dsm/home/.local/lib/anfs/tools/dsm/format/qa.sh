@@ -3,7 +3,7 @@
 # wait and questions, and lint's check of the sidecar. Sourced by dsm for those commands only,
 # after format.sh (and by _fmt_lint for its check).
 #
-# THE SIDECAR: items/<id>.qa.yml, beside the item's file, its own lifecycle (the item is not
+# THE SIDECAR: records/<id>.qa.yml, beside the record's file, its own lifecycle (the item is not
 # changed by a question or an answer). Written only by dsm (ask, answer; the ui's answer panel
 # is dsm answer through anfs rpc), read with yq, never edited by hand:
 #
@@ -481,21 +481,23 @@ _qa_cmd_wait() {
 
 # --- lint ------------------------------------------------------------------------------------
 
-# Every <items' directory>/*.qa.yml checked (FORMAT.md 2.10; the directory declared: REC_IDIR), as LINT rows [qa]: YAML, type qa, its record_id,
+# Every records/<id>.qa.yml of a record checked (FORMAT.md 2.10; a notice's responses, beside its
+# records/<id>.yml, are the register's), as LINT rows [qa]: YAML, type qa, its record_id,
 # rounds of questions, each question's definition and answer, ids unique
 _fmt_lint_qa() {
   local f rel id json errs line
   shopt -s nullglob
   _rec_types
-  [[ -n "$REC_IDIR" ]] || return 0
-  local -a files=("$FMT_SRC/$REC_IDIR"/*.qa.yml)
+  _rec_scan
+  local -a files=("$FMT_SRC/$DSM_RECORDS_DIR"/*.qa.yml)
   shopt -u nullglob
   (( ${#files[@]} )) || return 0
   command -v yq >/dev/null && command -v jq >/dev/null || return 0
   for f in "${files[@]}"; do
     rel="${f#"$FMT_SRC"/}" id="${f##*/}" id="${id%.qa.yml}"
-    if [[ -z "${I_FILE[$id]:-}" ]]; then
-      _lint "$rel" 0 qa error "a Q&A sidecar is $REC_IDIR/<id>.qa.yml, of an item: $id is none"
+    [[ ! -f "$FMT_SRC/$DSM_RECORDS_DIR/$id.yml" ]] || continue
+    if [[ -z "${I_FILE[$id]:-}" && -z "${_REC_BYID[$id]:-}" ]]; then
+      _lint "$rel" 0 qa error "a Q&A sidecar is $DSM_RECORDS_DIR/<id>.qa.yml, of a record: $id is none"
       continue
     fi
     if ! json=$(yq -o=json -I=0 '.' "$f" 2>/dev/null) || [[ "$json" != "{"* ]]; then

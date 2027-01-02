@@ -270,14 +270,16 @@ _cx_record_rules() {
 _cx_records() {
   local f b re
   _cx_quire
-  re="^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{4}-${CX_SLUG}\\.md$"
+  # <id>-<YYYY-MM-DD>t<HHMM>-<space>.md (a record of records/, its name its time: FORMAT.md 1),
+  # oldest first by its name
+  re="^([a-z0-9]{10}-)?([0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{4}-${CX_SLUG})\\.md$"
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     b="${f##*/}"
     [[ "$b" =~ $re ]] || continue
-    printf '%s\n' "${f#"$CX_STORE_DIR"/}"
+    printf '%s\t%s\n' "${BASH_REMATCH[2],,}" "${f#"$CX_STORE_DIR"/}"
   done < <(cd "$CX_STORE_DIR" 2>/dev/null && dsm doc list --kind "$CX_KIND" --json 2>/dev/null |
-    jq -r '.[] | .file // .path // empty' 2>/dev/null | sort)
+    jq -r '.[] | .file // .path // empty' 2>/dev/null) | LC_ALL=C sort | cut -f2
 }
 
 # The latest record into CX_LAST (relative) and CX_LAST_FM (its front matter, JSON); 1 when none
@@ -420,7 +422,7 @@ _cx_facts() {
         activity:(
           # cxm'"'"'s own commits (its records, CONTEXT.md) are not the space'"'"'s activity
           ($A.commits | map(select((.files // []) as $f | ($f | length) == 0 or
-             ($f | all(startswith("context/") or . == "CONTEXT.md" or endswith("/CONTEXT.md")) | not)))) as $C |
+             ($f | all(test("(^|/)([a-z0-9]{10}-)?[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{4}-[^/]*[.]md$") or . == "CONTEXT.md" or endswith("/CONTEXT.md")) | not)))) as $C |
           {repos:($C | group_by(.repo) | map({repo:.[0].repo, commits:length})),
            items:($C | map(select(.group != null)) | group_by(.group) |
                   map({id:.[0].group, title:($A.items[.[0].group].title // null), commits:length}) | sort_by(-.commits, .id) | .[0:10]),

@@ -61,21 +61,17 @@ _doc_quire() {
   _DOC_QUIRE_DONE=1
 }
 
-# Where a new document of <kind> goes, into REPLY (the store's root: .): the store's homes (adr/,
-# standards/, or .anfs/store.yml's docs), the kinds' own (guides/, notes/, releases/, context/, the
-# glossary at the root) and a project's (docs.<kind>.dir); 1 when the kind has none (an
-# attachment's is its record's; a roadmap is the root's ROADMAP*.md)
+# Where a new document of <kind> goes, into REPLY: records/ (FORMAT.md 1: every record, item or
+# document, there; spigot, 43zj1tmiuo), the glossary at the root (.); 1 when the kind has none
+# (an attachment's is its record's; a roadmap is the root's ROADMAP*.md)
 _doc_home() {
   REPLY=""
   case "$1" in
-    adr) REPLY="${_CFG_ADR_DIR:-adr}" ;;
-    standard) REPLY="${_CFG_STD_DIR:-standards}" ;;
-    guide) REPLY=guides ;;
     glossary) REPLY=. ;;
-    note) REPLY=notes ;;
-    release) REPLY=releases ;;
-    context) REPLY=context ;;
-    *) [[ -n "${CFG_HOME[$1]:-}" ]] || return 1; REPLY="${CFG_HOME[$1]}" ;;
+    adr|standard|guide|note|release|context) REPLY="$DSM_RECORDS_DIR" ;;
+    # a project's own kind (its store.yml's docs:): records/ too; any other (a roadmap, a kind a
+    # tool keeps as its record: a unit, a report; an attachment's) none
+    *) [[ -n "${CFG_HOME[$1]:-}" ]] || return 1; REPLY="$DSM_RECORDS_DIR" ;;
   esac
 }
 
@@ -114,101 +110,62 @@ _doc_part_type() {
   esac
 }
 
-# The directories of the record kinds dsm keeps beyond the units and items (the kinds register's,
-# records.sh's REC_DIR), once: _DOC_REC_DIRS[<dir>]
-_doc_record_dirs() {
-  [[ -z "${_DOC_REC_DIRS_DONE:-}" ]] || return 0
-  _DOC_REC_DIRS_DONE=1
-  declare -gA _DOC_REC_DIRS=()
-  DOC_IDIR="" DOC_UDIR=""
-  local t d
-  declare -F _rec_types >/dev/null || return 0
-  _rec_types
-  # the items' and the units' directories (as declared: records.sh): their attachments are documents
-  DOC_IDIR="$REC_IDIR" DOC_UDIR="$REC_UDIR"
-  for t in "${REC_TYPES[@]}"; do
-    d="${REC_DIR[$t]}"
-    [[ -z "$d" || "$d" == "$DOC_IDIR" || "$d" == "$DOC_UDIR" ]] || _DOC_REC_DIRS[$d]="$t"
-  done
-}
-
-# Whether <dir> is the items' or the units' directory (1: <dir> ""), or (with -in) in one of them
-_doc_in_rec_dir() {
-  local sub=""
-  [[ "$1" != -in ]] || { sub=/*; shift; }
-  _doc_record_dirs
-  [[ -n "$1" ]] || return 1
-  if [[ -n "$sub" ]]; then
-    [[ ( -n "$DOC_IDIR" && "$1" == "$DOC_IDIR"/* ) || ( -n "$DOC_UDIR" && "$1" == "$DOC_UDIR"/* ) ]]
-  else
-    [[ "$1" == "$DOC_IDIR" || "$1" == "$DOC_UDIR" ]]
-  fi
-}
-
-# The project's homes: _CFG_ADR_DIR (adr/ by default), _CFG_STD_DIR (standards/ by default)
-_doc_homes() {
-  DOC_ADR_DIR="${_CFG_ADR_DIR:-adr}" DOC_STD_DIR="${_CFG_STD_DIR:-standards}"
-}
-
-# Key <key>'s value in <text>'s front matter, quotes taken off, into REPLY ("" none)
+# A top-level key's value of a text's front matter (<key> <text>; quotes dropped), into REPLY ("": none)
 _doc_fm_key() {
-  REPLY=$(awk -v K="$1" 'NR == 1 && !/^---/ { exit } NR > 1 && /^(---|\.\.\.)/ { exit }
-    NR > 1 && index($0, K ":") == 1 { sub(/^[^:]*:[ \t]*/, ""); gsub(/["\047]/, ""); print; exit }' <<< "$2")
+  REPLY=$(awk -v K="$1" 'NR == 1 { if ($0 !~ /^---[ \t\r]*$/) exit; next }
+    /^(---|\.\.\.)[ \t\r]*$/ { exit }
+    index($0, K ":") == 1 { v = substr($0, length(K) + 2); sub(/^[ \t]+/, "", v); sub(/[ \t\r]+$/, "", v)
+      if (v ~ /^".*"$/ || v ~ /^\047.*\047$/) v = substr(v, 2, length(v) - 2); print v; exit }' <<< "$2")
 }
 
-# What a path's place says of it: REPLY its type ("" none), DC_ATT the item or unit it is attached
-# to, DC_ATTKIND item or unit ("" standalone); 1 when it is no document's
-# place at all (a unit's or an item's own file, a file in an attachment's directory)
+# What a path's place says of it: REPLY its type ("" none: its front matter's), DC_ATT the record
+# it is attached to (its id), DC_ATTKIND item, unit or doc ("" standalone); 1 when it is no
+# document's place at all (a record's own file of a kind dsm keeps: an item, a unit, a report; a
+# file in a record's attachment directory). A record of a kind no tool keeps is a document (its
+# kind its front matter's); <stem>.<part>.md beside a record whose file its name starts with, an
+# attachment of it (records/ in format 4, FORMAT.md 1; a store before 4, migrated, is read where its
+# files are: records.sh's _rec_scan). At the root: ROADMAP*.md, DELIVERABLE.md, GLOSSARY.md,
+# README.md and index.md. Anywhere else, a document of no record (validate fails one with Quire's
+# type outside records/)
 _doc_place() {
-  local rel="$1" base stem dir part id
+  local rel="$1" base stem dir part id pr
   REPLY="" DC_ATT="" DC_ATTKIND=""
   base="${rel##*/}" stem="${base%.md}"
   dir=""; [[ "$rel" != */* ]] || dir="${rel%/*}"
-  if _doc_in_rec_dir "$dir"; then
-    [[ "$stem" == *.* ]] || return 1
-    part="${stem#*.}"
-    if [[ "$dir" == "$DOC_IDIR" ]]; then
-      if [[ "$stem" =~ ^($FMT_ID_PAT)[-.] ]]; then id="${BASH_REMATCH[1]}"; DC_ATT="$id" DC_ATTKIND=item; fi
-    else
-      # a unit's: units/<id>-<slug>.<part> its id's (a unit named before units had ids,
-      # units/<name>.<part>: its name's)
-      DC_ATT="${stem%%.*}" DC_ATTKIND=unit
-      [[ ! "$DC_ATT" =~ ^([0-9a-z]{$DSM_ID_LEN})- ]] || DC_ATT="${BASH_REMATCH[1]}"
+  _rec_scan
+  # a record of a kind a tool keeps is no document
+  [[ -z "${_REC_KIND[$rel]:-}" ]] || return 1
+  if [[ "$stem" == *.* ]]; then
+    part="${stem#*.}" id="${stem%%.*}"
+    [[ ! "$id" =~ ^($FMT_ID_PAT)- ]] || id="${BASH_REMATCH[1]}"
+    pr="${_REC_BYID[$id]:-}"
+    if [[ -n "$pr" && "${pr%/*}" == "${rel%/*}" && "$pr" == */* ]]; then
+      DC_ATT="$id"
+      case "${_REC_KIND[$pr]:-}" in
+        "") DC_ATTKIND=doc ;;
+        "$REC_ITYPE") DC_ATTKIND=item ;;
+        "$REC_UTYPE") DC_ATTKIND=unit ;;
+        *) DC_ATTKIND="${REC_NOUN[${_REC_KIND[$pr]}]:-doc}" ;;
+      esac
+      _doc_part_type "$part"
+      return 0
     fi
-    _doc_part_type "$part"
-    return 0
   fi
-  _doc_in_rec_dir -in "$dir" && return 1
-  # a record of another kind dsm keeps (its files: rsm's reports): no document, a record
-  [[ -z "$dir" || -z "${_DOC_REC_DIRS[$dir]:-}" || "$stem" == *.* ]] || return 1
-  # in a directory beside a document of the same name (an attachment directory of a standalone
-  # document: notes/dev-speed/ beside notes/dev-speed.md)
+  [[ "$dir" != "$DSM_RECORDS_DIR" ]] || return 0
+  # in a directory beside a record or a document of the same name (an attachment directory:
+  # records/<id>-<slug>.transcripts/, notes/dev-speed/ beside notes/dev-speed.md)
   local d="$dir"
   while [[ -n "$d" ]]; do
     [[ ! -f "$FMT_SRC/$d.md" ]] || return 1
     [[ "$d" == */* ]] || break
     d="${d%/*}"
   done
+  [[ "$dir" != "$DSM_RECORDS_DIR"/* ]] || return 1
   if [[ -z "$dir" ]]; then
     case "$base" in
       ROADMAP*.md) REPLY=roadmap ;;
       DELIVERABLE.md) REPLY=deliverable ;;
       GLOSSARY.md) REPLY=glossary ;;
-    esac
-    return 0
-  fi
-  case "${base,,}" in readme.md|index.md) return 0 ;; esac
-  if [[ "$dir" == "$DOC_ADR_DIR" ]]; then REPLY=adr
-  elif [[ "$dir" == "$DOC_STD_DIR" ]]; then REPLY=standard
-  else
-    local t
-    for t in "${!CFG_HOME[@]}"; do [[ "$dir" != "${CFG_HOME[$t]}" ]] || { REPLY="$t"; return 0; }; done
-    case "$dir" in
-      releases) REPLY=release ;;
-      context) REPLY=context ;;
-      reviews) REPLY=review ;;
-      notes) REPLY=note ;;
-      guides) REPLY=guide ;;
     esac
   fi
   return 0
@@ -234,12 +191,11 @@ DOC_ID_RENAMED="standard guide note"
 _doc_load() {
   local f rel i v base
   local -a files=() cand=()
-  DOCS=() DOC_UNTYPED=() DOC_ALL=()
+  DOCS=() DOC_UNTYPED=() DOC_ALL=() DOC_MISPLACED=()
   declare -gA D_TYPE=() D_TYPED=() D_OLD=() D_FM=() D_PLACE=() D_DOC=() D_TITLE=() D_DESC=() D_DATE=() D_STATUS=()
   declare -gA D_UNIT=() D_ATT=() D_ATTKIND=() D_ITEMS=() D_DECISIONS=() D_SUPERSEDES=() D_SUPBY=() D_MAKERS=() D_BYID=()
   declare -gA D_TAGS=() D_GEN=() D_GENAT=() D_VERIFIED=() D_H1=() D_HEAD=()
   declare -gA _DC_PLACE=() _DC_ATT=() _DC_ATTKIND=()
-  _doc_homes
   while IFS= read -r -d '' f; do
     rel="${f#"$FMT_SRC"/}"
     DOC_ALL+=("$rel")
@@ -251,7 +207,8 @@ _doc_load() {
     if [[ -n "${DOC_LOAD_ONLY:-}" ]]; then
       for rel in "${DOC_LOAD_PATHS[@]}"; do [[ ! -f "$FMT_SRC/$rel" ]] || printf '%s\0' "$FMT_SRC/$rel"; done
     else
-      find "$FMT_SRC" \( -name '.*' -o -name node_modules \) -prune -o -type f -name '*.md' -print0 2>/dev/null
+      _fmt_prune_args
+      find "$FMT_SRC" \( -name '.*' -o -name node_modules "${FMT_PRUNE[@]}" \) -prune -o -type f -name '*.md' -print0 2>/dev/null
     fi | LC_ALL=C sort -zu)
   [[ ${#cand[@]} -gt 0 ]] || return 0
   # their front matter, after the units' and items' (whose indexes stay)
@@ -279,6 +236,9 @@ _doc_load() {
       if [[ "$REPLY" == document ]]; then
         typed=1; _val "$i" kind; type="$REPLY"
         [[ -n "$type" ]] || type="${_DC_PLACE[$rel]:-${QQ_KIND_DEFAULT[document]:-}}"
+      elif [[ "$REPLY" == item ]]; then
+        # an item is a record of records/ (FORMAT.md 1): one elsewhere is said by validate
+        DOC_MISPLACED+=("$rel"); continue
       elif [[ -n "$REPLY" ]]; then
         type="$REPLY" typed=1 old=1
       fi
@@ -382,9 +342,7 @@ _doc_relations() {
   declare -gA LINKS_TO=() LINKED_FROM=() D_SUPBYD=() JUSTIFIES=() D_UPDATED=() DOCS_OF=()
   local -A seen=()
   if [[ -z "$lint" && ${#DOC_ALL[@]} -gt 0 ]]; then
-    _doc_record_dirs
-    local rdirs="${DOC_IDIR:-}"
-    [[ -z "${DOC_UDIR:-}" ]] || rdirs+="${rdirs:+|}$DOC_UDIR"
+    local rdirs="$DSM_RECORDS_DIR"
     while IFS=$'\t' read -r from to; do
       [[ -n "$to" && "$to" != "$from" && -f "$FMT_SRC/$to" && "$to" == *.md ]] || continue
       [[ -z "${seen[$from$US$to]:-}" ]] || continue
@@ -491,7 +449,10 @@ _doc_decisions() {
     DEC_KIND[$p]=adr DEC_DATE[$p]="${D_DATE[$p]:0:10}" DEC_STATUS[$p]="${D_STATUS[$p]}" DEC_UNIT[$p]="${D_UNIT[$p]}"
     DEC_TITLE[$p]="${D_TITLE[$p]}" DEC_PATH[$p]="$p" DEC_BY[$p]="${D_MAKERS[$p]}" DEC_SUP[$p]="${D_SUPERSEDES[$p]}"
     DEC_SUPBY[$p]="${D_SUPBYD[$p]:-}" DEC_LINE[$p]=1
-    key="${p##*/}"; DEC_ID[$p]="${key%.md}"
+    # its name: its file's, less the record's id (records/<id>-<number>-<slug>.md: FORMAT.md 1)
+    key="${p##*/}"; key="${key%.md}"
+    [[ "$p" != "$DSM_RECORDS_DIR"/* || ! "$key" =~ ^[0-9a-z]{$DSM_ID_LEN}-(.+)$ ]] || key="${BASH_REMATCH[1]}"
+    DEC_ID[$p]="$key"
     rows+=("${DEC_DATE[$p]:-0000-00-00}$US$p")
   done
   [[ ${#rows[@]} -gt 0 ]] || return 0
@@ -567,8 +528,7 @@ _doc_ref_ok() {
   [[ -f "$FMT_SRC/$path" ]] || return 1
   [[ "$r" == *#* ]] || return 0
   anchor="${r#*#}"
-  _doc_record_dirs
-  if [[ -n "$DOC_UDIR" && "$path" == "$DOC_UDIR"/*.md && "${anchor,,}" =~ ^d([0-9]+)$ ]]; then
+  if [[ "$path" == "$DSM_RECORDS_DIR"/*.md && "${anchor,,}" =~ ^d([0-9]+)$ ]]; then
     n="${BASH_REMATCH[1]}"
     _doc_unit_decisions
     $FMT_UDECS || return 0
@@ -610,21 +570,25 @@ _doc_lint() {
         else _lint "$p" 1 doc-type warning "type: $t is Quire 2's: a document is type: document, kind: $t (dsm migrate --to 3.2 moves the store's)"
         fi
       fi
-      if [[ "$place" == adr && "$t" != adr ]]; then _lint "$p" 1 doc-type error "kind: $t in $DOC_ADR_DIR/: it holds ADRs only (kind: adr)"
-      elif [[ "$place" == standard && "$t" != standard ]]; then _lint "$p" 1 doc-type error "kind: $t in $DOC_STD_DIR/: it holds standards only (kind: standard)"
-      elif [[ -n "${D_ATTKIND[$p]}" && -n "$place" && "$place" != "$t" ]]; then
+      if [[ -n "${D_ATTKIND[$p]}" && -n "$place" && "$place" != "$t" ]]; then
         _lint "$p" 1 doc-type warning "kind: $t, and its part name says $place"
       fi
-      [[ "$t" != adr || "$place" == adr ]] || _lint "$p" 1 doc-type error "kind: adr outside $DOC_ADR_DIR/: an ADR lives there"
-      [[ "$t" != standard || "$place" == standard ]] || _lint "$p" 1 doc-type error "kind: standard outside $DOC_STD_DIR/: a standard lives there"
+      # every record, item or document, is in records/ (FORMAT.md 1; spigot): a document of Quire's
+      # elsewhere fails, but the store's glossary (GLOSSARY.md), its roadmaps and deliverable
+      if [[ "$p" != "$DSM_RECORDS_DIR"/* && -z "${D_OLD[$p]}" ]] && ! _rec_old_layout; then
+        case "$t" in
+          glossary|roadmap|deliverable) [[ "$p" != */* ]] || _lint "$p" 1 doc-type error "kind: $t: it is at the store's root" ;;
+          *) _lint "$p" 1 doc-type error "type: document outside $DSM_RECORDS_DIR/: every record, item or document, is $DSM_RECORDS_DIR/<id>-<slug>.md (dsm migrate --to 4 moves a store's)" ;;
+        esac
+      fi
       # a store's glossary is one, its builders': GLOSSARY.md at its root (FORMAT.md 2.13)
       [[ "$t" != glossary || "$p" == GLOSSARY.md ]] || _lint "$p" 1 doc-type error "kind: glossary: a store's glossary is GLOSSARY.md at its root, one a store"
       [[ "$p" != GLOSSARY.md || "$t" == glossary ]] || _lint "$p" 1 doc-type error "kind: $t: GLOSSARY.md is the store's glossary (kind: glossary)"
     fi
     # [lint: untyped]
     if [[ -z "${D_FM[$p]}" && -z "${D_ATTKIND[$p]}" ]]; then
-      case "$place" in
-        note|adr|standard|guide|release|context)
+      case "$p" in
+        "$DSM_RECORDS_DIR"/*)
           _lint "$p" 1 untyped warning "no front matter: a document in ${p%/*}/ opens with type: document and its kind (FORMAT.md 2.9.2)" ;;
       esac
     fi
@@ -677,11 +641,16 @@ _doc_lint() {
       _lint "$p" 1 superseded warning "superseded by ${D_SUPBYD[$p]:-another}: a superseded standard is deprecated"
     fi
   done
+  # an item outside records/ (FORMAT.md 1)
+  _rec_old_layout && DOC_MISPLACED=()
+  for p in "${DOC_MISPLACED[@]}"; do
+    _lint "$p" 1 doc-type error "type: item outside $DSM_RECORDS_DIR/: every record, item or document, is $DSM_RECORDS_DIR/<id>-<slug>.md (dsm migrate --to 4 moves a store's)"
+  done
   # [lint: untyped], a file in a home with no type at all
   for p in "${DOC_UNTYPED[@]}"; do
     rel="${p%/*}"
     [[ "$p" == */* ]] || continue
-    case "$rel" in notes|guides|releases|context|"$DOC_ADR_DIR"|"$DOC_STD_DIR")
+    case "$rel" in "$DSM_RECORDS_DIR")
       case "${p##*/}" in README.md|readme.md|index.md) continue ;; esac
       _lint "$p" 1 untyped warning "no type: a document here opens with front matter, type: document and its kind" ;;
     esac
@@ -1017,14 +986,12 @@ declare -gA DOC_MEDIA=([png]=image/png [jpg]=image/jpeg [jpeg]=image/jpeg [gif]=
   [webp]=image/webp [svg]=image/svg+xml)
 
 # Whether <rel> (a path relative to the store, no .. or dot segment in it) is a file of a record's
-# or a document's (FORMAT.md 1, 2.9): in the items' or the units' directory (as declared), named
-# for its record (an item's <id>-..., a unit's <unit>....); elsewhere in the directory beside a
+# or a document's (FORMAT.md 1, 2.9): in records/, named for its record (<id>-<slug>.<part>, a
+# directory of one too); elsewhere in the directory beside a
 # document of the same name, at any depth (notes/x/a.png beside notes/x.md)
 _doc_attachment_place() {
   local rel="$1" d
-  _doc_record_dirs
-  if [[ -n "$DOC_IDIR" && "$rel" == "$DOC_IDIR"/* ]]; then [[ "${rel#"$DOC_IDIR"/}" =~ ^($FMT_ID_PAT)[-.] ]]; return; fi
-  if [[ -n "$DOC_UDIR" && "$rel" == "$DOC_UDIR"/* ]]; then [[ "${rel#"$DOC_UDIR"/}" == [!.]*.* ]]; return; fi
+  if [[ "$rel" == "$DSM_RECORDS_DIR"/* ]]; then [[ "${rel#"$DSM_RECORDS_DIR"/}" == [!.]*.* ]]; return; fi
   d="${rel%/*}"
   [[ "$d" != "$rel" ]] || return 1
   while :; do
@@ -1103,6 +1070,8 @@ _doc_adr_name() {
   shopt -s nullglob
   for f in "$FMT_SRC/$dir"/*.md; do
     base="${f##*/}"
+    # in records/, after the record's id (<id>-<number>-<slug>.md)
+    [[ ! "$base" =~ ^[0-9a-z]{$DSM_ID_LEN}-(.+)$ ]] || base="${BASH_REMATCH[1]}"
     if [[ -n "$pre" ]]; then [[ "$base" =~ ^$pre([0-9]+)- ]] || continue
     else [[ "$base" =~ ^([0-9]+)[-_] ]] || continue
     fi
@@ -1141,7 +1110,6 @@ _fmt_cmd_new_doc() {
   _fmt_require_v2
   _fmt_load
   _fmt_config
-  _doc_homes
   _doc_quire
   if [[ -n "$from" ]] || $dry; then
     _fmt_in "$type" "$FMT_DOC_NEW $FMT_DOC_TOOLS ${_CFG_TYPES:-}" || cli_usage_err "--kind: one of $FMT_DOC_NEW $FMT_DOC_TOOLS${_CFG_TYPES:+ (or of the project: $_CFG_TYPES)}"
@@ -1152,20 +1120,43 @@ _fmt_cmd_new_doc() {
   [[ -z "$unit" || -n "${U_FILE[$unit]:-}" ]] || anfs_fail_next 1 "wim list --kind unit" "$unit: no such unit"
   ids="${ids//,/ }"
   for a in $ids; do [[ -n "${I_FILE[$a]:-}" || -n "${ALIAS[$a]:-}" ]] || anfs_fail_next 1 "dsm list" "--items $a: no such item"; done
-  _doc_home "$type" || REPLY=notes
+  _doc_home "$type" || REPLY="$DSM_RECORDS_DIR"
   dir="$REPLY"
   _now; printf -v today '%(%Y-%m-%d)T' "$REPLY"
   if [[ -n "$from" ]]; then
     _doc_from "$text" "$type" "$title"; body="$REPLY"
     [[ -n "$title" ]] || title="$DOC_FROM_TITLE"
   fi
-  # a standalone document's id (the store engine's) and its name (its title's words, unique in the
-  # store across types: thistle, anfs-mdzl4); a --from text's own id kept
-  local did="" dname=""
-  if _fmt_in "$type" "$DOC_ID_KINDS"; then
+  # a standalone document's id (the store engine's: every one in records/ has one, FORMAT.md 1) and
+  # its name (its title's words, unique in the store across types: thistle, anfs-mdzl4); a --from
+  # text's own id kept
+  local did="" dname="" prev=""
+  if [[ "$dir" == "$DSM_RECORDS_DIR" ]] || _fmt_in "$type" "$DOC_ID_KINDS"; then
     [[ -z "$from" ]] || { _doc_fm_key id "$body"; did="$REPLY"; _doc_fm_key name "$body"; dname="$REPLY"; }
     _index_lib
     _idx_ready
+    # --name in records/: the document's name (its file <id>-<name>.md); with --replace, the
+    # document of that name written again (its id and file kept)
+    if [[ "$dir" == "$DSM_RECORDS_DIR" && -n "${CLI_OPT[name]:-}" ]]; then
+      [[ "${CLI_OPT[name]}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.md$ ]] || cli_usage_err "--name ${CLI_OPT[name]}: a file name, <name>.md (letters, digits, . _ -)"
+      _fmt_slug "${CLI_OPT[name]%.md}"; dname="$REPLY"
+      # a record's own file name given (<id>-<name>.md: a tool writing it again)
+      if [[ "${CLI_OPT[name]}" =~ ^([0-9a-z]{10})-(.+)\.md$ && -f "$FMT_SRC/$DSM_RECORDS_DIR/${CLI_OPT[name]}" ]]; then
+        prev="$DSM_RECORDS_DIR/${CLI_OPT[name]}" dname="${BASH_REMATCH[2]}"
+        [[ -n "$did" ]] || did="${BASH_REMATCH[1]}"
+      fi
+      # the file of that name there: records/<id>-<name>.md (its id the engine's)
+      local pf
+      [[ -z "$prev" ]] || pf=""
+      [[ -n "$prev" ]] || for pf in "$FMT_SRC/$DSM_RECORDS_DIR"/*-"$dname".md; do
+        [[ -f "$pf" ]] || continue
+        pf="${pf##*/}"
+        [[ "${pf%%-*}" =~ ^[0-9a-z]{10}$ && "${pf#*-}" == "$dname.md" ]] || continue
+        prev="$DSM_RECORDS_DIR/$pf"
+        [[ -n "$did" ]] || did="${pf%%-*}"
+        break
+      done
+    fi
     [[ -n "$did" ]] || { _rec_new_id; did="$REPLY"; }
     if [[ -z "$dname" ]]; then
       if [[ "$type" == glossary ]]; then dname=glossary; else _fmt_slug "$title"; dname="$REPLY"; fi
@@ -1173,21 +1164,29 @@ _fmt_cmd_new_doc() {
       while _rec_alias_taken "$dname" "" "$did"; do dname="$base-$k" k=$(( k + 1 )); done
     fi
   fi
-  if [[ -n "${CLI_OPT[name]:-}" ]]; then
+  if [[ -n "$prev" ]]; then
+    name="${prev##*/}"
+  elif [[ "$dir" == "$DSM_RECORDS_DIR" && -n "${CLI_OPT[name]:-}" ]]; then
+    name="$did-$dname.md"
+  elif [[ -n "${CLI_OPT[name]:-}" ]]; then
     name="${CLI_OPT[name]}"
     [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*\.md$ ]] || cli_usage_err "--name $name: a file name, <name>.md (letters, digits, . _ -)"
     [[ "$type" != glossary || "$name" == GLOSSARY.md ]] || cli_usage_err "--name: the glossary is GLOSSARY.md"
   else
     _fmt_slug "$title"
-    if [[ "$type" == adr ]]; then _doc_adr_name "$REPLY" "$dir"; name="$REPLY"
+    # records/<id>-<slug>.md; an ADR's number in its slug (<id>-0009-<slug>.md: cited "ADR 0009")
+    if [[ "$type" == adr ]]; then _doc_adr_name "$REPLY" "$dir"; name="${did:+$did-}$REPLY"
     elif [[ "$type" == glossary ]]; then name=GLOSSARY.md
-    elif [[ -n "$did" ]] && _fmt_in "$type" "$DOC_ID_RENAMED"; then name="$did-$REPLY.md"
+    elif [[ -n "$did" ]]; then name="$did-$REPLY.md"
     else name="$REPLY.md"; fi
   fi
   # its id and name in its front matter, after its kind (a --from text with none)
   if [[ -n "$did" && -n "$from" ]]; then
     if ! grep -q '^id:' <<< "$(awk 'NR > 1 && /^(---|\.\.\.)/ { exit } NR > 1' <<< "$body")"; then
-      body=$(awk -v ID="$did" -v NAME="$dname" '{ print } NR > 1 && !put && /^kind[ \t]*:/ { print "id: " ID; print "name: " NAME; put = 1 }' <<< "$body")
+      # its name where its kind has one (Quire's: a tool's kind, a release, a context, has none)
+      local nm="$dname"
+      _fmt_in "$type" "$DOC_ID_KINDS" || nm=""
+      body=$(awk -v ID="$did" -v NAME="$nm" '{ print } NR > 1 && !put && /^kind[ \t]*:/ { print "id: " ID; if (NAME != "") print "name: " NAME; put = 1 }' <<< "$body")
     fi
   fi
   file="$FMT_SRC/$dir/$name"

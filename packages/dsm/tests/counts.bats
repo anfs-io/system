@@ -20,7 +20,7 @@ store() {
   repo "$d"
   file "$d/store.yml" "id: $id\nprefix: $p\nformat: \"3.1\"\n"
   file "$d/README.md" "# $s\n"
-  mkdir -p "$HOME/$d/items"
+  mkdir -p "$HOME/$d/records"
   while [[ $# -ge 2 ]]; do file "$d/$1" "$2"; shift 2; done
   git -C "$HOME/$d" add -A && git -C "$HOME/$d" commit -q -m docs
   wsm_repo "$s/docs" "$d" "$s"
@@ -35,12 +35,12 @@ qa() { printf 'type: qa\nitem: %s\nrounds:\n  - round: 1\n    asked_by: {harness
 tree() {
   store org org a1b2c3d4e5
   store org/marketing mkt m1m2m3m4m5 \
-    items/mkt-aaaa-one.md "$(item mkt-aaaa One ready 'needs: person\npriority: 2\n' 2026-12-03)" \
-    items/mkt-bbbb-two.md "$(item mkt-bbbb Two ready 'needs: person\n' 2026-12-02)" \
-    items/mkt-cccc-three.md "$(item mkt-cccc Three done 'needs: person\n' 2026-12-01)" \
-    items/mkt-dddd-four.md "$(item mkt-dddd Four draft '' 2026-12-01)" \
-    items/mkt-aaaa.qa.yml "$(qa mkt-aaaa 2026-12-04T10:00:00+08:00)"
-  store org/tech tech f6g7h8i9j0 items/tech-eeee-five.md "$(item tech-eeee Five ready 'needs: person\npriority: 1\n' 2026-12-02)"
+    records/mkt-aaaa-one.md "$(item mkt-aaaa One ready 'needs: person\npriority: 2\n' 2026-12-03)" \
+    records/mkt-bbbb-two.md "$(item mkt-bbbb Two ready 'needs: person\n' 2026-12-02)" \
+    records/mkt-cccc-three.md "$(item mkt-cccc Three done 'needs: person\n' 2026-12-01)" \
+    records/mkt-dddd-four.md "$(item mkt-dddd Four draft '' 2026-12-01)" \
+    records/mkt-aaaa.qa.yml "$(qa mkt-aaaa 2026-12-04T10:00:00+08:00)"
+  store org/tech tech f6g7h8i9j0 records/tech-eeee-five.md "$(item tech-eeee Five ready 'needs: person\npriority: 1\n' 2026-12-02)"
   local s
   for s in org org/marketing org/tech org/product; do wsm_space "$s" "spaces/$s"; done
   # org/product names no docs: it reads its parent's
@@ -95,7 +95,7 @@ tree() {
   [[ "$(dsm count --store org/tech/docs --json | jq -r '.[0].indexed_at')" =~ ^20[0-9]{2}-[0-9]{2}-[0-9]{2}T ]]
   [ "$(sqlite3 "$HOME/.cache/anfs/tools/dsm/f6g7h8i9j0.sqlite3" "SELECT count(*) FROM internal_metadata WHERE key = 'built_at'")" = 1 ]
   # a file not yet committed: another version, and it is counted
-  file spaces/org/tech/docs/items/tech-ffff-six.md "$(item tech-ffff Six ready 'needs: person\n')"
+  file spaces/org/tech/docs/records/tech-ffff-six.md "$(item tech-ffff Six ready 'needs: person\n')"
   run dsm count --store org/tech/docs --json
   v2=$(jf "$output" '.[0].version')
   [ "$v2" != "$v1" ]

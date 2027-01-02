@@ -8,13 +8,13 @@
 
 load helper
 
-item() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
+item() { file "docs/records/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 
 setup() {
   dsm_setup
   unset _DSM_ITEM_TYPE
   git init -q -b main "$HOME/docs"
-  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  file docs/records/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   item acme-k3q7-one "id: acme-k3q7\ntitle: One\nkind: plan\nstate: triage\nunit_id: alpha\n" "# One\n"
   item acme-x9z2-two "id: acme-x9z2\ntitle: Two\nkind: plan\nstate: shipped\nunit_id: alpha\n" "# Two\n"
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
@@ -34,14 +34,14 @@ SH
   [ "$(command -v wim)" = "$BATS_TEST_TMPDIR/bin/wim" ]
   run dsm validate
   # triage is open: an active item with no name is warned of; shipped is done: not
-  [[ "$output" == *$'items/acme-k3q7-one.md\tname\twarn\tno name: an active item'* ]]
+  [[ "$output" == *$'records/acme-k3q7-one.md\tname\twarn\tno name: an active item'* ]]
   [[ "$output" != *"acme-x9z2-two.md"*"no name"* ]]
   [ "$(cat "$HOME/wim.calls")" = "type show --json" ]
   # the same version: the cache's answer, no call
   run dsm validate
   [ "$(wc -l < "$HOME/wim.calls" | tr -d ' ')" -eq 1 ]
   # the store changed: asked again
-  printf '\nMore.\n' >> items/acme-k3q7-one.md && git commit -qam more
+  printf '\nMore.\n' >> records/acme-k3q7-one.md && git commit -qam more
   run dsm validate
   [ "$(wc -l < "$HOME/wim.calls" | tr -d ' ')" -eq 2 ]
 }
@@ -78,18 +78,17 @@ SH
   [[ "$(jq -r '.version' <<< "$r")" =~ ^[0-9a-f]{12}$ ]]
   # the items' kind: its place as declared (wim's package.yml), its match the place's, the id group 1
   [ "$(jq -r '.kinds[] | select(.kind == "items") | [.noun, .dir, .place, .id, (.names | join(" ")), .roles.state, .roles.unit] | join(" ")' <<< "$r")" = \
-    "item items items/{id}-{slug}.md engine name state unit_id" ]
+    "item records records/{id}-{slug}.md engine name state unit_id" ]
   m=$(jq -r '.kinds[] | select(.kind == "items") | .match' <<< "$r")
-  [[ items/acme-k3q7-one.md =~ $m ]] && [ "${BASH_REMATCH[1]}" = acme-k3q7 ]
-  [[ items/acme-k3q7.md =~ $m ]]
-  [[ ! items/acme-k3q7-one.research.md =~ $m ]]
-  [[ ! units/acme-k3q7-one.md =~ $m ]]
+  [[ records/acme-k3q7-one.md =~ $m ]] && [ "${BASH_REMATCH[1]}" = acme-k3q7 ]
+  [[ records/acme-k3q7.md =~ $m ]]
+  [[ ! records/acme-k3q7-one.research.md =~ $m ]]
   [[ ! x/items/acme-k3q7-one.md =~ $m ]]
   u=$(jq -r '.kinds[] | select(.kind == "units") | [.place, .id, .match] | join(" ")' <<< "$r")
   # a unit's id is the engine's too; its name its name: (thistle, anfs-mdzl4)
-  [ "${u% *}" = "units/{id}-{slug}.md engine" ]
-  [[ units/k3j5x9q2ab-alpha.md =~ ${u##* } ]] && [ "${BASH_REMATCH[1]}" = k3j5x9q2ab ]
-  [[ ! units/alpha.md =~ ${u##* } ]]
+  [ "${u% *}" = "records/{id}-{slug}.md engine" ]
+  [[ records/k3j5x9q2ab-alpha.md =~ ${u##* } ]] && [ "${BASH_REMATCH[1]}" = k3j5x9q2ab ]
+  [[ ! records/alpha.md =~ ${u##* } ]]
   # the same rules in store list's row and beside the index's version
   run dsm store list --json
   [ "$(jq -c '.[0].rules' <<< "$output")" = "$r" ]
@@ -99,22 +98,20 @@ SH
   [ -n "$(jq -r '.result.version' <<< "$output")" ]
 }
 
-@test "the rules' version moves with a declaration; dsm reads the same place (a path's record)" {
+@test "the rules' version moves with a declaration; a record's kind is its front matter's (records/, FORMAT.md 1)" {
   run dsm store show --json
   v=$(jq -r '.rules.version' <<< "$output")
-  run dsm record resolve items/acme-k3q7-one.md units/alpha.md --json
+  run dsm record resolve records/acme-k3q7-one.md records/alpha.md --json
   [ "$(jq -r '[.[] | .type] | join(" ")' <<< "$output")" = "items units" ]
-  # wim's items placed in work/ (the register's cache, as a package's new declaration would make it)
+  # wim's items placed with another slug (the register's cache, as a package's new declaration would make it)
   cache="$XDG_STATE_HOME/anfs/kinds/declared"
-  grep -q 'items/{id}-{slug}.md' "$cache"
-  sed -i.bak 's|items/{id}-{slug}\.md|work/{id}-{slug}.md|; s|items/\*\.md|work/*.md|' "$cache"
-  mkdir -p work && git mv items/acme-k3q7-one.md work/ && git commit -qm moved
+  grep -q 'records/{id}-{slug}.md' "$cache"
+  sed -i.bak 's|place=records/{id}-{slug}\.md|place=records/{id}.md|' "$cache"
   run dsm store show --json
   [ "$(jq -r '.rules.version' <<< "$output")" != "$v" ]
-  [ "$(jq -r '.rules.kinds[] | select(.kind == "items") | .place' <<< "$output")" = "work/{id}-{slug}.md" ]
-  m=$(jq -r '.rules.kinds[] | select(.kind == "items") | .match' <<< "$output")
-  [[ work/acme-k3q7-one.md =~ $m && ! items/acme-k3q7-one.md =~ $m ]]
-  run dsm record resolve work/acme-k3q7-one.md --json
+  [ "$(jq -r '.rules.kinds[] | select(.kind == "items") | .place' <<< "$output")" = "records/{id}.md" ]
+  # the same file, the same kind: its front matter says it
+  run dsm record resolve records/acme-k3q7-one.md --json
   [ "$(jq -r '.[0].type' <<< "$output")" = items ]
 }
 

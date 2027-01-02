@@ -442,9 +442,13 @@ _mg33_cmd() {
   _idx_ready
   _dsm_tmpdir dsm-mg33; tmp="$REPLY"
   : > "$tmp/map"
-  # the units: an id each, its name its old id; its file and attachments renamed
+  # the units: an id each, its name its old id; its file and attachments renamed (where the unit's
+  # file is: a store before format 4 is read where its files are)
+  local ud
+  local -A udirs=()
+  for u in "${UNITS[@]}"; do udirs[${U_FILE[$u]%/*}]=1; done
   for u in "${UNITS[@]}"; do
-    stem="${U_FILE[$u]##*/}" stem="${stem%.md}"
+    stem="${U_FILE[$u]##*/}" stem="${stem%.md}" ud="${U_FILE[$u]%/*}"
     # one named before units had ids: its file units/<its id>.md (a unit given one is
     # units/<id>-<slug>.md), whatever its name looks like (foundation: ten letters)
     [[ "$u" == "$stem" ]] || continue
@@ -454,10 +458,10 @@ _mg33_cmd() {
     fmid[${U_FILE[$u]}]="$id" fmname[${U_FILE[$u]}]="$stem"
     printf 'unit\t%s\t%s\n' "$stem" "$id" >> "$tmp/map"
     shopt -s nullglob
-    for f in "$FMT_SRC/$REC_UDIR/$stem.md" "$FMT_SRC/$REC_UDIR/$stem".*.md "$FMT_SRC/$REC_UDIR/$stem"; do
+    for f in "$FMT_SRC/$ud/$stem.md" "$FMT_SRC/$ud/$stem".*.md "$FMT_SRC/$ud/$stem"; do
       [[ -e "$f" ]] || continue
       p="${f#"$FMT_SRC"/}" b="${f##*/}"
-      mv[$p]="$REC_UDIR/$id-$stem${b#"$stem"}"
+      mv[$p]="$ud/$id-$stem${b#"$stem"}"
       printf 'path\t%s\t%s\n' "$p" "${mv[$p]}" >> "$tmp/map"
     done
     shopt -u nullglob
@@ -493,7 +497,7 @@ _mg33_cmd() {
     kind="${D_TYPE[$p]}"
     _fmt_in "$kind" "$DOC_ID_KINDS" || continue
     [[ -z "${D_ATT[$p]:-}" ]] || continue
-    [[ -z "$REC_UDIR" || "$p" != "$REC_UDIR"/* ]] || continue
+    [[ -z "${udirs[${p%/*}]:-}" && -z "${udirs[${p%/*/*}]:-}" ]] || continue
     grep -q '^id:' <(awk 'NR == 1 && !/^---/ { exit } NR > 1 && /^(---|\.\.\.)/ { exit } NR > 1' "$FMT_SRC/$p") && continue
     stem="${p##*/}" stem="${stem%.md}"
     _fmt_slug "$stem"; nm="$REPLY"

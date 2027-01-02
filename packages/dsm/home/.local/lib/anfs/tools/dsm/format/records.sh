@@ -11,18 +11,16 @@
 #                           are), REC_GLOB[t] (their file names), REC_PLACE[t], REC_IDRULE[t],
 #                           REC_AFIELDS[t] (the field holding its name: the first of the rule's;
 #                           a name is its record's for ever, never released: anfs-wzp7s), REC_LINKS[t]
-#   _rec_type_of <path>     the type a path of the store is a record of, into REPLY; 1 none
+#   _rec_type_of <path>     the type a path of the store is a record of (its place, records/, and
+#                           its front matter's type: and kind:), into REPLY; 1 none
+#   _rec_classify <path>... their front matter's type and kind read, at once (_REC_TK)
 #   _rec_find <ref> [type]  a record by id, name or path, from the index: RF_TYPE RF_ID RF_PATH
 #                           (relative) RF_TITLE RF_BLOB; 1 none
 #   _rec_cmd_list, _rec_cmd_create, _rec_cmd_update, _rec_cmd_commit, _rec_cmd_branches
 
-# 0 when <dir> holds records of a type dsm keeps (a directory of one): a store of its own, not only
-# a register
+# 0 when <dir> holds records (records/): a store of its own, not only a register
 _rec_in_store() {
-  local t
-  _rec_types
-  for t in "${REC_TYPES[@]}"; do [[ ! -d "$1/${REC_DIR[$t]}" ]] || return 0; done
-  return 1
+  [[ -d "$1/$DSM_RECORDS_DIR" ]]
 }
 
 # A record's type as its noun in SQL (CASE <col> WHEN <kind> THEN <noun> ... END), into REPLY: a
@@ -44,7 +42,7 @@ _rec_types() {
   # the register in this shell (the list below is read in a subshell)
   anfs_kinds_load
   declare -gA REC_NOUN=() REC_DIR=() REC_GLOB=() REC_PLACE=() REC_IDRULE=() REC_AFIELDS=()
-  declare -gA REC_LINKS=() REC_OF_NOUN=() REC_ROLE=()
+  declare -gA REC_LINKS=() REC_OF_NOUN=() REC_ROLE=() REC_QUIRE=() REC_BYQ=()
   # the items' directory, as declared: the type of id: engine whose kind gives a type of it (type:,
   # its meaning: wim's items; a report's ids are the store's too), else the first of id: engine
   # (REC_ITYPE the type); the units': the type whose kind has parts (decisions: or rows:, the
@@ -62,6 +60,9 @@ _rec_types() {
     REC_DIR[$t]="${g%/*}" REC_GLOB[$t]="${g##*/}"
     REC_PLACE[$t]="${ANFS_KIND_PLACE[$t]}" REC_IDRULE[$t]="${ANFS_KIND_ID[$t]:-name}"
     REC_LINKS[$t]="${ANFS_KIND_LINKS[$t]:-}"
+    # its Quire type and kind (quire:): what a record's front matter says it is
+    REC_QUIRE[$t]="${ANFS_KIND_QUIRE[$t]:-}"
+    [[ -z "${REC_QUIRE[$t]}" || -n "${REC_BYQ[${REC_QUIRE[$t]}]:-}" ]] || REC_BYQ[${REC_QUIRE[$t]}]="$t"
     parts="${ANFS_KIND_DECISIONS[$t]:-}${ANFS_KIND_ROWS[$t]:-}"
     if [[ -n "$parts" ]]; then
       [[ -n "$REC_UDIR" && -n "${_REC_UPARTS:-}" ]] || REC_UDIR="${REC_DIR[$t]}" REC_UTYPE="$t" _REC_UPARTS=1
@@ -159,12 +160,13 @@ _rec_place_re() {
 }
 
 # The store's rules as JSON (compact), into REPLY, once a run: {version, id_pattern, name_pattern,
-# id_kind, kinds: [{kind, noun, dir, files, place, match, id, names, roles, links}]}: id_pattern the
+# id_kind, kinds: [{kind, noun, dir, files, place, match, id, names, roles, links, quire}]}: id_pattern the
 # store's ids (FORMAT.md 2.4), name_pattern an item's name, the word alias: gives it (2.4), id_kind
 # the kind a bare id names (the items': REC_ITYPE, the kind of id: prefix with a meaning); each record kind
 # dsm keeps, its directory and its files' glob, its place and the ERE of its paths (_rec_place_re:
 # the id its group 1), its id rule (prefix or name), the fields its names are in, its roles (the
-# fields read for what they are) and its links. version: a digest of the rest, what a client keeps
+# fields read for what they are), its links and its Quire type and kind ({type, kind}: what a
+# record's front matter says it is, its file in records/ with every other kind's). version: a digest of the rest, what a client keeps
 # them by. Kept in $ANFS_DSM_CACHE_HOME/rules.json beside what it was made from (its first line),
 # made again when that differs
 _rec_rules() {
@@ -173,7 +175,7 @@ _rec_rules() {
   _rec_types
   for t in "${REC_TYPES[@]}"; do
     _rec_place_re "$t"
-    rows+="$t$US${REC_NOUN[$t]}$US${REC_DIR[$t]}$US${REC_GLOB[$t]}$US${REC_PLACE[$t]}$US$REPLY$US${REC_IDRULE[$t]}$US${REC_AFIELDS[$t]}$US${ANFS_KIND_ROLES[$t]:-}$US${REC_LINKS[$t]}"$'\n'
+    rows+="$t$US${REC_NOUN[$t]}$US${REC_DIR[$t]}$US${REC_GLOB[$t]}$US${REC_PLACE[$t]}$US$REPLY$US${REC_IDRULE[$t]}$US${REC_AFIELDS[$t]}$US${ANFS_KIND_ROLES[$t]:-}$US${REC_LINKS[$t]}$US${REC_QUIRE[$t]}"$'\n'
   done
   key="${rows//$'\n'/$RS}$GS$DSM_ID_PAT$GS$DSM_NAME_PAT$GS$REC_ITYPE"
   if [[ -f "$cache" ]]; then { IFS= read -r ck; IFS= read -r cj; } < "$cache" || true; fi
@@ -185,31 +187,166 @@ _rec_rules() {
        {kind: .[0], noun: .[1], dir: .[2], files: .[3], place: .[4], match: .[5], id: .[6],
         names: (.[7] | words),
         roles: (.[8] | words | map(select(contains(":")) | {key: (split(":")[0]), value: (split(":")[1:] | join(":"))}) | from_entries),
-        links: (.[9] | words)}]}') || return 1
+        links: (.[9] | words),
+        quire: (.[10] // "" | if . == "" then null else (split("/") | {type: .[0], kind: (.[1] // null)}) end)}]}') || return 1
   v=$(printf '%s' "$body" | git hash-object --stdin) || return 1
   _REC_RULES=$(jq -c --arg v "${v:0:12}" '{version: $v} + .' <<< "$body") || return 1
   mkdir -p -- "${cache%/*}" 2>/dev/null && anfs_write_atomic "$cache" "$key"$'\n'"$_REC_RULES"$'\n' 2>/dev/null || true
   REPLY="$_REC_RULES"
 }
 
-# The type <path> (relative to the store) is a record of, into REPLY: a file of one of its
-# directory whose name matches its glob and has no dot in its stem (one with a dot is an
-# attachment of a record: <id>-<slug>.research.md, a document); 1 when none
-_rec_type_of() {
-  local p="$1" t base="${1##*/}"
-  REPLY=""
-  [[ "$p" == */* ]] || return 1
-  _rec_types
-  for t in "${REC_TYPES[@]}"; do
-    [[ "${p%/*}" == "${REC_DIR[$t]}" ]] || continue
-    # shellcheck disable=SC2053 # the glob is the declaration's
-    [[ "$base" == ${REC_GLOB[$t]} ]] || continue
-    base="${base%.*}"
-    [[ "$base" != *.* ]] || return 1
-    REPLY="$t"
-    return 0
+# Where every record is (FORMAT.md 1; spigot, 43zj1tmiuo): records/ at the store's root, each
+# record <id>-<slug>.md, its attachments beside it. What kind of record a file is comes from its
+# front matter (type:, kind: Quire's), never its directory: REC_BYQ[<type>/<kind>] and
+# REC_BYQ[<type>] the kind dsm keeps it as (its declaration's quire:, kinds.sh's ANFS_KIND_QUIRE)
+DSM_RECORDS_DIR=records
+
+# 0 when <rel> (relative to the store) is where a record may be: records/<stem>.md, no dot in its
+# stem (one with a dot is an attachment: <id>-<slug>.research.md) and no directory below
+_rec_path() {
+  local p="$1" base="${1##*/}"
+  if _rec_old_layout; then
+    # a store before format 4 (dsm migrate's): a .md in a directory of the root, its kind its front matter's
+    [[ "$p" == */* && "${p#*/}" != */* && "$p" != .* && "$base" == *.md ]] || return 1
+  else
+    [[ "$p" == "$DSM_RECORDS_DIR/"* && "${p#"$DSM_RECORDS_DIR"/}" != */* && "$base" == *.md ]] || return 1
+  fi
+  base="${base%.md}"
+  [[ -n "$base" && "$base" != *.* ]]
+}
+
+# The front matter's type: and kind: of each file <rel>... (relative to the store; a record's
+# place, _rec_path), into _REC_TK[<FMT_SRC>/<rel>]="<type>/<kind>" ("/" none): one awk over them all, the
+# front matter alone (it stops at its end). A file read before is not read again (_rec_forget
+# drops one the caller wrote)
+declare -gA _REC_TK=()
+_REC_TK_AWK='
+function val(v) { sub(/^[^:]*:[ \t]*/, "", v); sub(/[ \t]+#.*$/, "", v); sub(/[ \t]+$/, "", v)
+  if (v ~ /^".*"$/ || v ~ /^\047.*\047$/) v = substr(v, 2, length(v) - 2); return v }
+function out() { if (f != "") print f "\t" t "/" k; f = "" }
+FNR == 1 { out(); f = FILENAME; t = k = ""; fm = ($0 == "---"); if (!fm) { out(); nextfile } ; next }
+fm && /^(---|\.\.\.)[ \t]*$/ { out(); nextfile }
+fm && /^type:/ { t = val($0); next }
+fm && /^kind:/ { k = val($0); next }
+END { out() }'
+_rec_classify() {
+  local rel tk
+  local -a todo=()
+  for rel in "$@"; do
+    [[ -z "${_REC_TK[$FMT_SRC/$rel]+x}" ]] || continue
+    if [[ -f "$FMT_SRC/$rel" ]]; then todo+=("$rel"); else _REC_TK[$FMT_SRC/$rel]="/"; fi
   done
-  return 1
+  [[ ${#todo[@]} -gt 0 ]] || return 0
+  for rel in "${todo[@]}"; do _REC_TK[$FMT_SRC/$rel]="/"; done
+  while IFS=$'\t' read -r rel tk; do
+    [[ -n "$rel" ]] && _REC_TK[$FMT_SRC/$rel]="$tk"
+  done < <(cd "$FMT_SRC" && printf '%s\0' "${todo[@]}" | LC_ALL=C xargs -0 awk "$_REC_TK_AWK" 2>/dev/null)
+  return 0
+}
+_rec_forget() { local rel; for rel in "$@"; do unset '_REC_TK[$FMT_SRC/$rel]'; done; }
+
+# The kind dsm keeps a record of Quire's <type>/<kind> as (REC_BYQ: the document kind's own, else
+# the type's), into REPLY; 1 when none (a document of a kind no tool keeps: dsm's docs)
+_rec_kind_by_tk() {
+  local tk="$1"
+  _rec_types
+  REPLY="${REC_BYQ[$tk]:-}"
+  [[ -n "$REPLY" || "${tk%%/*}" == "" ]] || REPLY="${REC_BYQ[${tk%%/*}]:-}"
+  # a type that is a document's kind (Quire 2's type: unit, before Quire 3): that kind's
+  [[ -n "$REPLY" || "${tk%%/*}" == "" ]] || REPLY="${REC_BYQ[document/${tk%%/*}]:-}"
+  [[ -n "$REPLY" ]]
+}
+
+# The type <path> (relative to the store) is a record of, into REPLY: a record's place (_rec_path)
+# whose front matter is of a kind dsm keeps (_rec_kind_by_tk); 1 when none (an attachment, a
+# document of dsm's, no file)
+_rec_type_of() {
+  local p="$1"
+  REPLY=""
+  _rec_path "$p" || return 1
+  _rec_classify "$p"
+  _rec_kind_by_tk "${_REC_TK[$FMT_SRC/$p]:-/}"
+}
+
+# Every record file of the store (records/<stem>.md: _rec_path) classified, once a source:
+# _REC_ALL (relative, sorted), _REC_KIND[<rel>] the kind dsm keeps it as ("" none: a document of
+# dsm's), _REC_BYID[<id>] its file (the id its name starts with, else its stem). _rec_files
+# <type> lists one kind's into REC_LIST (relative); _rec_docs_of_records the
+# others (documents dsm keeps as docs) into REC_LIST
+_rec_scan() {
+  [[ "${_REC_SCANNED:-}" != "$FMT_SRC" ]] || return 0
+  local f rel st
+  _REC_ALL=()
+  declare -gA _REC_KIND=() _REC_BYID=()
+  _rec_types
+  if _rec_old_layout; then
+    # a store before format 4 (dsm migrate's to move): its records wherever they are, each .md
+    # with no dot in its stem in no hidden directory nor child store, by its front matter
+    _fmt_prune_args
+    while IFS= read -r -d '' f; do
+      rel="${f#"$FMT_SRC"/}" st="${rel##*/}"
+      [[ "${st%.md}" != *.* ]] && _rec_path "$rel" && _REC_ALL+=("$rel")
+    done < <(find "$FMT_SRC" -mindepth 2 -maxdepth 2 \( -name '.*' -o -name node_modules "${FMT_PRUNE[@]}" \) -prune -o \
+               -type f -name '*.md' -print0 2>/dev/null | LC_ALL=C sort -z)
+  elif [[ -d "$FMT_SRC/$DSM_RECORDS_DIR" ]]; then
+    shopt -s nullglob
+    for f in "$FMT_SRC/$DSM_RECORDS_DIR"/*.md; do
+      rel="${f#"$FMT_SRC"/}"
+      _rec_path "$rel" && [[ -f "$f" ]] && _REC_ALL+=("$rel")
+    done
+    shopt -u nullglob
+  fi
+  [[ ${#_REC_ALL[@]} -eq 0 ]] || _rec_classify "${_REC_ALL[@]}"
+  for rel in "${_REC_ALL[@]}"; do
+    if _rec_kind_by_tk "${_REC_TK[$FMT_SRC/$rel]:-/}"; then _REC_KIND[$rel]="$REPLY"; else _REC_KIND[$rel]=""; fi
+    st="${rel##*/}" st="${st%.md}"
+    if [[ "$st" =~ ^($FMT_ID_PAT)(-|$) ]]; then st="${BASH_REMATCH[1]}"; fi
+    [[ -n "${_REC_BYID[$st]:-}" ]] || _REC_BYID[$st]="$rel"
+  done
+  _REC_SCANNED="$FMT_SRC"
+}
+_rec_files() {
+  local rel
+  REC_LIST=()
+  [[ -n "${1:-}" ]] || return 0
+  _rec_scan
+  for rel in "${_REC_ALL[@]}"; do [[ "${_REC_KIND[$rel]}" != "$1" ]] || REC_LIST+=("$rel"); done
+}
+_rec_docs_of_records() {
+  local rel
+  REC_LIST=()
+  _rec_scan
+  for rel in "${_REC_ALL[@]}"; do [[ -n "${_REC_KIND[$rel]}" ]] || REC_LIST+=("$rel"); done
+}
+# 0 when the source is a store before format 4 (its settings in .anfs/, no store.yml): read where its
+# files are, for dsm migrate (and validate's one error: not migrated)
+_rec_old_layout() {
+  [[ ! -f "$FMT_SRC/$DSM_STORE_FILE" && -f "$FMT_SRC/$DSM_OLD_FILE" ]]
+}
+
+# The scan forgotten (a writer made or moved a record file)
+_rec_rescan() { _REC_SCANNED=""; _rec_forget "$@"; }
+
+# Quire's type and kind of the record file <path> ("<type>/<kind>", "/" none), into REPLY
+_rec_tk() {
+  _rec_classify "$1"
+  REPLY="${_REC_TK[$FMT_SRC/$1]:-/}"
+}
+
+# What the file <rel> of store directory <src> is, as a reference names it, into REPLY: item (the
+# items' kind), unit, another kind's noun (a report), doc (any other record or file); 1 when it is
+# no record (no file, no record's place)
+_rec_noun_at() {
+  local FMT_SRC="$1" rel="$2"
+  REPLY=""
+  [[ -f "$FMT_SRC/$rel" ]] || return 1
+  if _rec_type_of "$rel"; then
+    if [[ "$REPLY" == "$REC_ITYPE" ]]; then REPLY=item
+    elif [[ "$REPLY" == "$REC_UTYPE" ]]; then REPLY=unit
+    else REPLY="${REC_NOUN[$REPLY]}"; fi
+  else
+    REPLY=doc
+  fi
 }
 
 # A record's id from its file's name, into REPLY: by its type's id: rule (engine: the leading id
@@ -688,6 +825,7 @@ _rec_cmd_create() {
   fi
   mkdir -p -- "${file%/*}"
   anfs_write_atomic "$file" "$(printf '%s\n' "${FL[@]}")"$'\n' || anfs_fail 1 "cannot write $(anfs_display "$file")"
+  _rec_rescan "$rel"
   local sha=""
   if $commit; then
     _rec_commit_paths "${CLI_OPT[message]:-$id: new ${REC_NOUN[$t]}}" "${CLI_OPT[items]:-$id}" "$rel"
@@ -716,7 +854,7 @@ _rec_new_id() {
     else _fmt_draw_id; id="$REPLY"
     fi
     if ! _idx_sql -noheader -list "SELECT 1 FROM records WHERE id = '$id' UNION ALL SELECT 1 FROM docs WHERE doc_id = '$id' LIMIT 1;" 2>/dev/null | grep -q 1 &&
-       ! compgen -G "$FMT_SRC/notices/$id.*" >/dev/null &&
+       ! compgen -G "$FMT_SRC/$DSM_RECORDS_DIR/$id.*" >/dev/null &&
        ! { [[ -f "$FMT_SRC/MIGRATION.md" ]] && grep -q -- "$id" "$FMT_SRC/MIGRATION.md"; }; then
       hit=false
       for t2 in "${REC_TYPES[@]}"; do compgen -G "$FMT_SRC/${REC_DIR[$t2]}/$id[-.]*" >/dev/null && hit=true; done
@@ -909,6 +1047,7 @@ _rec_write_text() {
   [[ -z "${REC_MOVED:-}" ]] || ! git -C "$FMT_SRC" ls-files --error-unmatch -- "$REC_MOVED" >/dev/null 2>&1 || moved=("$REC_MOVED")
   if [[ "$now" != "$before" || -n "${REC_MOVED:-}" ]]; then
     anfs_write_atomic "$file" "$now"$'\n' || anfs_fail 1 "cannot write $(anfs_display "$file")"
+    _rec_rescan "$rel" ${REC_MOVED:+"$REC_MOVED"}
     changed=true
   fi
   local sha=""

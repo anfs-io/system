@@ -31,7 +31,7 @@ widest() { local l w=0; while IFS= read -r l; do (( ${#l} <= w )) || w=${#l}; do
   (( $(widest) <= 80 ))
   run rsm help reports
   [[ "$output" == *"report-definitions/<name>/report.md"* ]]
-  [[ "$output" == *"reports/<id>-<slug>.md"* ]]
+  [[ "$output" == *"records/<id>-<slug>.md"* ]]
   (( $(widest) <= 80 ))
 }
 

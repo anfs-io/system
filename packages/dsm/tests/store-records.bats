@@ -6,15 +6,15 @@
 
 load helper
 
-rec() { file "docs/items/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
+rec() { file "docs/records/$1.md" "---\ntype: item\n$2---\n\n${3:-}"; }
 
 setup() {
   dsm_setup
   git init -q -b main "$HOME/docs"
-  file docs/units/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
+  file docs/records/alpha.md "---\ntype: unit\nid: alpha\nobjective: The first unit\nstate: active\n---\n\n# Alpha\n"
   rec acme-k3q7-build-the-one "id: acme-k3q7\ntitle: Build the one\nkind: plan\nstate: ready\nunit_id: alpha\nname: falcon\nblocked_by_ids: [acme-x9z2]\ncreated_at: 2026-12-01\n" "# One\n\n## Tasks\n\n- [x] a\n- [ ] b\n"
   rec acme-x9z2-two "id: acme-x9z2\ntitle: \"Two: quoted\"\nkind: bug\nstate: done\nclosed_at: 2026-12-02\nunit_id: alpha\nneeds: person\nname: heron\n" "**Needs the person:** a key\nand more.\n\n**Decided:** yes.\n"
-  file docs/items/acme-k3q7-build-the-one.research.md "---\ntype: document\nkind: research\n---\n\n# R\n"
+  file docs/records/acme-k3q7-build-the-one.research.md "---\ntype: document\nkind: research\n---\n\n# R\n"
   git -C "$HOME/docs" add -A && git -C "$HOME/docs" commit -qm init
   project acme "source: {type: docs, path: ~/docs}\nrepos: []\nprefix: acme\n"
   cd "$HOME/docs"
@@ -37,7 +37,7 @@ setup() {
   [ "$(jf "$output" '.[1].markers["Needs the person"] | "\(.line) \(.text)"')" = "13 **Needs the person:** a key and more." ]
   [ "$(jf "$output" '.[1] | has("body")')" = false ]
   run dsm record list --type items --keys text,files --json
-  [ "$(jf "$output" '.[0] | "\(.file) \(.text | split("\n")[2]) \(.files | map("\(.file):\(.part):\(.text | split("\n")[1])") | join(","))"')" = "items/acme-k3q7-build-the-one.md id: acme-k3q7 items/acme-k3q7-build-the-one.research.md:research:type: document" ]
+  [ "$(jf "$output" '.[0] | "\(.file) \(.text | split("\n")[2]) \(.files | map("\(.file):\(.part):\(.text | split("\n")[1])") | join(","))"')" = "records/acme-k3q7-build-the-one.md id: acme-k3q7 records/acme-k3q7-build-the-one.research.md:research:type: document" ]
   run dsm record list --type items --keys text
   [ "$status" -eq 64 ]
   run dsm record list --type items --keys state,body --json
@@ -62,10 +62,10 @@ setup() {
   [ "$output" = 2 ]
   run dsm record list --sql - <<< "SELECT count(*) FROM records WHERE type = 'items';"
   [ "$output" = 2 ]
-  sed -i.bak 's/^title: Build the one$/title: Built/' items/acme-k3q7-build-the-one.md && rm items/acme-k3q7-build-the-one.md.bak
+  sed -i.bak 's/^title: Build the one$/title: Built/' records/acme-k3q7-build-the-one.md && rm records/acme-k3q7-build-the-one.md.bak
   run dsm record list --sql - <<< "SELECT front_matter ->> '\$.title' FROM records WHERE id = 'acme-k3q7';"
   [ "$output" = Built ]
-  git checkout -q -- items/acme-k3q7-build-the-one.md
+  git checkout -q -- records/acme-k3q7-build-the-one.md
   run dsm record list --sql - <<< "SELECT front_matter ->> '\$.title' FROM records WHERE id = 'acme-k3q7';"
   [ "$output" = "Build the one" ]
   rec acme-p5w1-three "id: acme-p5w1\ntitle: Three\nkind: task\nstate: draft\n"
@@ -97,10 +97,10 @@ setup() {
   git -C "$HOME/docs" commit -q --allow-empty -m "work" -m "Dsm-Item: acme-k3q7"
   run dsm record list --at HEAD~1 --type items --json
   [ "$(jf "$output" 'map(.id) | join(" ")')" = "acme-k3q7 acme-x9z2" ]
-  rm items/acme-x9z2-two.md
+  rm records/acme-x9z2-two.md
   run dsm record list --at HEAD --type items --json
   [ "$(jf "$output" 'map(.id) | join(" ")')" = "acme-k3q7 acme-x9z2" ]
-  git -C "$HOME/docs" checkout -q -- items
+  git -C "$HOME/docs" checkout -q -- records
   # the commits of the store's repos (not its own) naming each, the branches naming it
   repo code
   git -C "$HOME/code" commit -q --allow-empty -m "work" -m "Dsm-Item: acme-k3q7"
@@ -158,7 +158,7 @@ setup() {
   run dsm count --store acme/docs --limit 0 --json
   [ "$(jf "$output" '.[0].version')" = "$v" ]
   # a change in the work tree moves it, and so does a repo's branch
-  printf 'more\n' >> items/acme-k3q7-build-the-one.md
+  printf 'more\n' >> records/acme-k3q7-build-the-one.md
   run dsm index --json
   v2=$(jf "$output" .result.version)
   [ "$v2" != "$v" ]
@@ -176,10 +176,10 @@ setup() {
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '"\(.id) \(.type) \(.name) \(.fields.state) \(.files | join(","))"')" = "acme-k3q7 items falcon ready acme-k3q7-build-the-one.research.md" ]
   [ "$(jf "$output" '.sections.tasks')" = $'- [x] a\n- [ ] b' ]
-  run dsm record show items/acme-x9z2-two.md --json
+  run dsm record show records/acme-x9z2-two.md --json
   [ "$(jf "$output" .id)" = acme-x9z2 ]
   # an attachment's path: the document it is, attached to its record
-  run dsm record show items/acme-k3q7-build-the-one.research.md --json
+  run dsm record show records/acme-k3q7-build-the-one.research.md --json
   [ "$(jf "$output" '"\(.type) \(.kind) \(.attached_to)"')" = "document research acme-k3q7" ]
   run dsm record show alpha --text
   [ "${lines[1]}" = "type: unit" ]
@@ -201,8 +201,8 @@ created_at: 2026-12-26
 # A new: one
 DOC
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" '.result | "\(.id) \(.name) \(.path | sub(".*/docs/"; ""))"')" = "n3w1n3w1n3 otter items/n3w1n3w1n3-a-new-one.md" ]
-  run cat items/n3w1n3w1n3-a-new-one.md
+  [ "$(jf "$output" '.result | "\(.id) \(.name) \(.path | sub(".*/docs/"; ""))"')" = "n3w1n3w1n3 otter records/n3w1n3w1n3-a-new-one.md" ]
+  run cat records/n3w1n3w1n3-a-new-one.md
   [ "${lines[1]}" = "type: item" ]
   [ "${lines[2]}" = "id: n3w1n3w1n3" ]
   [ "${lines[6]}" = "name: otter" ]
@@ -217,7 +217,7 @@ name: falcon
 ---
 DOC
   [ "$status" -eq 73 ]
-  # a unit: the engine's id, --name its name, its file units/<id>-<name>.md (thistle, anfs-mdzl4)
+  # a unit: the engine's id, --name its name, its file records/<id>-<name>.md (thistle, anfs-mdzl4)
   run dsm record create --type unit --name beta --from - --commit -m "beta: new" --json <<'DOC'
 ---
 objective: The second
@@ -226,13 +226,13 @@ DOC
   [ "$status" -eq 0 ]
   uid=$(jf "$output" '.result.id')
   [[ "$uid" =~ ^[0-9a-z]{10}$ ]]
-  [ "$(jf "$output" '.result.path | sub(".*/docs/"; "")')" = "units/$uid-beta.md" ]
+  [ "$(jf "$output" '.result.path | sub(".*/docs/"; "")')" = "records/$uid-beta.md" ]
   [ "$(git log -1 --format="%(trailers:key=Dsm-Item,valueonly)" | head -1)" = "$uid" ]
   # a kind of Quire's document type: its type and kind as Quire has them (cove, anfs-cfjg3)
-  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind, .name, .objective]' "units/$uid-beta.md")" = '["document","unit","beta","The second"]' ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind, .name, .objective]' "records/$uid-beta.md")" = '["document","unit","beta","The second"]' ]
   run dsm record create --type units --name gamma objective=Third --json
   [ "$status" -eq 0 ]
-  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind]' units/*-gamma.md)" = '["document","unit"]' ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind]' records/*-gamma.md)" = '["document","unit"]' ]
   run dsm record create --type units --name delta --from - --json <<'DOC'
 ---
 type: document
@@ -241,7 +241,7 @@ objective: The fourth
 ---
 DOC
   [ "$status" -eq 0 ]
-  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind]' units/*-delta.md)" = '["document","unit"]' ]
+  [ "$(yq --front-matter=extract -o json -I0 '[.type, .kind]' records/*-delta.md)" = '["document","unit"]' ]
   run dsm record create --type units --name eps --from - <<'DOC'
 ---
 type: document
@@ -269,14 +269,14 @@ DOC
   run dsm record update acme-k3q7 state=done closed_at=2026-12-26T10:00:00+00:00 blocked_by_ids= --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.result.changed')" = true ]
-  grep -q '^state: done$' items/acme-k3q7-build-the-one.md
-  grep -q '^closed_at: "2026-12-26T10:00:00+00:00"$' items/acme-k3q7-build-the-one.md
-  ! grep -q '^blocked_by_ids:' items/acme-k3q7-build-the-one.md
+  grep -q '^state: done$' records/acme-k3q7-build-the-one.md
+  grep -q '^closed_at: "2026-12-26T10:00:00+00:00"$' records/acme-k3q7-build-the-one.md
+  ! grep -q '^blocked_by_ids:' records/acme-k3q7-build-the-one.md
   # made active again, its word held by none: kept; the done one's word, now held: a new one
   _DSM_ALIAS_TRY=otter run dsm record update acme-x9z2 state=ready --json
   [ "$(jf "$output" .result.name)" = heron ]
   printf 'New body\n' | dsm record update alpha --body-from -
-  [ "$(tail -1 units/alpha.md)" = "New body" ]
+  [ "$(tail -1 records/alpha.md)" = "New body" ]
   run dsm record update alpha --if 0000000 state=paused
   [ "$status" -eq 75 ]
   run dsm record commit acme-k3q7 alpha acme-x9z2 -m "three at once" --json
@@ -286,24 +286,24 @@ DOC
   [ -z "$(git status --porcelain -- items units)" ]
 }
 
-@test "record update title=: its file renamed by its type's place (items/{id}-{slug}.md), the old path's deletion committed with it" {
+@test "record update title=: its file renamed by its type's place (records/{id}-{slug}.md), the old path's deletion committed with it" {
   run dsm record update acme-k3q7 'title="Build the first one"' --commit -m retitled --json
   [ "$status" -eq 0 ]
   [ "$(jf "$output" '.result | "\(.path | sub(".*/docs/"; "")) \(.moved_from)"')" = \
-    "items/acme-k3q7-build-the-first-one.md items/acme-k3q7-build-the-one.md" ]
-  [ ! -e items/acme-k3q7-build-the-one.md ]
-  grep -q '^title: "Build the first one"$' items/acme-k3q7-build-the-first-one.md
-  [[ "$(git show --format= --name-status -M HEAD)" == R*"items/acme-k3q7-build-the-one.md"*"items/acme-k3q7-build-the-first-one.md"* ]]
+    "records/acme-k3q7-build-the-first-one.md records/acme-k3q7-build-the-one.md" ]
+  [ ! -e records/acme-k3q7-build-the-one.md ]
+  grep -q '^title: "Build the first one"$' records/acme-k3q7-build-the-first-one.md
+  [[ "$(git show --format= --name-status -M HEAD)" == R*"records/acme-k3q7-build-the-one.md"*"records/acme-k3q7-build-the-first-one.md"* ]]
   [ -z "$(git status --porcelain -- items)" ]
   run dsm record show acme-k3q7 --json
-  [ "$(jf "$output" '.path | sub(".*/docs/"; "")')" = items/acme-k3q7-build-the-first-one.md ]
+  [ "$(jf "$output" '.path | sub(".*/docs/"; "")')" = records/acme-k3q7-build-the-first-one.md ]
   # another key changed: the name stays; a file there already: refused (73), nothing moved
   run dsm record update acme-k3q7 state=draft --json
   [ "$(jf "$output" '.result.moved_from')" = null ]
-  file docs/items/acme-x9z2-taken.md "x\n"
+  file docs/records/acme-x9z2-taken.md "x\n"
   run dsm record update acme-x9z2 title=Taken
   [ "$status" -eq 73 ]
-  [ -e items/acme-x9z2-two.md ]
+  [ -e records/acme-x9z2-two.md ]
 }
 
 @test "record create KEY=VALUE --body-from: the engine writes the front matter (type: first, the order given) and the body (zinc)" {
@@ -315,7 +315,7 @@ DOC
 Its text.
 DOC
   [ "$status" -eq 0 ]
-  f=items/v4luv4luv4-a-new-one.md
+  f=records/v4luv4luv4-a-new-one.md
   [ "$(jf "$output" '.result | "\(.id) \(.name) \(.path | sub(".*/docs/"; ""))"')" = "v4luv4luv4 otter $f" ]
   [ "$(sed -n '1,10p' "$f")" = '---
 type: item
@@ -337,11 +337,11 @@ Its text.' ]
   run dsm record create --type items title=X 'tags=[a, b'
   [ "$status" -eq 65 ]
   [[ "$output" == *"tags: [a, b: not a YAML value"* ]]
-  [ "$(ls items | wc -l | tr -d ' ')" -eq 4 ]
+  [ "$(ls records | wc -l | tr -d ' ')" -eq 5 ]
 }
 
 @test "record update: a list and a map are values, written in one form: a reference's map {store_id, record_id}, never text (zinc)" {
-  f=items/acme-k3q7-build-the-one.md
+  f=records/acme-k3q7-build-the-one.md
   run dsm record update acme-k3q7 'refs=[{"record_id":"rws-b1b1","store_id":"j5ftceiysh"},"j5ftceiysh:rws-x1y2"]' \
     'tags=["area/x","deferred"]' "note='a: b'" 'verified=[{"by":"human:rob","at":"2026-12-30T10:00:00+08:00"}]' priority=1
   [ "$status" -eq 0 ]
@@ -361,7 +361,7 @@ Its text.' ]
 }
 
 @test "record update --from: a text larger than a pipe's buffer is read whole (anfs-livyz)" {
-  f=items/acme-k3q7-build-the-one.md
+  f=records/acme-k3q7-build-the-one.md
   { sed 's/^state: ready$/state: done/' "$f"; for i in $(seq 1 2000); do printf 'A line of the plan, number %d, long enough to fill the buffer up.\n' "$i"; done; } > "$BATS_TEST_TMPDIR/big.md"
   [ "$(wc -c < "$BATS_TEST_TMPDIR/big.md")" -gt 131072 ]
   run dsm record update acme-k3q7 --from - < "$BATS_TEST_TMPDIR/big.md"
@@ -391,21 +391,21 @@ Its text.' ]
   [ "$(jf "$output" '.[0].fields.state')" = done ]
   # --at: a record's files and text as the commit held them
   first=$(git rev-parse HEAD)
-  printf '\nLater.\n' >> items/acme-k3q7-build-the-one.research.md
-  printf '\nLater.\n' >> items/acme-k3q7-build-the-one.md
+  printf '\nLater.\n' >> records/acme-k3q7-build-the-one.research.md
+  printf '\nLater.\n' >> records/acme-k3q7-build-the-one.md
   git commit -qam later
   run dsm record list --type items --keys text,files --at "$first" --json
   [ "$status" -eq 0 ]
-  [ "$(jf "$output" '.[0] | "\(.path) \(.text | test("Later")) \(.files | map("\(.file):\(.text | test("Later"))") | join(","))"')" = "$HOME/docs/items/acme-k3q7-build-the-one.md false items/acme-k3q7-build-the-one.research.md:false" ]
+  [ "$(jf "$output" '.[0] | "\(.path) \(.text | test("Later")) \(.files | map("\(.file):\(.text | test("Later"))") | join(","))"')" = "$HOME/docs/records/acme-k3q7-build-the-one.md false records/acme-k3q7-build-the-one.research.md:false" ]
 }
 
 @test "record update: an x- key (OKF's extension) is kept where it is, its value as written (spigot Q13)" {
-  sed -i.bak 's/^created_at: 2026-12-01$/created_at: 2026-12-01\nx-okf-source: "somewhere: else"\nx-okf-tags: [a, b]/' items/acme-k3q7-build-the-one.md && rm items/*.bak
+  sed -i.bak 's/^created_at: 2026-12-01$/created_at: 2026-12-01\nx-okf-source: "somewhere: else"\nx-okf-tags: [a, b]/' records/acme-k3q7-build-the-one.md && rm records/*.bak
   git commit -qam x
   run dsm record update acme-k3q7 state=done priority=1 --json
   [ "$status" -eq 0 ]
-  grep -qx 'x-okf-source: "somewhere: else"' items/acme-k3q7-build-the-one.md
-  grep -qx 'x-okf-tags: \[a, b\]' items/acme-k3q7-build-the-one.md
-  grep -qx 'state: done' items/acme-k3q7-build-the-one.md
-  grep -qx 'priority: 1' items/acme-k3q7-build-the-one.md
+  grep -qx 'x-okf-source: "somewhere: else"' records/acme-k3q7-build-the-one.md
+  grep -qx 'x-okf-tags: \[a, b\]' records/acme-k3q7-build-the-one.md
+  grep -qx 'state: done' records/acme-k3q7-build-the-one.md
+  grep -qx 'priority: 1' records/acme-k3q7-build-the-one.md
 }

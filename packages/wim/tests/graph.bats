@@ -36,21 +36,21 @@ item() {
 # a8 (ready) after beta's b2 (done), qualified; a9 after a store not on this machine
 machine() {
   store beta bet bbbbbbbbb1 \
-    items/bet-b1b1-beta-one.md "$(item bet-b1b1 ready '')" \
-    items/bet-b2b2-beta-two.md "$(item bet-b2b2 done '')"
+    records/bet-b1b1-beta-one.md "$(item bet-b1b1 ready '')" \
+    records/bet-b2b2-beta-two.md "$(item bet-b2b2 done '')"
   store alpha alp aaaaaaaaa1 \
-    items/alp-a0a0-zero.md "$(item alp-a0a0 done '')" \
-    items/alp-a1a1-one.md "$(item alp-a1a1 ready 'alp-a0a0' 2 core 2)" \
-    items/alp-a2a2-two.md "$(item alp-a2a2 ready 'alp-a1a1' 2 core 3)" \
-    items/alp-a3a3-three.md "$(item alp-a3a3 draft 'alp-a2a2' '' core)" \
-    items/alp-a4a4-four.md "$(item alp-a4a4 ready 'alp-a1a1' 1 core)" \
-    items/alp-a5a5-five.md "$(item alp-a5a5 ready '' 1 other 5)" \
-    items/alp-a6a6-six.md "$(item alp-a6a6 done 'alp-a2a2')" \
-    items/alp-a7a7-seven.md "$(item alp-a7a7 ready 'bet-b1b1, alp-zzzz')" \
-    items/alp-a8a8-eight.md "$(item alp-a8a8 ready 'bbbbbbbbb1:bet-b2b2' 3 other 4)" \
-    items/alp-a9a9-nine.md "$(item alp-a9a9 ready 'zzzzzzzzz9:zzz-q1q1')" \
-    units/core.md '---\ntype: document\nkind: unit\nid: core\nobjective: The core\nstate: active\n---\n\n# core\n' \
-    units/other.md '---\ntype: document\nkind: unit\nid: other\nobjective: Others\nstate: active\n---\n\n# other\n'
+    records/alp-a0a0-zero.md "$(item alp-a0a0 done '')" \
+    records/alp-a1a1-one.md "$(item alp-a1a1 ready 'alp-a0a0' 2 core 2)" \
+    records/alp-a2a2-two.md "$(item alp-a2a2 ready 'alp-a1a1' 2 core 3)" \
+    records/alp-a3a3-three.md "$(item alp-a3a3 draft 'alp-a2a2' '' core)" \
+    records/alp-a4a4-four.md "$(item alp-a4a4 ready 'alp-a1a1' 1 core)" \
+    records/alp-a5a5-five.md "$(item alp-a5a5 ready '' 1 other 5)" \
+    records/alp-a6a6-six.md "$(item alp-a6a6 done 'alp-a2a2')" \
+    records/alp-a7a7-seven.md "$(item alp-a7a7 ready 'bet-b1b1, alp-zzzz')" \
+    records/alp-a8a8-eight.md "$(item alp-a8a8 ready 'bbbbbbbbb1:bet-b2b2' 3 other 4)" \
+    records/alp-a9a9-nine.md "$(item alp-a9a9 ready 'zzzzzzzzz9:zzz-q1q1')" \
+    records/core.md '---\ntype: document\nkind: unit\nid: core\nobjective: The core\nstate: active\n---\n\n# core\n' \
+    records/other.md '---\ntype: document\nkind: unit\nid: other\nobjective: Others\nstate: active\n---\n\n# other\n'
   rm -f .cache/anfs/tools/dsm/projects.tsv .cache/anfs/tools/dsm/stores.tsv
 }
 
@@ -99,7 +99,7 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by_ids | j
   [ "$(jf "$output" '.[] | select(.id == "alp-a8a8") | .blocked')" = false ]
   run wim show alp-a7a7 --store alpha/docs
   [[ "$output" == *"bet-b1b1  (bet:bet-b1b1, ready)"* ]]
-  sed -i.bak 's/^state: ready/state: done/' spaces/beta/docs/items/bet-b1b1-beta-one.md && rm spaces/beta/docs/items/*.bak
+  sed -i.bak 's/^state: ready/state: done/' spaces/beta/docs/records/bet-b1b1-beta-one.md && rm spaces/beta/docs/records/*.bak
   run wim show alp-a7a7 --store alpha/docs
   # which entries are open: show says each one's state; the missing id stays in the way
   [[ "$output" == *$'Blocked by:\n  - bet-b1b1  (done)\n  - alp-zzzz  (no such item)'* ]]
@@ -175,7 +175,7 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by_ids | j
   run wim graph show --all --unit other --store alpha/docs --json
   [ "$(jf "$output" '[.[].id] | join(" ")')" = "alp-a5a5 alp-a8a8" ]
   # a unit's item waiting on another unit's: that one comes too
-  file spaces/alpha/docs/items/alp-b0b0-pear.md "$(item alp-b0b0 draft 'alp-a5a5' '' core 6)"
+  file spaces/alpha/docs/records/alp-b0b0-pear.md "$(item alp-b0b0 draft 'alp-a5a5' '' core 6)"
   git -C spaces/alpha/docs add -A && git -C spaces/alpha/docs commit -qm pear
   run wim graph show --all --unit core --store alpha/docs --json
   [ "$(jf "$output" '[.[].id] | join(" ")')" = "alp-a1a1 alp-a5a5 alp-a2a2 alp-a4a4 alp-b0b0 alp-a3a3" ]
@@ -186,8 +186,8 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by_ids | j
 
 @test "graph --json: ready_next_ids, the items whose only open entry it is; in_scope false for a unit's prerequisites" {
   machine
-  file spaces/alpha/docs/items/alp-b0b0-pear.md "$(item alp-b0b0 draft 'alp-a5a5, alp-a1a1' '' core 6)"
-  file spaces/alpha/docs/items/alp-c0c0-plum.md "$(item alp-c0c0 draft 'alp-a5a5' '' core 7)"
+  file spaces/alpha/docs/records/alp-b0b0-pear.md "$(item alp-b0b0 draft 'alp-a5a5, alp-a1a1' '' core 6)"
+  file spaces/alpha/docs/records/alp-c0c0-plum.md "$(item alp-c0c0 draft 'alp-a5a5' '' core 7)"
   git -C spaces/alpha/docs add -A && git -C spaces/alpha/docs commit -qm fruit
   run wim graph show --all --store alpha/docs --json
   [ "$status" -eq 0 ]
@@ -226,17 +226,17 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by_ids | j
   machine
   run wim validate spaces/alpha/docs --json
   [ "$(jf "$output" '[.[] | select(.rule == "blocked-by") | .file + ":" + .status + ":" + .detail] | join("|")')" = \
-    "items/alp-a6a6-six.md:warn:done, but blocked_by_ids: alp-a2a2 is not (ready)" ]
+    "records/alp-a6a6-six.md:warn:done, but blocked_by_ids: alp-a2a2 is not (ready)" ]
   [ "$(jf "$output" '[.[] | select(.rule == "ref") | .status + ":" + .detail] | join("|")')" = \
     "fail:blocked_by_ids: alp-zzzz is no item|warn:blocked_by_ids: zzzzzzzzz9:zzz-q1q1: store zzzzzzzzz9 is not on this machine (dsm store list): it reads as blocked" ]
   [ "$(jf "$output" '[.[] | select(.rule == "cycle")] | length')" = 0 ]
   # a loop written by hand: a1 blocked by a3 (a3 by a2, a2 by a1)
   d=spaces/alpha/docs
-  printf '%b' "$(item alp-a1a1 ready 'alp-a0a0, alp-a3a3' 2 core 2)" > "$d/items/alp-a1a1-one.md"
+  printf '%b' "$(item alp-a1a1 ready 'alp-a0a0, alp-a3a3' 2 core 2)" > "$d/records/alp-a1a1-one.md"
   run wim validate "$d" --json
   [ "$status" -eq 1 ]
   [ "$(jf "$output" '[.[] | select(.rule == "cycle") | .file + ":" + .status + ":" + .detail] | join("|")')" = \
-    "items/alp-a1a1-one.md:fail:blocked_by_ids: a cycle: alp-a1a1 → alp-a3a3 → alp-a2a2 → alp-a1a1 (each blocked by the next): no order can finish it" ]
+    "records/alp-a1a1-one.md:fail:blocked_by_ids: a cycle: alp-a1a1 → alp-a3a3 → alp-a2a2 → alp-a1a1 (each blocked by the next): no order can finish it" ]
   run wim graph show --store alpha/docs --json
   [ "$(jf "$output" '[.[] | select(.cycle) | .id] | sort | join(" ")')" = "alp-a1a1 alp-a2a2 alp-a3a3" ]
 }
@@ -246,7 +246,7 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by_ids | j
   d=spaces/alpha/docs
   run wim update alp-a5a5 blocked_by_ids=alp-a3a3 --store alpha/docs
   [ "$status" -eq 0 ]
-  grep -qx 'blocked_by_ids: \[alp-a3a3\]' "$d/items/alp-a5a5-five.md"
+  grep -qx 'blocked_by_ids: \[alp-a3a3\]' "$d/records/alp-a5a5-five.md"
   run wim update alp-a1a1 blocked_by_ids=alp-a3a3 --store alpha/docs --no-commit
   [ "$status" -eq 1 ]
   [[ "$output" == *"blocked_by_ids: a cycle: alp-a1a1 blocked by alp-a3a3 → alp-a2a2 → alp-a1a1"* ]]
@@ -254,7 +254,7 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by_ids | j
   [ "$status" -eq 1 ]
   run wim update alp-a5a5 blocked_by_ids=bet-b1b1,bbbbbbbbb1:bet-b2b2 --store alpha/docs --no-commit
   [ "$status" -eq 0 ]
-  grep -qx 'blocked_by_ids: \[bet-b1b1, bbbbbbbbb1:bet-b2b2\]' "$d/items/alp-a5a5-five.md"
+  grep -qx 'blocked_by_ids: \[bet-b1b1, bbbbbbbbb1:bet-b2b2\]' "$d/records/alp-a5a5-five.md"
   run wim update alp-a5a5 blocked_by_ids=bet-zzzz --store alpha/docs --no-commit
   [ "$status" -eq 1 ]
   run wim update alp-a5a5 blocked_by_ids=zzzzzzzzz9:zzz-q1q1 --store alpha/docs --no-commit
@@ -265,7 +265,7 @@ derived() { jf "$1" '[sort_by(.id)[] | "\(.id):\(.blocked):\(.blocked_by_ids | j
 }
 
 @test "search: one quoted phrase of several words that finds nothing says so" {
-  store gamma gmm ccccccccc1 items/gmm-g1g1-a-thing.md '---\ntype: item\nid: gmm-g1g1\ntitle: Kit backlog gears\nkind: idea\nstate: draft\n---\n\n# Kit backlog gears\n'
+  store gamma gmm ccccccccc1 records/gmm-g1g1-a-thing.md '---\ntype: item\nid: gmm-g1g1\ntitle: Kit backlog gears\nkind: idea\nstate: draft\n---\n\n# Kit backlog gears\n'
   rm -f .cache/anfs/tools/dsm/projects.tsv .cache/anfs/tools/dsm/stores.tsv
   run --separate-stderr dsm search --store gamma/docs --here 'gears backlog kit'
   [ "$status" -eq 0 ]

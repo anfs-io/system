@@ -24,8 +24,8 @@
 # THE DECLARATION, in package.yml's meta (the tool: the kind's tool:, else the package's name):
 #
 #   kinds:
-#     - {name: items, class: record, files: ["items/*.md"], fields: [state, alias]}
-#     - {name: items, class: record, files: ["items/*.md"], fields: [state], store: dsm}
+#     - {name: items, class: record, files: ["records/*.md"], fields: [state, alias]}
+#     - {name: items, class: record, files: ["records/*.md"], fields: [state], store: dsm}
 #                                  a record kind with store: has its files kept by that tool (the
 #                                  store layer writes them, from its declarations) and its fields by
 #                                  its own: the store's code names no field, its tool's no path
@@ -34,7 +34,7 @@
 #                                  ~/.local/state/anfs/tools/dsm forms and DSM_{STATE,...}_HOME. A package
 #                                  with home/.local/bin/<its name> keeps its own name's without
 #                                  saying so
-#     files: {store: [.anfs/store.yml]}   files that are not a kind's records, by what they are
+#     files: {store: [store.yml]}   files that are not a kind's records, by what they are
 #                                  (<what>; a list: files)
 #     trailers: [Dsm-Item]         commit trailers it parses (writing one is everyone's)
 #     library: .local/lib/anfs/tools/<name>   its library under home/: the functions defined there whose

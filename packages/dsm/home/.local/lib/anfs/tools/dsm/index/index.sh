@@ -585,34 +585,37 @@ _idx_journal() {
 # Q&A sidecar), attachment (any other file of the items' declared directory, REC_IDIR), notice (notices/<id>.yml), notice_qa (its
 # responses, notices/<id>.qa.yml), doc (any other .md), into REPLY ("" none)
 _idx_kind() {
-  local p="$1" base="${1##*/}" t
+  local p="$1" base="${1##*/}" rd="$DSM_RECORDS_DIR"
   REPLY=""
-  # a record's questions (any type dsm keeps): <its directory>/<id>.qa.yml
-  if [[ "$base" == *.qa.yml && "$p" == */* ]]; then
-    _rec_types
-    for t in "${REC_TYPES[@]}"; do [[ "${p%/*}" != "${REC_DIR[$t]}" ]] || { REPLY=qa; return 0; }; done
-  fi
-  _rec_types
-  if [[ -n "$REC_IDIR" && "$p" == "$REC_IDIR"/* ]]; then
-    case "${p#"$REC_IDIR"/}" in
+  if [[ "$p" == "$rd"/* ]]; then
+    # records/ (FORMAT.md 1): a record, a notice (<id>.yml) and its responses or a record's
+    # questions (<id>.qa.yml: a notice's when <id>.yml is beside it), the rest a record's attachments
+    case "${p#"$rd"/}" in
       */*) REPLY=attachment ;;
-      *.qa.yml) REPLY=qa ;;
-      *.md) if [[ "${base%.md}" != *.* ]]; then REPLY=item; else REPLY=attachment; fi ;;
+      *.qa.yml) if [[ -f "$FMT_SRC/$rd/${base%.qa.yml}.yml" ]]; then REPLY=notice_qa; else REPLY=qa; fi ;;
+      *.yml) REPLY=notice ;;
+      *.md) if [[ "${base%.md}" == *.* ]]; then REPLY=attachment
+            elif _rec_type_of "$p"; then REPLY=record
+            else REPLY=doc; fi ;;
       *) REPLY=attachment ;;
     esac
     return 0
   fi
-  if [[ -n "$REC_UDIR" && "$p" == "$REC_UDIR"/* ]]; then
-    case "${p#"$REC_UDIR"/}" in
-      */*) [[ "$p" != *.md ]] || REPLY=doc ;;
-      *.md) if [[ "${base%.md}" != *.* ]]; then REPLY=unit; else REPLY=doc; fi ;;
+  if _rec_old_layout; then
+    # a store before format 4 (read for dsm migrate): its records wherever they are, by their front
+    # matter; notices/<id>.yml and <id>.qa.yml beside a record or a notice
+    case "$p" in
+      notices/*.qa.yml) REPLY=notice_qa ;;
+      notices/*.yml) REPLY=notice ;;
+      */*.qa.yml) REPLY=qa ;;
+      */*/*/*) [[ "$p" != *.md ]] || REPLY=doc ;;
+      *.md) if [[ "${base%.md}" == *.* ]]; then REPLY=attachment
+            elif _rec_type_of "$p"; then REPLY=record
+            else REPLY=doc; fi ;;
     esac
     return 0
   fi
   case "$p" in
-    notices/*/*) ;;
-    notices/*.qa.yml) REPLY=notice_qa ;;
-    notices/*.yml) REPLY=notice ;;
     *.md) REPLY=doc ;;
   esac
 }
@@ -640,6 +643,11 @@ _idx_src_script() {
     fi
     while IFS= read -r line; do [[ -z "$line" ]] || paths+=("${line#* }"); done <<< "${IDX_M[source_dirty]:-}"$'\n'"$IDX_NOW_DIRTY"
   fi
+  # the records' front matter's type and kind, read at once (records.sh's _rec_classify)
+  local -a rps=()
+  for p in "${paths[@]}"; do [[ -z "$p" ]] || ! _rec_path "$p" || rps+=("$p"); done
+  _rec_forget "${rps[@]}"
+  [[ ${#rps[@]} -eq 0 ]] || _rec_classify "${rps[@]}"
   for p in "${paths[@]}"; do
     [[ -n "$p" && -z "${seen[$p]:-}" ]] || continue
     seen[$p]=1
@@ -831,17 +839,22 @@ _idx_docs_script() {
   printf 'DROP TABLE dc_in; DROP TABLE dc_txt;\n'
 }
 
-# What a file of the items' directory (REC_IDIR, declared) is attached to: IDX_ATT_ITEM (the id its name starts with; "" none),
+# What a file of records/ is attached to: IDX_ATT_ITEM (the id its name starts with, else the stem
+# of a record file its name starts with; "" none),
 # IDX_ATT_PART (what follows the item's own name: research, log, qa, transcripts, ...) and
 # IDX_ATT_TYPE (research, review, findings, log: the part name's, docs.sh's; qa; session: a
 # transcript; else the part)
 _idx_attachment_of() {
-  local rel="$1" first part
+  local rel="$1" first part rd="$DSM_RECORDS_DIR"
   IDX_ATT_ITEM="" IDX_ATT_PART="" IDX_ATT_TYPE=""
-  [[ -n "$REC_IDIR" && "$rel" == "$REC_IDIR"/* ]] || return 0
-  first="${rel#"$REC_IDIR"/}" first="${first%%/*}"
-  [[ "$first" =~ ^($FMT_ID_PAT)([-.]|$) ]] || return 0
-  IDX_ATT_ITEM="${BASH_REMATCH[1]}"
+  # a store before format 4 (dsm migrate's): its records' directories, each kind's
+  [[ "$rel" != */* ]] || ! _rec_old_layout || rd="${rel%%/*}"
+  [[ "$rel" == "$rd"/* ]] || return 0
+  first="${rel#"$rd"/}" first="${first%%/*}"
+  if [[ "$first" =~ ^($FMT_ID_PAT)([-.]|$) ]]; then IDX_ATT_ITEM="${BASH_REMATCH[1]}"
+  elif [[ "$first" == *.* && -f "$FMT_SRC/$rd/${first%%.*}.md" ]]; then IDX_ATT_ITEM="${first%%.*}"
+  else return 0
+  fi
   part="${first#"$IDX_ATT_ITEM"}" part="${part#[-.]}"
   case "$part" in
     *.qa.yml|qa.yml) IDX_ATT_PART=qa IDX_ATT_TYPE=qa; return 0 ;;
@@ -1080,7 +1093,7 @@ _idx_branches() {
 # |-joined; ID: the id's ERE
 # shellcheck disable=SC2016
 _IDX_CHANGES_AWK='
-BEGIN { RS = "\n"; nt = split(TYPES, tl, "|"); for (i = 1; i <= nt; i++) { split(tl[i], f, "\t"); tdir[i] = f[1]; tre[i] = f[2]; twh[i] = f[3]; trule[i] = f[4] } }
+BEGIN { RS = "\n"; nt = split(TYPES, tl, "|"); for (i = 1; i <= nt; i++) { split(tl[i], f, "\t"); tq[f[1]] = i; q = f[1]; sub(/^[^\/]*\//, "", q); if (q != f[1]) tk[q] = i; twh[i] = f[2]; trule[i] = f[3] } }
 FILENAME == MAP {
   if ($0 ~ /^#/ || $0 == "") next
   n = split($0, f, "\t")
@@ -1141,12 +1154,12 @@ function unq(v,   q) {
 substr($0, 1, 2) == "C\037" { flush(); split($0, c, "\037"); sha = c[2]; tm = c[3]; nr = 0; fmtchg = 0; delete ro; delete rn; delete rt; delete seenid; next }
 /^:/ {
   split($0, a, "\t"); p = a[2]; split(a[1], m, " "); os = m[3]; ns = m[4]
-  if (p == STORE || p == "README.md") {
+  if (p == STORE || p == OSTORE || p == "README.md") {
     o = ((os, "\001") in fmv) ? fmv[os, "\001"] : ""; nw = ((ns, "\001") in fmv) ? fmv[ns, "\001"] : ""
     if (o != nw) fmtchg = 1
     next
   }
-  t = typeof(p); if (!t) next
+  t = typeof(p, (ns !~ /^0+$/) ? ns : os); if (!t) next
   id = ""
   if (ns !~ /^0+$/ && (ns, "id") in fmv) id = fmv[ns, "id"]
   else if (os !~ /^0+$/ && (os, "id") in fmv) id = fmv[os, "id"]
@@ -1157,15 +1170,15 @@ substr($0, 1, 2) == "C\037" { flush(); split($0, c, "\037"); sha = c[2]; tm = c[
   if (ns !~ /^0+$/) rn[id] = ns
   next
 }
-function typeof(p,   i, d, b) {
-  for (i = 1; i <= nt; i++) {
-    d = tdir[i]
-    if (substr(p, 1, length(d) + 1) != d "/") continue
-    b = substr(p, length(d) + 2)
-    if (b ~ /\// || b !~ tre[i]) continue
-    sub(/\.[^.]*$/, "", b); if (b ~ /\./) return 0
-    return i
-  }
+# the kind a record file is of, by its blob'"'"'s front matter: type: and kind: (document/unit), else
+# its type (item); a type that is a kind (format 2'"'"'s type: unit) read as that document kind
+function typeof(p, s,   b, ty, kd) {
+  b = p; sub(/.*\//, "", b)
+  if (p ~ /(^|\/)\./ || b !~ /^[^.]+\.md$/) return 0
+  ty = ((s, "type") in fmv) ? fmv[s, "type"] : ""; kd = ((s, "kind") in fmv) ? fmv[s, "kind"] : ""
+  if ((ty "/" kd) in tq) return tq[ty "/" kd]
+  if (ty in tq) return tq[ty]
+  if (ty in tk) return tk[ty]
   return 0
 }
 function stem(p, t,   b) {
@@ -1227,23 +1240,25 @@ _idx_changes() {
     rv=("$IDX_NOW_HEAD")
   fi
   _rec_types
+  # each kind dsm keeps by its Quire type and kind (what a record's front matter says it is, in
+  # records/ now and wherever its file was in the store's history: a record's changes outlive a
+  # move of its file, the format 4 one's too)
   local types=""
   for t in "${REC_TYPES[@]}"; do
-    g="${REC_GLOB[$t]}" re="${g//./\\.}" re="${re//\*/[^/]*}" re="^${re//\?/[^/]}\$"
-    types+="${types:+|}${REC_DIR[$t]}"$'\t'"$re"$'\t'"${REC_NOUN[$t]}"$'\t'"${REC_IDRULE[$t]}"
-    dirs+=("${REC_DIR[$t]}/")
+    [[ -n "${REC_QUIRE[$t]}" ]] || continue
+    types+="${types:+|}${REC_QUIRE[$t]}"$'\t'"${REC_NOUN[$t]}"$'\t'"${REC_IDRULE[$t]}"
   done
-  [[ ${#dirs[@]} -gt 0 ]] || return 0
+  [[ -n "$types" ]] || return 0
   git -C "$FMT_SRC" -c core.quotepath=off log --reverse --first-parent --diff-merges=first-parent --no-renames --no-abbrev \
-    --raw --format="C$US%H$US%cI" "${rv[@]}" -- "${dirs[@]}" "$DSM_STORE_FILE" README.md 2>/dev/null > "$IDX_TMP/rclog" || return 1
+    --raw --format="C$US%H$US%cI" "${rv[@]}" -- '*.md' "$DSM_STORE_FILE" "$DSM_OLD_FILE" 2>/dev/null > "$IDX_TMP/rclog" || return 1
   [[ -s "$IDX_TMP/rclog" ]] || return 0
-  # the blobs of the record files and the store files alone (a type's directory holds attachments,
-  # images too); a NUL made a space, the same length (awk would end the line there and lose count)
-  LC_ALL=C awk -F'\t' -v TYPES="$types" -v STORE="$DSM_STORE_FILE" '
-    BEGIN { nt = split(TYPES, tl, "|"); for (i = 1; i <= nt; i++) { split(tl[i], f, "\t"); d[i] = f[1] "/"; re[i] = f[2] } }
+  # the blobs of the files that may be records (a .md with no dot in its stem, in no hidden
+  # directory) and the store files alone; a NUL made a space, the same length (awk would end the
+  # line there and lose count)
+  LC_ALL=C awk -F'\t' -v STORE="$DSM_STORE_FILE" -v OSTORE="$DSM_OLD_FILE" '
     /^:/ {
-      p = $2; k = (p == STORE || p == "README.md")
-      for (i = 1; !k && i <= nt; i++) if (substr(p, 1, length(d[i])) == d[i] && substr(p, length(d[i]) + 1) ~ re[i]) k = 1
+      p = $2; k = (p == STORE || p == OSTORE || p == "README.md")
+      if (!k) { b = p; sub(/.*\//, "", b); k = (p !~ /(^|\/)\./ && b ~ /^[^.]+\.md$/) }
       if (!k) next
       split($1, m, " "); if (m[3] !~ /^0+$/) print m[3]; if (m[4] !~ /^0+$/) print m[4]
     }' "$IDX_TMP/rclog" |
@@ -1251,7 +1266,7 @@ _idx_changes() {
   git -C "$FMT_SRC" cat-file --batch < "$IDX_TMP/rcshas" > "$IDX_TMP/rcraw" 2>/dev/null || return 1
   LC_ALL=C tr '\000' ' ' < "$IDX_TMP/rcraw" > "$IDX_TMP/rcblobs" || return 1
   LC_ALL=C awk -v MAP="$ANFS_DSM_LIB_HOME/format/names3.tsv" -v BLOBS="$IDX_TMP/rcblobs" -v TYPES="$types" \
-    -v ID="$FMT_ID_PAT" -v STORE="$DSM_STORE_FILE" -v OLD="$DSM_OLD_TOOL" "$_IDX_CHANGES_AWK" \
+    -v ID="$FMT_ID_PAT" -v STORE="$DSM_STORE_FILE" -v OSTORE="$DSM_OLD_FILE" -v OLD="$DSM_OLD_TOOL" "$_IDX_CHANGES_AWK" \
     "$ANFS_DSM_LIB_HOME/format/names3.tsv" "$IDX_TMP/rcblobs" "$IDX_TMP/rclog" > "$IDX_TMP/rc" || return 1
   [[ -s "$IDX_TMP/rc" ]] || return 0
   _idx_q "$FMT_SRC"; q="$REPLY"
@@ -1541,7 +1556,7 @@ _idx_show_state() {
     j="${chain[$k]}"
     if (( k > 0 )); then
       FMT_SRC="${P_SCANON[$j]}" FMT_PI="$j"
-      [[ -n "$REC_IDIR" && -d "$FMT_SRC/$REC_IDIR" ]] || continue
+      [[ -d "$FMT_SRC/$DSM_RECORDS_DIR" ]] || continue
     fi
     local label="" sid=""
     [[ -z "$j" ]] || label="${P_NAME[$j]}" sid="${P_STORE[$j]}"

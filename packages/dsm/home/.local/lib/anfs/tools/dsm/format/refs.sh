@@ -188,25 +188,26 @@ _ref_entry() {
   RE_T="$s"
 }
 
-# Whether store <i> has <target>: a record by its id (an item's own file, <dir>/<id>[-<slug>].md,
-# its type's declared directory, REC_IDIR; a notice of its register, notices/<id>.yml, FORMAT.md
-# 2.12; else any record or document its index holds by that id: _ref_ids), a unit (units/<id>.md,
-# a unit named before it had an id) or a document's path. REPLY its path (relative), RR_TYPE
-# item, notice, unit, doc, or another record kind's noun
+# Whether store <i> has <target>: a record by its id (its file in records/, <id>[-<slug>].md; a
+# notice of its register, records/<id>.yml, FORMAT.md 2.12; else any record or document its index
+# holds by that id: _ref_ids), a unit named before it had an id (records/<name>.md) or a document's
+# path. REPLY its path (relative), RR_TYPE item, notice, unit, doc, or another record kind's noun
+# (each record's kind by its front matter: records.sh's _rec_noun_at)
 _ref_exists() {
-  local src="${P_SCANON[$1]}" t="$2" f b
+  local src="${P_SCANON[$1]}" t="$2" f b rd="$DSM_RECORDS_DIR"
   REPLY="" RR_TYPE=""
   [[ -n "$src" && -n "$t" ]] || return 1
   _rec_types
   if [[ "$t" =~ $FMT_ID_RE ]]; then
-    for f in "$src/$REC_IDIR/$t.md" "$src/$REC_IDIR/$t"-*.md; do
-      [[ -n "$REC_IDIR" && -f "$f" ]] || continue
+    for f in "$src/$rd/$t.md" "$src/$rd/$t"-*.md; do
+      [[ -f "$f" ]] || continue
       b="${f##*/}"
       [[ "${b%.md}" != *.* ]] || continue
-      REPLY="$REC_IDIR/$b" RR_TYPE=item
+      _rec_noun_at "$src" "$rd/$b" || continue
+      RR_TYPE="$REPLY" REPLY="$rd/$b"
       return 0
     done
-    if [[ -f "$src/notices/$t.yml" ]]; then REPLY="notices/$t.yml" RR_TYPE=notice; return 0; fi
+    if [[ -f "$src/$rd/$t.yml" ]]; then REPLY="$rd/$t.yml" RR_TYPE=notice; return 0; fi
     _ref_ids "$1"
     if [[ -n "${REF_AT[$1$US$t]+x}" ]]; then
       REPLY="${REF_AT[$1$US$t]%%"$US"*}" RR_TYPE="${REF_AT[$1$US$t]#*"$US"}"
@@ -218,26 +219,16 @@ _ref_exists() {
       _doc_unit_decisions
       if [[ -n "${UNIT_DEC_ID[$t]:-}" ]]; then REPLY="${UNIT_DEC_ID[$t]}" RR_TYPE=decision; return 0; fi
     fi
-    # a unit named before units had ids (its name its id): units/<name>.md
-    [[ -n "$REC_UDIR" && -f "$src/$REC_UDIR/$t.md" ]] || return 1
-    REPLY="$REC_UDIR/$t.md" RR_TYPE=unit
-    return 0
   fi
   if [[ "$t" == */* || "$t" == *.md ]]; then
     [[ "$t" != *..* && -f "$src/$t" ]] || return 1
-    REPLY="$t" RR_TYPE=doc
-    # an item's or a unit's own file, by its kind's declared place (the store's rules)
-    _rec_place_re "$REC_ITYPE"
-    [[ -z "$REPLY" || ! "$t" =~ $REPLY ]] || RR_TYPE=item
-    _rec_place_re "$REC_UTYPE"
-    [[ -z "$REPLY" || ! "$t" =~ $REPLY ]] || RR_TYPE=unit
-    # a unit named before units had ids: units/<name>.md (dsm migrate gives it one)
-    [[ -z "$REC_UDIR" || "$t" != "$REC_UDIR"/* || "${t#"$REC_UDIR"/}" == */* || "${t#"$REC_UDIR"/}" == *.*.md ]] || RR_TYPE=unit
-    REPLY="$t"
+    _rec_noun_at "$src" "$t" || return 1
+    RR_TYPE="$REPLY" REPLY="$t"
     return 0
   fi
-  [[ -n "$REC_UDIR" && -f "$src/$REC_UDIR/$t.md" ]] || return 1
-  REPLY="$REC_UDIR/$t.md" RR_TYPE=unit
+  # a unit named before units had ids (its name its id): records/<name>.md
+  _rec_noun_at "$src" "$rd/$t.md" && [[ "$REPLY" == unit ]] || return 1
+  REPLY="$rd/$t.md" RR_TYPE=unit
 }
 
 # Where reference <q> <t> is, from store <home> ("" none): RR_I (the store's index), RR_PATH,
@@ -335,7 +326,7 @@ _ref_scan() {
   _ref_prefixes
   # bytes, never characters (LC_ALL=C): the scan takes one byte either side of a word, and macOS's
   # awk fails a regex on half a character in a UTF-8 locale (towc: ×10, §1)
-  exec {fd}< <(printf '%s\0' "$@" | LC_ALL=C xargs -0 awk -v PFX="$REPLY" -v US="$US" -v IDIR="$REC_IDIR" -v IDS="$DSM_ID_SHAPE" -v LEN="$DSM_ID_LEN" -v PMAX="$DSM_ID_PREFIX_MAX" -v HMIN="$DSM_ID_HASH_MIN" -v HMAX="$DSM_ID_HASH_MAX" "$_REFS_AWK")
+  exec {fd}< <(printf '%s\0' "$@" | LC_ALL=C xargs -0 awk -v PFX="$REPLY" -v US="$US" -v IDIR="$DSM_RECORDS_DIR" -v IDS="$DSM_ID_SHAPE" -v LEN="$DSM_ID_LEN" -v PMAX="$DSM_ID_PREFIX_MAX" -v HMIN="$DSM_ID_HASH_MIN" -v HMAX="$DSM_ID_HASH_MAX" "$_REFS_AWK")
   pid=$!
   while IFS="$US" read -r -u "$fd" k file ln s t rest; do
     case "$k" in
@@ -345,16 +336,15 @@ _ref_scan() {
         [[ -z "${_REF_SCAN_NOLINKS:-}" ]] || continue
         if [[ "$s" == b ]]; then dir="$src"; else dir="${file%/*}"; fi
         _ref_norm "$t" "$dir"
-        # an item's own file: <a store>/<dir>/<id>[-<slug>].md (its type's declared directory)
+        # a record's own file: <a store>/records/<id>[-<slug>].md
         local abs="$REPLY"
-        [[ -n "$REC_IDIR" ]] || continue
-        if [[ "$abs" == "$src/$REC_IDIR"/* ]]; then s=.
+                if [[ "$abs" == "$src/$DSM_RECORDS_DIR"/* ]]; then s=.
         else
           _ref_store_at "$abs"
-          [[ -n "$REPLY" && "$abs" == "${P_SCANON[$REPLY]}/$REC_IDIR"/* ]] || continue
+          [[ -n "$REPLY" && "$abs" == "${P_SCANON[$REPLY]}/$DSM_RECORDS_DIR"/* ]] || continue
           _ref_key "$REPLY"; s="$REPLY"
         fi
-        [[ "${abs##*/"$REC_IDIR"/}" != */* ]] || continue
+        [[ "${abs##*/"$DSM_RECORDS_DIR"/}" != */* ]] || continue
         printf '%s\n' "$file$US$ln${US}link$US$s$US$rest"
         ;;
     esac

@@ -12,13 +12,13 @@ setup() { dsm_setup; }
 # <dir> <n> <title>: a source of n items in ~/<dir>, every other one a bug, each titled <title> <k>
 many() {
   local d="$HOME/$1" n="$2" t="$3" k kind
-  mkdir -p "$d/items" "$d/.anfs"
+  mkdir -p "$d/records" "$d/.anfs"
   printf 'prefix: tst\n' > "$d/store.yml"
   for (( k = 1; k <= n; k++ )); do
     kind=plan
     (( k % 2 )) || kind=bug
     printf -- '---\ntype: item\nid: tst-%04d\ntitle: %s %d\nkind: %s\nstate: ready\nunit_id: brand\n---\n\n# %s %d\n\nThe brand kit, number %d.\n' \
-      "$k" "$t" "$k" "$kind" "$t" "$k" "$k" > "$d/items/tst-$(printf '%04d' "$k")-item.md"
+      "$k" "$t" "$k" "$kind" "$t" "$k" "$k" > "$d/records/tst-$(printf '%04d' "$k")-item.md"
   done
   git init -q "$d"
   git -C "$d" add -A
@@ -29,11 +29,11 @@ many() {
 small() {
   local d="$HOME/s"
   file s/store.yml 'prefix: tst\n'
-  file s/items/tst-a1b2-brand-kit.md '---\ntype: item\nid: tst-a1b2\ntitle: The brand kit\nkind: plan\nstate: ready\nunit_id: brand\nname: falcon\n---\n\n# The brand kit\n\nThe logo and its backlog. Code: `_sr_cmd` and a->>b.\n'
-  file s/items/tst-c3d4-backlog.md '---\ntype: item\nid: tst-c3d4\ntitle: The backlog\nkind: bug\nstate: draft\nunit_id: brand\n---\n\n# The backlog\n\nIt names tst-a1b2, the kit.\n'
-  file s/units/brand.md '---\ntype: unit\nid: brand\nobjective: One brand\nstate: active\n---\n\n# brand\n\nThe kit lives here.\n'
-  file s/notes/voice.md '---\ntype: document\nkind: note\ntitle: Our voice\n---\n\n# Our voice\n\nPlain words; the brand speaks like a person.\n'
-  file s/items/tst-a1b2.qa.yml "type: qa\nitem: tst-a1b2\nrounds:\n  - round: 1\n    questions:\n      - id: Q1\n        prompt: 'Q1: which logo?'\n        type: text\n        state: open\n      - id: Q2\n        prompt: 'Q2: which typeface for the kit?'\n        type: text\n        state: open\n"
+  file s/records/tst-a1b2-brand-kit.md '---\ntype: item\nid: tst-a1b2\ntitle: The brand kit\nkind: plan\nstate: ready\nunit_id: brand\nname: falcon\n---\n\n# The brand kit\n\nThe logo and its backlog. Code: `_sr_cmd` and a->>b.\n'
+  file s/records/tst-c3d4-backlog.md '---\ntype: item\nid: tst-c3d4\ntitle: The backlog\nkind: bug\nstate: draft\nunit_id: brand\n---\n\n# The backlog\n\nIt names tst-a1b2, the kit.\n'
+  file s/records/brand.md '---\ntype: unit\nid: brand\nobjective: One brand\nstate: active\n---\n\n# brand\n\nThe kit lives here.\n'
+  file s/records/voice00001-voice.md '---\ntype: document\nkind: note\nid: voice00001\ntitle: Our voice\n---\n\n# Our voice\n\nPlain words; the brand speaks like a person.\n'
+  file s/records/tst-a1b2.qa.yml "type: qa\nitem: tst-a1b2\nrounds:\n  - round: 1\n    questions:\n      - id: Q1\n        prompt: 'Q1: which logo?'\n        type: text\n        state: open\n      - id: Q2\n        prompt: 'Q2: which typeface for the kit?'\n        type: text\n        state: open\n"
   git init -q "$d"
   git -C "$d" add -A
   git -C "$d" commit -qm docs
@@ -203,7 +203,7 @@ small() {
   run dsm search --here --json --grep _sr_cmd
   [ "$(jf "$output" '[.[].ref] | join(",")')" = "tst-a1b2" ]
   run dsm search --here --json --grep oice
-  [ "$(jf "$output" '[.[] | .type + ":" + .ref + ":" + .title + ":" + .kind] | join(",")')" = "doc:notes/voice.md:Our voice:note" ]
+  [ "$(jf "$output" '[.[] | .type + ":" + .ref + ":" + .title + ":" + .kind] | join(",")')" = "doc:records/voice00001-voice.md:Our voice:note" ]
   # the list's filters and the limit
   run dsm search --here --json --grep --kind bug kit
   [ "$(jf "$output" '[.[].ref] | join(",")')" = "tst-c3d4" ]
@@ -239,7 +239,7 @@ small() {
   [[ "$(jf "$output" '.[0].db')" == "$HOME/.cache/anfs/tools/dsm/s-"*.sqlite3 ]]
   [ "$(jf "$output" '.[0].bytes > 0 and .[0].build_ms >= 0 and .[0].age_s >= 0')" = true ]
   [ "$(jf "$output" '.[0] | has("sample")')" = false ]
-  file s/items/tst-e5f6-new.md '---\ntype: item\nid: tst-e5f6\ntitle: New\nkind: idea\nstate: draft\n---\n'
+  file s/records/tst-e5f6-new.md '---\ntype: item\nid: tst-e5f6\ntitle: New\nkind: idea\nstate: draft\n---\n'
   run dsm index show "$HOME/s"
   [[ "${lines[0]}" == *" stale" ]]
   [[ "${lines[1]}" == "  rows: 3 records, 1 documents,"* ]]

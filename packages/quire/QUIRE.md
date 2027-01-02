@@ -41,10 +41,11 @@ that tool (`wim type show`; core AGENTS.md, "The document layers").
 ## Records in git
 
 Every record has an id of the store engine's (thistle, anfs-mdzl4): an item, a unit, a generated
-record, a standalone document and a part alike. A record of a kind's directory is `<its kind's
-directory>/<id>-<slug>.md` (`items/`, `units/`, `reports/`), the id the store engine gave it, then
-a slug for people browsing the repository; a part is in its record's file (its id beside its
-label, D<n>); any other document's place is FORMAT.md 2.9's. The id is the record's key and holds
+record, a standalone document and a part alike. Every record is `records/<id>-<slug>.md` in its
+store (format 4, FORMAT.md 1): the id the store engine gave it, then a slug for people browsing
+the repository; its type and kind are its front matter's, never its directory's (the kinds
+register's `quire:` says which tool keeps one). A part is in its record's file (its id beside its
+label, D<n>). The id is the record's key and holds
 no meaning; the slug is never read: tools go by the front matter's `id`, and a file renamed keeps
 its record.
 
@@ -218,7 +219,7 @@ its `severity` `blocking` or `minor`: enums of the schema, since a store cannot 
 
 **Its name** is derived for display, never stored and never its key: the definition's title and
 the date of `generated.at` ("Release notes, 2026-12-29"); its file's slug is the name's
-(`reports/<id>-release-notes-2026-12-29.md`).
+(`records/<id>-release-notes-2026-12-29.md`).
 
 **Derived, never stored** (rsm's): its name; an item's reports (the reports whose `item_ids`
 name it). A report with recipients, and anything about people, waits with hrm (scholar Q2).

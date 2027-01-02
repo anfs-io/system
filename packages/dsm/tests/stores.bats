@@ -160,8 +160,8 @@ add_store() {
   two_repos
   local r="$SH/org/spaces/tech/reg"
   repo .local/share/anfs/organizations/org/spaces/tech/reg
-  mkdir -p "$r/notices"
-  : > "$r/notices/.keep"
+  mkdir -p "$r/records"
+  : > "$r/records/.keep"
   git -C "$r" add -A && git -C "$r" commit -qm reg
   jq --arg d "$r" '. + [{repository: "org/tech/reg", status: "clean", space: "org/tech", path: "reg", dir: $d, role: "code", name: "reg", source: null}]' \
     "$STUB/wsm.json" > "$STUB/wsm.tmp" && mv "$STUB/wsm.tmp" "$STUB/wsm.json"

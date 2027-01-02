@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # rsm — the report suite manager: a space's reports, accounted from its records and its repos
 #
-# A report is a record of a space's document store, reports/<id>-<slug>.md (Quire's document of
+# A report is a record of a space's document store, records/<id>-<slug>.md (Quire's document of
 # kind report, type: document, kind: report: its fields, their order and checks read by reflection
 # through core's lib/anfs/quire.sh, treasure anfs-ax51s; its id given by the store, no meaning in
 # it; its name derived, "Release notes, 2026-12-29"), written by rsm from a
@@ -155,7 +155,7 @@ cli_cmd "report run" "Write the reports of entries: facts, reconcile, narrative,
 
 Each since the last of its entry (rsm fact list). The narrative is the command
 ANFS_RSM_NARRATIVE names (rsm help narrative); with none, rsm writes the counted
-sections only. Written as a record of the store, reports/<id>-<slug>.md (its
+sections only. Written as a record of the store, records/<id>-<slug>.md (its
 id the store's), its front matter the window, the counts, the findings and
 the scores. Nothing done in the window: nothing written. Exit 1 when it has
 findings, or is held by them (waits:). --due: the entries whose schedule:
@@ -227,7 +227,7 @@ cli_topic narrative "The narrative command's contract (ANFS_RSM_NARRATIVE)"
 
 topic_reports() {
   cat <<'TOPIC'
-A report is a record of the space's document store, reports/<id>-<slug>.md
+A report is a record of the space's document store, records/<id>-<slug>.md
 (Quire's document of kind report: type: document, kind: report; its fields
 wim type show document's), written by rsm run from a report definition: a
 source resource, report-definitions/<name>/report.md, its settings in the

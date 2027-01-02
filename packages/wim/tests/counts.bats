@@ -19,7 +19,7 @@ store() {
   repo "$d"
   file "$d/store.yml" "id: $id\nprefix: $p\nformat: \"3.1\"\n"
   file "$d/README.md" "# $s\n"
-  mkdir -p "$HOME/$d/items"
+  mkdir -p "$HOME/$d/records"
   while [[ $# -ge 2 ]]; do file "$d/$1" "$2"; shift 2; done
   git -C "$HOME/$d" add -A && git -C "$HOME/$d" commit -q -m docs
   wsm_repo "$s/docs" "$d" "$s"
@@ -34,12 +34,12 @@ qa() { printf 'type: qa\nitem: %s\nrounds:\n  - round: 1\n    asked_by: {harness
 tree() {
   store org org a1b2c3d4e5
   store org/marketing mkt m1m2m3m4m5 \
-    items/mkt-aaaa-one.md "$(item mkt-aaaa One ready 'needs: person\npriority: 2\n' 2026-12-03)" \
-    items/mkt-bbbb-two.md "$(item mkt-bbbb Two ready 'needs: person\n' 2026-12-02)" \
-    items/mkt-cccc-three.md "$(item mkt-cccc Three done 'needs: person\n' 2026-12-01)" \
-    items/mkt-dddd-four.md "$(item mkt-dddd Four draft '' 2026-12-01)" \
-    items/mkt-aaaa.qa.yml "$(qa mkt-aaaa 2026-12-04T10:00:00+08:00)"
-  store org/tech tech f6g7h8i9j0 items/tech-eeee-five.md "$(item tech-eeee Five ready 'needs: person\npriority: 1\n' 2026-12-02)"
+    records/mkt-aaaa-one.md "$(item mkt-aaaa One ready 'needs: person\npriority: 2\n' 2026-12-03)" \
+    records/mkt-bbbb-two.md "$(item mkt-bbbb Two ready 'needs: person\n' 2026-12-02)" \
+    records/mkt-cccc-three.md "$(item mkt-cccc Three done 'needs: person\n' 2026-12-01)" \
+    records/mkt-dddd-four.md "$(item mkt-dddd Four draft '' 2026-12-01)" \
+    records/mkt-aaaa.qa.yml "$(qa mkt-aaaa 2026-12-04T10:00:00+08:00)"
+  store org/tech tech f6g7h8i9j0 records/tech-eeee-five.md "$(item tech-eeee Five ready 'needs: person\npriority: 1\n' 2026-12-02)"
   local s
   for s in org org/marketing org/tech org/product; do wsm_space "$s" "spaces/$s"; done
   # org/product names no docs: it reads its parent's
@@ -71,8 +71,8 @@ tree() {
 @test "count: an item whose needs: is a list holding person waits on the person; list --needs person lists it, from the index and the files (anfs-2qwi5)" {
   tree
   local d=spaces/org/marketing/docs
-  file "$d/items/mkt-ffff-six.md" "$(item mkt-ffff Six ready 'needs: [person, mkt-dddd]\n' 2026-12-01)"
-  file "$d/items/mkt-gggg-seven.md" "$(item mkt-gggg Seven ready 'needs: [mkt-dddd]\n' 2026-12-01)"
+  file "$d/records/mkt-ffff-six.md" "$(item mkt-ffff Six ready 'needs: [person, mkt-dddd]\n' 2026-12-01)"
+  file "$d/records/mkt-gggg-seven.md" "$(item mkt-gggg Seven ready 'needs: [mkt-dddd]\n' 2026-12-01)"
   git -C "$d" add -A && git -C "$d" commit -qm more
   run wim count --store org/marketing/docs --json
   [ "$status" -eq 0 ]

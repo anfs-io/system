@@ -104,7 +104,7 @@ jobs_failed() {
   [ "$(jq -r '.steps[] | select(.part == "runtime" and .step == "ci") | .outcome' "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = waived ]
   run vrm record acme
   [ "$status" -eq 0 ]
-  f=releases/acme-0.2.0.md
+  f=$(relrec acme-0-2-0.md)
   grep -q '^## Gone on past$' "$f"
   grep -q '^- runtime ci: main at .*job test, step go test ./.*; tagged anyway (-y)$' "$f"
   grep -q '| freeze | runtime | ci | waived |' "$f"
