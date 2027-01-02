@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 
 # rsm's Reports plugin (scholar, anfs-9w5zq): a space's reports and one report whole, read through
-# the toolkit API: the models' reads (dsm.store.show, wim.type.show (the item and document types:
-# a report its kind report) once; rsm's view's rows, a report's front matter and its items' rows,
+# the toolkit API: the models' reads (dsm.store.show, the store's schemas: dsm.schema.list and
+# show, the core's ModelSchemas: a report anfs/report's class) once; rsm's view's rows, a
+# report's front matter and its items' rows,
 # each a dsm.record.list), dsm.record.show (its text) and dsm.store.show --space. The fixtures are
 # rsm's, dsm's and wim's --json as they write it, recorded 2026-12-30 from anfs/technical/docs ($HOME as /home/me; the
 # view's rows with generated_at and the done, dropped and added ids, as rsm's view gives them;
@@ -25,8 +26,6 @@ class RsmReportsTest < PluginTest
       ["dsm.store.show", { "space" => "anfs/technical" }] => fixture("store-show.json"),
       ["dsm.store.show", { "store" => STORE }] => fixture("store-show.json"),
       ["dsm.store.show", { "space" => "anfs/lone" }] => { "exit" => 1, "error" => "anfs/lone reads no store" },
-      ["wim.type.show", { "store" => STORE }] => fixture("item-type.json"),
-      ["wim.type.show", { "type" => "document", "store" => STORE }] => fixture("document-type.json"),
       ["dsm.record.show", { "ref" => "anfs-ekk2k", "store" => STORE }] => fixture("record-show-anfs-ekk2k.json"),
       ["dsm.record.show", { "ref" => "anfs-5cij3", "store" => STORE }] => fixture("record-show-anfs-5cij3.json")
     }
@@ -68,6 +67,7 @@ class RsmReportsTest < PluginTest
     plugin_app(dir) do |method, params|
       reads << [method, params]
       next records(params) if method == "dsm.record.list"
+      next ModelSchemas.answer(method, params) if ModelSchemas.handles?(method)
 
       fixtures.fetch(params.empty? ? method : [method, params]) do
         { "exit" => 1, "error" => "no fixture for #{method} #{params}" }

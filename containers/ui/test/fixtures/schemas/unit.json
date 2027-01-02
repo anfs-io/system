@@ -1,0 +1,476 @@
+{
+  "address": "anfs/unit",
+  "version": "1.0.0",
+  "description": "A unit of a document store and its parts, the features of its catalog and its decisions.",
+  "type": "document",
+  "source": "anfs/kernel",
+  "kind": null,
+  "default_kind": "note",
+  "default_state": null,
+  "depends": [
+    "anfs/document"
+  ],
+  "kinds": [
+    "unit",
+    "feature",
+    "decision"
+  ],
+  "states": [],
+  "categories": [],
+  "lifecycles": {
+    "unit": {
+      "field": "state",
+      "values": [
+        "idea",
+        "active",
+        "paused",
+        "dropped"
+      ]
+    },
+    "decision": {
+      "field": "status",
+      "values": [
+        "accepted",
+        "superseded"
+      ]
+    }
+  },
+  "tags": [
+    {
+      "tag": "proposal",
+      "on": "a note",
+      "means": "a legacy standalone proposal (FORMAT.md 2.9.1)"
+    },
+    {
+      "tag": "area/<x>",
+      "on": "a unit, the product areas it has",
+      "means": "a grouping inside a unit"
+    }
+  ],
+  "capabilities": {
+    "index": {
+      "kinds": [
+        "unit"
+      ],
+      "type": "item",
+      "by": "unit_id"
+    },
+    "part": {
+      "kinds": [
+        "feature",
+        "decision"
+      ],
+      "of": "unit"
+    }
+  },
+  "moves": {},
+  "validates": {},
+  "ui": {},
+  "store": {
+    "units": {
+      "noun": "unit",
+      "kind": "unit",
+      "place": "records/{id}-{slug}.md",
+      "id": "engine",
+      "alias": {
+        "fields": [
+          "name"
+        ]
+      },
+      "roles": {
+        "state": "state"
+      }
+    }
+  },
+  "schemas": [
+    "anfs/document",
+    "anfs/unit"
+  ],
+  "required": [
+    "type",
+    "kind"
+  ],
+  "fields": [
+    "type",
+    "kind",
+    "id",
+    "title",
+    "created_at",
+    "refs",
+    "generated",
+    "verified",
+    "tags",
+    "name",
+    "description",
+    "status",
+    "unit_id",
+    "item_ids",
+    "state",
+    "objective",
+    "slug",
+    "item_id",
+    "priority",
+    "area",
+    "what",
+    "ref",
+    "deferred",
+    "done",
+    "date",
+    "by",
+    "supersedes"
+  ],
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "anfs/document",
+    "title": "Document",
+    "description": "What a document store holds that is not work, each sort a kind: its stored front matter. The kinds a store adds (a unit, a report, a release, a context, an ADR) are schemas built on this one. What is derived (what names it, its successor) is the tool's, never stored.",
+    "type": "object",
+    "additionalProperties": false,
+    "patternProperties": {
+      "^x-": {}
+    },
+    "properties": {
+      "type": {
+        "description": "The record's type, always document.",
+        "type": "string",
+        "enum": [
+          "document"
+        ]
+      },
+      "kind": {
+        "description": "What sort of document it is, one of the document type's kinds (unit, report, adr, note, ...).",
+        "type": "string",
+        "minLength": 1
+      },
+      "id": {
+        "description": "Its id, the store engine's (FORMAT.md 2.4): a unit's, a generated record's, a standalone document's and a part's alike (a part's D<n> only its label in its unit). A unit or a document written before ids were given to them has none until dsm migrate gives it one.",
+        "$ref": "#/$defs/id"
+      },
+      "title": {
+        "description": "What it is, one line of at most 100 characters (else its heading, else its file's name).",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      },
+      "created_at": {
+        "description": "When it was decided or written, ISO 8601 with its offset; required on a dated kind.",
+        "type": "string",
+        "format": "date-time",
+        "x-anfs-required": [
+          "research",
+          "review",
+          "findings"
+        ]
+      },
+      "refs": {
+        "description": "The records it names, of any kind, in this store or another (FORMAT.md 2.11).",
+        "type": "array",
+        "items": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/external_ref"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "x-anfs-association": {
+          "external": true,
+          "polymorphic": true
+        }
+      },
+      "generated": {
+        "description": "Who wrote it and when it last changed meaningfully, OKF's map.",
+        "type": "object",
+        "properties": {
+          "by": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          }
+        }
+      },
+      "verified": {
+        "description": "The person's reviews, OKF's list of events; the person's alone to add.",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            }
+          }
+        },
+        "x-anfs-writer": "person"
+      },
+      "tags": {
+        "description": "Free words; the namespaces with a meaning are the document type's tags.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "name": {
+        "description": "What a person and an address call it (<org>/<space>/document/<name>): unique in its store across types, an item's names too; it may change, its id never. A unit's was its id before.",
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9._-]*$",
+        "x-anfs-kinds": [
+          "glossary",
+          "standard",
+          "guide",
+          "note",
+          "roadmap",
+          "deliverable",
+          "unit"
+        ]
+      },
+      "description": {
+        "description": "One sentence; for research, a review or findings, what it concluded.",
+        "type": "string"
+      },
+      "status": {
+        "description": "Its lifecycle's value, for a kind whose lifecycle is status (document.yml's lifecycles).",
+        "type": "string",
+        "minLength": 1,
+        "x-anfs-kinds": [
+          "standard",
+          "guide",
+          "note",
+          "roadmap",
+          "deliverable",
+          "decision"
+        ]
+      },
+      "unit_id": {
+        "description": "The unit it belongs to (a standard's owner; a part's, the unit it is a part of), by its id.",
+        "$ref": "#/$defs/id",
+        "x-anfs-association": {
+          "class_name": "document",
+          "kind": "unit",
+          "inverse_of": "documents"
+        },
+        "x-anfs-kinds": [
+          "glossary",
+          "standard",
+          "guide",
+          "note",
+          "research",
+          "review",
+          "findings",
+          "roadmap",
+          "deliverable",
+          "feature",
+          "decision"
+        ]
+      },
+      "item_ids": {
+        "description": "The items it concerns or came from (a report's, those done and dropped in its window); a unit's items are those naming it (unit_id), never a list of its own.",
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/id"
+        },
+        "x-anfs-association": {
+          "class_name": "item",
+          "inverse_of": "documents"
+        },
+        "x-anfs-kinds": [
+          "glossary",
+          "standard",
+          "guide",
+          "note",
+          "research",
+          "review",
+          "findings",
+          "roadmap",
+          "deliverable",
+          "feature",
+          "decision"
+        ]
+      },
+      "state": {
+        "description": "A unit's lifecycle, one of its values (document.yml's lifecycles.unit).",
+        "type": "string",
+        "minLength": 1,
+        "x-anfs-kinds": [
+          "unit"
+        ],
+        "x-anfs-required": [
+          "unit"
+        ]
+      },
+      "objective": {
+        "description": "What the unit is for, one sentence.",
+        "type": "string",
+        "minLength": 1,
+        "x-anfs-kinds": [
+          "unit"
+        ],
+        "x-anfs-required": [
+          "unit"
+        ]
+      },
+      "slug": {
+        "description": "A feature's slug, plain and unique in its unit; its id is <unit>#<slug>.",
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]*$",
+        "x-anfs-kinds": [
+          "feature"
+        ]
+      },
+      "item_id": {
+        "description": "The item that builds the feature, none yet when absent.",
+        "$ref": "#/$defs/id",
+        "x-anfs-association": {
+          "class_name": "item",
+          "inverse_of": "features"
+        },
+        "x-anfs-kinds": [
+          "feature"
+        ]
+      },
+      "priority": {
+        "description": "The feature's priority, 0 the highest to 4 (the row's P cell).",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 4,
+        "x-anfs-kinds": [
+          "feature"
+        ]
+      },
+      "area": {
+        "description": "The feature's area, one the unit declares (area/<x>).",
+        "type": "string",
+        "x-anfs-kinds": [
+          "feature"
+        ]
+      },
+      "what": {
+        "description": "What the feature is, a sentence (the row's What cell).",
+        "type": "string",
+        "x-anfs-kinds": [
+          "feature"
+        ]
+      },
+      "ref": {
+        "description": "A feature's: where it was surveyed from; a decision's: its place (units/<unit>.md#d<n>).",
+        "type": "string",
+        "x-anfs-kinds": [
+          "feature",
+          "decision"
+        ]
+      },
+      "deferred": {
+        "description": "The feature is put off on purpose (its row's Deferred).",
+        "type": "boolean",
+        "x-anfs-kinds": [
+          "feature"
+        ]
+      },
+      "done": {
+        "description": "The feature is built (its row's ✓).",
+        "type": "boolean",
+        "x-anfs-kinds": [
+          "feature"
+        ]
+      },
+      "date": {
+        "description": "When the decision was made, a date.",
+        "type": "string",
+        "format": "date",
+        "x-anfs-kinds": [
+          "decision"
+        ]
+      },
+      "by": {
+        "description": "Who made the decision.",
+        "type": "string",
+        "x-anfs-kinds": [
+          "decision"
+        ]
+      },
+      "supersedes": {
+        "description": "The decisions it supersedes, by their place.",
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "x-anfs-kinds": [
+          "decision"
+        ]
+      }
+    },
+    "required": [
+      "type",
+      "kind"
+    ],
+    "$defs": {
+      "id": {
+        "description": "A record's id: the store engine's, opaque (random, no meaning: never read for its store, its kind or its order), unique across the stores, stable and never reused; the only thing a reference stores. Its pattern is the engine's id_pattern (x-quire-pattern: dsm store show --json's rules), never copied here. One definition: every id of both schemas is this one.",
+        "type": "string",
+        "minLength": 1,
+        "x-anfs-pattern": "id_pattern"
+      },
+      "external_ref": {
+        "description": "A record of another document store, its store id and its id there (FORMAT.md 2.11).",
+        "type": "object",
+        "required": [
+          "store_id",
+          "record_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "x-anfs-summary": {
+      "default": [
+        "path",
+        "kind",
+        "date",
+        "status",
+        "unit_id",
+        "title"
+      ],
+      "unit": [
+        "id",
+        "state",
+        "items",
+        "open",
+        "done",
+        "objective"
+      ],
+      "feature": [
+        "item_id",
+        "unit_id",
+        "n",
+        "priority",
+        "state",
+        "progress",
+        "title:FEATURE",
+        "area"
+      ],
+      "decision": [
+        "id",
+        "date",
+        "status",
+        "unit_id",
+        "title"
+      ]
+    }
+  }
+}

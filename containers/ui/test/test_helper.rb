@@ -14,6 +14,7 @@ require "tmpdir"
 ENV["_ANFS_UI_SESSION_SECRET_FILE"] = File.join(Dir.mktmpdir("anfs-ui-test-"), "session.secret")
 
 require_relative "../app"
+require_relative "model_schemas"
 # FakeTools, ManualClock, FakeJobs, Latch and UiTest: the toolkit's (vendor/anfs-ui-kit)
 require "anfs/ui_kit/testing"
 

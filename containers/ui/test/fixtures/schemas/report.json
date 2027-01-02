@@ -1,0 +1,589 @@
+{
+  "address": "anfs/report",
+  "version": "1.0.0",
+  "description": "A report of a space, written by rsm from its records and repositories.",
+  "type": "document",
+  "source": "anfs/kernel",
+  "kind": null,
+  "default_kind": "note",
+  "default_state": null,
+  "depends": [
+    "anfs/document"
+  ],
+  "kinds": [
+    "report"
+  ],
+  "states": [],
+  "categories": [],
+  "lifecycles": {},
+  "tags": [
+    {
+      "tag": "proposal",
+      "on": "a note",
+      "means": "a legacy standalone proposal (FORMAT.md 2.9.1)"
+    }
+  ],
+  "capabilities": {
+    "generated": {
+      "kinds": [
+        "report"
+      ],
+      "by": {
+        "report": "rsm"
+      }
+    }
+  },
+  "moves": {},
+  "validates": {},
+  "ui": {
+    "label": "Reports",
+    "columns": [
+      "entry",
+      "window_to_at",
+      "blocking_count",
+      "minor_count",
+      "coverage"
+    ],
+    "facets": [
+      "entry",
+      "audience"
+    ],
+    "sort": "window_to_at desc"
+  },
+  "store": {
+    "reports": {
+      "noun": "report",
+      "kind": "report",
+      "place": "records/{id}-{slug}.md",
+      "id": "engine",
+      "links": [
+        "item_ids"
+      ]
+    }
+  },
+  "schemas": [
+    "anfs/document",
+    "anfs/report"
+  ],
+  "required": [
+    "type",
+    "kind"
+  ],
+  "fields": [
+    "type",
+    "kind",
+    "id",
+    "title",
+    "created_at",
+    "refs",
+    "generated",
+    "verified",
+    "tags",
+    "description",
+    "item_ids",
+    "report_definition",
+    "entry",
+    "space_id",
+    "store_id",
+    "audience",
+    "window_from_at",
+    "window_from_commits",
+    "window_to_at",
+    "window_to_commits",
+    "done_item_ids",
+    "dropped_item_ids",
+    "added_item_ids",
+    "decisions_count",
+    "claims_count",
+    "backed_count",
+    "commits_count",
+    "trailered_count",
+    "blocking_count",
+    "minor_count",
+    "findings",
+    "missed_findings",
+    "claim_accuracy",
+    "docs_accuracy",
+    "coverage",
+    "misses_count",
+    "docs_checked",
+    "child_report_ids"
+  ],
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "anfs/document",
+    "title": "Document",
+    "description": "What a document store holds that is not work, each sort a kind: its stored front matter. The kinds a store adds (a unit, a report, a release, a context, an ADR) are schemas built on this one. What is derived (what names it, its successor) is the tool's, never stored.",
+    "type": "object",
+    "additionalProperties": false,
+    "patternProperties": {
+      "^x-": {}
+    },
+    "properties": {
+      "type": {
+        "description": "The record's type, always document.",
+        "type": "string",
+        "enum": [
+          "document"
+        ]
+      },
+      "kind": {
+        "description": "What sort of document it is, one of the document type's kinds (unit, report, adr, note, ...).",
+        "type": "string",
+        "minLength": 1
+      },
+      "id": {
+        "description": "Its id, the store engine's (FORMAT.md 2.4): a unit's, a generated record's, a standalone document's and a part's alike (a part's D<n> only its label in its unit). A unit or a document written before ids were given to them has none until dsm migrate gives it one.",
+        "$ref": "#/$defs/id"
+      },
+      "title": {
+        "description": "What it is, one line of at most 100 characters (else its heading, else its file's name).",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      },
+      "created_at": {
+        "description": "When it was decided or written, ISO 8601 with its offset; required on a dated kind.",
+        "type": "string",
+        "format": "date-time",
+        "x-anfs-required": [
+          "research",
+          "review",
+          "findings"
+        ]
+      },
+      "refs": {
+        "description": "The records it names, of any kind, in this store or another (FORMAT.md 2.11).",
+        "type": "array",
+        "items": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/external_ref"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "x-anfs-association": {
+          "external": true,
+          "polymorphic": true
+        }
+      },
+      "generated": {
+        "description": "Who wrote it and when it last changed meaningfully, OKF's map.",
+        "type": "object",
+        "properties": {
+          "by": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          }
+        }
+      },
+      "verified": {
+        "description": "The person's reviews, OKF's list of events; the person's alone to add.",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            }
+          }
+        },
+        "x-anfs-writer": "person"
+      },
+      "tags": {
+        "description": "Free words; the namespaces with a meaning are the document type's tags.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "description": {
+        "description": "One sentence; for research, a review or findings, what it concluded.",
+        "type": "string"
+      },
+      "item_ids": {
+        "description": "The items it concerns or came from (a report's, those done and dropped in its window); a unit's items are those naming it (unit_id), never a list of its own.",
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/id"
+        },
+        "x-anfs-association": {
+          "class_name": "item",
+          "inverse_of": "documents"
+        },
+        "x-anfs-kinds": [
+          "glossary",
+          "standard",
+          "guide",
+          "note",
+          "research",
+          "review",
+          "findings",
+          "roadmap",
+          "deliverable",
+          "report"
+        ]
+      },
+      "report_definition": {
+        "description": "The report definition it ran, <source>/<name> (anfs/release-notes): a source's resource, a plain value.",
+        "type": "string",
+        "minLength": 1,
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "entry": {
+        "description": "The entry of its space's rsm.reports it ran for (a row of space.yml, a plain value).",
+        "type": "string",
+        "minLength": 1,
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "space_id": {
+        "description": "The space it is about, by its id (anfs/technical).",
+        "type": "string",
+        "minLength": 1,
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "store_id": {
+        "description": "The document store it is written in, by the store's id (FORMAT.md 2.11's store_id).",
+        "type": "string",
+        "minLength": 1,
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "audience": {
+        "description": "The role its narrative is written for, a seat's (owner by default).",
+        "type": "string",
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "window_from_at": {
+        "description": "Its window's start, ISO 8601 with its offset; where the last report of its entry ended.",
+        "type": "string",
+        "format": "date-time",
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "window_from_commits": {
+        "description": "Each repository's commit at its window's start, by the repository's label.",
+        "$ref": "#/$defs/commits",
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "window_to_at": {
+        "description": "Its window's end, ISO 8601 with its offset; where the next report of its entry starts.",
+        "type": "string",
+        "format": "date-time",
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "window_to_commits": {
+        "description": "Each repository's commit at its window's end, by the repository's label.",
+        "$ref": "#/$defs/commits",
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "done_item_ids": {
+        "description": "The items done in its window, the claims it checked.",
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/id"
+        },
+        "x-anfs-association": {
+          "class_name": "item"
+        },
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "dropped_item_ids": {
+        "description": "The items dropped in its window.",
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/id"
+        },
+        "x-anfs-association": {
+          "class_name": "item"
+        },
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "added_item_ids": {
+        "description": "The items added in its window.",
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/id"
+        },
+        "x-anfs-association": {
+          "class_name": "item"
+        },
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "decisions_count": {
+        "description": "The decisions recorded in its window.",
+        "type": "integer",
+        "minimum": 0,
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "claims_count": {
+        "description": "The items claimed done in its window, a rollup's child spaces' added.",
+        "type": "integer",
+        "minimum": 0,
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "backed_count": {
+        "description": "The claims a commit names (Dsm-Item:), beyond the item's own record.",
+        "type": "integer",
+        "minimum": 0,
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "commits_count": {
+        "description": "The commits of its window, in the repositories it reads.",
+        "type": "integer",
+        "minimum": 0,
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "trailered_count": {
+        "description": "The commits of its window with a Dsm-Item: trailer.",
+        "type": "integer",
+        "minimum": 0,
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "blocking_count": {
+        "description": "Its findings of blocking weight.",
+        "type": "integer",
+        "minimum": 0,
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "minor_count": {
+        "description": "Its findings of minor weight.",
+        "type": "integer",
+        "minimum": 0,
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "findings": {
+        "description": "What the reconcile found, each a check, its weight, its subject, what it found and its one fix.",
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/finding"
+        },
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "missed_findings": {
+        "description": "The last report's window reconciled again, its findings (check:subject) that report did not list.",
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "claim_accuracy": {
+        "description": "The claims backed by a commit, of the claims, 0 to 1 (null: no claim).",
+        "$ref": "#/$defs/ratio",
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "docs_accuracy": {
+        "description": "The documents checked that hold, 0 to 1 (null until documents are checked).",
+        "$ref": "#/$defs/ratio",
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "coverage": {
+        "description": "The commits with a trailer, of the commits, 0 to 1 (null: no commit).",
+        "$ref": "#/$defs/ratio",
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "misses_count": {
+        "description": "How many findings the last report missed (missed_findings).",
+        "type": "integer",
+        "minimum": 0,
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "docs_checked": {
+        "description": "The documents its checks read, by path.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "x-anfs-kinds": [
+          "report"
+        ]
+      },
+      "child_report_ids": {
+        "description": "A rollup's: the reports of its child spaces it read, each a store and an id.",
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/external_ref"
+        },
+        "x-anfs-association": {
+          "class_name": "document",
+          "kind": "report",
+          "external": true
+        },
+        "x-anfs-kinds": [
+          "report"
+        ]
+      }
+    },
+    "required": [
+      "type",
+      "kind"
+    ],
+    "$defs": {
+      "id": {
+        "description": "A record's id: the store engine's, opaque (random, no meaning: never read for its store, its kind or its order), unique across the stores, stable and never reused; the only thing a reference stores. Its pattern is the engine's id_pattern (x-quire-pattern: dsm store show --json's rules), never copied here. One definition: every id of both schemas is this one.",
+        "type": "string",
+        "minLength": 1,
+        "x-anfs-pattern": "id_pattern"
+      },
+      "external_ref": {
+        "description": "A record of another document store, its store id and its id there (FORMAT.md 2.11).",
+        "type": "object",
+        "required": [
+          "store_id",
+          "record_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "ratio": {
+        "description": "A share from 0 to 1, two places; null when there is nothing to share.",
+        "oneOf": [
+          {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "commits": {
+        "description": "A repository's commit (its short sha) by the repository's label.",
+        "type": "object",
+        "additionalProperties": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "finding": {
+        "description": "One finding of the reconcile.",
+        "type": "object",
+        "required": [
+          "check",
+          "severity",
+          "subject"
+        ],
+        "properties": {
+          "check": {
+            "description": "What found it, one of the report type's checks.",
+            "type": "string",
+            "enum": [
+              "claim",
+              "untrailered",
+              "unknown-item",
+              "undocumented",
+              "silent",
+              "narrative"
+            ]
+          },
+          "severity": {
+            "description": "Its weight, one of the report type's severities.",
+            "type": "string",
+            "enum": [
+              "blocking",
+              "minor"
+            ]
+          },
+          "subject": {
+            "description": "What it is about: an item, a repository, a child space.",
+            "type": "string"
+          },
+          "detail": {
+            "description": "What was found.",
+            "type": "string"
+          },
+          "fix": {
+            "description": "The one fix.",
+            "type": "string"
+          }
+        }
+      }
+    },
+    "x-anfs-summary": {
+      "default": [
+        "path",
+        "kind",
+        "date",
+        "status",
+        "unit_id",
+        "title"
+      ],
+      "report": [
+        "id",
+        "name",
+        "entry",
+        "findings_count",
+        "coverage"
+      ]
+    }
+  }
+}

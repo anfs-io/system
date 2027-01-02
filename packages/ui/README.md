@@ -53,9 +53,10 @@ loads, so it needs the bundle, not the service running.
 - **The space** is the argument (a space path or id), else `ANFS_SPACE`, else the current
   directory's, as every tool resolves it; with none, the helpers take a name each time.
 - **The helpers:** `space` (the SDK's `Anfs::Space`), `store` (its store's models: `store.items`,
-  `store.units`, `store.reports`; `item.unit`, `item.blocked_by`), `registry`, `rpc` (the client:
-  `rpc.read { it.wim.item.list(store: "anfs") }`), `app` (the ui: `app.opts[:plugins]`), `reload!`
-  (forget the registries and the reads kept) and `help`.
+  `store.units`, `store.reports`, `store.records`; `item.unit`, `item.blocked_by`,
+  `record.recordable`: a class per schema, shared by every store, `Anfs::Item`, `Anfs::Report`),
+  `registry`, `rpc` (the client: `rpc.read { it.wim.item.list(store: "anfs") }`), `app` (the ui:
+  `app.opts[:plugins]`), `reload!` (forget the registries and the reads kept) and `help`.
 - **Read only** by default: the client is the read grant's, and a write through it (a model's
   `save`, a write method) is refused before it is sent, naming `--write`. With `--write` the grant
   is the person's and a write goes to its tool (wim, dsm: a commit to the real store).

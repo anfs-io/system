@@ -4,7 +4,7 @@ module Anfs
   module Model
     module Quire
       # What the item type's declarations derive of a record, never written (crag Q2, Q5, Q10), as
-      # the tool derives it (wim show and list): a field's inherited value (x-quire-inherit: a
+      # the tool derives it (wim show and list): a field's inherited value (x-anfs-inherit: a
       # subtask with no epic_id is in its parent's epic, up the chain) and a rollup (the type's
       # capabilities.rollup: an epic's progress over the records under it, and its done). Read
       # from the schema, never keyed by a kind's name. Included in Base.
@@ -17,7 +17,7 @@ module Anfs
         end
 
         # Its value of <name>, its own or, with none, the one it inherits (the record its
-        # x-quire-inherit field names, theirs, up the chain); nil when the field inherits nothing
+        # x-anfs-inherit field names, theirs, up the chain); nil when the field inherits nothing
         # or its kind has it not
         def inherited_value(name)
           name = name.to_s
@@ -40,7 +40,7 @@ module Anfs
         # Whether its value of <name> is inherited (none of its own, one from up the chain)
         def inherited_value?(name) = self[name.to_s].blank? && inherited_value(name).present?
 
-        # Whether its kind has the rollup capability (an epic: Quire's item.yml)
+        # Whether its kind has the rollup capability (an epic: anfs/item's)
         def rollup? = self.class.kind.capable?("rollup", self["kind"])
 
         # Its rollup (rollup kinds only, else nil): the records of its store under it, one read of
@@ -57,7 +57,7 @@ module Anfs
           under = records.select do |r|
             !kind.capable?("rollup", r["kind"]) && Declared.under?(r.key, key, ups)
           end
-          done = under.count { %w[done dropped].include?(kind.category(it["state"])) }
+          done = under.count { %w[done dropped].include?(workflow&.category(it["state"])) }
           @rollup = Rollup.new(done, under.size)
         end
 
@@ -67,10 +67,10 @@ module Anfs
           state = self["state"]
           return state unless rollup?
 
-          category = self.class.kind.category(state)
+          category = workflow&.category(state)
           return state if %w[done dropped].include?(category) || !rollup.done?
 
-          self.class.kind.first_state("done") || state
+          workflow&.first_state("done") || state
         end
 
         # A validation (the builder's, when the type declares a rollup): a record of a rollup kind
@@ -78,7 +78,7 @@ module Anfs
         # error on state, as the tool refuses it
         def rollup_state
           return unless rollup? && (new_record? || attribute_changed?("state") || attribute_changed?("kind"))
-          return unless self.class.kind.category(self["state"]) == "done"
+          return unless workflow&.category(self["state"]) == "done"
 
           errors.add(:state, "is derived for kind #{self["kind"]}, never set: done when every record under it " \
                              "is done or dropped")

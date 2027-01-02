@@ -9,7 +9,8 @@ module Anfs
   #
   #   space                          the default space (the command line's), the SDK's Space
   #   store "anfs/technical"         its store's models: store.items.where(state: "ready"),
-  #                                  item.unit, item.blocked_by, store.reports
+  #                                  item.unit, item.blocked_by, store.reports, store.records
+  #                                  (a class per schema, every store's: Anfs::Item, Anfs::Report)
   #   reload!                        the registries and the client's cache forgotten
   #
   # Read only by default: the client is the read grant's, and a write through it (the models' save,
@@ -112,7 +113,8 @@ module Anfs
       def space(name = nil) = ::Anfs::Space.find(name || default!)
 
       # A store's models (the store a space reads, or a store's id or label), built once from its
-      # types: its Store, whose kinds are methods (store.items, store.units, store.reports)
+      # schemas (a class per schema, shared by every store: Anfs::Item, Anfs::Report): its Store,
+      # each class a method (store.items, store.units, store.reports, store.records, store.documents)
       def store(name = nil) = registry(name).store_class.current
 
       # The registry itself (Anfs::Model::Registry: model(:item), schema, stores)
@@ -123,7 +125,8 @@ module Anfs
         registry
       end
 
-      # Every registry and every read the client kept, forgotten: the next store reads the types again
+      # Every registry and every read the client kept, forgotten: the next store reads its schemas'
+      # list again (a schema changed since is built again)
       def reload!
         @registries.clear
         rpc.changed!
@@ -134,14 +137,16 @@ module Anfs
         <<~HELP
           anfs ui shell: the ui's models over the toolkit API (#{write? ? "writes allowed" : "read only: --write to change"})
             space [name]      the space (default #{default || "none: give one"}), the SDK's Anfs::Space
-            store [name]      its store's models: store.items, store.units, store.reports
-            registry [name]   the store's registry: model(:item), schema, stores
+            store [name]      its store's models: store.items, store.units, store.reports, store.records
+            registry [name]   the store's registry: model(:item), model("anfs/report"), values, stores
             rpc               the ui's client: rpc.read { it.wim.item.list(store: "anfs") }
             app               the ui (App): app.opts[:plugins], the plugins' modules loaded
             reload!           forget the registries and the client's cache
           Examples:
             store.items.where(state: "ready").map(&:title)
             store.items.find("anfs-0ha10").blocked_by.to_a
+            store.records.find("anfs-0ha10").recordable      # its Anfs::Item (a record is its item or document)
+            Anfs::Report.in(store).first&.document          # one class per schema, every store's
             space.children.map(&:space)
         HELP
       end

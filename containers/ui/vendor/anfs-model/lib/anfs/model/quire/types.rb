@@ -119,9 +119,10 @@ module Anfs
 
         module_function
 
-        def for(field)
+        # model_name: an external field's target class's name (Anfs::Report), its GlobalIDs'
+        def for(field, model_name: nil)
           if field.association&.external?
-            return External.new(model_name: field.association.kind.camelize,
+            return External.new(model_name: model_name || field.association.kind.camelize,
                                 many: field.many?)
           end
           return Any.new if field.type.nil?

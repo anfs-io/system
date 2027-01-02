@@ -23,8 +23,16 @@ module Anfs
           wheres = Reader.wheres(key, conds)
           return "# no call: #{ruby_where(conds)} names no #{key}, nothing matches" unless wheres
 
-          params = klass.registry.gateway.rows_params(klass.kind.name, store: relation.store_id, where: wheres)
-          with_rest(command("dsm.record.list", params), relation, conds)
+          lines = reads(klass, relation.store_id, wheres).map { |method, params| command(method, params) }
+          with_rest(lines.join("\n"), relation, conds)
+        end
+
+        # Each read of a class in a store: [its method, its params]
+        def reads(klass, store_id, wheres)
+          gateway = klass.registry.gateway
+          klass.registry.reads(klass.kind, store_id).map do |read|
+            [read.method, gateway.rows_params(read, store: store_id, where: wheres)]
+          end
         end
 
         # The relation's line, then each preload's (the records the first line reads name their ids)
@@ -54,10 +62,11 @@ module Anfs
         def external_lines(reflection, records)
           klass = reflection.klass
           gids = records.flat_map { Array(it[reflection.field]) }.grep(GlobalID).uniq
-          gids.group_by(&:app).map do |store_id, list|
+          gids.group_by(&:app).flat_map do |store_id, list|
             where = Reader.wheres(klass.kind.key, { klass.kind.key => list.map(&:model_id).uniq })
-            params = klass.registry.gateway.rows_params(klass.kind.name, store: store_id, where: where)
-            "#{command("dsm.record.list", params)} # if the store is reachable here"
+            reads(klass, store_id, where).map do |method, params|
+              "#{command(method, params)} # if the store is reachable here"
+            end
           end
         end
 

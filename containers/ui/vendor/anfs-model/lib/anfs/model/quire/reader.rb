@@ -13,7 +13,7 @@ module Anfs
         def key(field = "id") = attrs[field]
       end
 
-      # One kind's reads through the gateway: the conditions the store engine filters (a value, or
+      # One class's reads through the gateway: the conditions the store engine filters (a value, or
       # any of some, as where's KEY=V[,V...]; the key as id=a,b,c) sent with the call, every
       # condition then matched here on the rows it gave (a range, a nil, a pair, a boolean: only
       # here), the order and the limit here. The view's rows carry every field of a record (its
@@ -23,11 +23,11 @@ module Anfs
       # index's text (priority "1") and a map inside it as its YAML text
       # ("{store_id: j5ftceiysh, record_id: rws-0nwz}"): each is read back by the schema's type.
       class Reader
-        attr_reader :kind, :gateway
+        attr_reader :kind, :catalog
 
-        def initialize(kind, gateway)
+        def initialize(kind, catalog)
           @kind = kind
-          @gateway = gateway
+          @catalog = catalog
           @key = kind.key
           @integers = typed_fields("integer")
           @booleans = typed_fields("boolean")
@@ -41,10 +41,22 @@ module Anfs
         def select(store, conds, order: nil, limit: nil)
           wheres = self.class.wheres(@key, conds) or return []
 
-          out = @gateway.rows(kind.name, store: store, where: wheres).map { Row.new(decode(it)) }
+          out = rows(store, wheres).map { Row.new(decode(it)) }
           out.select! { |r| conds.all? { |f, c| Match.match?(r.attrs[f], c) } }
           Match.sort!(out, order) if order&.any?
           limit ? out.first(limit) : out
+        end
+
+        def gateway = @catalog.gateway
+
+        # The class's rows in a store: each of its reads' (the catalog's: a view, dsm's records, the
+        # store's documents), a record once
+        def rows(store, wheres)
+          seen = {}
+          @catalog.reads(kind, store).flat_map { gateway.rows(it, store:, where: wheres) }.select do |row|
+            id = row[@key]
+            id.nil? || (!seen.key?(id) && (seen[id] = true))
+          end
         end
 
         # The where's KEY=V[,V...] for the conditions the store engine filters, nil when none can

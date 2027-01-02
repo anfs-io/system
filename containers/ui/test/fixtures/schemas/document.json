@@ -1,0 +1,361 @@
+{
+  "address": "anfs/document",
+  "version": "1.0.0",
+  "description": "What a document store holds that is not work: the glossary, a standard, a guide, a note, an item's research, review or findings, a roadmap, a deliverable, a log or a transcript kept as written; each a kind, its lifecycle its own, no workflow.",
+  "type": "document",
+  "source": "anfs/kernel",
+  "kind": null,
+  "default_kind": "note",
+  "default_state": null,
+  "depends": [
+    "anfs/record"
+  ],
+  "kinds": [
+    "glossary",
+    "standard",
+    "guide",
+    "note",
+    "research",
+    "review",
+    "findings",
+    "roadmap",
+    "deliverable",
+    "log",
+    "transcript"
+  ],
+  "states": [],
+  "categories": [],
+  "lifecycles": {
+    "standard": {
+      "field": "status",
+      "values": [
+        "draft",
+        "stable",
+        "deprecated"
+      ]
+    },
+    "guide": {
+      "field": "status",
+      "values": [
+        "draft",
+        "stable",
+        "deprecated"
+      ]
+    },
+    "note": {
+      "field": "status",
+      "values": [
+        "draft",
+        "stable",
+        "deprecated"
+      ]
+    },
+    "roadmap": {
+      "field": "status",
+      "values": [
+        "draft",
+        "stable",
+        "deprecated"
+      ]
+    },
+    "deliverable": {
+      "field": "status",
+      "values": [
+        "draft",
+        "stable",
+        "deprecated"
+      ]
+    }
+  },
+  "tags": [
+    {
+      "tag": "proposal",
+      "on": "a note",
+      "means": "a legacy standalone proposal (FORMAT.md 2.9.1)"
+    }
+  ],
+  "capabilities": {
+    "attached": {
+      "kinds": [
+        "research",
+        "review",
+        "findings"
+      ]
+    },
+    "raw": {
+      "kinds": [
+        "log",
+        "transcript"
+      ]
+    }
+  },
+  "moves": {},
+  "validates": {},
+  "ui": {},
+  "store": {},
+  "schemas": [
+    "anfs/document"
+  ],
+  "required": [
+    "type",
+    "kind"
+  ],
+  "fields": [
+    "type",
+    "kind",
+    "id",
+    "title",
+    "created_at",
+    "refs",
+    "generated",
+    "verified",
+    "tags",
+    "name",
+    "description",
+    "status",
+    "unit_id",
+    "item_ids",
+    "decision_ids",
+    "superseded_ids",
+    "superseded_by"
+  ],
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "anfs/document",
+    "title": "Document",
+    "description": "What a document store holds that is not work, each sort a kind: its stored front matter. The kinds a store adds (a unit, a report, a release, a context, an ADR) are schemas built on this one. What is derived (what names it, its successor) is the tool's, never stored.",
+    "type": "object",
+    "additionalProperties": false,
+    "patternProperties": {
+      "^x-": {}
+    },
+    "properties": {
+      "type": {
+        "description": "The record's type, always document.",
+        "type": "string",
+        "enum": [
+          "document"
+        ]
+      },
+      "kind": {
+        "description": "What sort of document it is, one of the document type's kinds (unit, report, adr, note, ...).",
+        "type": "string",
+        "minLength": 1
+      },
+      "id": {
+        "description": "Its id, the store engine's (FORMAT.md 2.4): a unit's, a generated record's, a standalone document's and a part's alike (a part's D<n> only its label in its unit). A unit or a document written before ids were given to them has none until dsm migrate gives it one.",
+        "$ref": "#/$defs/id"
+      },
+      "title": {
+        "description": "What it is, one line of at most 100 characters (else its heading, else its file's name).",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      },
+      "created_at": {
+        "description": "When it was decided or written, ISO 8601 with its offset; required on a dated kind.",
+        "type": "string",
+        "format": "date-time",
+        "x-anfs-required": [
+          "research",
+          "review",
+          "findings"
+        ]
+      },
+      "refs": {
+        "description": "The records it names, of any kind, in this store or another (FORMAT.md 2.11).",
+        "type": "array",
+        "items": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/external_ref"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "x-anfs-association": {
+          "external": true,
+          "polymorphic": true
+        }
+      },
+      "generated": {
+        "description": "Who wrote it and when it last changed meaningfully, OKF's map.",
+        "type": "object",
+        "properties": {
+          "by": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          }
+        }
+      },
+      "verified": {
+        "description": "The person's reviews, OKF's list of events; the person's alone to add.",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            }
+          }
+        },
+        "x-anfs-writer": "person"
+      },
+      "tags": {
+        "description": "Free words; the namespaces with a meaning are the document type's tags.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "name": {
+        "description": "What a person and an address call it (<org>/<space>/document/<name>): unique in its store across types, an item's names too; it may change, its id never. A unit's was its id before.",
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9._-]*$",
+        "x-anfs-kinds": [
+          "glossary",
+          "standard",
+          "guide",
+          "note",
+          "roadmap",
+          "deliverable"
+        ]
+      },
+      "description": {
+        "description": "One sentence; for research, a review or findings, what it concluded.",
+        "type": "string"
+      },
+      "status": {
+        "description": "Its lifecycle's value, for a kind whose lifecycle is status (document.yml's lifecycles).",
+        "type": "string",
+        "minLength": 1,
+        "x-anfs-kinds": [
+          "standard",
+          "guide",
+          "note",
+          "roadmap",
+          "deliverable"
+        ]
+      },
+      "unit_id": {
+        "description": "The unit it belongs to (a standard's owner; a part's, the unit it is a part of), by its id.",
+        "$ref": "#/$defs/id",
+        "x-anfs-association": {
+          "class_name": "document",
+          "kind": "unit",
+          "inverse_of": "documents"
+        },
+        "x-anfs-kinds": [
+          "glossary",
+          "standard",
+          "guide",
+          "note",
+          "research",
+          "review",
+          "findings",
+          "roadmap",
+          "deliverable"
+        ]
+      },
+      "item_ids": {
+        "description": "The items it concerns or came from (a report's, those done and dropped in its window); a unit's items are those naming it (unit_id), never a list of its own.",
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/id"
+        },
+        "x-anfs-association": {
+          "class_name": "item",
+          "inverse_of": "documents"
+        },
+        "x-anfs-kinds": [
+          "glossary",
+          "standard",
+          "guide",
+          "note",
+          "research",
+          "review",
+          "findings",
+          "roadmap",
+          "deliverable"
+        ]
+      },
+      "decision_ids": {
+        "description": "What justifies it, ADRs and units' decisions, by their ids (a path, units/<unit>.md#d<n>, before dsm migrate --to 4).",
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/id"
+        },
+        "x-anfs-kinds": [
+          "standard",
+          "guide"
+        ]
+      },
+      "superseded_ids": {
+        "description": "The documents it replaces, on the newer one, by their ids (their paths before dsm migrate --to 4).",
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/id"
+        },
+        "x-anfs-kinds": [
+          "standard"
+        ]
+      },
+      "superseded_by": {
+        "description": "The document that replaces it (OKF's, on the older one), derived when absent.",
+        "type": "string",
+        "x-anfs-kinds": [
+          "standard"
+        ]
+      }
+    },
+    "required": [
+      "type",
+      "kind"
+    ],
+    "$defs": {
+      "id": {
+        "description": "A record's id: the store engine's, opaque (random, no meaning: never read for its store, its kind or its order), unique across the stores, stable and never reused; the only thing a reference stores. Its pattern is the engine's id_pattern (x-quire-pattern: dsm store show --json's rules), never copied here. One definition: every id of both schemas is this one.",
+        "type": "string",
+        "minLength": 1,
+        "x-anfs-pattern": "id_pattern"
+      },
+      "external_ref": {
+        "description": "A record of another document store, its store id and its id there (FORMAT.md 2.11).",
+        "type": "object",
+        "required": [
+          "store_id",
+          "record_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "x-anfs-summary": {
+      "default": [
+        "path",
+        "kind",
+        "date",
+        "status",
+        "unit_id",
+        "title"
+      ]
+    }
+  }
+}

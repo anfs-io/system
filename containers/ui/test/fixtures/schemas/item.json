@@ -1,0 +1,428 @@
+{
+  "address": "anfs/item",
+  "version": "1.0.0",
+  "description": "A unit of work in a document store: a plan, a bug, an idea, a task or an epic (an outcome that crosses units, its items naming it in epic_id), in one of its workflow states, each state in one of the four categories.",
+  "type": "item",
+  "source": "anfs/kernel",
+  "kind": null,
+  "default_kind": "idea",
+  "default_state": "draft",
+  "depends": [
+    "anfs/record"
+  ],
+  "kinds": [
+    "plan",
+    "bug",
+    "idea",
+    "task",
+    "epic"
+  ],
+  "states": [
+    {
+      "name": "draft",
+      "category": "open"
+    },
+    {
+      "name": "ready",
+      "category": "open"
+    },
+    {
+      "name": "done",
+      "category": "done"
+    },
+    {
+      "name": "dropped",
+      "category": "dropped"
+    }
+  ],
+  "categories": [
+    "open",
+    "active",
+    "done",
+    "dropped"
+  ],
+  "lifecycles": {},
+  "tags": [
+    {
+      "tag": "area/<x>",
+      "on": "a unit, the product areas it has; an item, the area it is in",
+      "means": "a grouping inside a unit"
+    },
+    {
+      "tag": "ref/<x>",
+      "on": "an item",
+      "means": "where it was surveyed from, provenance"
+    },
+    {
+      "tag": "deferred",
+      "on": "an item",
+      "means": "not now, kept; a draft put off on purpose"
+    }
+  ],
+  "capabilities": {
+    "workflow": {
+      "kinds": [
+        "plan",
+        "bug",
+        "idea",
+        "task",
+        "epic"
+      ]
+    },
+    "log": {
+      "kinds": [
+        "plan",
+        "bug",
+        "idea",
+        "task",
+        "epic"
+      ]
+    },
+    "sections": {
+      "kinds": [
+        "plan"
+      ],
+      "plan": [
+        {
+          "heading": "Spec",
+          "text": "Acceptance (to write): When ..., the tool shall ..."
+        },
+        {
+          "heading": "Plan",
+          "text": "(to write: the approach, the files to read first, the test spec)"
+        },
+        {
+          "heading": "Tasks",
+          "text": "- [ ] T001 (to write)"
+        }
+      ]
+    },
+    "rollup": {
+      "kinds": [
+        "epic"
+      ],
+      "under": [
+        "epic_id",
+        "parent_id"
+      ]
+    }
+  },
+  "moves": {},
+  "validates": {},
+  "ui": {},
+  "store": {
+    "items": {
+      "noun": "item",
+      "place": "records/{id}-{slug}.md",
+      "id": "engine",
+      "alias": {
+        "fields": [
+          "name"
+        ]
+      },
+      "links": [
+        "unit_id",
+        "epic_id",
+        "parent_id",
+        "blocked_by_ids"
+      ],
+      "roles": {
+        "state": "state",
+        "closed": "closed_at",
+        "unit": "unit_id"
+      }
+    }
+  },
+  "schemas": [
+    "anfs/item"
+  ],
+  "required": [
+    "type",
+    "kind",
+    "id",
+    "title",
+    "state"
+  ],
+  "fields": [
+    "type",
+    "kind",
+    "id",
+    "title",
+    "created_at",
+    "refs",
+    "generated",
+    "verified",
+    "tags",
+    "state",
+    "unit_id",
+    "epic_id",
+    "parent_id",
+    "blocked_by_ids",
+    "external_blocked_by",
+    "needs",
+    "closed_at",
+    "repo_names",
+    "name",
+    "objective",
+    "priority",
+    "status"
+  ],
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "anfs/item",
+    "title": "Item",
+    "description": "A unit of work in a document store (a plan, a bug, an idea, a task, an epic): its stored front matter. What is derived (blocked, depth, progress, blocks) is the tool's, never stored.",
+    "type": "object",
+    "additionalProperties": false,
+    "patternProperties": {
+      "^x-": {}
+    },
+    "properties": {
+      "type": {
+        "description": "The record's type, always item.",
+        "type": "string",
+        "enum": [
+          "item"
+        ]
+      },
+      "kind": {
+        "description": "What sort of work it is, one of the document type's kinds (plan, bug, idea, task, epic).",
+        "type": "string",
+        "minLength": 1
+      },
+      "id": {
+        "description": "The item's id, given by the store engine (FORMAT.md 2.4); its file starts with it.",
+        "$ref": "#/$defs/id"
+      },
+      "title": {
+        "description": "What it is, one line of at most 100 characters.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      },
+      "created_at": {
+        "description": "When it was created, ISO 8601 with its offset.",
+        "type": "string",
+        "format": "date-time"
+      },
+      "refs": {
+        "description": "The records it names, of any kind, in this store or another (FORMAT.md 2.11).",
+        "type": "array",
+        "items": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/external_ref"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "x-anfs-association": {
+          "external": true,
+          "polymorphic": true
+        }
+      },
+      "generated": {
+        "description": "Who wrote it and when it last changed meaningfully, OKF's map.",
+        "type": "object",
+        "properties": {
+          "by": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          }
+        }
+      },
+      "verified": {
+        "description": "The person's reviews, OKF's list of events; the person's alone to add.",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            }
+          }
+        },
+        "x-anfs-writer": "person"
+      },
+      "tags": {
+        "description": "Free words; the namespaces with a meaning are the document type's tags.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "state": {
+        "description": "Its workflow state, one of the document type's states, the intent written by hand.",
+        "type": "string",
+        "minLength": 1
+      },
+      "unit_id": {
+        "description": "The unit it belongs to, a unit's id (its name, for a unit given no id yet).",
+        "$ref": "#/$defs/id",
+        "x-anfs-association": {
+          "class_name": "document",
+          "kind": "unit",
+          "inverse_of": "items"
+        }
+      },
+      "epic_id": {
+        "description": "The epic it is in, the narrowest (a child epic, when its epic has them); an item of kind epic.",
+        "$ref": "#/$defs/id",
+        "x-anfs-association": {
+          "class_name": "item",
+          "kind": "epic",
+          "inverse_of": "items"
+        },
+        "x-anfs-inherit": "parent_id",
+        "x-anfs-kinds": [
+          "plan",
+          "bug",
+          "idea",
+          "task"
+        ]
+      },
+      "parent_id": {
+        "description": "The item of its own kind it is part of (a child epic's epic, a subtask's task); never a cycle.",
+        "$ref": "#/$defs/id",
+        "x-anfs-association": {
+          "class_name": "item",
+          "same_kind": true,
+          "name": "parent",
+          "inverse_of": "children"
+        }
+      },
+      "blocked_by_ids": {
+        "description": "The items it is blocked by, done first; their inverse is blocks.",
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/id"
+        },
+        "x-anfs-association": {
+          "class_name": "item",
+          "name": "blocked_by",
+          "inverse_of": "blocks"
+        }
+      },
+      "external_blocked_by": {
+        "description": "The items of other document stores it is blocked by, each a store and an id.",
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/external_ref"
+        },
+        "x-anfs-association": {
+          "class_name": "item",
+          "external": true
+        }
+      },
+      "needs": {
+        "description": "A step only the person can take, person (or a list holding it).",
+        "oneOf": [
+          {
+            "type": "string",
+            "enum": [
+              "person"
+            ]
+          },
+          {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "person"
+              ]
+            }
+          }
+        ]
+      },
+      "closed_at": {
+        "description": "When it became done or dropped (a state of the done or dropped category).",
+        "type": "string",
+        "format": "date-time"
+      },
+      "repo_names": {
+        "description": "The repositories its commits are expected in, by their labels.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "name": {
+        "description": "The word it is said by (two or three joined by - once the words are spent), one item's for ever, never reused; unique in its store across types, as every name.",
+        "type": "string",
+        "pattern": "^[a-z]+(-[a-z]+){0,2}$"
+      },
+      "objective": {
+        "description": "Its objective, one sentence.",
+        "type": "string"
+      },
+      "priority": {
+        "description": "How soon, 0 the highest to 4.",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 4
+      },
+      "status": {
+        "description": "How settled the document is (OKF's meaning), never its workflow state.",
+        "type": "string",
+        "enum": [
+          "draft",
+          "stable",
+          "deprecated"
+        ]
+      }
+    },
+    "required": [
+      "type",
+      "kind",
+      "id",
+      "title",
+      "state"
+    ],
+    "$defs": {
+      "id": {
+        "description": "A record's id: the store engine's, opaque (random, no meaning: never read for its store, its kind or its order), unique across the stores, stable and never reused; the only thing a reference stores. Its pattern is the engine's id_pattern (x-quire-pattern: dsm store show --json's rules), never copied here. One definition: every id of both schemas is this one.",
+        "type": "string",
+        "minLength": 1,
+        "x-anfs-pattern": "id_pattern"
+      },
+      "external_ref": {
+        "description": "A record of another document store, its store id and its id there (FORMAT.md 2.11).",
+        "type": "object",
+        "required": [
+          "store_id",
+          "record_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "x-anfs-summary": {
+      "default": [
+        "id",
+        "name",
+        "kind",
+        "state",
+        "progress",
+        "unit_id",
+        "title"
+      ]
+    }
+  }
+}

@@ -4,9 +4,9 @@
 # the plugin's other pages read, as the store engine answers them: dsm record list --view wim's rows
 # are wim list's (packages/dsm/tests/views.bats holds them equal), its --type items rows their front
 # matter, dsm record show the record wim show gives (its body, sections, commits, fields), the view
-# wim.units (wim list --kind unit's rows) the units the rows name, wim type show the store's item
-# type (fixtures/item-type.json, recorded from `wim type show --json`) and wim type show document
-# its document type (fixtures/document-type.json: a unit is its kind unit). A store is named by its id
+# wim.units (wim list --kind unit's rows) the units the rows name, the store's schemas the core's
+# ModelSchemas (the kernel's; the store's item states fixtures/item-type.json's, recorded from
+# `wim type show --json`). A store is named by its id
 # (the models') or its wsm repository id (the pages'), dsm.store.list's fixture saying which is
 # which. A test that changes a fixture (a list, an item) changes what the models read too. A
 # report is the document type's kind report: its reports (dsm record list --view rsm, rsm report
@@ -25,7 +25,7 @@ module StoreEngine
   # id and its source the store's, every store its own id, as dsm gives them)
   def answer(method, params, fixtures, item_type:)
     return if method != "dsm.store.show" && fixtures.key?([method, params])
-    return DocumentEngine.type_show(params, item_type) if method == "wim.type.show"
+    return ModelSchemas.answer(method, params, item_type:) if ModelSchemas.handles?(method)
 
     READS[method]&.call(params, fixtures)
   end
@@ -167,7 +167,9 @@ module StoreEngine
   # (after the plugin is loaded: a test's setup, after plugin_app)
   def self.learn_fixtures!
     type = JSON.parse(File.read(File.join(__dir__, "fixtures", "item-type.json")))
-    WimUi::Workflow.learn("fixtures", Anfs::Model::Quire::Schema.new(type))
+    shows = ModelSchemas.shows(type).values_at("anfs/record", "anfs/item")
+    values = { "item" => Anfs::Model::Schemas::Values.new("item", type) }
+    WimUi::Workflow.learn("fixtures", Anfs::Model::Quire::Schema.new(*shows, values:))
   end
 end
 

@@ -1,0 +1,152 @@
+{
+  "address": "anfs/record",
+  "version": "1.0.0",
+  "description": "What every record of a document store has, whatever its type.",
+  "type": "record",
+  "source": "anfs/kernel",
+  "kind": null,
+  "default_kind": null,
+  "default_state": null,
+  "depends": [],
+  "kinds": [],
+  "states": [],
+  "categories": [],
+  "lifecycles": {},
+  "tags": [],
+  "capabilities": {},
+  "moves": {},
+  "validates": {},
+  "ui": {},
+  "store": {},
+  "schemas": [],
+  "required": [],
+  "fields": [
+    "type",
+    "kind",
+    "id",
+    "title",
+    "created_at",
+    "refs",
+    "generated",
+    "verified",
+    "tags"
+  ],
+  "schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "anfs/record",
+    "title": "Record",
+    "description": "What every record of a document store has: its type, its kind, its id and title, when it was created, who wrote it, the person's reviews, its tags and the records it names. Item and document are built on it.",
+    "type": "object",
+    "required": [
+      "type",
+      "kind"
+    ],
+    "properties": {
+      "type": {
+        "description": "The record's type: the schema built on record its kind is of (item, document).",
+        "type": "string"
+      },
+      "kind": {
+        "description": "What sort of record it is, one of its type's kinds.",
+        "type": "string",
+        "minLength": 1
+      },
+      "id": {
+        "description": "Its id, given by the store engine (FORMAT.md 2.4); its file starts with it.",
+        "$ref": "#/$defs/id"
+      },
+      "title": {
+        "description": "What it is, one line of at most 100 characters.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 100
+      },
+      "created_at": {
+        "description": "When it was created, ISO 8601 with its offset.",
+        "type": "string",
+        "format": "date-time"
+      },
+      "refs": {
+        "description": "The records it names, of any kind, in this store or another (FORMAT.md 2.11).",
+        "type": "array",
+        "items": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/external_ref"
+            },
+            {
+              "type": "string",
+              "minLength": 1
+            }
+          ]
+        },
+        "x-anfs-association": {
+          "external": true,
+          "polymorphic": true
+        }
+      },
+      "generated": {
+        "description": "Who wrote it and when it last changed meaningfully, OKF's map.",
+        "type": "object",
+        "properties": {
+          "by": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string"
+          }
+        }
+      },
+      "verified": {
+        "description": "The person's reviews, OKF's list of events; the person's alone to add.",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "by": {
+              "type": "string"
+            },
+            "at": {
+              "type": "string"
+            }
+          }
+        },
+        "x-anfs-writer": "person"
+      },
+      "tags": {
+        "description": "Free words; the namespaces with a meaning are the document type's tags.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      }
+    },
+    "$defs": {
+      "id": {
+        "description": "A record's id: the store engine's, opaque (random, no meaning: never read for its store, its kind or its order), unique across the stores, stable and never reused; the only thing a reference stores. Its pattern is the engine's id_pattern (x-quire-pattern: dsm store show --json's rules), never copied here. One definition: every id of both schemas is this one.",
+        "type": "string",
+        "minLength": 1,
+        "x-anfs-pattern": "id_pattern"
+      },
+      "external_ref": {
+        "description": "A record of another document store, its store id and its id there (FORMAT.md 2.11).",
+        "type": "object",
+        "required": [
+          "store_id",
+          "record_id"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "store_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "record_id": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

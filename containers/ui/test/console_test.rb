@@ -3,7 +3,8 @@
 # The console's helpers (bin/console, `anfs ui shell`; banner, rdhmn0j5j2): a space and a store's
 # models over the client the console builds (Anfs::Console.client: its guard over the SDK's fake
 # transport, FakeTools' own), read only unless --write. The fixtures are rsm's plugin's recorded
-# --json (anfs/technical's store, its item and document types), the items cut to eight.
+# --json (anfs/technical's store), the items cut to eight; the store's schemas the core's
+# ModelSchemas (the kernel's, recorded from dsm schema show).
 require_relative "test_helper"
 require_relative "../lib/anfs/console"
 
@@ -20,14 +21,15 @@ module ConsoleFake
       ["wsm.space.list", { "spec" => "anfs/technical/" }] => [{ "space" => "anfs/technical/web", "status" => "ok" }],
       ["dsm.store.show", { "store" => "anfs/technical" }] => fixture("store-show.json"),
       ["dsm.store.show", { "store" => STORE }] => fixture("store-show.json"),
-      ["wim.type.show", { "store" => STORE }] => fixture("item-type.json"),
-      ["wim.type.show", { "type" => "document", "store" => STORE }] => fixture("document-type.json"),
       ["wim.item.update", { "id" => "anfs-0ha10", "state" => "done" }] => { "id" => "anfs-0ha10", "state" => "done" }
     }
   end
 
-  # The store engine's rows (dsm.record.list, wim's view), those the where's KEY=V[,V...] match
+  # The store engine's rows (dsm.record.list, wim's view; another view's none), those the where's
+  # KEY=V[,V...] match
   def records(params)
+    return [] unless params["view"] == "wim"
+
     Array(params["where"]).reduce(fixture("item-list.json")) do |kept, where|
       key, values = where.split("=", 2)
       kept.select { Array(it[key]).map(&:to_s).intersect?(values.split(",")) }
@@ -37,6 +39,8 @@ module ConsoleFake
   def fake
     @fake ||= Anfs::SDK::Transport::Fake.new do |method, params|
       next records(params) if method == "dsm.record.list"
+      next ModelSchemas.answer(method, params) if ModelSchemas.handles?(method)
+      next [] if method == "dsm.doc.list" # the store's documents: none here
       if method == "x.thing.poke"
         next Anfs::SDK::Transport::Fake.error("refused: a write under the read grant", code: Anfs::REFUSED)
       end
@@ -71,8 +75,8 @@ class ConsoleTest < Minitest::Test
     console = session
     console.store(STORE).items.to_a
     console.store(STORE).items.to_a
-    # the item's type and the document's, once each
-    assert_equal 2, asked.count("wim.type.show")
+    # the store's schemas, once (each schema shown once, its types' values once)
+    assert_equal 1, asked.count("dsm.schema.list")
     assert_kind_of Anfs::Model::Registry, console.registry(STORE)
   end
 
@@ -92,10 +96,10 @@ class ConsoleTest < Minitest::Test
   def test_reload_builds_again
     console = session
     console.store.items.to_a
-    before = asked.count("wim.type.show")
+    before = asked.count("dsm.schema.list")
     console.reload!
     console.store.items.to_a
-    assert_equal before * 2, asked.count("wim.type.show")
+    assert_equal before * 2, asked.count("dsm.schema.list"), "its schemas' list read again"
   end
 
   def test_help_names_the_helpers_and_the_mode
@@ -109,10 +113,13 @@ class ConsoleTest < Minitest::Test
     Anfs::Console::Helpers.session = session
     main = Object.new.extend(Anfs::Console::Helpers)
     examples = Anfs::Console::Helpers.session.help.split("Examples:\n").last.lines.map(&:strip)
-    assert_equal 3, examples.size
-    ready, blocked_by, children = examples.map { main.instance_eval(it) }
+    assert_equal 5, examples.size
+    ready, blocked_by, recordable, report, children = examples.map { main.instance_eval(it) }
     assert_equal 2, ready.size
     assert_kind_of Array, blocked_by
+    assert_instance_of Anfs::Item, recordable, "a record is its item"
+    assert_equal "anfs-0ha10", recordable.id
+    assert_nil report, "no report in the fixtures"
     assert_equal ["anfs/technical/web"], children
   ensure
     Anfs::Console::Helpers.session = nil

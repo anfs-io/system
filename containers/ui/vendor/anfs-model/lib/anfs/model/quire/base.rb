@@ -27,8 +27,9 @@ module Anfs
           attr_accessor :kind, :registry, :reflections, :field_names, :field_aliases, :scopes, :reader,
                         :derived_names
 
-          # Named after its kind (Item), wherever its constant is: GlobalID's model name and the dump's
-          def name = kind ? kind.name.camelize : super
+          # Named after its schema (Anfs::Item, Cnfs::Proposal: <Source>::<Schema>), wherever its
+          # constant is: GlobalID's model name and the dump's
+          def name = kind ? kind.definition.class_name : super
           def to_s = name
           def inspect = kind ? "#{name}(#{field_names.join(", ")})" : super
 
@@ -51,8 +52,14 @@ module Anfs
             Thread.current[scope_key] = before
           end
 
-          # The same in another store: Item.in(store) (a Store, its id, wsm repository id or label)
-          def in(store) = relation_class.new(self, registry.store_id!(store))
+          # The same in another store: Item.in(store) (a Store, its id, wsm repository id or label),
+          # as that store's schema builds it (its version's class, when the store's schemas are
+          # read and its version is another: one class per schema version)
+          def in(store)
+            id = registry.store_id!(store)
+            klass = registry.class_in(id, kind.address) || self
+            klass.relation_class.new(klass, id)
+          end
 
           %i[where order limit preload strict_loading find find_by first count to_a each pluck exists? ids
              to_cli to_cli_all].each do |m|
@@ -122,6 +129,53 @@ module Anfs
         # The Store the record is in (a Store holds only its id)
         def store = self.class.registry.store_class.new(@store_id)
 
+        # What its store declares over its type (Schemas::Values: its states, moves, validates),
+        # read at run time, once per store (beret Q13); nil for the record, which has no type
+        def workflow
+          type = self.class.kind.type or return nil
+          self.class.registry.values(@store_id)[type]
+        end
+
+        # The kinds it may be: a type's, as its store has them (its values); another's, its schema's
+        def store_kinds
+          own = self.class.kind.kinds
+          return own unless self.class.kind.definition.type_schema?
+
+          store = workflow&.kinds
+          store.nil? || store.empty? ? own : store
+        end
+
+        # The states its store's workflow has (its values)
+        def store_states = workflow&.state_names || []
+
+        # Its row, or (a record not read) its attributes as one: what a delegate is built from
+        def row_or_attrs = @row || Row.new(to_h)
+
+        # --- the store's values, at run time (Builder#define_validations) ---
+
+        # A state's move the store allows (its moves: draft to ready, ...), none declared any
+        def state_move
+          return unless persisted? && attribute_changed?("state") && (values = workflow)
+          return if values.move?(attribute_was("state"), self["state"])
+
+          allowed = Array(values.moves[attribute_was("state").to_s])
+          errors.add(:state, "cannot move from #{attribute_was("state")} to #{self["state"]} in this store " \
+                             "(#{allowed.empty? ? "no move from it" : "to #{allowed.join(", ")}"})")
+        end
+
+        # A document kind's lifecycle (anfs/document's lifecycles: {field, values}): its value one of them
+        def lifecycle_value
+          life = self.class.kind.lifecycle(self["kind"]) or return
+          field = life["field"].to_s
+          value = self[field]
+          return if value.nil? || Array(life["values"]).map(&:to_s).include?(value.to_s)
+
+          errors.add(field, :inclusion, value:)
+        end
+
+        # The store's validates over its type
+        def store_rules = StoreValidations.check(self)
+
         def [](name) = @attributes.fetch_value(name.to_s)
 
         def []=(name, value)
@@ -139,7 +193,7 @@ module Anfs
           name = name.to_s
           return public_send(name) unless self.class.field_names.include?(name)
 
-          # a field that inherits (x-quire-inherit), none of its own: the value it inherits (a
+          # a field that inherits (x-anfs-inherit), none of its own: the value it inherits (a
           # subtask's epic is present)
           return inherited_value(name) if self[name].blank? && self.class.kind.field(name)&.inherit
 

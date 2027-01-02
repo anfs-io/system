@@ -5,80 +5,261 @@ require "active_support/core_ext/string/inflections"
 module Anfs
   module Model
     module Quire
-      # Builds the classes of a store's document types, by metaprogramming (seaside Q2: built at
-      # load, no generated model files): a class per kind the schema describes (Item, Unit,
-      # Report), its attributes (the keys' names: unit_id, blocked_by_ids), validations (the
-      # schema's and the type's kinds and states) and associations (unit, blocked_by, blocks,
-      # external_blocked_by), in mod, where an app's extension files reopen them
-      # (Registry#load_extensions).
+      # Builds the classes of a store's schemas, by metaprogramming (seaside Q2, beret Q6: built at
+      # load, no generated model files): a class per schema that is one (the record, a type, a
+      # schema with fields of its own: Decided 25), named <Source>::<Schema> (Anfs::Item,
+      # Cnfs::Proposal), its attributes (the keys' names: unit_id, blocked_by_ids), validations (the
+      # schema's; the store's values at run time: its states, moves, validates, read from the
+      # record's store), associations (unit, blocked_by, blocks, external_blocked_by) and its
+      # delegated type (a Record's recordable, a Document's documentable, a delegate's parent), for
+      # the Catalog, which keeps each by its schema's hash.
       class Builder
-        def initialize(registry)
-          @registry = registry
-          @schema = registry.schema
+        LOCK = Mutex.new
+        @loaded = {}
+
+        def initialize(catalog, schema)
+          @catalog = catalog
+          @schema = schema
         end
 
-        def build(mod)
-          classes = @schema.kinds.values.to_h do |kind|
+        # The classes of the schemas at addresses (the others of the set built already), by address
+        def build(addresses)
+          by_address = @schema.kinds.values.to_h { [it.address, it] }
+          fresh = addresses.filter_map { by_address[it] }.to_h do |kind|
             klass = new_class(kind)
-            mod.const_set(kind.name.camelize, klass)
-            klass.define_relation_class! # Item::Relation, once Item is named
+            klass.define_relation_class! # Item::Relation
             define_attributes(klass, kind)
             define_validations(klass, kind)
             define_derived(klass)
             [kind.name, klass]
           end
-          classes.each_value { define_associations(it, classes) }
-          classes
+          classes = classes_of_set(fresh)
+          fresh.each_value { define_associations(it, classes) }
+          fresh.transform_keys { classes.fetch(it).kind.address }
+        end
+
+        class << self
+          # Its constant, <Source>::<Schema> (Anfs::Report): the module made when there is none
+          # (Cnfs); a constant another holds (not a schema's class) left as it is, the class its
+          # registry's model(address) alone
+          def name!(klass)
+            d = klass.kind.definition
+            mod = Object.const_defined?(d.module_name, false) ? Object.const_get(d.module_name, false) : nil
+            mod ||= Object.const_set(d.module_name, Module.new)
+            name = Schemas.class_name(d.name)
+            if mod.const_defined?(name, false)
+              held = mod.const_get(name, false)
+              return unless held.is_a?(Class) && held < Base && held.kind
+
+              mod.send(:remove_const, name)
+            end
+            mod.const_set(name, klass)
+          end
+
+          # The associations across the catalog's classes: an inverse a class's association names on
+          # another built since (an item's reports, once Report is), added once
+          def link!(catalog, classes)
+            delegates!(classes)
+            classes.each do |owner|
+              owner.kind.associations.each { link_inverse!(catalog, owner, it) if it.inverse_of }
+            end
+          end
+
+          # An association's inverse on its target: added when there is none, or when the one
+          # there is of a class built again since
+          def link_inverse!(catalog, owner, association)
+            target = catalog_model(catalog, association.kind) or return
+            name = association.inverse_of.to_s
+            held = target.reflections[name]
+            if held && (held.owner_field? || held.klass == owner || held.klass.kind.address != owner.kind.address)
+              return
+            end
+
+            target.reflections[name] = Reflection.new(name: name, macro: :has_many, association:, owner: target,
+                                                      target: owner, inverse: true)
+            return if target.method_defined?(name) && !target.derived_names.include?(name)
+
+            target.define_method(name) { association(name) }
+          end
+
+          # Each delegate's name on its parent (record.item?, record.item; document.report?,
+          # document.report): the parent's role names it
+          def delegates!(classes)
+            classes.each do |parent|
+              next unless parent.respond_to?(:delegated_role)
+
+              role = parent.delegated_role
+              classes.each do |child|
+                next unless delegate_of?(parent, child)
+
+                name = child.kind.name.tr("-", "_")
+                next if parent.method_defined?(:"#{name}?")
+
+                address = child.kind.address
+                parent.define_method(:"#{name}?") { public_send(:"#{role}_class")&.kind&.address == address }
+                next if parent.method_defined?(name)
+
+                parent.define_method(name) do
+                  public_send(:"#{name}?") ? public_send(role) : nil
+                end
+              end
+            end
+          end
+
+          # A record's delegates are the types; a document's the schemas built on it with a class
+          def delegate_of?(parent, child)
+            pd = parent.kind.definition
+            cd = child.kind.definition
+            return cd.type_schema? if pd.record?
+
+            !cd.type_schema? && !cd.record? && cd.type == pd.type
+          end
+
+          # A schema's own extensions (beret Q6): ruby/*.rb in its directory, domain methods never
+          # storage, each read in its source's module (class Report reopens Anfs::Report), once a class
+          def extend!(classes)
+            classes.each do |klass|
+              dir = klass.kind.definition.dir or next
+              mod = Object.const_get(klass.kind.definition.module_name, false)
+              Dir.glob(File.join(dir, "ruby", "*.rb")).each do |file|
+                next unless first_load?(file, [klass])
+
+                mod.module_eval(File.read(file), file, 1)
+              end
+            end
+          end
+
+          # Whether an extension file is read for the first time for these classes (the classes are
+          # shared: a second store's registry reads it not again)
+          def first_load?(file, classes)
+            key = [file, classes.map(&:object_id).sort]
+            LOCK.synchronize { @loaded.key?(key) ? false : (@loaded[key] = true) }
+          end
+
+          private
+
+          def catalog_model(catalog, name)
+            catalog.model(name)
+          rescue ArgumentError
+            nil
+          end
         end
 
         private
 
+        # The set's classes by kind name: the fresh ones, and those of its other schemas built already
+        def classes_of_set(fresh)
+          @schema.kinds.values.to_h do |kind|
+            [kind.name, fresh[kind.name] || @catalog.class_at(kind.definition.key) || @catalog.model(kind.address)]
+          end
+        end
+
         def new_class(kind)
-          view_fields = @registry.view_fields(kind.name)
           Class.new(Base).tap do |klass|
             klass.kind = kind
-            klass.registry = @registry
+            klass.registry = @catalog
             klass.reflections = {}
             klass.scopes = {}
             klass.field_names = kind.fields.keys.freeze
             klass.field_aliases = {}
-            klass.derived_names = (view_fields - kind.fields.keys).freeze
-            klass.reader = Reader.new(kind, @registry.gateway)
+            klass.derived_names = (derived_keys(kind) - kind.fields.keys).freeze
+            klass.reader = Reader.new(kind, @catalog)
           end
+        end
+
+        # What a class's rows may hold beside its fields: its view's (when the machine has it), dsm's
+        # records' and documents' own keys
+        def derived_keys(kind)
+          view = Gateway::VIEWS[kind.address]
+          keys = Gateway::RECORD_KEYS + Gateway::DOC_KEYS
+          keys += @catalog.gateway.derived_keys(Gateway::Read.new(view:)) if view && @catalog.views.include?(view)
+          keys.uniq
         end
 
         def define_attributes(klass, kind)
           kind.fields.each_value do |field|
             opts = field.const ? { default: field.const } : {}
-            klass.attribute field.name, Types.for(field), **opts
+            opts = { default: kind.only_kind } if field.name == "kind" && kind.only_kind
+            klass.attribute field.name, Types.for(field, model_name: external_model_name(field)), **opts
           end
           # a field named store_id (a report's: the store it names, none when written by hand) is read
           # through []; store_id stays the store the record is read from (what its reads and gid use)
           klass.define_method(:store_id) { @store_id } if kind.field("store_id")
           # where and order take an association's name for its field (unit: for unit_id)
           kind.associations.each { |a| klass.field_aliases[a.name] = a.field unless a.name == a.field }
+          define_delegation(klass, kind)
+        end
+
+        # An external field's GlobalIDs name their class (gid://<store>/Anfs::Report/<id>)
+        def external_model_name(field)
+          a = field.association or return nil
+          return nil unless a.external?
+
+          target = @schema.kinds[a.kind]
+          target ? target.definition.class_name : Schemas.class_name(a.kind)
+        end
+
+        # The delegated types (Rails' delegated_type; Decided 25): the record's recordable (its type's
+        # class: record.item, record.document?), a type's parent (item.record), a document's
+        # documentable (its kind's class, when that kind's schema has fields of its own:
+        # document.report) and a delegate's parent (report.document); each from the same row, the
+        # same id. delegated: the fields a delegate has of its parent's (report.title)
+        def define_delegation(klass, kind)
+          klass.define_singleton_method(:delegated_fields) { kind.delegated }
+          klass.define_singleton_method(:own_fields) { Array(kind.own) }
+          d = kind.definition
+          catalog = @catalog
+          return define_role(klass, :recordable) { catalog.type_class(self["type"]) } if d.record?
+
+          define_parent(klass, :record) { catalog.record_class }
+          if !d.type_schema?
+            define_parent(klass, d.type) { catalog.type_class(d.type) }
+          elsif d.type == "document"
+            define_role(klass, :documentable) { (k = catalog.kind_class(self["kind"])) && k != self.class ? k : nil }
+          end
+        end
+
+        # A parent's reader (item.record, report.document): its class's record from the same row
+        def define_parent(klass, name, &which)
+          klass.define_method(name) { which.call&.instantiate(row_or_attrs, store_id) }
+        end
+
+        # <role> (the delegate: its class's record from the same row), <role>_class, <role>_name;
+        # <name>? and <name> for each delegate class are link!'s, as each is built
+        def define_role(klass, role, &)
+          klass.define_method(:"#{role}_class", &)
+          klass.define_method(:"#{role}_name") { public_send(:"#{role}_class")&.kind&.name }
+          klass.define_method(role) { public_send(:"#{role}_class")&.then { it.instantiate(row_or_attrs, store_id) } }
+          klass.define_singleton_method(:delegated_role) { role }
         end
 
         def define_validations(klass, kind)
           kind.required.each do |name|
             klass.validates name, presence: true unless name == "type" || kind.field(name)&.type == "array"
           end
-          # the type's lists: its kinds and its workflow states
-          { "kind" => kind.kinds, "state" => kind.states }.each do |name, list|
-            klass.validates name, inclusion: { in: list }, allow_nil: true if list.any? && kind.field(name)
-          end
+          define_store_validations(klass, kind)
           kind.fields.each_value { field_validations(klass, it) unless it.name == "type" }
           klass.define_method(:schema_types) { SchemaCheck.types(self) }
           klass.define_method(:schema_references) { SchemaCheck.references(self) }
           klass.validate :schema_types, :schema_references
-          define_declared_validations(klass, kind)
+          klass.validate :lifecycle_value if kind.lifecycles.to_h.any?
+          klass.validate :rollup_state if kind.capable_kinds("rollup").any?
         end
 
-        # The store's model (its quire.yml's validates) and the type's capabilities' (rollup: a
-        # done never set)
-        def define_declared_validations(klass, kind)
-          kind.validates.each { |name, rule| StoreValidations.define(klass, kind, kind.field(name), rule) }
-          klass.validate :rollup_state if kind.capable_kinds("rollup").any?
+        # What the record's store declares, read at run time from it (its values): the kinds (a
+        # type's: the store's), the workflow's states and moves, its validates
+        def define_store_validations(klass, kind)
+          if kind.field("kind") && kind.kinds.any?
+            klass.validates "kind", inclusion: { in: :store_kinds },
+                                    allow_nil: true
+          end
+          if kind.field("state") && kind.type == "item"
+            klass.validates "state", inclusion: { in: :store_states }, allow_nil: true, if: lambda {
+              workflow&.states&.any?
+            }
+            klass.validate :state_move
+          end
+          klass.validate :store_rules if kind.type && !kind.definition.record?
         end
 
         def field_validations(klass, field)
@@ -96,7 +277,7 @@ module Anfs
                                                       less_than_or_equal_to: field.maximum }.compact, allow_nil: true
         end
 
-        # A reader for each column the view derives that no field, association or method of a
+        # A reader for each column the reads derive that no field, association or method of a
         # record has (blocked and blocked?, depth, progress, url): read only, from the row
         def define_derived(klass)
           klass.derived_names.each do |name|
@@ -112,25 +293,34 @@ module Anfs
         # The macro from the field's shape: an id, belongs_to; a list of ids, has many by ids; the
         # inverse of either, has_many. Never declared
         def define_associations(klass, classes)
-          kind = klass.kind
-          kind.associations.each do |a|
+          inverses = @schema.inverses_of(klass.kind.name).select { classes.key?(it.owner) }
+          names = inverses.map(&:inverse_of)
+          klass.kind.associations.each do |a|
+            # an inverse of the same name is the class's (unit.items: the items whose unit_id is
+            # it); the field of its other kinds (a feature's item_ids) stays an attribute
+            next if names.include?(a.name) && !a.external?
+
             add(klass, Reflection.new(name: a.name, macro: a.macro, association: a, owner: klass,
                                       target: target(classes, a.kind)))
             define_writer(klass, a) unless a.external?
           end
-          @schema.inverses_of(kind.name).each do |a|
-            next unless classes.key?(a.owner)
-
+          inverses.each do |a|
             add(klass, Reflection.new(name: a.inverse_of, macro: :has_many, association: a, owner: klass,
                                       target: classes.fetch(a.owner), inverse: true))
           end
         end
 
-        # The built class of a kind an association names (unit: the document type's kind unit)
+        # The built class of a kind an association names (unit_id: the class of anfs/unit, whose
+        # kind unit is): the set's, else the catalog's when it is used (a store without it reads
+        # through another's)
         def target(classes, kind)
           classes.fetch(kind) do
-            raise ArgumentError, "an association names class_name #{kind}, which none of the store's types builds " \
-                                 "(#{classes.keys.join(", ")})"
+            catalog = @catalog
+            lambda do
+              catalog.model(kind)
+            rescue ArgumentError
+              raise ArgumentError, "an association names #{kind}, which none of the stores' schemas builds"
+            end
           end
         end
 
@@ -158,41 +348,47 @@ module Anfs
         end
       end
 
-      # The store's model (crag Q15: its quire.yml's item.validates, read from the store's item
-      # type) as ActiveModel's validations, Rails' errors on the field: presence, inclusion, format
-      # and length, each on the kinds that have the field (x-quire-kinds) and while if: or unless:
-      # holds (the state's category). A list's entries are checked each, as the tool checks them
+      # The store's validates (store.yml's schemas: <type>: validates:, crag Q15, beret Q13), read at
+      # run time from the record's store (its Schemas::Values), Rails' errors on the field:
+      # presence, inclusion, format and length, each on the kinds that have the field
+      # (x-anfs-kinds) and while if: or unless: holds (the state's category). A list's entries are
+      # checked each, as the tool checks them
       module StoreValidations
         module_function
 
-        def define(klass, kind, field, rule)
-          cond = condition(kind, field, rule)
-          klass.validates field.name, presence: true, if: cond if rule["presence"]
-          return unless rule.key?("inclusion") || rule.key?("format") || rule.key?("length")
+        # Every rule of the record's store over its type, on the record
+        def check(record)
+          values = record.workflow or return
+          values.validates.each do |name, rule|
+            field = record.class.kind.field(name) or next
+            next unless applies?(record, values, field, rule)
 
-          if field.many?
-            klass.validates_each(field.name, if: cond) do |record, name, value|
-              Array(value).each { entry_errors(record, name, it, options(field, rule)) }
-            end
-          else
-            klass.validates field.name, **options(field, rule), allow_blank: true, if: cond
+            check_rule(record, field, rule)
           end
         end
 
         # Whether a record is one the rule is for: its kind has the field, its state's category
-        def condition(kind, field, rule)
+        def applies?(record, values, field, rule)
           want = rule["if"]
           not_want = rule["unless"]
-          lambda do |record|
-            category = kind.category(record.state)
-            field.on?(record.kind) && (want.nil? || category == want) && (not_want.nil? || category != not_want)
-          end
+          category = values.category(record["state"])
+          field.on?(record["kind"]) && (want.nil? || category == want) && (not_want.nil? || category != not_want)
+        end
+
+        def check_rule(record, field, rule)
+          name = field.name
+          value = record.read_attribute_for_validation(name) # an inherited value is present
+          add(record, name, :blank) if rule["presence"] && value.blank?
+          return if value.blank?
+
+          opts = options(field, rule)
+          Array(field.many? ? value : [value]).each { entry_errors(record, name, it, opts) }
         end
 
         def options(field, rule)
           out = {}
           out[:inclusion] = { in: values(field, rule["inclusion"]) } if rule["inclusion"]
-          out[:format] = { with: Regexp.new(rule["format"]), multiline: true } if rule["format"]
+          out[:format] = { with: Regexp.new(rule["format"]) } if rule["format"]
           length = rule.fetch("length", {}).to_h.transform_keys(&:to_sym).slice(:maximum, :minimum)
           out[:length] = length if length.present?
           out
@@ -206,7 +402,7 @@ module Anfs
           list.map(&:to_s)
         end
 
-        # One entry of a list against the rules (opts: options'), each error once, as Rails says it
+        # One value against the rules (opts: options'), each error once, as Rails says it
         def entry_errors(record, name, value, opts)
           add(record, name, :inclusion, value: value) if opts[:inclusion] && !opts[:inclusion][:in].include?(value)
           add(record, name, :invalid, value: value) if opts[:format] && !value.to_s.match?(opts[:format][:with])
@@ -240,7 +436,7 @@ module Anfs
           end
         end
 
-        # A field set on a kind that has it not (x-quire-kinds: an epic has no epic_id)
+        # A field set on a kind that has it not (x-anfs-kinds: an epic has no epic_id)
         def kind_errors(record, field)
           return if !record.respond_to?(:kind) || field.on?(record.kind)
 

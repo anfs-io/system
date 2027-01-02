@@ -1500,7 +1500,7 @@ end
 # The list and an item's page on the models (keel, anfs-klmu0): a store's Item from its item type,
 # read through the ui's one connection, each page's reads its relations' and their preloads under
 # strict_loading. The budgets are calls once the store's models are built (the first page's
-# dsm.store.show and wim.type.show, the item's and the document's); the rail's count (wim count,
+# dsm.store.show and the store's schemas: dsm.schema.list and show); the rail's count (wim count,
 # kept COUNT_TTL seconds) is beside them, on a page's first draw only.
 class WimModelsTest < WimItemsBase
   include RwsProject
@@ -1516,16 +1516,18 @@ class WimModelsTest < WimItemsBase
 
   def store_id = "tkj76y3abc"
 
-  test "builds a store's models once: its show and its types, on the first page that reads them" do
+  test "builds a store's models once: its show and its schemas, on the first page that reads them" do
     get "/admin/items"
-    built = reads.select { %w[dsm.store.show wim.type.show].include?(it.first) }
-    assert_equal([["dsm.store.show", { "store" => repo }], ["wim.type.show", { "store" => store_id }],
-                  ["wim.type.show", { "type" => "document", "store" => store_id }]], built)
+    built = reads.select { %w[dsm.store.show dsm.schema.list].include?(it.first) }
+    assert_equal([["dsm.store.show", { "store" => repo }], ["dsm.schema.list", { "store" => store_id }]], built)
+    shown = reads.select { it.first == "dsm.schema.show" }.map(&:last).partition { it.key?("store") }
+    assert_equal([%w[anfs/document anfs/item], ModelSchemas::SCHEMAS.keys.sort],
+                 shown.map { it.map { it["address"] }.sort }, "its types' values, then each schema once")
 
     reads.clear
     get "/admin/items"
     get "/admin/items/anfs-skck"
-    refute_includes(reads.map(&:first), "wim.type.show")
+    assert_empty(reads.map(&:first) & %w[dsm.schema.list dsm.schema.show])
   end
 
   test "reads the list in 2 calls: every item, and their units; the rail's count beside them" do
