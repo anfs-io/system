@@ -917,24 +917,29 @@ vms" ]
 
 # --- jobs named for their item (anfs-6koq4, chipmunk) ------------------------------------------------
 
-# A wim on PATH (anfs_tool_bin's ~/.local/bin) that knows two items: anfs-pfjaa (name venture,
-# also found by its name) and anfs-n0als (no name); a unit agm; any other is no item
-fake_wim() {
-  cat > "$HOME/.local/bin/wim" <<'WIM'
+# A dsm on PATH (anfs_tool_bin's ~/.local/bin) that knows two items: anfs-pfjaa (name venture,
+# also found by its name) and anfs-n0als (no name); a unit agm; any other is no item. Its store
+# show of anfs-pfjaa, when $HOME/.fake-store is there: the store's space anfs/tech
+fake_items() {
+  cat > "$HOME/.local/bin/dsm" <<'DSM'
 #!/bin/sh
-[ "$1" = show ] || exit 64
-case "$2" in
+if [ "$1 $2" = "store show" ]; then
+  [ -f "$HOME/.fake-store" ] && [ "$3" = anfs-pfjaa ] && { echo '{"store":"tech","space":"anfs/tech"}'; exit 0; }
+  exit 1
+fi
+[ "$1 $2" = "item show" ] || exit 64
+case "$3" in
   anfs-pfjaa|venture) echo '{"id":"anfs-pfjaa","kind":"plan","name":"venture"}' ;;
   anfs-n0als) echo '{"id":"anfs-n0als","kind":"bug","name":null}' ;;
   agm) echo '{"id":"agm","kind":"unit","name":null}' ;;
-  *) echo "wim: no item or unit $2" >&2; echo "next: wim list" >&2; exit 1 ;;
+  *) echo "dsm: no item or unit $3" >&2; echo "next: dsm item list" >&2; exit 1 ;;
 esac
-WIM
-  chmod +x "$HOME/.local/bin/wim"
+DSM
+  chmod +x "$HOME/.local/bin/dsm"
 }
 
 @test "new --item: <alias>-<word>, the item in .job.yml; no word: the alias, -2 when taken; list and show say it" {
-  fake_wim
+  fake_items
   run job new --item anfs-pfjaa --name workflow kernel extensions
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *"Job venture-workflow (number 1, item anfs-pfjaa)"* ]] || { echo "$output"; false; }
@@ -978,7 +983,7 @@ WIM
 }
 
 @test "a commit in a job for an item gets its Dsm-Item: (agm git check commit-msg, through the hook runner); one that names an item keeps its own" {
-  fake_wim
+  fake_items
   job new --item anfs-pfjaa --name workflow kernel >/dev/null
   job new plain kernel >/dev/null
   local wt="$(jd venture-workflow)/kernel"
@@ -1010,7 +1015,7 @@ WIM
 }
 
 @test "update name=: each repo's branch and worktree, the directory and its scratch move; item= sets the item; -n changes nothing" {
-  fake_wim
+  fake_items
   job new spike kernel extensions >/dev/null
   commit "$(jd spike)/kernel"
   local tip; tip=$(git -C "$(jd spike)/kernel" rev-parse HEAD)
@@ -1114,13 +1119,8 @@ WIM
   run job env none
   [[ "$output" == *"export ANFS_SPACE=anfs"$'\n'* || "$output" == *"export ANFS_SPACE=anfs" ]] || { echo "$output"; false; }
   # an item's job: its store's space, from anywhere (dsm store show <id>)
-  fake_wim
-  cat > "$HOME/.local/bin/dsm" <<'DSM'
-#!/bin/sh
-[ "$1 $2 $3" = "store show anfs-pfjaa" ] && { echo '{"store":"tech","space":"anfs/tech"}'; exit 0; }
-exit 1
-DSM
-  chmod +x "$HOME/.local/bin/dsm"
+  fake_items
+  touch "$HOME/.fake-store"
   job new --item anfs-pfjaa --name pinned kernel >/dev/null
   [ "$(job_key venture-pinned space)" = anfs/tech ]
 }

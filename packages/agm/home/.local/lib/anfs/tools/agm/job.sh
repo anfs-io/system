@@ -652,27 +652,24 @@ _aj_job_env() {
 
 # --- the commands -------------------------------------------------------------------------------
 
-# The item <ref> names (wim show: an id or an alias), its id into AJ_ITEM and its first alias into
-# _AJ_ALIAS (empty when it has none); dies when wim cannot say or <ref> is no item
+# The item <ref> names (dsm item show: an id or a name), its id into AJ_ITEM and its name into
+# _AJ_ALIAS (empty when it has none); dies when dsm cannot say or <ref> is no item
 _aj_item() {
-  local wim json err
+  local dsm json err
   AJ_ITEM="" _AJ_ALIAS="" AJ_ITEM_SPACE=""
-  anfs_tool_bin wim; wim="$REPLY"
-  [[ -x "$wim" ]] || wim=$(command -v wim 2>/dev/null) || anfs_fail 69 "an item needs wim (anfs/wim) to read it"
+  anfs_tool_bin dsm; dsm="$REPLY"
+  [[ -x "$dsm" ]] || dsm=$(command -v dsm 2>/dev/null) || anfs_fail 69 "an item needs dsm (anfs/dsm) to read it"
   _aj_require_yq
   err=$(mktemp "${TMPDIR:-/tmp}/agm-item.XXXXXX")
-  if ! json=$(_ANFS_TABLE=json ANFS_LOG=off "$wim" show "$1" --json </dev/null 2>"$err"); then
+  if ! json=$(_ANFS_TABLE=json ANFS_LOG=off "$dsm" item show "$1" --json </dev/null 2>"$err"); then
     REPLY=$(grep -v '^next:' "$err" | head -n 1); rm -f -- "$err"
-    anfs_die_next "wim show $1" "no item $1 here: ${REPLY#wim: }"
+    anfs_die_next "dsm item show $1" "no item $1 here: ${REPLY#dsm: }"
   fi
   rm -f -- "$err"
   IFS=$'\x1f' read -r AJ_ITEM _AJ_ALIAS REPLY < <(US=$'\x1f' yq -p json -r '[.id // "", .name // "", .kind // ""] | join(strenv(US))' <<< "$json" 2>/dev/null) || true
-  [[ -n "$AJ_ITEM" && "$REPLY" != unit ]] || anfs_die_next "wim show $1" "$1 is no item (wim show $1)"
+  [[ -n "$AJ_ITEM" && "$REPLY" != unit ]] || anfs_die_next "dsm item show $1" "$1 is no item (dsm item show $1)"
   # the space of the item's store (the job pins it: anfs-0zvi6 Q11)
-  local dsm
-  anfs_tool_bin dsm; dsm="$REPLY"
-  [[ -x "$dsm" ]] || dsm=$(command -v dsm 2>/dev/null) || dsm=""
-  [[ -z "$dsm" ]] || AJ_ITEM_SPACE=$(ANFS_LOG=off "$dsm" store show "$AJ_ITEM" --json </dev/null 2>/dev/null | yq -p json -r '.space // ""' 2>/dev/null) || AJ_ITEM_SPACE=""
+  AJ_ITEM_SPACE=$(ANFS_LOG=off "$dsm" store show "$AJ_ITEM" --json </dev/null 2>/dev/null | yq -p json -r '.space // ""' 2>/dev/null) || AJ_ITEM_SPACE=""
 }
 
 # Whether <name> is taken for a job of the repos <origin>...: its directory, or the branch in one
