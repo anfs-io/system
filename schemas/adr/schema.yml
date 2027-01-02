@@ -5,6 +5,12 @@ version: 1.0.0
 description: An architecture decision record, frozen once accepted.
 depends: [anfs/document]
 kinds: [adr]
+# The ui's generic pages (beret Q11: display hints, data): its list's columns and facets
+ui:
+  label: Decisions
+  columns: [name, status, created_at]
+  facets: [status]
+  sort: created_at desc
 lifecycles:
   adr: {field: status, values: [proposed, accepted, rejected, deprecated, superseded]}
 #   frozen  its body is not edited once its lifecycle is at one of these values: only its front

@@ -6,6 +6,12 @@ version: 1.0.0
 description: A report of a space, written by rsm from its records and repositories.
 depends: [anfs/document]
 kinds: [report]
+# The ui's generic pages (beret Q11: display hints, data): its list's columns and facets, newest first
+ui:
+  label: Reports
+  columns: [entry, window_to_at, blocking_count, minor_count, coverage]
+  facets: [entry, audience]
+  sort: window_to_at desc
 #   generated  written by its tool alone (by: the tool of each kind), never by the generic verbs:
 #              an update is refused, naming the tool
 capabilities:
