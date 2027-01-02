@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# The documents' pages (dsm format 2.1, anfs-v19zc) against the ui: dsm doc list, decision and
+# The documents' pages (dsm format 2.1, anfs-v19zc) against the ui: dsm document list, decision and
 # show's real --json (test/fixtures, recorded 2026-12-18 from anfs-dev/docs after its migration to
 # 2.1, $HOME as /home/me; decisions.json both logs, the ADRs dsm decision list's and the units'
 # wim list --kind decision's now: anfs-rp3dk). An item's and a unit's documents are wim's plugin's
@@ -22,7 +22,7 @@ class DsmDocsBase < PluginTest
       "dsm.store.list" => fixture("store-list.json"),
       DsmUi::WSM_REPOS => fixture("wsm-repo-list.json"),
       DsmUi::WSM_SPACES => [],
-      ["dsm.doc.list", { "store" => repo }] => fixture("docs.json"),
+      ["dsm.document.list", { "store" => repo }] => fixture("docs.json"),
       ["dsm.decision.list", { "store" => repo }] => decisions.select { it["kind"] == "adr" },
       ["wim.item.list", { "kind" => "decision", "store" => repo }] => decisions.select { it["kind"] == "decision" },
       ["dsm.record.show", { "ref" => "standards/roda-apps.md", "store" => repo }] => fixture("show-roda-apps.json")
@@ -58,7 +58,7 @@ class DsmDocsListTest < DsmDocsBase
     get "/admin/docs"
 
     assert_predicate(last_response, :ok?)
-    assert_has(reads, ["dsm.doc.list", { "store" => repo }])
+    assert_has(reads, ["dsm.document.list", { "store" => repo }])
     assert_has(body, "68 documents", 'href="/admin/docs" aria-current="page"')
     dates = doc_rows.map { |path| fixture("docs.json").find { it["path"] == path }["date"] }.compact
     assert_equal(dates.sort.reverse, dates)

@@ -144,7 +144,7 @@ module DsmUi
     file.content.to_s.unpack1("m0")
   end
 
-  # The Documents pages' filters (dsm doc list --json, the decisions: DsmUi.decisions): each a
+  # The Documents pages' filters (dsm document list --json, the decisions: DsmUi.decisions): each a
   # field whose values are offered as a choice (from the rows), one value each (a select), and q,
   # words in the title, the description or the path. month is the date's YYYY-MM. Only declared
   # params are read, and a value must be one of its choices; anything else is dropped. The URL is

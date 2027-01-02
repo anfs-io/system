@@ -4,7 +4,7 @@
 # items, units and the graph, are wim's plugin's since anfs-rp3dk): a store's documents, its
 # decisions log, a document, search over the store and those above it, the questions asked of the
 # person (the inbox) and the register; the ui's Work place. Read with the Ruby SDK's typed methods
-# (plugin.read { it.dsm.doc.list(store: repo) }: dsm.doc.list, dsm.record.show, ... through anfs rpc;
+# (plugin.read { it.call("dsm.document.list", store: repo) }: dsm.document.list, dsm.record.show, ... through anfs rpc;
 # dsm's package.yml opens it, meta: {rpc: true}; its commands' verbs say which are reads); written
 # only by dsm.notice.respond as the ui's job (an action's typed call), and only by a viewer who may
 # act (the ui's may_act?: this machine, unless ANFS_UI_REMOTE_ACTIONS=1): elsewhere the pages read
@@ -16,7 +16,7 @@
 # The project (a docs store) is, in an organisation, the one the page's space reads (anfs-r569a:
 # /<org>/<space path>/docs; DsmUi.context): the path says it, no link names one; Admin's lists are
 # every store's, each record linked to its space's page. The questions are every project's. The
-# documents (/docs, /docs/decisions, /docs/search, /docs/<path>: dsm doc list, decision list, search
+# documents (/docs, /docs/decisions, /docs/search, /docs/<path>: dsm document list, decision list, search
 # and show <path>, format 2.1; anfs-v19zc; the images a document links, /docs/<path>.png: dsm
 # attachment show, anfs-7hf2x) are the plugin's own resource, the register (/register), the
 # questions (/questions) and a space's reports (/reports, /reports/<id>: the documents of kind
@@ -113,7 +113,7 @@ Anfs::Plugin.define("docs", label: "Docs store") do
     end
   end
 
-  # The documents: the list (dsm doc list), the decisions log (the ADRs, dsm decision list, and the
+  # The documents: the list (dsm document list), the decisions log (the ADRs, dsm decision list, and the
   # units' decisions, wim list --kind decision), search (dsm search), a document (dsm show <path>),
   # filtered here over the one read; in Admin every store's lists, each document at its space's page
   routes do |r|
@@ -126,7 +126,7 @@ Anfs::Plugin.define("docs", label: "Docs store") do
       project && (admin ? DsmUi::Admin.combined(plugin, projects, &one) : plugin.read { one.call(it, project.repo) })
     end
     r.is do
-      result = read.call { |anfs, repo| anfs.dsm.doc.list(store: repo) }
+      result = read.call { |anfs, repo| anfs.call("dsm.document.list", store: repo) }
       filters = DsmUi::DocFilters.new(result&.ok? ? Array(result.rows) : [], r.query_string)
       page.call("Documents", DsmUi.at(self, "/docs"), Views::Docs::List.new(result:, filters:, params: r.GET))
     end
