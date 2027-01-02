@@ -77,7 +77,7 @@ ANFS_GIT_DIR="" _ANFS_GIT_PREFIX="" ANFS_GIT_LABEL="" ANFS_GIT_ORG="" _ANFS_GIT_
 ANFS_GIT_BASE="" ANFS_GIT_HEAD="" ANFS_GIT_ROWS=""
 # kind -> an ERE whose first match in a file's name is its record (CLI_GIT_RECORD_MATCH)
 declare -p CLI_GIT_RECORD_MATCH &>/dev/null || declare -gA CLI_GIT_RECORD_MATCH=()
-# The scope: its rules (mode TAB strip TAB ERE TAB kind TAB match TAB manifest, a line each; - for
+# The scope: its rules (mode TAB strip TAB ERE TAB kind TAB match TAB marker, a line each; - for
 # none) and pathspecs
 _ANFS_GIT_RULES="" _ANFS_GIT_SPECS=()
 
@@ -118,7 +118,7 @@ anfs_git_scope() {
       read -ra globs <<< "${ANFS_KIND_FILES[$n]}"
       mode=base
     elif [[ " ${ANFS_KIND_FLAGS[$n]} " == *" entries "* ]]; then
-      globs=("$n/${ANFS_KIND_MANIFEST[$n]}") mode=kind
+      globs=("$n/${ANFS_KIND_MARKER[$n]:-${ANFS_KIND_MANIFEST[$n]}}") mode=kind
     elif [[ " ${ANFS_KIND_FLAGS[$n]} " == *" nested "* ]]; then
       globs=("$n/**") mode=dir
       [[ -z "$name" ]] || globs=("$n/$name/**")
@@ -129,7 +129,7 @@ anfs_git_scope() {
     for g in "${globs[@]}"; do
       strip="$n/"
       [[ "$mode" != base ]] || strip=""
-      _ANFS_GIT_RULES+="$mode"$'\t'"$p$strip"$'\t'"$(_anfs_git_ere "$p$g")"$'\t'"$n"$'\t'"${CLI_GIT_RECORD_MATCH[$n]:--}"$'\t'"${ANFS_KIND_MANIFEST[$n]:--}"$'\n'
+      _ANFS_GIT_RULES+="$mode"$'\t'"$p$strip"$'\t'"$(_anfs_git_ere "$p$g")"$'\t'"$n"$'\t'"${CLI_GIT_RECORD_MATCH[$n]:--}"$'\t'"${ANFS_KIND_MARKER[$n]:-${ANFS_KIND_MANIFEST[$n]:--}}"$'\n'
       _ANFS_GIT_SPECS+=(":(top,glob)$p$g")
     done
   done
@@ -182,7 +182,7 @@ function loadrules(   n, i, a, f) {
   }
 }
 # the record of a path ("" for none); res: 1 for a resource (a folder), man: 1 when the path is
-# its manifest (a resource is added or removed with it)
+# its marker (a resource is added or removed with it: compose.yml for a container)
 function record(path,   i, rest, b, k, r) {
   res = 0; man = 0
   for (i = 1; i <= R; i++) {

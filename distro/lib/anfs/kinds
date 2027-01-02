@@ -14,9 +14,12 @@
 #           subject, no git scope
 # noun      one of them, for messages and `anfs <noun>` (package)
 # tool      the tool that owns the kind (ppm)
-# manifest  the file each resource's folder holds (package.yml): <noun>.yml, or a standard format
-#           with an x- extension where one exists (compose.yml with x-pcm)
-# flags     installed: its tool installs them (anfs source install runs it); nested: at any depth;
+# manifest  the kind's anfs manifest, the file each resource's head (version, description, ...)
+#           is read from (package.yml): <noun>.yml, or a file of the kind's own format where it has
+#           one (report.md)
+# flags     marker=<file>: the file that marks a resource's folder in a source, where it is not
+#           the manifest (a declaration's marker:; compose.yml for a container, whose manifest is
+#           container.yml: sage ndtesnoyxz Q16); installed: its tool installs them (anfs source install runs it); nested: at any depth;
 #           path=<activity>: where an instance's data is on this host, an activity of the paths
 #           register (lib/anfs/paths; a declaration's path:): an instance kind's directory under
 #           its organisation, organizations/<org>/<kind>/ (spaces, jobs, machines, containers)
@@ -27,7 +30,7 @@
 # Only core's own kinds are here: packages (ppm) and stacks (stm), and anfs's own state (sources,
 # organisations, the catalog, the register itself, the event log, services). Core names nothing above it
 # (anfs-k61py): every other kind is declared by its tool's package, in its package.yml, the same
-# fields as a mapping (meta: {kinds: [{name: containers, manifest: compose.yml, installed: true,
+# fields as a mapping (meta: {kinds: [{name: containers, manifest: container.yml, marker: compose.yml, installed: true,
 # order: 20, summary: "...", stack: {...}}]}: class resource, tool the package's name and manifest
 # <noun>.yml unless given); ppm's installed packages' declarations are read after these
 # (lib/anfs/kinds.sh), and a tool run from its own package knows its own. So a kind is a

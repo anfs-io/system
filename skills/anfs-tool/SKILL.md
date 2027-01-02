@@ -57,8 +57,10 @@ agent writing one MUST NOT pick a directory for its tests or VMs: `agm job path 
 
 A tool MUST own a resource kind only when people author definitions for it; a tool MAY own only
 records or state. One thing can be both: a report definition is a resource, the reports are
-records. Every resource kind MUST have one manifest: `<kind>.yml`, or a standard format with an
-`x-` extension where one exists (pcm's `compose.yml` with `x-pcm`).
+records. Every resource kind MUST have one anfs manifest, `<noun>.yml` (pcm's `container.yml`),
+where its resource's head and every key of anfs's are; a standard format beside it stays plain
+(pcm's `compose.yml`). When another file marks a resource's directory, the kind declares it as
+its `marker:` (pcm's `compose.yml`; sage ndtesnoyxz Q16).
 
 A tool MUST declare each kind it owns in its package's `package.yml`, never in a list of its own
 or the kernel's (core AGENTS.md, "The kinds register"):

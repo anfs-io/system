@@ -15,7 +15,11 @@ _ANFS_KINDS_SH=1
 #   ANFS_KINDS                      every kind's name, core's first, in the register's order
 #   ANFS_KIND_CLASS[<name>]         resource, record or state
 #   ANFS_KIND_NOUN, _TOOL, _MANIFEST, _FLAGS (space-separated), _PACKAGE (core for core's),
-#   _SUMMARY (the text after --; empty: none)
+#   _SUMMARY (the text after --; empty: none). _MANIFEST is the kind's anfs manifest, the file its
+#   resource's head (version, description, ...) is read from (container.yml, package.yml);
+#   ANFS_KIND_MARKER[<name>] the file that marks a resource's directory in a source, what finds
+#   it (marker=, a declaration's marker:; compose.yml for a container), the manifest when the
+#   kind names none (sage ndtesnoyxz Q16)
 #   anfs_kind_tools                 the tools that own a resource kind, one a line in the
 #                                   register's order: <noun> TAB <tool> TAB <summary> (anfs -h's Tools)
 #   anfs_kinds [resource|record|state]
@@ -83,7 +87,7 @@ _ANFS_KINDS_SH=1
 # its tool's package's declaration (anfs-k61py, task 1: core names nothing above it).
 _ANFS_KINDS_FILE="${_ANFS_KINDS_FILE:-${BASH_SOURCE[0]%/*}/kinds}"
 ANFS_KINDS=()
-declare -gA ANFS_KIND_CLASS=() ANFS_KIND_NOUN=() ANFS_KIND_TOOL=() ANFS_KIND_MANIFEST=() ANFS_KIND_FLAGS=() ANFS_KIND_PACKAGE=()
+declare -gA ANFS_KIND_CLASS=() ANFS_KIND_NOUN=() ANFS_KIND_TOOL=() ANFS_KIND_MANIFEST=() ANFS_KIND_MARKER=() ANFS_KIND_FLAGS=() ANFS_KIND_PACKAGE=()
 declare -gA ANFS_KIND_SUMMARY=() ANFS_KIND_ORDER=() ANFS_KIND_STACK=() ANFS_KIND_FILES=() _ANFS_KIND_CORE=()
 declare -gA ANFS_KIND_FIELDS=() ANFS_KIND_STORE=() ANFS_KIND_PLACE=() ANFS_KIND_ID=() ANFS_KIND_ALIAS=() ANFS_KIND_LINKS=() ANFS_KIND_PATH=()
 declare -gA ANFS_KIND_TYPE=() ANFS_KIND_ROWS=() ANFS_KIND_DECISIONS=() ANFS_KIND_LIST=() ANFS_KIND_ROLES=() ANFS_KIND_QUIRE=()
@@ -178,7 +182,7 @@ anfs_kinds_declare_json() {
 }
 
 # One package's declarations ($v, its meta.kinds; $p, its name) as lines of the register's format:
-# the cache's (with package=<org>/<name> when the caller adds it), order= and stack= flags, and a
+# the cache's (with package=<org>/<name> when the caller adds it), marker=, order= and stack= flags, and a
 # record kind's files=, fields=, store=, place=, id=, alias= (base64 JSON), links=, type=, rows=, decisions=, list=, roles= and quire=
 # (<type>[/<kind>])
 _ANFS_KINDS_EXPR='([$v] | flatten | .[]) | select(tag == "!!map")
@@ -187,6 +191,7 @@ _ANFS_KINDS_EXPR='([$v] | flatten | .[]) | select(tag == "!!map")
     | [.name, $c, $n, (.tool // ($p | sub("^.*/"; ""))), (.manifest // $m),
        (if .installed == true then "installed" else "" end), (if .nested == true then "nested" else "" end),
        (if .entries == true then "entries" else "" end),
+       (if (.marker // "") != "" then "marker=" + (.marker | tostring) else "" end),
        (if (.order // "") != "" then "order=" + (.order | tostring) else "" end),
        (if (.stack // "") != "" then "stack=" + (.stack | to_json(0) | @base64) else "" end),
        (if ((.files // []) | length) > 0 then "files=" + ([.files[] | tostring] | join(",")) else "" end),
@@ -220,10 +225,11 @@ _anfs_kinds_read() {
     elif [[ "$flags" == *" -- "* ]]; then sum="${flags#* -- }" flags="${flags%% -- *}"
     fi
     sum="${sum# }"
-    local o="" st="" fl="" fd="" so="" pl="" ir="" al="" ln="" pa="" ty="" rw="" dc="" li="" ro="" qu=""
+    local mk="" o="" st="" fl="" fd="" so="" pl="" ir="" al="" ln="" pa="" ty="" rw="" dc="" li="" ro="" qu=""
     for x in $flags; do
       case "$x" in
         package=*) p="${x#package=}" ;;
+        marker=*) mk="${x#marker=}" ;;
         order=*) o="${x#order=}" ;;
         stack=*) st="${x#stack=}" ;;
         files=*) fl="${x#files=}" fl="${fl//,/ }" ;;
@@ -255,6 +261,7 @@ _anfs_kinds_read() {
     ANFS_KINDS+=("$name")
     ANFS_KIND_CLASS[$name]="$class" ANFS_KIND_NOUN[$name]="${noun:-${name%s}}" ANFS_KIND_TOOL[$name]="${tool:--}"
     ANFS_KIND_MANIFEST[$name]="${manifest:--}" ANFS_KIND_FLAGS[$name]="$f" ANFS_KIND_PACKAGE[$name]="${p:-core}"
+    ANFS_KIND_MARKER[$name]="${mk:-${manifest:--}}"
     ANFS_KIND_SUMMARY[$name]="$sum"
   done
 }

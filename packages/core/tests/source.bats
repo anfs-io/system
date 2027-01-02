@@ -838,11 +838,15 @@ declared() {
   printf 'description: Sub\n' > "$SOURCES/a/anfs/spaces/top/sub/space.yml"
   printf -- '---\nname: s\ndescription: "A skill"\n---\n# S\n' > "$SOURCES/a/anfs/skills/s/SKILL.md"
   printf -- '- id: one\n  name: One\n  description: The first\n- id: two\n' > "$SOURCES/a/anfs/isos/isos.yml"
+  # a container is found by its compose.yml, says what it is in its manifest, container.yml
+  mkdir -p "$SOURCES/a/anfs/containers/c"
+  printf 'services: {app: {image: a}}\n' > "$SOURCES/a/anfs/containers/c/compose.yml"
+  printf 'version: 0.1.0\ndescription: A container\n' > "$SOURCES/a/anfs/containers/c/container.yml"
   run --separate-stderr "$ANFS" catalog list </dev/null
   [ "$status" -eq 0 ]
-  [ "$(cut -f1-3,5 <<< "$output" | grep -E $'\ta/(p|s|top|top/sub|one|two)\t')" = "$(printf '%s\t%s\t%s\t%s\n' \
-    packages a/p ok "A package" skills a/s ok "A skill" spaces a/top ok - spaces a/top/sub ok Sub \
-    isos a/one ok "The first" isos a/two ok -)" ]
+  [ "$(cut -f1-3,5 <<< "$output" | grep -E $'\ta/(p|s|c|top|top/sub|one|two)\t')" = "$(printf '%s\t%s\t%s\t%s\n' \
+    packages a/p ok "A package" skills a/s ok "A skill" containers a/c ok "A container" \
+    spaces a/top ok - spaces a/top/sub ok Sub isos a/one ok "The first" isos a/two ok -)" ]
   run --separate-stderr json catalog list isos </dev/null
   [ "$(yq -p json -r '[.[] | .spec.name // ""] | join(",")' <<< "$output")" = "One," ]
   run --separate-stderr "$ANFS" catalog list items </dev/null
@@ -855,11 +859,17 @@ declared() {
   run --separate-stderr "$ANFS" kind list </dev/null
   [ "$status" -eq 0 ]
   [ "$(head -2 <<< "$output")" = $'packages\tresource\tpackage\tppm\tpackage.yml\tcore\nstacks\tresource\tstack\tstm\tstack.yml\tcore' ]
-  [[ "$output" == *$'\ncontainers\tresource\tcontainer\tpcm\tcompose.yml\tanfs/pcm'* ]]
+  [[ "$output" == *$'\ncontainers\tresource\tcontainer\tpcm\tcontainer.yml\tanfs/pcm'* ]]
   [[ "$output" == *$'\nitems\trecord\titem\twim\t-\tanfs/wim'* ]]
   run --separate-stderr json kind list </dev/null
   [ "$(yq -p json -r '.[] | select(.kind == "spaces") | .flags | join(" ")' <<< "$output")" = "installed nested" ]
   [ "$(yq -p json -r '.[] | select(.kind == "items") | .manifest' <<< "$output")" = null ]
+  # the manifest and the file that marks a resource's folder (sage ndtesnoyxz Q16): a container's
+  # are two, a package's one
+  [ "$(yq -p json -r '.[] | select(.kind == "containers") | .manifest + " " + .marker' <<< "$output")" = "container.yml compose.yml" ]
+  [ "$(yq -p json -r '.[] | select(.kind == "packages") | .manifest + " " + .marker' <<< "$output")" = "package.yml package.yml" ]
+  run --separate-stderr json kind show containers </dev/null
+  [ "$(yq -p json -r '.manifest + " " + .marker' <<< "$output")" = "container.yml compose.yml" ]
 }
 
 # --- -n: the plan, nothing changed (anfs-d955c) -------------------------------------------------

@@ -232,15 +232,17 @@ packages declare (package.yml meta: kinds): its name (a source's folder,
 or a document store's word), its class (resource: a definition in a source,
 one folder each holding its manifest; record: a dsm type in a space's
 document store; state: a machine's working data a tool keeps), the noun of
-one, the tool that owns it, its manifest, its flags (installed, nested,
-entries) and the package that declares it. Every name is a space's
+one, the tool that owns it, its manifest (what its resources' heads are read
+from), its flags (installed, nested, entries), the package that declares it
+and its marker (the file that marks a resource's folder: the manifest unless
+the kind names another, compose.yml for a container). Every name is a space's
 resource in the ui's URLs: no space may be called one" \
   --example "anfs kind list" \
   --example "anfs kind ls --json" \
   --table "$ANFS_CATALOG_KINDS_TABLE"
 cli_cmd "kind show" "One kind of the register: its class, noun, tool, manifest and flags" \
   --arg "kind" --example "anfs kind show containers" \
-  --detail "kind type:Class noun tool manifest package summary path flags[]"
+  --detail "kind type:Class noun tool manifest marker package summary path flags[]"
 cli_group path "The paths register: where every activity's files go"
 cli_cmd "path list" "Every activity's directory, and the layer it came from
 
@@ -1615,6 +1617,7 @@ cmd_kind_show() {
   anfs_field noun "${ANFS_KIND_NOUN[$k]}"
   anfs_field tool "${ANFS_KIND_TOOL[$k]#-}"
   f="${ANFS_KIND_MANIFEST[$k]}"; anfs_field manifest "${f#-}"
+  f="${ANFS_KIND_MARKER[$k]:-$f}"; anfs_field marker "${f#-}"
   anfs_field package "${ANFS_KIND_PACKAGE[$k]}"
   anfs_field summary "${ANFS_KIND_SUMMARY[$k]:-}"
   # where an instance's data is on this host: its activity of the paths register, and its template

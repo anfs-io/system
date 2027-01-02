@@ -28,7 +28,10 @@ meta:
   section: {schema: section.schema.yml}
   kinds:
     - name: containers
-      manifest: compose.yml
+      # its manifest (what it says of itself, pcm's keys), container.yml; the file that marks a
+      # container's folder, compose.yml (sage ndtesnoyxz Q16)
+      manifest: container.yml
+      marker: compose.yml
       installed: true
       order: 20
       # an instance's data: organizations/<org>/containers/<name> (the paths register's container)

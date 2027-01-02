@@ -479,7 +479,10 @@ kres() {
   anfs_kind_has spaces nested
   anfs_kind_has isos entries
   anfs_kind_marker containers; [ "$REPLY" = compose.yml ]
+  # a container's manifest is container.yml, its marker compose.yml (sage ndtesnoyxz Q16)
+  [ "${ANFS_KIND_MANIFEST[containers]} ${ANFS_KIND_MARKER[containers]}" = "container.yml compose.yml" ]
   anfs_kind_marker skills; [ "$REPLY" = SKILL.md ]
+  [ "${ANFS_KIND_MARKER[packages]}" = package.yml ]
   [ -n "${ANFS_KIND_STACK[containers]}" ] && [ -z "${ANFS_KIND_STACK[spaces]}" ]
   [ "${ANFS_KIND_PACKAGE[containers]}" = anfs/pcm ]
   # the tools that install a kind, core's first and stm last; iso installs none
@@ -546,6 +549,8 @@ SH
   [ "$(grep -v '^#watch' "$ANFS_STATE_HOME/kinds/declared")" = "$(printf '%s\n' "people resource person hrm person.yml package=anfs/hrm" \
     "items record item wim - package=anfs/wim" "ys resource y yy y.yml installed nested package=anfs/y -- Ys: a summary")" ]
   [ "${ANFS_KIND_MANIFEST[people]} ${ANFS_KIND_TOOL[people]} ${ANFS_KIND_PACKAGE[people]}" = "person.yml hrm anfs/hrm" ]
+  # no marker declared: the manifest marks its folder
+  [ "${ANFS_KIND_MARKER[people]}" = person.yml ]
   [ "${ANFS_KIND_FLAGS[ys]}" = "installed nested" ] && [ "${ANFS_KIND_SUMMARY[ys]}" = "Ys: a summary" ]
   [ -z "${ANFS_KIND_CLASS[xs]:-}" ]
   # fresh: not read again (the stub would now fail)

@@ -106,14 +106,14 @@ anfs_kind() {
   echo "${ANFS_KIND_NOUN[$1]:-$1}"
 }
 
-# The file a resource of a kind holds, its manifest in the kinds register (paths.sh), into REPLY;
-# 1 for a name that is no resource kind. A tool outside core declares its kind to resource.sh
+# The file that marks a resource of a kind, its marker in the kinds register (paths.sh: the
+# manifest unless the kind names another), into REPLY; 1 for a name that is no resource kind. A tool outside core declares its kind to resource.sh
 # with it: anfs_kind_marker blueprints && anfs_res_type blueprints "$REPLY" <tool>
 anfs_kind_marker() {
   anfs_kinds_load
   REPLY=""
   [[ "${ANFS_KIND_CLASS[$1]:-}" == resource ]] || return 1
-  REPLY="${ANFS_KIND_MANIFEST[$1]}"
+  REPLY="${ANFS_KIND_MARKER[$1]:-${ANFS_KIND_MANIFEST[$1]}}"
 }
 
 # The resource kinds as a person reads them in a message: "packages, containers, ..."
@@ -635,9 +635,12 @@ _anfs_catalog_kind() {
     done
   done
   (( ${#ids[@]} )) || return 0
-  _anfs_catalog_specs "$kind" "$marker"
+  # what it says of itself is its manifest's (container.yml), found by its marker (compose.yml)
+  local manifest="${ANFS_KIND_MANIFEST[$kind]:--}"
+  [[ "$manifest" != - ]] || manifest="$marker"
+  _anfs_catalog_specs "$kind" "$manifest"
   for id in "${ids[@]}"; do
-    _anfs_catalog_row "$kind" "$id" "${first[$id]}" "$marker" "${also[$id]:-}" "${dirof[$id]}"
+    _anfs_catalog_row "$kind" "$id" "${first[$id]}" "$manifest" "${also[$id]:-}" "${dirof[$id]}"
   done
 }
 
@@ -723,16 +726,19 @@ _anfs_catalog_row() {
 }
 
 # `anfs kind list`: the kinds register (paths.sh), one row each: its name, class, noun, the
-# tool that owns it, its manifest, the package that declares it (core for core's) and its flags
-ANFS_CATALOG_KINDS_TABLE="KIND:kind CLASS:type NOUN:noun TOOL:tool MANIFEST:manifest PACKAGE:package :flags[] :path"
+# tool that owns it, its manifest, the package that declares it (core for core's), its flags, and
+# the file that marks a resource of it (its marker: the manifest unless it names another)
+ANFS_CATALOG_KINDS_TABLE="KIND:kind CLASS:type NOUN:noun TOOL:tool MANIFEST:manifest PACKAGE:package :flags[] :path :marker"
 anfs_catalog_kind_rows() {
-  local k m
+  local k m mk
   anfs_kinds_load
   for k in "${ANFS_KINDS[@]}"; do
     m="${ANFS_KIND_MANIFEST[$k]}"
     [[ "$m" != - ]] || m=""
+    mk="${ANFS_KIND_MARKER[$k]:-$m}"
+    [[ "$mk" != - ]] || mk=""
     anfs_row "$k" "${ANFS_KIND_CLASS[$k]}" "${ANFS_KIND_NOUN[$k]}" "${ANFS_KIND_TOOL[$k]}" "$m" \
-      "${ANFS_KIND_PACKAGE[$k]}" "${ANFS_KIND_FLAGS[$k]}" "${ANFS_KIND_PATH[$k]:-}"
+      "${ANFS_KIND_PACKAGE[$k]}" "${ANFS_KIND_FLAGS[$k]}" "${ANFS_KIND_PATH[$k]:-}" "$mk"
   done
 }
 
