@@ -100,6 +100,10 @@ class DsmRecordsTest < DsmRecordsBase
     sidebar = body[%r{<aside id="record-filters".*?</aside>}m]
     assert_has sidebar, 'name="state" value="ready"', 'name="priority"'
     refute_has sidebar, 'name="kind"' # the list is one kind's
+    # a field no task gives (status: a plan's) is no column, and no facet though it has an enum
+    refute_has body, 'data-sort-key="status"', 'data-sort-key="name"'
+    refute_has sidebar, 'name="status"'
+    assert_has body, ">2026-12-22 10:00<" # a time to the minute
 
     get "/admin/records/task", state: "draft"
     assert_has body, "1 of 2 tasks", 'data-id="anfs-aaaa3"'
@@ -111,7 +115,8 @@ class DsmRecordsTest < DsmRecordsBase
     assert_predicate last_response, :ok?
     assert_has body, "Draw the records", "<strong>store</strong>", 'data-schema="anfs/item"'
     fields = body[%r{<dl class="records-fields.*?</dl>}m]
-    assert_has fields, ">priority<", ">2<", ">ready<"
+    assert_has fields, ">priority<", ">2<", ">ready<", ">2026-12-20 10:00<"
+    refute_has fields, ">type<", ">title<" # the heading's
     links = body[%r{<dl class="records-links.*?</dl>}m]
     assert_has links, 'href="/admin/records/item/anfs-aaaa2"', 'href="/admin/records/document/ui"'
     assert_has reads, ["dsm.record.show", { "ref" => "anfs-aaaa1", "store" => REPO }]

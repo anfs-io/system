@@ -133,6 +133,25 @@ module DsmUi
     # What a cell sorts by: a list's values joined
     def cell(record, key) = Array(value(record, key)).join(", ")
 
+    # What a cell shows: a time to the minute, in its own offset; a list's values joined
+    def display(record, key)
+      value = record.class.field_names.include?(key) ? record[key] : record.public_send(key)
+      return value.strftime("%Y-%m-%d %H:%M") if value.respond_to?(:strftime) && value.respond_to?(:hour)
+
+      cell(record, key)
+    end
+
+    # The columns a page's records give a value in (the id always): a field no record has is none
+    def given(columns, records)
+      columns.select { |key| key == "id" || records.any? { !cell(it, key).empty? } }
+    end
+
+    # Whether a facet has a value in any record (its fixed choices alone, or none, are no facet)
+    def valued?(filters, facet)
+      filters.selected.key?(facet.key) ||
+        filters.choices(facet).any? { |value, count| value != Anfs::Facets::NONE && count.to_i.positive? }
+    end
+
     # A key as a heading: created_at "Created", window_to_at "Window to", item_ids "Items"
     def title(key)
       words = key.to_s.sub(/_ids\z/, "s").sub(/_id\z/, "").sub(/_at\z/, "").sub(/\Acreated\z/, "created")

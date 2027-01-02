@@ -76,7 +76,7 @@ module Views
       def sections
         search(value: @filters.query, placeholder: "Search…", label: "Search the records")
         @filters.class.facets.each do |facet|
-          next if @filters.known(facet).empty?
+          next unless @filters.known(facet).any? && DsmUi::RecordLists.valued?(@filters, facet)
 
           facet_list(facet, find: "Find a #{facet.label.downcase}…", find_over: 8)
         end
@@ -88,7 +88,7 @@ module Views
 
       def initialize(kind:, filters:, sidebar:, params: {})
         @kind = kind
-        keys = filters.class.columns
+        keys = DsmUi::RecordLists.given(filters.class.columns, filters.shown)
         columns = keys.map do |key|
           label = key == "id" ? "Id" : DsmUi::RecordLists.title(key)
           Column.new(key:, label:, width: width(key), main: key == main(keys))
@@ -111,7 +111,7 @@ module Views
            data: { keys_row: "", href:, id: record.id }) do
           td(class: "#{CELL} font-mono text-xs") { a(href:, class: "after:absolute after:inset-0") { record.id } }
           columns.drop(1).each do |column|
-            td(class: "#{CELL} #{"truncate" if column.main}".strip) { plain DsmUi::RecordLists.cell(record, column.key) }
+            td(class: "#{CELL} #{"truncate" if column.main}".strip) { plain DsmUi::RecordLists.display(record, column.key) }
           end
         end
       end
@@ -152,6 +152,9 @@ module Views
     # own page)
     class Show < Phlex::HTML
       include Paths
+
+      # Its keys the heading shows: not again in the front matter
+      SHOWN = %w[type id title].freeze
 
       def initialize(kind:, result:, id:, body: nil)
         @kind = kind
@@ -205,10 +208,10 @@ module Views
         h2(class: "m-0 mb-2 text-sm font-medium text-muted-foreground") { "Front matter" }
         dl(class: "records-fields m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-2 text-sm") do
           @kind.fields.each do |field|
-            value = DsmUi::RecordLists.value(@record, field.name)
-            next if value.nil? || value == [] || linked.include?(field.name)
+            next if SHOWN.include?(field.name) || linked.include?(field.name)
 
-            fact(field.name) { plain Array(value).join(", ") }
+            value = DsmUi::RecordLists.display(@record, field.name)
+            fact(field.name) { plain value } unless value.empty?
           end
         end
       end
