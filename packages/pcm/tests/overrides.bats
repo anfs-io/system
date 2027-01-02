@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# x-pcm.overrides: a resource's own compose files, picked by its env, merged after compose.yml
+# container.yml's overrides: a resource's own compose files, picked by its env, merged after compose.yml
 # (telemetry's grafana-socket.${GRAFANA_SOCKET}.yml). podman is stubbed (helper.bash), so
 # nothing runs; the variables come from the environment (env_value's first place), except in
 # the varlock test.
@@ -15,14 +15,13 @@ setup() {
 
 # A resource app (compose services web, db) whose override is pick.${SOCK}.yml
 define_app() {
-  define "$T/src/a/containers" app 'x-pcm:
-  overrides:
-    - pick.${SOCK}.yml
-services:
+  define "$T/src/a/containers" app 'services:
   web:
     image: docker.io/library/nginx:alpine
   db:
-    image: docker.io/library/alpine:3'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+overrides:
+  - pick.${SOCK}.yml'
   D="$T/src/a/containers/app"
   printf 'services:\n  web:\n    ports:\n      - "127.0.0.1:18080:80"\n' > "$D/pick.false.yml"
   printf 'services:\n  web:\n    volumes:\n      - ${ANFS_PCM_VOLUMES_DIR}/app/run:/run/app:U\n' > "$D/pick.true.yml"
@@ -114,11 +113,10 @@ flag_files() {
 }
 
 @test "validate: a resource with a plain override and no variables is valid" {
-  define "$T/src/a/containers" fixed 'x-pcm:
-  overrides: [extra.yml]
-services:
+  define "$T/src/a/containers" fixed 'services:
   web:
-    image: docker.io/library/nginx:alpine'
+    image: docker.io/library/nginx:alpine' 'version: 0.1.0
+overrides: [extra.yml]'
   printf 'services:\n  web:\n    environment:\n      A: "1"\n' > "$T/src/a/containers/fixed/extra.yml"
   load_sources
   run validate_services a/fixed

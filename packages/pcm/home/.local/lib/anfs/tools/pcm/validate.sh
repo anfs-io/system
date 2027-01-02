@@ -3,7 +3,7 @@
 # lib/anfs/validate.sh, anfs-g2buy). Sourced by ~/.local/bin/pcm; defines functions only.
 #
 #   pcm validate [svc|DIR...]   cli_validate_container: static, the definition alone
-#                                         (compose.yml, x-pcm, container.yml, .env.schema's shape,
+#                                         (compose.yml, container.yml, .env.schema's shape,
 #                                         the host ports and hosts it shares with others, from the
 #                                         schema's plain defaults): no varlock, no .env, no podman
 #   pcm installation validate [svc...]       cli_validate_installed: what this host has for it (its
@@ -13,7 +13,7 @@
 # up (install), build and run call the same in-process first (validate_services, then
 # validate_host_services for up and run): the rows not ok on stderr, refused on a fail, naming
 # `pcm validate <name>` (or installed) as next:. A DIR is a checkout's container (a path:
-# /, ., ~): the directory beside it is an origin above the others for the run, so its x-pcm.depends_on
+# /, ., ~): the directory beside it is an origin above the others for the run, so its depends_on
 # resolve there first; the thing is the directory. --staged and --at (the group's) give such paths.
 
 # Cache service $1's env as resolved by varlock (KEY=value lines); fails if the
@@ -262,16 +262,21 @@ check_parses() {
   return 0
 }
 
-# Static: an .env.schema when compose.yml uses variables (a project's are Compose's: its .env, the
-# environment); each of its lines a comment or NAME=value; a variable compose.yml uses with no
-# default that it does not declare (but pcm's own, ANFS_PCM_*, and the environment's, HOME) a warning
+# Static: an .env.schema when compose.yml or container.yml uses variables (a project's are
+# Compose's: its .env, the environment); each of its lines a comment or NAME=value; a variable
+# they use with no default that it does not declare (but pcm's own, ANFS_PCM_*, and the
+# environment's, HOME) a warning
 check_env_schema() {
   local svc="$1" schema file n line name
   local -A declared=() said=()
   schema="$(svc_dir "$svc")/.env.schema"
   if [[ ! -f "$schema" ]]; then
-    if ! is_project "$svc" && grep -q '\${' "$(compose_file "$svc")"; then
-      v_error "$svc" "compose.yml uses variables but there is no .env.schema"
+    if ! is_project "$svc"; then
+      for file in "$(compose_file "$svc")" "$(manifest_file "$svc")"; do
+        [[ -f "$file" ]] && grep -q '\${' "$file" || continue
+        v_error "$svc" "$(basename "$file") uses variables but there is no .env.schema"
+        break
+      done
     fi
     return 0
   fi
@@ -291,7 +296,7 @@ check_env_schema() {
       said[$name]=1
       v_warn "$svc" "$(basename "$file") uses \${$name} with no default, and .env.schema does not declare it"
     done < <(sed 's/\$\$//g; s/^[[:space:]]*#.*//' "$file" | grep -oE '\$\{[A-Za-z_][A-Za-z0-9_]*\}' | sed 's/^..//; s/.$//' | sort -u)
-  done < <(compose_files "$svc")
+  done < <(compose_files "$svc"; [[ ! -f "$(manifest_file "$svc")" ]] || manifest_file "$svc")
   return 0
 }
 
@@ -326,9 +331,9 @@ check_nested_vars() {
   return 0
 }
 
-# x-pcm.overrides: each a file beside compose.yml (a plain name once expanded: no directory, not
-# compose.yml), that exists, and changes only what compose.yml's services run with: top-level
-# services: alone (no x-pcm, volumes, networks or name), none that compose.yml lacks, and no
+# container.yml's overrides: each a file beside compose.yml (a plain name once expanded: no
+# directory, not compose.yml), that exists, and changes only what compose.yml's services run
+# with: top-level services: alone (no volumes, networks or name), none that compose.yml lacks, and no
 # image or build (the image is compose.yml's, which pcm upgrade pins)
 check_overrides() {
   local svc="$1" spec name path base key keys services
@@ -340,27 +345,27 @@ check_overrides() {
     ! env_unknown "$svc" "$spec" || continue
     name=$(expand_vars "$svc" "$spec")
     if [[ ! "$name" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ || "$name" == "$(basename "$base")" ]]; then
-      v_error "$svc" "x-pcm.overrides: '$spec' ($name) must name a compose file beside compose.yml"
+      v_error "$svc" "container.yml: overrides: '$spec' ($name) must name a compose file beside compose.yml"
       continue
     fi
     path="$(dirname "$base")/$name"
     if [[ ! -f "$path" ]]; then
-      v_error "$svc" "x-pcm.overrides: '$spec': there is no $name beside compose.yml"
+      v_error "$svc" "container.yml: overrides: '$spec': there is no $name beside compose.yml"
       continue
     fi
     if ! keys=$(yq eval 'keys | .[]' "$path" 2>/dev/null); then
-      v_error "$svc" "x-pcm.overrides: $name is not YAML"
+      v_error "$svc" "container.yml: overrides: $name is not YAML"
       continue
     fi
     for key in $keys; do
-      [[ "$key" == services ]] || v_error "$svc" "x-pcm.overrides: $name has top-level '$key'; an override holds services: alone"
+      [[ "$key" == services ]] || v_error "$svc" "container.yml: overrides: $name has top-level '$key'; an override holds services: alone"
     done
     while IFS='|' read -r key keys; do
       [[ -n "$key" ]] || continue
       if [[ "$services" != *" $key "* ]]; then
-        v_error "$svc" "x-pcm.overrides: $name has service '$key', which compose.yml does not"
+        v_error "$svc" "container.yml: overrides: $name has service '$key', which compose.yml does not"
       elif [[ "$keys" == *" image "* || "$keys" == *" build "* ]]; then
-        v_error "$svc" "x-pcm.overrides: $name sets services.$key's image or build, which are compose.yml's"
+        v_error "$svc" "container.yml: overrides: $name sets services.$key's image or build, which are compose.yml's"
       fi
     done < <(yq eval '.services // {} | to_entries | .[] | .key + "| " + ((.value // {}) | keys | join(" ")) + " "' "$path")
   done < <(compose_override_specs "$svc")
@@ -377,10 +382,10 @@ check_volumes() {
   name=$(svc_name "$svc")
   vols=$(svc_volumes "$svc")
 
-  # x-pcm.allow_mounts: extra host paths this service may mount
+  # container.yml's allow_mounts: extra host paths this service may mount
   while IFS= read -r line; do
     [[ -n "$line" ]] && allowed+=("$(expand_vars "$svc" "$line")")
-  done < <(yq eval '.["x-pcm"].allow_mounts // [] | .[]' "$(compose_file "$svc")")
+  done < <(manifest_yq "$svc" '.allow_mounts // [] | .[]')
 
   while IFS='|' read -r key type src target ro; do
     where="services.$key.volumes $target"
@@ -403,7 +408,7 @@ check_volumes() {
       continue
     fi
 
-    # x-pcm.allow_mounts: whether it is there is this host's (check_allowed_mounts)
+    # an allowed mount: whether it is there is this host's (check_allowed_mounts)
     if in_list "$path" "${allowed[@]}"; then
       continue
     fi
@@ -429,7 +434,7 @@ check_volumes() {
   return 0
 }
 
-# Installed: each x-pcm.allow_mounts path a service mounts is there. On macOS sources live in the
+# Installed: each allow_mounts path (container.yml) a service mounts is there. On macOS sources live in the
 # podman machine VM, so they can't be checked from here. One under the service's own volumes is
 # pcm's to make: up creates it (ensure_mount_dirs) after validate, so missing on a first run is not
 # an error (telemetry's default GRAFANA_DASHBOARDS_DIR, an allowed mount so a project's directory
@@ -442,7 +447,7 @@ check_allowed_mounts() {
   vols=$(svc_volumes "$svc")
   while IFS= read -r line; do
     [[ -n "$line" ]] && allowed+=("$(expand_vars "$svc" "$line")")
-  done < <(yq eval '.["x-pcm"].allow_mounts // [] | .[]' "$(compose_file "$svc")")
+  done < <(manifest_yq "$svc" '.allow_mounts // [] | .[]')
   (( ${#allowed[@]} )) || return 0
   while IFS='|' read -r key type src target ro; do
     [[ "$type" != tmpfs && "$type" != invalid && "$type" != anonymous ]] || continue
@@ -538,21 +543,21 @@ find_cycle() {
   return 1
 }
 
-# x-pcm.depends_on must name existing services, at most one per name, without cycles
+# container.yml's depends_on must name existing services, at most one per name, without cycles
 check_deps() {
   local svc="$1" spec dep cycle names=" "
   while IFS= read -r spec; do
     [[ -n "$spec" ]] || continue
     if ! dep=$(dep_canon "$svc" "$spec"); then
-      v_error "$svc" "x-pcm.depends_on: $(dep_unknown "$svc" "$spec")"
+      v_error "$svc" "container.yml: depends_on: $(dep_unknown "$svc" "$spec")"
     elif [[ "$names" == *" $(svc_name "$dep") "* ]]; then
-      v_error "$svc" "x-pcm.depends_on: depends on '$(svc_name "$dep")' twice; only one runs at a time"
+      v_error "$svc" "container.yml: depends_on: depends on '$(svc_name "$dep")' twice; only one runs at a time"
     else
       names+="$(svc_name "$dep") "
     fi
   done < <(service_deps "$svc")
   if cycle=$(find_cycle "$svc" "$svc" "$svc"); then
-    v_error "$svc" "x-pcm.depends_on: dependency cycle: $cycle"
+    v_error "$svc" "container.yml: depends_on: dependency cycle: $cycle"
   fi
   return 0
 }
@@ -680,7 +685,7 @@ check_project_name() {
 }
 
 # Compose keys that give a container more than the default isolation. Each must be declared under
-# x-pcm.privileges with the reason it is needed, so nothing elevated runs without someone having
+# container.yml's privileges with the reason it is needed, so nothing elevated runs without someone having
 # said why. pid, network_mode and ipc only count when they share the host's namespace.
 PCM_PRIVILEGE_KEYS="privileged devices cap_add security_opt pid network_mode ipc userns_mode"
 
@@ -712,7 +717,7 @@ service_privileges() {
 
 # The privileges service $1 declares, one "key|reason" per line
 declared_privileges() {
-  yq eval '.["x-pcm"].privileges // {} | to_entries | .[] | .key + "|" + (.value | tostring)' "$(compose_file "$1")"
+  manifest_yq "$1" '.privileges // {} | to_entries | .[] | .key + "|" + (.value | tostring)'
 }
 
 # Every elevated key must be declared with a reason; a declaration nothing uses is a warning
@@ -722,29 +727,29 @@ check_privileges() {
   while IFS='|' read -r key reason; do
     [[ -n "$key" ]] || continue
     if [[ " $PCM_PRIVILEGE_KEYS " != *" $key "* ]]; then
-      v_error "$svc" "x-pcm.privileges: unknown privilege '$key' (known: $PCM_PRIVILEGE_KEYS)"
+      v_error "$svc" "container.yml: privileges: unknown privilege '$key' (known: $PCM_PRIVILEGE_KEYS)"
     elif [[ -z "$reason" || "$reason" == null ]]; then
-      v_error "$svc" "x-pcm.privileges.$key: give the reason it is needed"
+      v_error "$svc" "container.yml: privileges.$key: give the reason it is needed"
     fi
   done <<< "$declared"
   while IFS='|' read -r key csvc; do
     [[ -n "$key" ]] || continue
     used+="$key "
     grep -q "^$key|" <<< "$declared" ||
-      v_error "$svc" "services.$csvc uses $key; declare it with the reason under x-pcm.privileges.$key"
+      v_error "$svc" "services.$csvc uses $key; declare it with the reason under container.yml's privileges.$key"
   done < <(service_privileges "$svc")
   while IFS='|' read -r key reason; do
     [[ -n "$key" && " $PCM_PRIVILEGE_KEYS " == *" $key "* && "$used" != *" $key "* ]] &&
-      v_warn "$svc" "x-pcm.privileges.$key is declared but no service uses it"
+      v_warn "$svc" "container.yml: privileges.$key is declared but no service uses it"
   done <<< "$declared"
   return 0
 }
 
-# Mount sets pcm generates (x-pcm.mounts), one "set|compose-service|target|readonly" per line;
+# Mount sets pcm generates (container.yml's mounts), one "set|compose-service|target|readonly" per line;
 # an empty compose-service means every service of the resource. readonly is true unless it says
 # false (not `// true`: yq's // treats an explicit false as missing)
 mount_sets() {
-  yq eval '.["x-pcm"].mounts // [] | .[] | (.set // "") + "|" + (.service // "") + "|" + (.target // "") + "|" + ((.readonly == false) | not | tostring)' "$(compose_file "$1")"
+  manifest_yq "$1" '.mounts // [] | .[] | (.set // "") + "|" + (.service // "") + "|" + (.target // "") + "|" + ((.readonly == false) | not | tostring)'
 }
 
 PCM_MOUNT_SETS="anfs-sources"
@@ -755,36 +760,43 @@ check_mount_sets() {
   while IFS='|' read -r set csvc target ro; do
     [[ -n "$set$target" ]] || continue
     if [[ " $PCM_MOUNT_SETS " != *" $set "* ]]; then
-      v_error "$svc" "x-pcm.mounts: unknown set '$set' (known: $PCM_MOUNT_SETS)"
+      v_error "$svc" "container.yml: mounts: unknown set '$set' (known: $PCM_MOUNT_SETS)"
     elif [[ "$target" != /* ]]; then
-      v_error "$svc" "x-pcm.mounts ($set): target must be an absolute path in the container"
+      v_error "$svc" "container.yml: mounts ($set): target must be an absolute path in the container"
     elif [[ -n "$csvc" && "$services" != *" $csvc "* ]]; then
-      v_error "$svc" "x-pcm.mounts ($set): no service '$csvc' in compose.yml"
+      v_error "$svc" "container.yml: mounts ($set): no service '$csvc' in compose.yml"
     fi
   done < <(mount_sets "$svc")
   return 0
 }
 
-# A compose service's own x-pcm (services.<name>.x-pcm): optional (true or false) alone. An optional
-# service is started when it can (up: _pcm_compose_up_split), so one that is not optional must not
-# depend on it (compose depends_on): its up would start it, and fail with it
-PCM_SERVICE_XPCM_KEYS="optional"
-check_optional() {
-  local svc="$1" file csvc key val opt dep
+# container.yml's services: a map of compose services (each one compose.yml has) to their own keys,
+# optional (true or false) alone. An optional service is started when it can (up:
+# _pcm_compose_up_split), so one that is not optional must not depend on it (compose
+# depends_on): its up would start it, and fail with it
+check_services() {
+  local svc="$1" file csvc key val opt dep services
   file=$(compose_file "$svc")
+  [[ -n "$(manifest_yq "$svc" '.services // ""')" ]] || return 0
+  if [[ "$(manifest_yq "$svc" '.services | tag')" != '!!map' ]]; then
+    v_error "$svc" "container.yml: services: is a map of compose services ({worker: {optional: true}})"
+    return 0
+  fi
+  services=" $(yq eval '.services // {} | keys | .[]' "$file" 2>/dev/null | paste -sd ' ' -) "
   while IFS='|' read -r csvc key; do
-    [[ -n "$csvc" && "$key" != '!!map' ]] || continue
-    v_error "$svc" "services.$csvc.x-pcm is a map (optional: true)"
-  done < <(yq -r '.services // {} | to_entries | .[] | select(.value["x-pcm"] != null) | .key + "|" + (.value["x-pcm"] | tag)' "$file" 2>/dev/null)
+    [[ -n "$csvc" ]] || continue
+    [[ "$services" == *" $csvc "* ]] || v_error "$svc" "container.yml: services.$csvc: no service '$csvc' in $(basename "$file")"
+    [[ "$key" == '!!map' ]] || v_error "$svc" "container.yml: services.$csvc is a map (optional: true)"
+  done < <(manifest_yq "$svc" '.services | to_entries | .[] | .key + "|" + (.value | tag)' 2>/dev/null)
   while IFS='|' read -r csvc key val; do
     [[ -n "$csvc" ]] || continue
-    if [[ " $PCM_SERVICE_XPCM_KEYS " != *" $key "* ]]; then
-      v_error "$svc" "services.$csvc.x-pcm.$key: unknown (known: $PCM_SERVICE_XPCM_KEYS)"
+    if [[ " $PCM_MANIFEST_SERVICE_KEYS " != *" $key "* ]]; then
+      v_error "$svc" "container.yml: services.$csvc.$key: unknown (known: $PCM_MANIFEST_SERVICE_KEYS)"
     elif [[ "$val" != true && "$val" != false ]]; then
-      v_error "$svc" "services.$csvc.x-pcm.optional is '$val': true or false"
+      v_error "$svc" "container.yml: services.$csvc.optional is '$val': true or false"
     fi
-  done < <(yq -r '.services // {} | to_entries | .[] | .key as $s | .value["x-pcm"] | select(tag == "!!map") | to_entries | .[] | $s + "|" + .key + "|" + (.value | tostring)' "$file" 2>/dev/null)
-  opt=" $(yq -r '.services // {} | to_entries | .[] | select(.value["x-pcm"].optional == true) | .key' "$file" 2>/dev/null | paste -sd ' ' -) "
+  done < <(manifest_yq "$svc" '.services | to_entries | .[] | .key as $s | .value | select(tag == "!!map") | to_entries | .[] | $s + "|" + .key + "|" + (.value | tostring)' 2>/dev/null)
+  opt=" $(manifest_yq "$svc" '.services | to_entries | .[] | select(.value.optional == true) | .key' 2>/dev/null | paste -sd ' ' -) "
   [[ -n "${opt// /}" ]] || return 0
   while IFS='|' read -r csvc dep; do
     [[ -n "$csvc" && -n "$dep" && "$opt" != *" $csvc "* && "$opt" == *" $dep "* ]] || continue
@@ -807,24 +819,25 @@ _pcm_v_container() {
   (( VALIDATE_ERRORS == n0 )) || return 0
   load_env "$svc"
   _pcm_v container.yml "$manifest" "a map of known keys, with a version" check_manifest "$svc"
+  _pcm_v compose.plain "$compose" "plain Compose: pcm's keys are container.yml's" check_no_xpcm "$svc"
   _pcm_v depends "$manifest" "depends: names packages it may depend on" check_package_deps "$svc"
   _pcm_v plugins "$manifest" "its plugins are there" check_plugins "$svc"
   _pcm_v requires "$manifest" "requires: ranges of services it depends on" check_requires "$svc"
   _pcm_v lifecycle "$manifest" "lifecycle: its endoflife.date product, a hold's reason" check_lifecycle "$svc"
   _pcm_v bind "$manifest" "bind: declares what its hooks take and print, and they take it" check_bind_schema "$svc"
-  _pcm_v bind.settings "$compose" "its depends_on settings are what each dependency's bind: takes" check_bind_settings "$svc"
+  _pcm_v bind.settings "$manifest" "its depends_on settings are what each dependency's bind: takes" check_bind_settings "$svc"
   _pcm_v support "$manifest" "in support and up to date, as pcm upgrade -n last found" check_support "$svc"
   _pcm_v name "$compose" "no top-level name: of another" check_project_name "$svc"
-  _pcm_v env.schema "$(svc_dir "$svc")/.env.schema" "declares what compose.yml uses" check_env_schema "$svc"
+  _pcm_v env.schema "$(svc_dir "$svc")/.env.schema" "declares what compose.yml and container.yml use" check_env_schema "$svc"
   _pcm_v variables "$compose" "no variable in another's default" check_nested_vars "$svc"
-  _pcm_v x-pcm.overrides "$compose" "each a file beside compose.yml, services: alone" check_overrides "$svc"
+  _pcm_v overrides "$manifest" "each a file beside compose.yml, services: alone" check_overrides "$svc"
   _pcm_v volumes "$compose" "bind mounts under its volumes, or read-only from its directory" check_volumes "$svc"
-  _pcm_v x-pcm.privileges "$compose" "each elevated key declared, with its reason" check_privileges "$svc"
-  _pcm_v x-pcm.mounts "$compose" "known sets, absolute targets" check_mount_sets "$svc"
-  _pcm_v x-pcm.optional "$compose" "optional services: true or false, none another needs" check_optional "$svc"
-  _pcm_v x-pcm.depends_on "$compose" "services it reaches, once each, no cycle" check_deps "$svc"
+  _pcm_v privileges "$manifest" "each elevated key declared, with its reason" check_privileges "$svc"
+  _pcm_v mount.sets "$manifest" "known sets, absolute targets" check_mount_sets "$svc"
+  _pcm_v services "$manifest" "compose services it has; optional true or false, none another needs" check_services "$svc"
+  _pcm_v depends_on "$manifest" "services it reaches, once each, no cycle" check_deps "$svc"
   _pcm_v hooks "$(svc_dir "$svc")" "no hook under an old name" check_old_hooks "$svc"
-  _pcm_v x-pcm.ingress "$compose" "a known role, a route the proxy can take, hosts its own" check_ingress "$svc"
+  _pcm_v ingress "$manifest" "a known role, a route the proxy can take, hosts its own" check_ingress "$svc"
   _pcm_v ports "$compose" "host ports no other publishes" check_ports "$svc"
 }
 

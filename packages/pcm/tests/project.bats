@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # pcm's project files (units/machines/07): any Compose file, found from here upwards, is a project:
 # @/<project> inside pcm, compose project <project>, its services <project>/<service>; its
-# volumes its own; x-pcm.depends_on into the catalog; init, -a. podman is a stub that records its
+# volumes its own; a container.yml beside it, its depends_on into the catalog; init, -a. podman is a stub that records its
 # calls; the compose runner is a script that records its arguments.
 # Run: ANFS_TESTS_PMM_PCM=1 bats packages/pcm/tests/project.bats
 
@@ -82,10 +82,16 @@ services: {x: {image: a}}" compose.yaml
   cd "$T/src/a/containers/app"
   load_sources
   [ -z "$ANFS_PCM_PROJECT" ]
-  mkdir -p "$T/def" && project "$T/def" && touch "$T/def/container.yml"
-  cd "$T/def"
+  # a checkout's container (containers/<name>/ with a container.yml) is a resource, not a project
+  mkdir -p "$T/co/containers/def" && project "$T/co/containers/def" && touch "$T/co/containers/def/container.yml"
+  cd "$T/co/containers/def"
   load_sources
   [ -z "$ANFS_PCM_PROJECT" ]
+  # a project with a container.yml beside its file is still a project
+  mkdir -p "$T/mine" && project "$T/mine" && echo 'depends_on: [postgres]' > "$T/mine/container.yml"
+  cd "$T/mine"
+  load_sources
+  [ "$ANFS_PCM_PROJECT" = mine ]
 }
 
 @test "names: the project, <project>/<service>, a plain name of the file's first; the rest the catalog's" {
@@ -205,22 +211,58 @@ volumes:
   [[ "$output" != *"line 4"* && "$output" != *"line 5"* ]]
 }
 
-@test "x-pcm.depends_on: a project names anything in the catalog; nothing in the catalog finds the project" {
+@test "depends_on: a project's container.yml names anything in the catalog; nothing in the catalog finds the project" {
   add_source b
   define "$T/src/b/containers" postgres
   define "$T/src/a/containers" app 'services:
-  app: {image: docker.io/library/alpine:3}
-x-pcm:
-  depends_on: [web]'
+  app: {image: docker.io/library/alpine:3}' 'version: 0.1.0
+depends_on: [web]'
+  project "$P" 'services:
+  web: {image: docker.io/library/nginx:alpine}'
+  printf 'depends_on: [postgres]\n' > "$P/container.yml"
+  cd "$P"
+  load_sources
+  [ "$ANFS_PCM_PROJECT" = myapp ]
+  [ "$(manifest_file @/myapp)" = "$(cd -P "$P" && pwd)/container.yml" ]
+  [ "$(declared_deps @/myapp)" = postgres ]
+  [ "$(dep_canon @/myapp postgres)" = b/postgres ]
+  run dep_canon a/app web
+  [ "$status" -ne 0 ]
+}
+
+@test "validate: a project without a container.yml, and with one (no version needed); an x-pcm in its file is refused" {
+  define "$T/src/a/containers" postgres
+  project "$P" 'services:
+  web: {image: docker.io/library/nginx:alpine}'
+  cd "$P"
+  load_sources
+  run pcm_validate container </dev/null
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"no container.yml"* ]]
+  # one beside it: read, its keys checked, version not required
+  printf 'depends_on: [postgres]\nservices: {web: {optional: true}}\n' > "$P/container.yml"
+  run pcm_validate container </dev/null
+  echo "$output"
+  [ "$status" -eq 0 ]
+  [[ "$output" != *"version: is required"* ]]
+  [ "$(optional_services @/myapp)" = web ]
+  printf 'depends_on: [postgres]\nrouting: {}\n' > "$P/container.yml"
+  run pcm_validate container </dev/null
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"container.yml: unknown key 'routing'"* ]]
+  # pcm's keys are never read from the Compose file
+  rm "$P/container.yml"
   project "$P" 'services:
   web: {image: docker.io/library/nginx:alpine}
 x-pcm:
   depends_on: [postgres]'
-  cd "$P"
   load_sources
-  [ "$(dep_canon @/myapp postgres)" = b/postgres ]
-  run dep_canon a/app web
-  [ "$status" -ne 0 ]
+  [ -z "$(declared_deps @/myapp)" ]
+  run pcm_validate container </dev/null
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"compose.plain"$'\t'"fail"$'\t'"compose.yml: x-pcm.depends_on is container.yml's: move it to container.yml's depends_on:"* ]]
 }
 
 @test "list and ps: in a project only its services, <project>/<service>; -a everything" {

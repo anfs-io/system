@@ -75,13 +75,13 @@ setup() {
   # source, so it is not a default column (units/cli/06's L3)
   _ANFS_TABLE=aligned run cli_run list
   [ "${lines[0]}" = "CONTAINER   STATUS    VERSION" ]
-  [ "${lines[1]}" = "local/mine  -         -" ]
-  [ "${lines[2]}" = "a/only-a    -         -" ]
-  [ "${lines[3]}" = "a/postgres  -         -" ]
-  [ "${lines[4]}" = "b/postgres  shadowed  -" ]
+  [ "${lines[1]}" = "local/mine  -         0.1.0" ]
+  [ "${lines[2]}" = "a/only-a    -         0.1.0" ]
+  [ "${lines[3]}" = "a/postgres  -         0.1.0" ]
+  [ "${lines[4]}" = "b/postgres  shadowed  0.1.0" ]
   # Piped: the rows, tab-separated
   run cli_run list
-  [ "${lines[0]}" = "local/mine"$'\t'"-"$'\t'"-" ]
+  [ "${lines[0]}" = "local/mine"$'\t'"-"$'\t'"0.1.0" ]
   [ "${#lines[@]}" -eq 4 ]
   run cli_run list --columns=container,from
   [ "${lines[3]}" = "b/postgres"$'\t'"source/b" ]
@@ -101,8 +101,8 @@ setup() {
     echo '[{"Id":"1","Names":["postgres_db_1"],"State":"running","Status":"Up","Labels":{"io.pcm.id":"b/postgres"}}]'
   }
   run cli_run list
-  [ "${lines[2]}" = "a/postgres"$'\t'"-"$'\t'"-" ]
-  [ "${lines[3]}" = "b/postgres"$'\t'"running, shadowed"$'\t'"-" ]
+  [ "${lines[2]}" = "a/postgres"$'\t'"-"$'\t'"0.1.0" ]
+  [ "${lines[3]}" = "b/postgres"$'\t'"running, shadowed"$'\t'"0.1.0" ]
 }
 
 @test "list: the list flags: patterns over CONTAINER, --status, --sort" {

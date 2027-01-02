@@ -1,6 +1,6 @@
 ---
 name: pcm-containers
-description: Create or edit pcm (Personal Container Manager) container resources — the compose.yml, .env.schema, optional bind and upgrade hooks and README in an anfs source (a repo's containers/<name>/, or ~/.config/anfs/tools/pcm/containers/<name>/). Use when the user wants to add a new container/service to pcm, wire one service to another (x-pcm.depends_on, e.g. "give it a postgres database"), write or fix an .env.schema, or make `pcm validate` pass.
+description: Create or edit pcm (Personal Container Manager) container resources — the compose.yml, container.yml, .env.schema, optional bind and upgrade hooks and README in an anfs source (a repo's containers/<name>/, or ~/.config/anfs/tools/pcm/containers/<name>/). Use when the user wants to add a new container/service to pcm, wire one service to another (container.yml's depends_on, e.g. "give it a postgres database"), write or fix an .env.schema, or make `pcm validate` pass.
 ---
 
 # pcm container resources
@@ -14,7 +14,7 @@ several compose services (twenty runs `server` and `worker`).
 This is why pcm exists: one of each infrastructure service per machine, not one per app.
 
 - **A service that needs a database or a key-value store uses the shared pcm ones**, through
-  `x-pcm.depends_on`: `postgres: {database: <name>}` (its own database and a login role of its
+  container.yml's `depends_on`: `postgres: {database: <name>}` (its own database and a login role of its
   own that owns it, from postgres's `bind`; never the superuser) and `valkey: {}` (its own
   logical db, from valkey's `bind`); it reads the `ANFS_PCM_POSTGRES_*` and `ANFS_PCM_VALKEY_*` values
   bind injects, and only those (no user or password of its own for them). An extension its
@@ -27,7 +27,7 @@ This is why pcm exists: one of each infrastructure service per machine, not one 
   `enable = false` in its config, an `EXTERNAL_*`/`*_HOST` variable), set it, and point the app's
   connection settings at the injected values.
 - **The same for the other shared infrastructure** the sources hold (`pcm list`): ingress and
-  TLS through the proxy (`x-pcm.ingress`, traefik), not an image's own Let's Encrypt or a second
+  TLS through the proxy (container.yml's `ingress`, traefik), not an image's own Let's Encrypt or a second
   proxy; traces to `telemetry` (OTLP), not a bundled Prometheus, Grafana or Jaeger (turn the
   bundled monitoring off). Before writing a resource, look for a shared one that does what an
   upstream service of the app does.
@@ -88,11 +88,11 @@ each clone clean, dirty or unpushed. `pcm install <org>/` starts every resource 
 
 **Not a resource: a project.** An app's own `compose.yml` (or `compose.yaml`,
 `docker-compose.y*ml`) in its repo is a pcm project, found from the current directory upwards
-(`pcm help projects`): no `container.yml` needed, its top-level `name:` (or its directory's name)
+(`pcm help projects`): a `container.yml` beside it is optional, its top-level `name:` (or its directory's name)
 is the project, its services `<project>/<service>`, its volumes Compose's own (named volumes,
 `<project>_<name>`; only anonymous ones fail validate), its variables Compose's `.env`. Put pcm's
-keys under `x-pcm` (`depends_on` may name anything in the catalog, e.g. `postgres: {database:
-app}`), so `podman compose` still runs it. `pcm init` writes a starter; `pcm up` there starts it.
+keys in a `container.yml` beside the file, never in it (`depends_on` may name anything in the
+catalog, e.g. `postgres: {database: app}`; no `version:` needed), so the file stays plain Compose. `pcm init` writes a starter; `pcm up` there starts it.
 Write a resource (below) only for a service shared across apps.
 
 Before writing a new one, read an existing resource as a model:
@@ -103,9 +103,9 @@ both, several compose services), `dockge` (extra allowed mount).
 
 | File | Required | Purpose |
 |------|----------|---------|
-| `compose.yml` | yes | The compose project, plus the `x-pcm` block |
-| `container.yml` | yes (validate warns without it) | `version: 0.1.0`, and when known `description`, `upstream` (the image or base it is built from), `license`, `url`, `memory` (`512m`: what it needs, also its limit; don't set `mem_limit` in compose), `toolkit` (`read`/`write`), `depends` (packages it needs on the host, as a package's `depends:`: `[nats, anfsd]`; pcm has ppm install them before it starts, and `pcm remove` lets go of them), `requires` (the versions of the shared services it depends on that it supports: `{postgres: "17-18"}`, above), `bind` (required with a `bind` hook: `{settings: {<key>: {type, description, required, default, enum, pattern, items, sensitive}}, outputs: {<KEY>: {description, sensitive}}}`, the settings it takes and the keys it prints, `pcm help manifest`; pcm refuses any other setting before the hook runs). No other keys. A file a package makes that the service mounts: depend on the package and mount it plainly (`volumes:` + `x-pcm.allow_mounts`), never make the mount optional |
-| `.env.schema` | if `compose.yml` uses any `${VAR}` | Declares every variable, with type and default |
+| `compose.yml` | yes | The compose project, plain Compose: no `x-pcm` (validate refuses one, naming where each key goes); its own `x-*-env` anchors are fine |
+| `container.yml` | yes (validate fails without it) | The manifest, every key of pcm's: `version: 0.1.0`, and when known `description`, `upstream` (the image or base it is built from), `license`, `url`, `memory` (`512m`: what it needs, also its limit; don't set `mem_limit` in compose), `toolkit` (`read`/`write`), `depends` (packages it needs on the host, as a package's `depends:`: `[nats, anfsd]`; pcm has ppm install them before it starts, and `pcm remove` lets go of them), `requires` (the versions of the shared services it depends on that it supports: `{postgres: "17-18"}`, above), `bind` (required with a `bind` hook: `{settings: {<key>: {type, description, required, default, enum, pattern, items, sensitive}}, outputs: {<KEY>: {description, sensitive}}}`, the settings it takes and the keys it prints, `pcm help manifest`; pcm refuses any other setting before the hook runs), `tags` (`[database, area/storage]`: lowercase words, `-`, a `/` namespace; `pcm list --tag`), and pcm's keys below (`depends_on`, `provides`, `ingress`, `overrides`, `allow_mounts`, `privileges`, `mounts`, `services`). No other keys. A file a package makes that the service mounts: depend on the package and mount it plainly (`volumes:` + `allow_mounts`), never make the mount optional |
+| `.env.schema` | if `compose.yml` or `container.yml` uses any `${VAR}` | Declares every variable, with type and default |
 | `bind` | no, executable | Hook other resources call when they depend on this one |
 | `unbind` | with `bind`, if it creates anything | Undoes `bind` when a dependent is removed |
 | `upgrade` | only if a new image cannot read its data as it is | `pcm upgrade`'s data migration (below) |
@@ -120,21 +120,26 @@ container`'s `bash.shebang` and `bash.bootstrap`).
 Never ship a `.env`: the user overrides defaults in `~/.config/anfs/tools/pcm/containers/<name>/local.env`,
 which pcm exports before varlock runs (a `.env` in a clone would dirty it).
 
-## compose.yml
+## compose.yml and container.yml
 
 ```yaml
+# container.yml
+version: 0.1.0
+description: <Name>, one line on what it is
+depends_on:                        # other pcm resources this one needs (name or source/name),
+                                   # found in this resource's source or a lower-priority one
+  postgres:                        # map form: settings passed to postgres's bind hook
+    database: <name>
+# depends_on: [postgres]           # list form: no settings
+allow_mounts:                      # extra host paths this resource may mount
+  - ${ANFS_PCM_PODMAN_SOCKET}
+```
+
+```yaml
+# compose.yml: plain Compose
 # <Name> — one line on what it is (link).
 #
 # pcm service: `pcm up <name>`. Every variable, with its default, lives in .env.schema.
-
-x-pcm:                             # optional
-  depends_on:                      # other pcm resources this one needs (name or source/name),
-                                   # found in this resource's source or a lower-priority one
-    postgres:                      # map form: settings passed to postgres's bind hook
-      database: <name>
-  # depends_on: [postgres]         # list form: no settings
-  allow_mounts:                    # extra host paths this resource may mount
-    - ${ANFS_PCM_PODMAN_SOCKET}
 
 services:
   app:
@@ -159,7 +164,7 @@ services:
 - Bind mounts must be under `${ANFS_PCM_VOLUMES_DIR}/<name>/`. pcm creates missing directories there on `up`.
 - Read-only mounts (`:ro`) may come from the resource directory (`./file`).
 - No named volumes, no anonymous volumes (a bare `/path`), no top-level `volumes:`, no `..`.
-- Any other host path must be listed in `x-pcm.allow_mounts`. On Linux it must also exist.
+- Any other host path must be listed in container.yml's `allow_mounts`. On Linux it must also exist.
 - `tmpfs` mounts are fine.
 
 Also:
@@ -174,14 +179,17 @@ Also:
 ### Privileges (`pcm validate` fails)
 
 A container gets podman's default isolation. Anything beyond it must be declared, with the reason,
-under `x-pcm.privileges`, or `validate` (and so `up`) refuses it:
+under container.yml's `privileges`, or `validate` (and so `up`) refuses it:
 
 ```yaml
-x-pcm:
-  privileges:
-    privileged: "rootless podman runs inside the box"
-    devices: "/dev/fuse, which podman's overlay storage needs"
+# container.yml
+privileges:
+  privileged: "rootless podman runs inside the box"
+  devices: "/dev/fuse, which podman's overlay storage needs"
+```
 
+```yaml
+# compose.yml
 services:
   box:
     privileged: true
@@ -199,15 +207,14 @@ services:
 ### Mount sets (generated mounts)
 
 When the mounts depend on the machine rather than the resource, declare a mount set and pcm
-generates them in its override at every `up`:
+generates them in its override at every `up` (container.yml):
 
 ```yaml
-x-pcm:
-  mounts:
-    - set: anfs-sources     # every anfs source, at <target>/<org>/anfs or <target>/<org>/<name>
-      target: /src
-      service: box          # optional: one compose service (default: all of them)
-      readonly: false       # optional: read-only unless it says false
+mounts:
+  - set: anfs-sources     # every anfs source, at <target>/<org>/anfs or <target>/<org>/<name>
+    target: /src
+    service: box          # optional: one compose service (default: all of them)
+    readonly: false       # optional: read-only unless it says false
 ```
 
 The only set today is `anfs-sources`, the source repos resolved to their real paths. Generated
@@ -216,12 +223,12 @@ mounts are not in `volumes:`, so the volume rules above don't apply to them.
 ### Override files (a setting that changes the shape)
 
 A variable can set a value, but cannot take a key away (a published port that must go, not
-change). For that, the setting picks a compose file of the resource's own, beside compose.yml:
+change). For that, the setting picks a compose file of the resource's own, beside compose.yml
+(named in container.yml):
 
 ```yaml
-x-pcm:
-  overrides:
-    - grafana-socket.${GRAFANA_SOCKET}.yml   # grafana-socket.false.yml has the port, .true.yml none
+overrides:
+  - grafana-socket.${GRAFANA_SOCKET}.yml   # grafana-socket.false.yml has the port, .true.yml none
 ```
 
 pcm expands the name with the service's env and merges the file after compose.yml on every
@@ -234,7 +241,7 @@ not a service's keys).
 ### Optional services, and starting one alone
 
 - A compose service that may fail without failing the resource (a backup job on a NAS that is
-  not always up) is `x-pcm: {optional: true}` under that service: `pcm up` starts the others
+  not always up) is `services: {<svc>: {optional: true}}` in container.yml: `pcm up` starts the others
   first, then it alone; its failure is a warning (`pcm logs <name> -s <svc>`), and its health is
   not waited for. Nothing that is not optional may `depends_on` it (`pcm validate` fails it).
 - `pcm up <name> --service <svc>...` (`-s`) starts only those compose services of the one
@@ -269,14 +276,14 @@ done. `pcm remove` and `pcm implode` delete a service's snapshots with it.
 
 ### Dependencies and networking
 
-- **Startup:** for each `x-pcm.depends_on` entry, `pcm up` does four things in order:
+- **Startup:** for each `depends_on` entry (container.yml), `pcm up` does four things in order:
   1. starts the dependency if it isn't running
   2. waits until its healthchecks pass (`ANFS_PCM_HEALTH_TIMEOUT`, default 120s)
   3. runs its `bind` hook with the map settings as `key=value` args
   4. exports each `KEY=VALUE` the hook prints as `ANFS_PCM_<DEP>_<KEY>` (dep upper-cased, `-`→`_`)
 - **Existing values:** a value already in the environment wins over one the hook prints.
 - **Shared network:** resources with dependencies, their dependencies (any resource another
-  names in `x-pcm.depends_on`, whichever starts first, and one `up` starts for a dependent), and
+  names in its `depends_on`, whichever starts first, and one `up` starts for a dependent), and
   those listed in `ANFS_PCM_ATTACHED_SERVICES` join the shared network (`ANFS_PCM_SHARED_NETWORK`, default
   `dev-net`). They also keep their project's default network. Reach a dependency by the container
   name it gives (e.g. `HOST`); a hook need not check the network.
@@ -343,7 +350,7 @@ APP_SECRET_KEY=dev-insecure-change-me
 APP_PORT=8080
 
 ## Injected by pcm — do not set
-# Connection URL for the shared pcm postgres (x-pcm.depends_on in compose.yml).
+# Connection URL for the shared pcm postgres (depends_on in container.yml).
 # Optional because pcm only binds it on `up`; `down`, `logs` etc. run without it.
 # @optional @sensitive @type=url
 ANFS_PCM_POSTGRES_URL=

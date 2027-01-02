@@ -5,6 +5,8 @@
 #
 #   version: 0.1.0
 #   description: The anfs dashboard
+#   tags: [dashboard, area/ui]              words to find it by (pcm list --tag): lowercase letters,
+#                                           digits and -, a / for a namespace (sage ndtesnoyxz Q14)
 #   upstream: docker.io/library/node:22     what it is built from (attribution)
 #   license: MIT
 #   url: https://github.com/anfs-io/anfs-ui
@@ -25,17 +27,46 @@
 #                                           out of support (upgrade.sh: support)
 #   bind: {settings: {...}, outputs: {...}} what its bind and unbind hooks take and what bind
 #                                           prints (below: bind_check)
+#   depends_on: [postgres]                  the services it needs running first, a list, or a map
+#     (or {postgres: {database: app}})      of each to the settings its bind hook takes (deps.sh)
+#   provides: proxy                         the role it provides (ingress.sh: proxy, edge)
+#   ingress: {service, port, healthcheck, hosts}
+#                                           a hostname routed to it by the active proxy (ingress.sh)
+#   overrides: [extra.${SETTING}.yml]       compose files of its own merged after compose.yml
+#                                           (runtime.sh)
+#   allow_mounts: [${HOST_PATH}]            host paths it may mount beyond its volumes (validate.sh)
+#   privileges: {cap_add: "<reason>"}       each elevated compose key it uses, with the reason
+#   mounts: [{set: anfs-sources, target: /sources, service: app, readonly: true}]
+#                                           mount sets pcm generates (validate.sh: mount_sets)
+#   services: {worker: {optional: true}}    its compose services' own keys, by compose service:
+#                                           optional (up starts it when it can; compose.sh)
 #
-# Every key is optional beside version; an unknown one is a validate error. compose.yml stays
-# plain compose: nothing here moves into it. A service without a container.yml is still valid
-# (version -), with a warning.
+# Every key is optional beside version; an unknown one is a validate error. container.yml is the
+# kind's manifest: a container has one, and its compose.yml is plain Compose (no x-pcm: validate
+# refuses one, saying where each key goes). A project (project.sh) may have one beside its
+# Compose file, with what it wants of these keys (no version needed).
 
-PCM_MANIFEST_KEYS="version description upstream license url memory toolkit depends plugins requires lifecycle bind"
+PCM_MANIFEST_KEYS="version description tags upstream license url memory toolkit depends plugins requires lifecycle bind depends_on provides ingress overrides allow_mounts privileges mounts services"
+
+# A tag: lowercase words (letters, digits, -), / between a namespace and its word (report,
+# area/billing): the records' grammar (sage ndtesnoyxz Q14)
+PCM_TAG_RE='^[a-z0-9][a-z0-9-]*(/[a-z0-9][a-z0-9-]*)*$'
+
+# The keys a compose service has under container.yml's services: <name>:
+PCM_MANIFEST_SERVICE_KEYS="optional"
 
 # MiB the podman machine gets on top of what its containers need: its own OS
 : "${ANFS_PCM_MACHINE_HEADROOM:=1024}"
 
 manifest_file() { echo "$(svc_dir "$1")/container.yml"; }
+
+# yq expression $2 over service $1's container.yml (yq eval's output); nothing when it has none
+manifest_yq() {
+  local file
+  file=$(manifest_file "$1")
+  [[ -f "$file" ]] || return 0
+  yq eval "$2" "$file"
+}
 
 # Field $2 of service $1's container.yml; empty when the file or the key is absent
 manifest_get() {
@@ -45,15 +76,25 @@ manifest_get() {
   yq eval ".$2 // \"\" | tostring" "$file" 2>/dev/null || true
 }
 
-# Service $1's manifest fields, in PCM_MANIFEST_KEYS order, into the array MANIFEST (empty
-# strings when there is no container.yml)
+# Service $1's manifest fields into the array MANIFEST: version, description, upstream, license,
+# url, memory, toolkit, then its tags space-separated (empty strings when there is no container.yml)
 manifest_fields() {
   local file
   file=$(manifest_file "$1")
-  MANIFEST=("" "" "" "" "" "" "")
+  MANIFEST=("" "" "" "" "" "" "" "")
   [[ -f "$file" ]] || return 0
-  mapfile -t MANIFEST < <(yq eval '[.version, .description, .upstream, .license, .url, .memory, .toolkit] | .[] | (. // "") | tostring' "$file" 2>/dev/null)
-  [[ ${#MANIFEST[@]} -eq 7 ]] || MANIFEST=("" "" "" "" "" "" "")
+  mapfile -t MANIFEST < <(yq eval '[.version, .description, .upstream, .license, .url, .memory, .toolkit] | .[] | (. // "") | tostring' "$file" 2>/dev/null
+    yq eval '.tags // [] | select(tag == "!!seq") | [.[] | tostring] | join(" ")' "$file" 2>/dev/null)
+  [[ ${#MANIFEST[@]} -eq 8 ]] || MANIFEST=("" "" "" "" "" "" "" "")
+}
+
+# Whether service $1's tags have one of <tags> (a comma list: pcm list --tag's, any of)
+manifest_has_tag() {
+  local t want=",$2,"
+  while IFS= read -r t; do
+    [[ -z "$t" || "$want" != *",$t,"* ]] || return 0
+  done < <(manifest_yq "$1" '.tags // [] | select(tag == "!!seq") | .[] | tostring' 2>/dev/null)
+  return 1
 }
 
 # A memory size (512m, 2g, 1.5g, 1024k; a plain number is bytes, as in compose) in MiB, rounded
@@ -92,7 +133,7 @@ check_manifest() {
   if [[ ! -f "$file" ]]; then
     # a project has none unless it wants one: it is a Compose file
     is_project "$svc" && return 0
-    v_warn "$svc" "no container.yml (version, description, upstream, license, url, memory, toolkit)"
+    v_error "$svc" "no container.yml: a container's manifest (version, description, depends_on, ingress, ...; pcm help manifest)"
     return 0
   fi
   if [[ "$(yq eval 'tag' "$file" 2>/dev/null)" != "!!map" ]]; then
@@ -104,10 +145,19 @@ check_manifest() {
       v_error "$svc" "container.yml: unknown key '$k' (known: $PCM_MANIFEST_KEYS)"
   done < <(yq eval 'keys | .[]' "$file")
   version=$(manifest_get "$svc" version)
-  [[ -n "$version" ]] || v_error "$svc" "container.yml: version: is required"
+  [[ -n "$version" ]] || is_project "$svc" || v_error "$svc" "container.yml: version: is required"
   toolkit=$(manifest_get "$svc" toolkit)
   [[ -z "$toolkit" || "$toolkit" == read || "$toolkit" == write ]] ||
     v_error "$svc" "container.yml: toolkit '$toolkit' is read or write"
+  case "$(yq eval '.tags | tag' "$file" 2>/dev/null)" in
+    '!!null') ;;
+    '!!seq')
+      while IFS= read -r k; do
+        [[ "$k" =~ $PCM_TAG_RE ]] ||
+          v_error "$svc" "container.yml: tags: '$k' is not a tag (lowercase letters, digits and -; a / for a namespace: report, area/billing)"
+      done < <(yq eval '.tags[] | tostring' "$file" 2>/dev/null) ;;
+    *) v_error "$svc" "container.yml: tags: is a list ([report, area/billing])" ;;
+  esac
 
   memory=$(manifest_get "$svc" memory)
   [[ -n "$memory" ]] || return 0
@@ -122,6 +172,27 @@ check_manifest() {
     [[ "$(mem_mib "$limit" 2>/dev/null)" == "$want" ]] ||
       v_error "$svc" "services.$key.mem_limit $limit differs from container.yml memory $memory (memory: is the limit; drop mem_limit)"
   done < <(yq eval '.services // {} | to_entries | .[] | .key + "|" + ((.value.mem_limit // "") | tostring)' "$(compose_file "$svc")")
+  return 0
+}
+
+# The Compose file's top-level x-pcm keys and its services' (services.<name>.x-pcm), each where it
+# goes in container.yml: pcm reads its keys there alone (sage ndtesnoyxz Q15), so one left in a
+# Compose file is refused, never read
+check_no_xpcm() {
+  local svc="$1" file k csvc
+  file=$(compose_file "$svc")
+  if [[ "$(yq eval 'has("x-pcm")' "$file" 2>/dev/null)" == true ]]; then
+    while IFS= read -r k; do
+      [[ -n "$k" ]] || continue
+      v_error "$svc" "$(basename "$file"): x-pcm.$k is container.yml's: move it to container.yml's $k:"
+    done < <(yq eval '.["x-pcm"] | select(tag == "!!map") | keys | .[]' "$file" 2>/dev/null)
+    [[ "$(yq eval '.["x-pcm"] | tag' "$file" 2>/dev/null)" == '!!map' ]] ||
+      v_error "$svc" "$(basename "$file"): x-pcm: pcm's keys are container.yml's: move them there"
+  fi
+  while IFS= read -r csvc; do
+    [[ -n "$csvc" ]] || continue
+    v_error "$svc" "$(basename "$file"): services.$csvc.x-pcm is container.yml's: move its keys to container.yml's services.$csvc (optional: true)"
+  done < <(yq -r '.services // {} | to_entries | .[] | select(.value | tag == "!!map") | select(.value | has("x-pcm")) | .key' "$file" 2>/dev/null)
   return 0
 }
 
@@ -441,7 +512,7 @@ check_bind_schema() {
   done
 }
 
-# pcm validate's bind.settings: each dependency's settings in x-pcm.depends_on (its map form) are
+# pcm validate's bind.settings: each dependency's settings in its depends_on (the map form) are
 # what that dependency's bind: takes (bind_check), as pcm up checks them before the hook runs
 check_bind_settings() {
   local svc="$1" spec dep line
@@ -455,7 +526,7 @@ check_bind_settings() {
       [[ -n "$line" ]] && settings+=("$line")
     done < <(dep_settings "$svc" "$spec")
     bind_check "$dep" bind "${settings[@]}" ||
-      v_error "$svc" "x-pcm.depends_on.$spec: $BIND_CHECK_ERR"
+      v_error "$svc" "container.yml: depends_on.$spec: $BIND_CHECK_ERR"
   done < <(declared_deps "$svc")
 }
 

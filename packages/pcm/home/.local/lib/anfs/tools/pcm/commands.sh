@@ -20,8 +20,10 @@ compose.yml here or above, or -f) only its services, <project>/<service>;
 -a, the catalog too. Inside an organisation's folder with ANFS_SCOPE=directory,
 only its sources' containers; -a, every one's. What runs is pcm ps" \
   --opt "-a --all: The catalog too, in a project; every organisation's" \
+  --opt "--tag TAG: Only those with one of its tags (a comma list: any of), its container.yml's tags:" \
   --example "pcm ls --status=running" --example "pcm ls --columns=container,status,from" \
-  --table "CONTAINER:container STATUS:status VERSION:version :from :description :upstream :license :url :memory :toolkit"
+  --example "pcm ls --tag database" \
+  --table "CONTAINER:container STATUS:status VERSION:version :from :description :upstream :license :url :memory :toolkit :tags[]"
 # show's keys (--detail): PCM_SHOW_DETAIL, declared by lib/anfs/tools/pcm/inspect.sh, where cmd_show is
 cli_cmd "container show" "A service: resource, images, data, containers, ports
 
@@ -50,7 +52,7 @@ print goes to the run's log; -v shows it. -n prints the plan (the podman
 machine, packages, networks, directories, edges, each service started and
 each bind hook) and changes nothing. --service starts only those compose
 services of the one named (and what they depend on). A compose service
-marked x-pcm.optional: true is started when it can: its failure is said,
+its container.yml marks optional is started when it can: its failure is said,
 not the service's. Other options go on to podman compose" \
   --opt "-n --dry-run: Print the plan: what starts, is made or bound, and why; change nothing" \
   --opt "-s --service NAME...: Only that compose service of the one named (once each)" \
@@ -136,7 +138,7 @@ cli_cmd "container run" "A one-off container of a service
 
 A one-off container of a service (compose run): its image, env,
 network, mounts and labels; removed on exit. No command runs what the service
-runs. Starts what it requires (x-pcm.depends_on, compose depends_on) as up
+runs. Starts what it requires (its depends_on, compose depends_on) as up
 does. --setting NAME=VALUE sets one of its .env.schema's variables for this
 run alone (a secret or one pcm sets is refused): through the toolkit API the
 caller's environment never reaches the run, its settings are this param.
@@ -206,8 +208,8 @@ CLI_VALIDATE_HELP[container]="Containers against pcm's rules: the definition alo
 
 Each container named (a name, <org>/<name>, or a checkout's by its
 directory: /, ., ~), or every one pcm resolves (in a project, the
-project): compose.yml and x-pcm (volumes, privileges, mounts, overrides,
-depends_on, ingress), container.yml, .env.schema's shape, the host ports
+project): compose.yml (plain Compose, its volumes), container.yml (its
+keys: privileges, mounts, overrides, depends_on, ingress), .env.schema's shape, the host ports
 and hosts it shares with others (from the schema's plain defaults).
 Static: no varlock, .env or podman (pcm installation validate has those).
 up, install, build and run run it first and refuse on a fail."
@@ -215,10 +217,11 @@ CLI_VALIDATE_ARG[container]="[container...]"
 CLI_VALIDATE_EXAMPLES[container]="pcm validate  # every container pcm resolves
 pcm validate anfs/n8n
 pcm validate ./containers/postgres --json  # a checkout's container"
-cli_cmd init "Write a starter compose.yml here: one service, pcm's keys commented
+cli_cmd init "Write a starter compose.yml here: one service, where pcm's keys go commented
 
 Write a starter compose.yml here (or -f FILE before the command): one
-service, pcm's keys (x-pcm) commented. Any Compose file is a pcm project:
+service, where pcm's keys go (a container.yml beside it) commented. Any
+Compose file is a pcm project:
 pcm help projects" \
   --opt "--name NAME: The compose service's name (default: the image's)" --arg "[image]" \
   --opt "-n --dry-run: Print the file it would write; change nothing" \

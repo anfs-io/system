@@ -14,15 +14,14 @@ setup() {
   define "$T/src/a/containers" telemetry 'services:
   collector:
     image: docker.io/library/alpine:3'
-  define "$T/src/a/containers" app 'x-pcm:
-  depends_on:
-    telemetry: {scrape: "app:9300"}
-services:
+  define "$T/src/a/containers" app 'services:
   app:
     image: docker.io/library/alpine:3
     depends_on: [side]
   side:
-    image: docker.io/library/alpine:3'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on:
+  telemetry: {scrape: "app:9300"}'
   define "$T/src/a/containers" lone
 }
 

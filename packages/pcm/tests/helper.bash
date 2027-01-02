@@ -115,7 +115,9 @@ add_source() {
   printf '  %s: {resolve: auto, sources: {anfs: {origin: "%s"}}}\n' "$1" "$T/src/$1" >> "$_ANFS_MACHINE_FILE"
 }
 
-# A resource: define <dir> <name> [compose.yml content]
+# A resource: define <dir> <name> [compose.yml content] [container.yml content]: a compose.yml
+# (plain Compose) and its manifest, container.yml (default: version: 0.1.0 alone), where pcm's
+# keys are
 define() {
   local dir="$1/$2"
   mkdir -p "$dir"
@@ -124,4 +126,5 @@ define() {
   else
     printf 'services:\n  app:\n    image: docker.io/library/alpine:3\n' > "$dir/compose.yml"
   fi
+  printf '%s\n' "${4:-version: 0.1.0}" > "$dir/container.yml"
 }

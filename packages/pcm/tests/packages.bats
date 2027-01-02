@@ -156,15 +156,14 @@ checkout() {
 # --- up, remove, implode ------------------------------------------------------
 
 @test "up: the packages are installed before validate, so a file one makes is there to mount" {
-  manifest b "depends: [nats]"
-  define "$T/src/b/containers" ui "x-pcm:
-  allow_mounts:
-    - $T/state/nats/users/reader
-services:
+  define "$T/src/b/containers" ui "services:
   ui:
     image: docker.io/library/alpine:3
     volumes:
-      - $T/state/nats/users/reader:/run/secrets/anfs-bus-reader:ro"
+      - $T/state/nats/users/reader:/run/secrets/anfs-bus-reader:ro" "version: 0.1.0
+depends: [nats]
+allow_mounts:
+  - $T/state/nats/users/reader"
   load_sources
   pcm_podman_ready() { return 0; }
   export_podman_socket() { :; }
@@ -177,15 +176,14 @@ services:
 
 @test "installation validate: a missing allowed mount of a service with depends: says up installs them" {
   OSTYPE=linux-gnu   # macOS does not check allowed mounts on the host (they are in the VM)
-  manifest b "depends: [nats]"
-  define "$T/src/b/containers" ui "x-pcm:
-  allow_mounts:
-    - $T/nope/reader
-services:
+  define "$T/src/b/containers" ui "services:
   ui:
     image: docker.io/library/alpine:3
     volumes:
-      - $T/nope/reader:/r:ro"
+      - $T/nope/reader:/r:ro" "version: 0.1.0
+depends: [nats]
+allow_mounts:
+  - $T/nope/reader"
   # nats not installed yet (an upgrade from before core/ui's depends:): a warning, valid
   validate_host b/ui
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
@@ -204,14 +202,13 @@ services:
 
 @test "installation validate: a missing allowed mount of a service with no depends: is an error" {
   OSTYPE=linux-gnu
-  define "$T/src/b/containers" ui "x-pcm:
-  allow_mounts:
-    - $T/nope/reader
-services:
+  define "$T/src/b/containers" ui "services:
   ui:
     image: docker.io/library/alpine:3
     volumes:
-      - $T/nope/reader:/r:ro"
+      - $T/nope/reader:/r:ro" "version: 0.1.0
+allow_mounts:
+  - $T/nope/reader"
   validate_host b/ui
   [ "$status" -ne 0 ]
   [[ "$output" == *"allowed mount '$T/nope/reader' ($T/nope/reader) does not exist"* ]]
@@ -219,14 +216,13 @@ services:
 
 @test "installation validate: a missing allowed mount under the service's own volumes is up's to make, not an error" {
   OSTYPE=linux-gnu
-  define "$T/src/b/containers" ui "x-pcm:
-  allow_mounts:
-    - \${ANFS_PCM_VOLUMES_DIR}/ui/dashboards
-services:
+  define "$T/src/b/containers" ui "services:
   ui:
     image: docker.io/library/alpine:3
     volumes:
-      - \${ANFS_PCM_VOLUMES_DIR}/ui/dashboards:/d:ro"
+      - \${ANFS_PCM_VOLUMES_DIR}/ui/dashboards:/d:ro" "version: 0.1.0
+allow_mounts:
+  - \${ANFS_PCM_VOLUMES_DIR}/ui/dashboards"
   [ ! -e "$ANFS_PCM_VOLUMES_DIR/ui/dashboards" ]
   validate_host b/ui
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }

@@ -12,3 +12,10 @@ depends: [nats, anfsd]
 # Other packages' pages (anfs-skck): pcm mounts every installed package's meta.ui.plugin directory
 # read-only at /plugins/<source>/<package> and lists them in _ANFS_UI_PLUGINS (anfs/dsm: Items).
 plugins: ui.plugin
+# The host paths compose.yml mounts beyond this directory (read-only): the bus's reader password,
+# the event log, core's docs and the kernel's reserved-names
+allow_mounts:
+  - ${HOME}/.local/state/anfs/tools/nats/users/reader
+  - ${HOME}/.local/state/anfs/events
+  - ${HOME}/.local/share/anfs/sources/anfs/kernel/docs
+  - ${HOME}/.local/share/anfs/sources/anfs/kernel/distro/lib/anfs/reserved-names

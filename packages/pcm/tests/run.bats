@@ -245,17 +245,15 @@ settings_app() {
 @test "an ingress service: no ingress labels on the one-off, and its proxy is not started" {
   define "$T/src/a/containers" traefik 'services:
   proxy:
-    image: docker.io/library/alpine:3
-x-pcm:
-  provides: proxy'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+provides: proxy'
   printf '#!/usr/bin/env bash\nfor a in "$@"; do echo "test.$a"; done\n' > "$T/src/a/containers/traefik/labels"
   chmod +x "$T/src/a/containers/traefik/labels"
   define "$T/src/a/containers" app 'services:
   web:
-    image: docker.io/library/alpine:3
-x-pcm:
-  ingress:
-    port: 3000'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+ingress:
+  port: 3000'
   load_sources
   [ "$(dep_ids a/app)" = a/traefik ]
   run cli_run run app -- true </dev/null
@@ -265,13 +263,12 @@ x-pcm:
   not grep -q -- '-p traefik' "$COMPOSE_LOG"
 }
 
-@test "x-pcm.depends_on: a dependency not running is started first, as up starts it" {
+@test "depends_on: a dependency not running is started first, as up starts it" {
   define "$T/src/a/containers" db
   define "$T/src/a/containers" app 'services:
   app:
-    image: docker.io/library/alpine:3
-x-pcm:
-  depends_on: [db]'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on: [db]'
   load_sources
   run cli_run run app -- true </dev/null
   [ "$status" -eq 0 ]
@@ -506,10 +503,8 @@ down_runner() {
   define "$T/src/a/containers" db
   define "$T/src/a/containers" app 'services:
   app:
-    image: docker.io/library/alpine:3
-x-pcm:
-  depends_on: [db]'
-  echo "version: 0.1.0" | tee "$T/src/a/containers/db/container.yml" > "$T/src/a/containers/app/container.yml"
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on: [db]'
   load_sources
   printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >> "$COMPOSE_LOG"\necho "compose noise $*"\nexit "${FAKE_RC:-0}"\n' > "$T/bin/compose"
   run cli_run up app </dev/null

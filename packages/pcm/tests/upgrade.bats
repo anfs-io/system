@@ -52,13 +52,12 @@ EOF
   printf '# @type=string\nDB_IMAGE=docker.io/library/postgres\n# @type=string\nDB_TAG=18-alpine\n# @required @type=string\nANFS_PCM_VOLUMES_DIR=\n' \
     > "$T/src/a/containers/db/.env.schema"
   printf 'version: 0.1.0\n' > "$T/src/a/containers/db/container.yml"
-  define "$T/src/a/containers" app 'x-pcm:
-  depends_on:
-    db: {database: app}
-services:
+  define "$T/src/a/containers" app 'services:
   app:
-    image: docker.io/library/alpine:3'
-  printf 'version: 0.1.0\nrequires: {db: "17-18"}\n' > "$T/src/a/containers/app/container.yml"
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on:
+  db: {database: app}'
+  printf 'version: 0.1.0\ndepends_on: {db: {database: app}}\nrequires: {db: "17-18"}\n' > "$T/src/a/containers/app/container.yml"
   mkdir -p "$ANFS_PCM_VOLUMES_DIR/db"
   echo old > "$ANFS_PCM_VOLUMES_DIR/db/data.txt"
   tags 17-alpine 18-alpine 18.4-alpine 18.7-alpine 19-alpine 19.0-alpine 19beta1-alpine latest
@@ -119,19 +118,19 @@ podman() {
 @test "validate: requires: is a known key; a range that does not parse and an unknown service are errors" {
   run pcm_validate container app </dev/null
   [ "$status" -eq 0 ]
-  printf 'version: 0.1.0\nrequires: {db: "17 to 18", nosuch: "1-"}\n' > "$T/src/a/containers/app/container.yml"
+  printf 'version: 0.1.0\ndepends_on: {db: {database: app}}\nrequires: {db: "17 to 18", nosuch: "1-"}\n' > "$T/src/a/containers/app/container.yml"
   run pcm_validate container app </dev/null
   [ "$status" -eq 1 ]
   [[ "$output" == *"requires"$'\t'"fail"$'\t'*"requires: db: '17 to 18' is not a range"* ]]
   [[ "$output" == *"requires: nosuch: no such service"* ]]
 }
 
-@test "validate: requires: a service that is not in x-pcm.depends_on is a warning" {
+@test "validate: requires: a service that is not in its depends_on is a warning" {
   define "$T/src/a/containers" lone
   printf 'version: 0.1.0\nrequires: {db: "17-18"}\n' > "$T/src/a/containers/lone/container.yml"
   run pcm_validate container lone </dev/null
   [ "$status" -eq 0 ]
-  [[ "$output" == *"requires"$'\t'"warn"$'\t'*"requires: db is not in x-pcm.depends_on"* ]]
+  [[ "$output" == *"requires"$'\t'"warn"$'\t'*"requires: db is not in its depends_on"* ]]
 }
 
 # --- upgrade -n: the rows (once pcm outdated) ---------------------------------------------------
@@ -149,19 +148,19 @@ podman() {
 }
 
 @test "upgrade -n: no range against it, the newer major is the target; a pin at a minor's precision sees minors" {
-  printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
+  printf 'version: 0.1.0\ndepends_on: {db: {database: app}}\n' > "$T/src/a/containers/app/container.yml"
   ANFS_JSON=true run --separate-stderr cli_run upgrade -n db </dev/null
   [ "$(jq -r '.services[0] | [.status, .target] | join(" ")' <<< "$output")" == "major 19-alpine" ]
   mkdir -p "$_PCM_CONTAINERS_DIR/db"
   echo "DB_TAG=18.4-alpine" > "$_PCM_CONTAINERS_DIR/db/local.env"
-  printf 'version: 0.1.0\nrequires: {db: "17-18"}\n' > "$T/src/a/containers/app/container.yml"
+  printf 'version: 0.1.0\ndepends_on: {db: {database: app}}\nrequires: {db: "17-18"}\n' > "$T/src/a/containers/app/container.yml"
   ANFS_JSON=true run --separate-stderr cli_run upgrade -n db </dev/null
   [ "$(jq -r '.services[0] | [.status, .pinned, .target, .latest, .next] | join(" ")' <<< "$output")" == \
     "blocked 18.4-alpine 18.7-alpine 18.7-alpine 19.0-alpine" ]
 }
 
 @test "upgrade -n: the source's pin behind this host's or the target is said, for every host" {
-  printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
+  printf 'version: 0.1.0\ndepends_on: {db: {database: app}}\n' > "$T/src/a/containers/app/container.yml"
   run --separate-stderr cli_run upgrade -n db </dev/null
   [ "$status" -eq 0 ]
   [[ "$output" == *"db"*"major"*"18-alpine"*"19-alpine"* ]]
@@ -186,7 +185,7 @@ podman() {
 # --- upgrade -n and the refusals ----------------------------------------------------------------
 
 @test "upgrade -n: the row and the hook's upgrade_check lines; nothing changed" {
-  printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
+  printf 'version: 0.1.0\ndepends_on: {db: {database: app}}\n' > "$T/src/a/containers/app/container.yml"
   hook upgrade 'exit 0'
   hook upgrade_check 'echo "dump the 18 cluster"; echo "restore into 19"'
   run --separate-stderr cli_run upgrade -n db </dev/null
@@ -221,7 +220,7 @@ podman() {
 }
 
 @test "upgrade: a new major without an upgrade hook is refused" {
-  printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
+  printf 'version: 0.1.0\ndepends_on: {db: {database: app}}\n' > "$T/src/a/containers/app/container.yml"
   run --separate-stderr cli_run upgrade -y db </dev/null
   [ "$status" -eq 1 ]
   [[ "$stderr" == *"no upgrade hook"* ]]
@@ -273,7 +272,7 @@ podman() {
 }
 
 @test "upgrade, a major with a hook: the hook runs stopped, with the new pin, the tags and pcm's env" {
-  printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
+  printf 'version: 0.1.0\ndepends_on: {db: {database: app}}\n' > "$T/src/a/containers/app/container.yml"
   hook upgrade 'echo new > "$ANFS_PCM_UPGRADE_DATA/data.txt"'
   [ ! -f "$RUNNING_FILE" ]
   run --separate-stderr cli_run upgrade -y db </dev/null
@@ -285,7 +284,7 @@ podman() {
 }
 
 @test "upgrade: a hook that fails is rolled back: the data, the pin and the old version started" {
-  printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
+  printf 'version: 0.1.0\ndepends_on: {db: {database: app}}\n' > "$T/src/a/containers/app/container.yml"
   hook upgrade 'echo broken > "$ANFS_PCM_UPGRADE_DATA/data.txt"; echo "it went wrong" >&2; exit 3'
   touch "$RUNNING_FILE"
   run --separate-stderr cli_run upgrade -y db </dev/null
@@ -303,7 +302,7 @@ podman() {
 }
 
 @test "upgrade: rollback restores a pin local.env had" {
-  printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
+  printf 'version: 0.1.0\ndepends_on: {db: {database: app}}\n' > "$T/src/a/containers/app/container.yml"
   mkdir -p "$_PCM_CONTAINERS_DIR/db"
   printf 'DB_TAG=18-alpine\nOTHER=1\n' > "$_PCM_CONTAINERS_DIR/db/local.env"
   hook upgrade 'exit 1'
@@ -331,7 +330,7 @@ podman() {
 }
 
 @test "upgrade: an upgrade_check that fails stops the run before anything changes" {
-  printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
+  printf 'version: 0.1.0\ndepends_on: {db: {database: app}}\n' > "$T/src/a/containers/app/container.yml"
   hook upgrade 'exit 0'
   hook upgrade_check 'echo "a 19 cluster is there already" >&2; exit 1'
   run --separate-stderr cli_run upgrade -y db </dev/null
@@ -357,7 +356,7 @@ eol() {
 }
 
 @test "upgrade -n: SUPPORT from the pin's cycle at endoflife.date (its name, one tag variable); the note says an ended one" {
-  printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
+  printf 'version: 0.1.0\ndepends_on: {db: {database: app}}\n' > "$T/src/a/containers/app/container.yml"
   eol db 19:2031-11-01 18:2030-11-01 17:2001-11-08 1:true
   ANFS_JSON=true run --separate-stderr cli_run upgrade -n db </dev/null
   [ "$status" -eq 0 ]
@@ -407,7 +406,7 @@ eol() {
 }
 
 @test "upgrade -n: what it learned goes to STATE, dated, merged over what was there" {
-  printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
+  printf 'version: 0.1.0\ndepends_on: {db: {database: app}}\n' > "$T/src/a/containers/app/container.yml"
   eol db 18:2030-11-01 17:2001-11-08
   mkdir -p "$ANFS_PCM_STATE_HOME"
   echo '{"services":{"a/other":{"checked":"x","at":1,"rows":[]}}}' > "$ANFS_PCM_STATE_HOME/outdated.json"
@@ -421,7 +420,7 @@ eol() {
 }
 
 @test "validate: out of support and out of date from STATE, never asking; a held pin and a tree's say nothing" {
-  printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
+  printf 'version: 0.1.0\ndepends_on: {db: {database: app}}\n' > "$T/src/a/containers/app/container.yml"
   eol db 18:2030-11-01 17:2001-11-08
   mkdir -p "$_PCM_CONTAINERS_DIR/db"
   echo "DB_TAG=17-alpine" > "$_PCM_CONTAINERS_DIR/db/local.env"
@@ -454,7 +453,7 @@ eol() {
 }
 
 @test "validate: a result older than ANFS_PCM_OUTDATED_MAX_AGE days is said, not fetched" {
-  printf 'version: 0.1.0\n' > "$T/src/a/containers/app/container.yml"
+  printf 'version: 0.1.0\ndepends_on: {db: {database: app}}\n' > "$T/src/a/containers/app/container.yml"
   eol db 18:2030-11-01
   run cli_run upgrade -n db </dev/null
   local f="$ANFS_PCM_STATE_HOME/outdated.json"

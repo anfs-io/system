@@ -224,7 +224,7 @@ One rule for every kind:
    organisation's sources holds it; a name two sources of one organisation define is refused.
 3. **A dependency resolves in its dependent's origin or a lower one.** A package of `lgat` may
    depend on one of `anfs`; one of `anfs` (the tool's own, last) may not depend on `lgat`. This holds for ppm's
-   `depends:`, a stack's `stacks:`, an image's `from:`, and a container's `x-pcm.depends_on` and
+   `depends:`, a stack's `stacks:`, an image's `from:`, and a container's `depends_on` (its container.yml) and
    `depends:`.
 
 ## Layering: packages only

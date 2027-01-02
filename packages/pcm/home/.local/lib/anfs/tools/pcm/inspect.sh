@@ -109,7 +109,7 @@ PCM_SHOW_MOUNTS_FORMAT='{{$n := .Name}}{{range .Mounts}}{{$n}}	{{.Source}} -> {{
 # `pcm show <service>` (lib/anfs/detail.sh): pcm list's keys first (container, status: the list's
 # word; version, from, and container.yml's fields), then where it is and what it needs, its
 # containers with their ports and mounts, or what it declares when nothing is created
-PCM_SHOW_DETAIL="container:Name status version from:- description upstream license url memory toolkit \
+PCM_SHOW_DETAIL="container:Name status version from:- description upstream license url memory toolkit tags[] \
 path running_from:- data data_size:- settings state_env:State shadowed_by also_in[] images[image,service] \
 depends_on[container,state] packages[] plugins[package,dir] used_by[container,state] env[]:Reads_env secrets[] provides \
 ingress{} ingress.hosts[] ingress.service ingress.port ingress.proxy \
@@ -172,6 +172,8 @@ cmd_show() {
   anfs_field url "${MANIFEST[4]}"
   anfs_field memory "${MANIFEST[5]}"
   anfs_field toolkit "${MANIFEST[6]}"
+  # shellcheck disable=SC2086 # the tags, space-separated words
+  anfs_items tags ${MANIFEST[7]}
   local data size=""
   data=$(svc_volumes "$id")
   [[ -d "$data" ]] && size=$(du -sh "$data" 2>/dev/null | cut -f1)

@@ -15,14 +15,7 @@
 # them the kernel's reserved-names (the words no organisation may be called). The bus is
 # a dependency:
 # container.yml's depends: has pcm install anfs/nats and anfs/anfsd before the ui starts, so the
-# file is there.
-
-x-pcm:
-  allow_mounts:
-    - ${HOME}/.local/state/anfs/tools/nats/users/reader
-    - ${HOME}/.local/state/anfs/events
-    - ${HOME}/.local/share/anfs/sources/anfs/kernel/docs
-    - ${HOME}/.local/share/anfs/sources/anfs/kernel/distro/lib/anfs/reserved-names
+# file is there. What it may mount beyond its directory is container.yml's allow_mounts.
 
 services:
   ui:
@@ -47,7 +40,7 @@ services:
       # core's docs (Help): the installed core's, read-only
       _ANFS_UI_DOCS_DIR: /core/docs
       # Traces and the request log to the telemetry stack (an OTLP collector), off while
-      # empty; errors to GlitchTip (anfs/glitchtip), off while empty. Neither an x-pcm.depends_on:
+      # empty; errors to GlitchTip (anfs/glitchtip), off while empty. Neither a container.yml depends_on:
       # that would start them with the ui. README: Telemetry.
       OTEL_EXPORTER_OTLP_ENDPOINT: "${ANFS_UI_OTLP_ENDPOINT}"
       OTEL_SERVICE_NAME: anfs-ui

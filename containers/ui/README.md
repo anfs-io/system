@@ -172,7 +172,7 @@ On hold, the container way: `pcm up ui`, its settings `.env.schema` (`varlock lo
 | `ANFS_UI_REMOTE_ACTIONS` | `0` | `1` lets other machines run commands. No login, and the container holds the toolkit's write grant |
 | `_ANFS_UI_BUS_URL` | `nats://host.containers.internal:47222` | Where the container reaches NATS; change it only with `ANFS_NATS_PORT` in `nats.local.env`. NATS listens on the host's loopback: on macOS gvproxy reaches it there, on Linux anfs/podman's `containers.conf.d/50-anfs.conf` maps `host.containers.internal` to it (pasta's `--map-host-loopback`) |
 
-The reader's password is not a setting: `compose.yml` mounts anfs/nats's own `~/.local/state/anfs/tools/nats/users/reader` read-only at `/run/secrets/anfs-bus-reader` (allowed by `x-pcm.allow_mounts`); anfs/nats, installed first, makes it. It is never in the image, the environment or a log.
+The reader's password is not a setting: `compose.yml` mounts anfs/nats's own `~/.local/state/anfs/tools/nats/users/reader` read-only at `/run/secrets/anfs-bus-reader` (allowed by container.yml's `allow_mounts`); anfs/nats, installed first, makes it. It is never in the image, the environment or a log.
 
 Or on the host, for quick work on it with the tools reachable:
 
@@ -197,7 +197,7 @@ Reads and re-renders an event causes are coalesced: the first at once, then at m
 
 ## Telemetry
 
-Off by default; each part is one setting of anfs-ui's (`anfs ui config set NAME=value`, into `~/.config/anfs/tools/anfs-ui/anfs-ui.local.env`), then `anfs ui restart` (on hold, the container way's: `~/.config/anfs/tools/pcm/containers/ui/local.env`, then `pcm down ui && pcm up ui`, the collector at `http://host.containers.internal:4318` and bind's `CONTAINER_DSN`). Neither is an `x-pcm.depends_on`: the ui never starts telemetry or GlitchTip. The **Telemetry** page (`/admin/telemetry`, under Observe in the rail and in the Toolkit menu; the old `/admin/system/telemetry` answers 301, its trials' posts 308) says what is on, where it goes (the endpoint; for errors only GlitchTip's host and the project, never the DSN's key), links to Grafana and GlitchTip, and has the test error's button.
+Off by default; each part is one setting of anfs-ui's (`anfs ui config set NAME=value`, into `~/.config/anfs/tools/anfs-ui/anfs-ui.local.env`), then `anfs ui restart` (on hold, the container way's: `~/.config/anfs/tools/pcm/containers/ui/local.env`, then `pcm down ui && pcm up ui`, the collector at `http://host.containers.internal:4318` and bind's `CONTAINER_DSN`). Neither is a container.yml `depends_on`: the ui never starts telemetry or GlitchTip. The **Telemetry** page (`/admin/telemetry`, under Observe in the rail and in the Toolkit menu; the old `/admin/system/telemetry` answers 301, its trials' posts 308) says what is on, where it goes (the endpoint; for errors only GlitchTip's host and the project, never the DSN's key), links to Grafana and GlitchTip, and has the test error's button.
 
 | Setting | Default | What |
 |---|---|---|

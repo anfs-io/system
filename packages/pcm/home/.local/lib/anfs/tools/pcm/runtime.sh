@@ -6,13 +6,13 @@ compose_file() {
   if is_project "$1"; then echo "$PCM_PROJECT_FILE"; else echo "$(svc_dir "$1")/compose.yml"; fi
 }
 
-# x-pcm.overrides: compose files of the resource's own, beside its compose.yml, that compose
+# container.yml's overrides: compose files of the resource's own, beside its compose.yml, that compose
 # merges after it (and before pcm's generated override). Each name may hold ${VAR}, expanded
 # with the service's env, so a setting picks the file (telemetry's
 # grafana-socket.${GRAFANA_SOCKET}.yml: the published port is in the false one). The entries as
 # written, one a line
 compose_override_specs() {
-  yq eval '.["x-pcm"].overrides // [] | .[]' "$(compose_file "$1")"
+  manifest_yq "$1" '.overrides // [] | .[]'
 }
 
 # The paths of service $1's override files, their names expanded (its env loaded: load_env),
@@ -129,19 +129,19 @@ compose_flags() {
 
   FLAGS=(-f "$file")
 
-  # The resource's own overrides (x-pcm.overrides), their names from its env
+  # The resource's own overrides (container.yml's overrides), their names from its env
   local ov
   if [[ -n "$(compose_override_specs "$service")" ]]; then
     load_env "$service" 2>/dev/null || true
     while IFS= read -r ov; do
-      [[ -f "$ov" ]] || { anfs_warn "$name: x-pcm.overrides: no $(basename "$ov") beside its compose.yml (pcm validate $name)"; return 1; }
+      [[ -f "$ov" ]] || { anfs_warn "$name: container.yml: overrides: no $(basename "$ov") beside its compose.yml (pcm validate $name)"; return 1; }
       FLAGS+=(-f "$ov")
     done < <(compose_overrides "$service")
   fi
 
   # The shared network: a service with pcm dependencies joins it, and so does each dependency,
   # so a dependent reaches its dependencies' containers by name whichever started first
-  # (anfs-38x8q): one a resource names in x-pcm.depends_on (service_is_dependency), or one
+  # (anfs-38x8q): one a resource names in its depends_on (service_is_dependency), or one
   # start_deps starts for a dependent (AS_DEPENDENCY: a project's, which no resource names).
   # ANFS_PCM_ATTACHED_SERVICES (by name or source/name) attaches any other.
   local attached=false network="" s
@@ -212,7 +212,7 @@ compose_flags() {
   FLAGS+=(-f "$override")
 }
 
-# The volumes x-pcm.mounts generates for compose service $2 of service $1, as override lines
+# The volumes container.yml's mounts generates for compose service $2 of service $1, as override lines
 _override_mount_sets() {
   local svc="$1" key="$2" set csvc target ro lines=""
   while IFS='|' read -r set csvc target ro; do
@@ -410,7 +410,7 @@ compose_run() {
 }
 
 # Wait until every container in a service's project that has a healthcheck is healthy; an
-# optional compose service's (x-pcm.optional) is not waited for
+# optional compose service's (container.yml's services: {<name>: {optional: true}}) is not waited for
 wait_healthy() {
   local service="$1" deadline=$((SECONDS + ANFS_PCM_HEALTH_TIMEOUT))
   local name status waiting opt csvc

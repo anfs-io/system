@@ -46,7 +46,7 @@ svc_exists() {
 all_ids()       { anfs_ids; }
 effective_ids() { anfs_effective_ids; }
 
-# A dependency of service <id>, as x-pcm.depends_on names it, to its id: the dependency rule
+# A dependency of service <id>, as its container.yml's depends_on names it, to its id: the dependency rule
 # (resolve.sh): in the service's own origin or a lower-priority one, bare or source/name. What pcm
 # adds itself (the active proxy, an edge: service_deps) is a host setting, not a resource's
 # dependency, and resolves as the command line does.
@@ -226,6 +226,7 @@ cmd_list() {
   for i in "${!ids[@]}"; do
     id="${ids[$i]}" name=$(svc_name "${ids[$i]}")
     [[ -z "$org" || "$(svc_src "$id")" == "$org" ]] || continue
+    [[ -z "${CLI_OPT[tag]:-}" ]] || manifest_has_tag "$id" "${CLI_OPT[tag]}" || continue
     winner="${win[$name]:-}"
     [[ -z "$ANFS_PCM_PROJECT" ]] || ! project_canon "$name" >/dev/null || winner="$PCM_FILE_SOURCE/$ANFS_PCM_PROJECT"
     status=""
@@ -238,10 +239,10 @@ cmd_list() {
     elif [[ "$winner" != "$id" ]]; then word=shadowed
     fi
     [[ -z "$word" ]] || status="${status:+$status, }$word"
-    manifest_fields "$id" || MANIFEST=("" "" "" "" "" "" "")
+    manifest_fields "$id" || MANIFEST=("" "" "" "" "" "" "" "")
     anfs_row "1$name $(printf '%04d' "$i")" "$id" "$status" "${MANIFEST[0]}" "$(svc_from "$id")" "${MANIFEST[@]:1}"
   done
-  if $catalog && [[ -z "$org" ]]; then
+  if $catalog && [[ -z "$org" && -z "${CLI_OPT[tag]:-}" ]]; then
     # What the host has that no source defines: containers by their id, then data by its name
     for word in $states; do
       id="${word%=*}" name=$(svc_name "${word%=*}")

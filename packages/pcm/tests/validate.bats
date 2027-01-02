@@ -65,9 +65,8 @@ validate() {
 @test "depends_on: unknown dependency is an error" {
   define "$T/src/a/containers" app 'services:
   app:
-    image: docker.io/library/alpine:3
-x-pcm:
-  depends_on: [ghost]'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on: [ghost]'
   validate a/app
   [[ "$output" == *"unknown service 'ghost'"* ]]
 }
@@ -78,11 +77,10 @@ x-pcm:
   define "$T/src/b/containers" db
   define "$T/src/a/containers" app 'services:
   app:
-    image: docker.io/library/alpine:3
-x-pcm:
-  depends_on:
-    db: {}
-    b/db: {}'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on:
+  db: {}
+  b/db: {}'
   validate a/app
   [[ "$output" == *"depends on 'db' twice"* ]]
 }
@@ -90,14 +88,12 @@ x-pcm:
 @test "depends_on: a cycle is an error" {
   define "$T/src/a/containers" one 'services:
   app:
-    image: docker.io/library/alpine:3
-x-pcm:
-  depends_on: [two]'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on: [two]'
   define "$T/src/a/containers" two 'services:
   app:
-    image: docker.io/library/alpine:3
-x-pcm:
-  depends_on: [one]'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on: [one]'
   validate a/one
   [[ "$output" == *"dependency cycle"* ]]
 }
@@ -108,9 +104,8 @@ x-pcm:
   define "$_PCM_CONTAINERS_DIR" db
   define "$T/src/a/containers" app 'services:
   app:
-    image: docker.io/library/alpine:3
-x-pcm:
-  depends_on: [db]'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on: [db]'
   load_sources
   # local/db is higher than a: the dependency rule (lib/anfs/resolve.sh) passes it by
   [ "$(dep_ids a/app)" = "b/db" ]
@@ -119,9 +114,8 @@ x-pcm:
   # a local service may depend on anything below it
   define "$_PCM_CONTAINERS_DIR" mine 'services:
   app:
-    image: docker.io/library/alpine:3
-x-pcm:
-  depends_on: [db]'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on: [db]'
   [ "$(dep_ids local/mine)" = "local/db" ]
 }
 
@@ -130,17 +124,15 @@ x-pcm:
   define "$T/src/a/containers" db
   define "$T/src/b/containers" app 'services:
   app:
-    image: docker.io/library/alpine:3
-x-pcm:
-  depends_on: [db]'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on: [db]'
   validate b/app
   [ "$status" -eq 1 ]
   [[ "$output" == *"'db' is a/db, above b"* ]]
   define "$T/src/b/containers" app2 'services:
   app:
-    image: docker.io/library/alpine:3
-x-pcm:
-  depends_on: [a/db]'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on: [a/db]'
   validate b/app2
   [ "$status" -eq 1 ]
   [[ "$output" == *"'a/db' is a/db, above b"* ]]
@@ -151,9 +143,8 @@ x-pcm:
   define "$T/src/a/containers" cache
   define "$T/src/a/containers" app 'services:
   app:
-    image: docker.io/library/alpine:3
-x-pcm:
-  depends_on: [db, cache]'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on: [db, cache]'
   load_sources
   [ "$(service_dependents a/db)" = "a/app" ]
   [ "$(service_dependents a/cache)" = "a/app" ]
@@ -370,7 +361,7 @@ ports_lsof() {
   run pcm_validate container a/plain
   [ "$status" -eq 0 ]
   [[ "$output" == *"a/plain"$'\t'"volumes"$'\t'"ok"$'\t'* ]]
-  [[ "$output" == *"a/plain"$'\t'"x-pcm.depends_on"$'\t'"ok"$'\t'* ]]
+  [[ "$output" == *"a/plain"$'\t'"depends_on"$'\t'"ok"$'\t'* ]]
   run pcm_validate container a/bad
   [ "$status" -eq 1 ]
   [[ "$output" == *"a/bad"$'\t'"volumes"$'\t'"fail"$'\t'"services.app.volumes /data: named volume 'named'"* ]]
@@ -419,13 +410,12 @@ ports_lsof() {
   define "$T/co/containers" db
   define "$T/co/containers" app 'services:
   app:
-    image: docker.io/library/alpine:3
-x-pcm:
-  depends_on: [db]'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on: [db]'
   load_sources
   run pcm_validate container "$T/co/containers/app"
   [ "$status" -eq 0 ] || { echo "$output"; return 1; }
-  [[ "$output" == *"$T/co/containers/app"$'\t'"x-pcm.depends_on"$'\t'"ok"* ]]
+  [[ "$output" == *"$T/co/containers/app"$'\t'"depends_on"$'\t'"ok"* ]]
   run pcm_validate container "$T/co/containers/nope"
   [ "$status" -eq 1 ]
   [[ "$output" == *"is no container"* ]]

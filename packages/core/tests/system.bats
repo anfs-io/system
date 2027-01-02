@@ -132,9 +132,12 @@ at() { grep -n -m1 -- "$1" "$LOG" | cut -d: -f1; }
 
 @test "the dashboard depends on the bus: anfs/ui's container.yml depends: nats and anfsd; its reader mount is required" {
   [ "$(yq -r '.depends | join(" ")' "$REPO/containers/ui/container.yml")" = "nats anfsd" ]
-  # a plain volume (allowed), not pcm 0.13's optional x-pcm.mounts source:, which is gone
+  # a plain volume, allowed by container.yml's allow_mounts (pcm's keys are container.yml's:
+  # compose.yml is plain Compose), not pcm 0.13's optional mounts source:, which is gone
   yq -r '.services.ui.volumes[]' "$REPO/containers/ui/compose.yml" | grep -qx '${HOME}/.local/state/anfs/tools/nats/users/reader:/run/secrets/anfs-bus-reader:ro'
-  [ "$(yq -r '.["x-pcm"].mounts // [] | length' "$REPO/containers/ui/compose.yml")" = 0 ]
+  yq -r '.allow_mounts[]' "$REPO/containers/ui/container.yml" | grep -qx '${HOME}/.local/state/anfs/tools/nats/users/reader'
+  [ "$(yq -r '.mounts // [] | length' "$REPO/containers/ui/container.yml")" = 0 ]
+  [ "$(yq -r 'has("x-pcm")' "$REPO/containers/ui/compose.yml")" = false ]
 }
 
 @test "the base has no bus commands: anfs --help names none, anfs bus is unknown, anfs/core ships no bus.sh" {

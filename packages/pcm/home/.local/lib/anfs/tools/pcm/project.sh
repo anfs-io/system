@@ -2,7 +2,8 @@
 # pcm library: a project's services — a Compose file in the current directory or the nearest
 # parent (or named by -f / _PCM_FILE), as Compose finds one: compose.yaml, compose.yml,
 # docker-compose.yaml, docker-compose.yml. Any Compose project is a pcm project; pcm's own keys
-# are under x-pcm (depends_on, ingress, privileges, mounts), so `podman compose` still runs it.
+# (depends_on, ingress, privileges, mounts) are in an optional container.yml beside the file,
+# never in it, so the file stays plain Compose and `podman compose` runs it as it is.
 # Sourced by ~/.local/bin/pcm; functions only.
 #
 # A source's containers are the catalog; a file's services are the project's. The project is
@@ -15,7 +16,7 @@
 # mounts where the file says; nothing under ${ANFS_PCM_VOLUMES_DIR}, which is the catalog's. Its
 # settings on this machine are $ANFS_PCM_CONFIG_HOME/projects/<project>/local.env, what pcm records
 # for it $ANFS_PCM_STATE_HOME/projects/<project>/, its override $ANFS_PCM_CACHE_HOME/projects/.
-# x-pcm.depends_on in a project names anything in the catalog (the project is the highest origin).
+# A project's depends_on (its container.yml) names anything in the catalog (the highest origin).
 
 PCM_FILE_SOURCE=@
 ANFS_PCM_PROJECT="" PCM_PROJECT_FILE="" PCM_PROJECT_DIR=""
@@ -38,11 +39,13 @@ pcm_project_id() {
   echo "${base:-project}"
 }
 
-# True when <dir> is a pcm resource (a catalog entry, not a project): it has a container.yml,
-# or it is in $_PCM_CONTAINERS_DIR or a source's containers/ (load_sources' ANFS_SRC_KDIRS)
+# True when <dir> is a pcm resource (a catalog entry, not a project): it is in $_PCM_CONTAINERS_DIR
+# or a source's containers/ (load_sources' ANFS_SRC_KDIRS), or it is a checkout's container, a
+# containers/<name>/ with a container.yml (a project may have a container.yml too: its place
+# tells them apart)
 _pcm_def_dir() {
   local k
-  [[ -f "$1/container.yml" ]] && return 0
+  [[ "${1%/*}" != */containers || ! -f "$1/container.yml" ]] || return 0
   for k in "$_PCM_CONTAINERS_DIR" "${ANFS_SRC_KDIRS[@]}"; do
     [[ -n "$k" ]] || continue
     under "$1" "$(anfs_canon "$k" || echo "$k")" && return 0
@@ -144,6 +147,7 @@ pcm_in_view() {
 # STATUS from its containers (podman's compose service label): running, stopped, or none
 project_list_rows() {
   [[ -n "$ANFS_PCM_PROJECT" ]] || return 0
+  [[ -z "${CLI_OPT[tag]:-}" ]] || manifest_has_tag "$PCM_FILE_SOURCE/$ANFS_PCM_PROJECT" "${CLI_OPT[tag]}" || return 0
   local json states svc st
   json=$(podman ps -a --filter "label=$PCM_LABEL_ID=$PCM_FILE_SOURCE/$ANFS_PCM_PROJECT" \
     --filter "label!=$PCM_LABEL_ONEOFF" --format json 2>/dev/null) || json=""
@@ -159,7 +163,7 @@ project_list_rows() {
   done < <(project_services)
 }
 
-# `pcm init [image]`: a starter compose.yml here, one service, pcm's keys commented under x-pcm
+# `pcm init [image]`: a starter compose.yml here, one service; where pcm's keys go commented
 cmd_init() {
   local image="${1:-docker.io/library/nginx:alpine}" name="${CLI_OPT[name]:-}" f="${_PCM_FILE:-compose.yml}" n
   [[ ! -d "$f" ]] || f="${f%/}/compose.yml"
@@ -188,7 +192,8 @@ services:
     # environment: {KEY: value}
 # volumes:
 #   data: {}
-# x-pcm:                           pcm's keys; podman compose ignores them
+#
+# pcm's keys go in a container.yml beside this file (pcm help manifest), never here:
 #   depends_on:                    catalog services this project needs (pcm list -a)
 #     postgres: {database: app}    settings for its bind hook
 #   ingress: {hosts: [app.localhost], service: $name, port: 80}

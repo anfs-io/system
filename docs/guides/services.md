@@ -62,13 +62,13 @@ change one for this machine in `~/.config/anfs/tools/pcm/containers/<name>/local
 
 ## 3. Bind your app to them
 
-Binding is how one container is given another: your app names what it needs under `x-pcm:` in
-its compose file, and pcm starts those first, waits until they are healthy, puts both on the
+Binding is how one container is given another: your app names what it needs in a `container.yml`
+beside its compose file (which stays plain Compose), and pcm starts those first, waits until they are healthy, puts both on the
 shared network and runs each one's **bind hook**, a script beside its compose file that makes
 what your app needs and prints how to reach it.
 
 In your app's directory, `pcm init` writes a starter `compose.yml` (any compose file there is a
-pcm project, run as compose project `myapp`). Fill it in:
+pcm project, run as compose project `myapp`). Fill it in, and write pcm's keys beside it:
 
 ```yaml
 # ~/code/myapp/compose.yml
@@ -79,11 +79,14 @@ services:
     environment:
       DATABASE_URL: ${ANFS_PCM_POSTGRES_URL}
       REDIS_URL: ${ANFS_PCM_VALKEY_URL}
-x-pcm:
-  depends_on:
-    postgres: {database: myapp}   # its own database
-    valkey: {}                    # its own database number
-  ingress: {service: web, port: 3000, hosts: [myapp.localhost]}
+```
+
+```yaml
+# ~/code/myapp/container.yml
+depends_on:
+  postgres: {database: myapp}   # its own database
+  valkey: {}                    # its own database number
+ingress: {service: web, port: 3000, hosts: [myapp.localhost]}
 ```
 
 ```sh
@@ -111,7 +114,8 @@ client can read another's. `pcm run web -- bin/rails db:migrate` runs a one-off 
 the same env and network.
 
 For a container you keep in a source (your own, or `~/.config/anfs/tools/pcm/containers/<name>/`) rather
-than a project, the same `x-pcm:` keys go in its `compose.yml`, and every variable it uses goes
+than a project, the same keys go in its `container.yml` (which it must have, with a `version:`),
+and every variable it uses goes
 in its `.env.schema`: add the injected ones under `## Injected by pcm — do not set` as
 `@optional`. `pcm validate <name>` checks it. The `pcm-containers` skill has your
 agents write one.
@@ -139,7 +143,7 @@ A service is reached in one of two ways.
   `172.31.1.11:53` do not clash; a port published on no address (or `0.0.0.0`, `::`) clashes
   with the same port on any. `pcm up` refuses a service whose port something else holds, and
   `pcm validate` warns when another service publishes it.
-- **A hostname, through the proxy**: `x-pcm.ingress:` names the compose service and its
+- **A hostname, through the proxy**: `ingress:` (container.yml) names the compose service and its
   container port; `hosts:` defaults to `<name>.localhost`, and `healthcheck:` to `/up`. The
   service never names the proxy. pcm starts the proxy first (anfs's `traefik` container) and
   sets labels on your container from which Traefik builds the

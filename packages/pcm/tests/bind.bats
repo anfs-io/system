@@ -191,13 +191,12 @@ podman() {
 }
 
 @test "up's binding is unchanged: a dependent gets ANFS_PCM_DB_* from the same hook" {
-  define "$T/src/a/containers" app 'x-pcm:
-  depends_on:
-    db:
-      database: app
-services:
+  define "$T/src/a/containers" app 'services:
   app:
-    image: docker.io/library/alpine:3'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on:
+  db:
+    database: app'
   load_sources
   touch "$RUNNING_FILE"
   PROVISIONED=()
@@ -207,16 +206,15 @@ services:
 }
 
 @test "a bound container sees its dependency's values: its compose renders ANFS_PCM_<DEP>_<KEY> (anfs-xgpo4)" {
-  define "$T/src/a/containers" app 'x-pcm:
-  depends_on:
-    db:
-      database: app
-services:
+  define "$T/src/a/containers" app 'services:
   app:
     image: docker.io/library/alpine:3
     environment:
       DATABASE_URL: ${ANFS_PCM_DB_URL}
-      DB_PASSWORD: ${ANFS_PCM_DB_PASSWORD:-unset}'
+      DB_PASSWORD: ${ANFS_PCM_DB_PASSWORD:-unset}' 'version: 0.1.0
+depends_on:
+  db:
+    database: app'
   load_sources
   touch "$RUNNING_FILE"
   PROVISIONED=()
@@ -277,21 +275,20 @@ echo "PASSWORD=s3cret-value"'
 
 @test "up: a dependent's depends_on settings that its dependency's bind: does not take fail before the hook runs" {
   declare_bind
-  define "$T/src/a/containers" app 'x-pcm:
-  depends_on:
-    db:
-      slug: app
-      database: app
-      extra: 1
-services:
+  define "$T/src/a/containers" app 'services:
   app:
-    image: docker.io/library/alpine:3'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on:
+  db:
+    slug: app
+    database: app
+    extra: 1'
   load_sources
   touch "$RUNNING_FILE"
   PROVISIONED=()
   run start_deps a/app
   [ "$status" -ne 0 ]
-  [[ "$output" == *"app's x-pcm.depends_on: db's bind takes no setting 'extra'"* ]]
+  [[ "$output" == *"app's depends_on: db's bind takes no setting 'extra'"* ]]
   [ ! -s "$HOOK_LOG" ]
 }
 
@@ -312,18 +309,17 @@ services:
   run validate_services a/db
   [[ "$output" == *"a/db"*"bind"*"fail"*"it has a bind hook but container.yml declares no bind:"* ]]
   declare_bind
-  define "$T/src/a/containers" app 'x-pcm:
-  depends_on:
-    db:
-      slug: app
-      role: admin
-services:
+  define "$T/src/a/containers" app 'services:
   app:
-    image: docker.io/library/alpine:3'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on:
+  db:
+    slug: app
+    role: admin'
   load_sources
   run validate_services a/db a/app
   [[ "$output" != *"a/db"*"bind "*"fail"* ]] || { echo "$output"; false; }
-  [[ "$output" == *"a/app"*"bind.settings"*"fail"*"x-pcm.depends_on.db: db's role is one of: owner reader"* ]]
+  [[ "$output" == *"a/app"*"bind.settings"*"fail"*"container.yml: depends_on.db: db's role is one of: owner reader"* ]]
   # the hook takes a key it does not declare; one it declares, the hook does not take
   hook bind 'for arg in "$@"; do
   case "$arg" in

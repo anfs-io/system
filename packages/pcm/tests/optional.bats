@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # One compose service of a resource, alone (anfs-epnzw, rws/technical's 2dc7232e): `pcm up
-# <container> --service <name>...` starts only those, and a compose service marked x-pcm.optional:
-# true is started when it can, its failure said and not the resource's. podman and compose are
+# <container> --service <name>...` starts only those, and a compose service its container.yml marks
+# optional (services: {<name>: {optional: true}}) is started when it can, its failure said and not the resource's. podman and compose are
 # fakes: compose up starts what it is given (every compose service when none is), and fails when
 # one of them is $FAIL.
 # Run: ANFS_TESTS_PMM_PCM=1 bats packages/pcm/tests/optional.bats
@@ -15,9 +15,10 @@ setup() {
   openbao:
     image: docker.io/openbao/openbao:2
   snapshots:
-    image: docker.io/library/alpine:3
-    x-pcm:
-      optional: true"
+    image: docker.io/library/alpine:3" "version: 0.1.0
+services:
+  snapshots:
+    optional: true"
   load_sources
   CALLS="$T/calls"
   : > "$CALLS"
@@ -86,7 +87,7 @@ setup() {
   [[ "$output" == *"--service: one container at a time"* ]]
 }
 
-@test "x-pcm.optional: a failed optional service is said, the resource started; the others first, in one up" {
+@test "optional: a failed optional service is said, the resource started; the others first, in one up" {
   FAIL=snapshots
   run cli_run up b/bao </dev/null
   echo "$output"
@@ -109,7 +110,7 @@ setup() {
   [[ "$output" == *"failed"* ]]
 }
 
-@test "x-pcm.optional: named by --service, it is what was asked for: its failure fails the up" {
+@test "optional: named by --service, it is what was asked for: its failure fails the up" {
   FAIL=snapshots
   run cli_run up b/bao -s snapshots </dev/null
   [ "$status" -ne 0 ]
@@ -139,35 +140,47 @@ setup() {
   [ "$status" -ne 0 ]
 }
 
-@test "validate: x-pcm.optional is true or false, alone; nothing required depends on an optional service" {
+@test "validate: container.yml's services: compose services it has; optional true or false, alone; nothing required depends on an optional one" {
   run pcm_validate container b/bao
   echo "$output"
   [ "$status" -eq 0 ]
-  [[ "$output" == *"x-pcm.optional"* ]]
+  [[ "$output" == *"b/bao"$'\t'"services"$'\t'"ok"* ]]
   define "$T/src/b/containers" bad "services:
   app:
     image: docker.io/library/alpine:3
     depends_on: [snap]
   snap:
     image: docker.io/library/alpine:3
-    x-pcm: {optional: yes please, restart: always}
   side:
-    image: docker.io/library/alpine:3
-    x-pcm: true"
+    image: docker.io/library/alpine:3" "version: 0.1.0
+services:
+  snap: {optional: yes please, restart: always}
+  side: true
+  ghost: {optional: true}"
   load_sources
   run pcm_validate container b/bad
   echo "$output"
   [ "$status" -ne 0 ]
-  [[ "$output" == *"services.snap.x-pcm.optional is 'yes please': true or false"* ]]
-  [[ "$output" == *"services.snap.x-pcm.restart: unknown (known: optional)"* ]]
-  [[ "$output" == *"services.side.x-pcm is a map (optional: true)"* ]]
+  [[ "$output" == *"container.yml: services.snap.optional is 'yes please': true or false"* ]]
+  [[ "$output" == *"container.yml: services.snap.restart: unknown (known: optional)"* ]]
+  [[ "$output" == *"container.yml: services.side is a map (optional: true)"* ]]
+  [[ "$output" == *"container.yml: services.ghost: no service 'ghost' in compose.yml"* ]]
+  define "$T/src/b/containers" list "services:
+  app:
+    image: docker.io/library/alpine:3" "version: 0.1.0
+services: [app]"
+  load_sources
+  run pcm_validate container b/list
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"container.yml: services: is a map of compose services"* ]]
   define "$T/src/b/containers" dep "services:
   app:
     image: docker.io/library/alpine:3
     depends_on: {snap: {condition: service_started}}
   snap:
-    image: docker.io/library/alpine:3
-    x-pcm: {optional: true}"
+    image: docker.io/library/alpine:3" "version: 0.1.0
+services:
+  snap: {optional: true}"
   load_sources
   run pcm_validate container b/dep
   [ "$status" -ne 0 ]

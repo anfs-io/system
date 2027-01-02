@@ -624,8 +624,10 @@ the skills type over it (the harnesses' folders, npx), and psm's `_rec_*` are ca
 
 ## pcm: containers
 
-A service is a directory, `containers/<name>/`, with a `compose.yml` (plain compose plus the
-`x-pcm` block) and, beside it, its manifest `container.yml`, as a package has `package.yml`:
+A service is a directory, `containers/<name>/`, with a `compose.yml` (plain Compose: it marks the
+directory, the kinds register's marker) and, beside it, its manifest `container.yml` (the
+register's manifest), as a package has `package.yml`. Every key of pcm's is in `container.yml`,
+never in `compose.yml` (sage ndtesnoyxz Q15, Q16):
 
 ```yaml
 version: 0.1.0                              # set at a release (vrm freeze), never on a push
@@ -644,21 +646,33 @@ bind:                                       # what its bind and unbind hooks tak
     database: {type: string, description: Its database, pattern: '^[a-z_]+$'}
   outputs:
     URL: {description: Its connection URL, sensitive: true}
+tags: [database, area/storage]              # words to find it by: pcm list --tag (sage Q14)
+depends_on: {postgres: {database: app}}     # the services it needs running first (a list, or each
+                                            # to its bind hook's settings)
+provides: proxy                             # a role: proxy, edge
+ingress: {service: web, port: 80, hosts: [app.localhost]}   # a hostname through the proxy
+overrides: [grafana-socket.${GRAFANA_SOCKET}.yml]           # compose files of its own, by setting
+allow_mounts: [${ANFS_PCM_PODMAN_SOCKET}]   # host paths it may mount beyond its volumes
+privileges: {cap_add: "<why>"}              # each elevated compose key it uses, with the reason
+mounts: [{set: anfs-sources, target: /sources, service: app}]   # mount sets pcm generates
+services: {snapshots: {optional: true}}     # a compose service's own keys, by its name
 ```
 
 - **`bind:` is a service with a `bind` hook's**, required by `pcm validate` (its `bind` rule): a
   setting's words are JSON Schema's (`type`: string, integer, boolean or array, a setting given
   more than once; `description`, `required`, `default`, `enum`, `pattern`, an extended regular
   expression as bash's `=~` reads it; `items`, an array's; `sensitive`), an output's `description`
-  and `sensitive`. `pcm bind`, `unbind` and `up` (a dependent's `x-pcm.depends_on` settings) refuse
+  and `sensitive`. `pcm bind`, `unbind` and `up` (a dependent's `depends_on` settings) refuse
   a setting it does not declare, or a value it does not allow, before anything starts (a field
   error, 64; manifest.sh's `bind_check`); validate also checks the hook takes what it declares and
   no more, and each dependent's settings (`bind.settings`). `pcm show --json` gives it as `bind`
   (`pcm.container.show`), `pcm help manifest` the shape.
 - Every key but `version` is optional; an unknown key is a `pcm validate` fail. Nothing anfs
-  needs goes into `compose.yml`: it stays plain compose (`x-pcm` aside). A service without a
-  `container.yml` is still valid (version `-`), with a warning. Leave a field out rather than
-  guess it.
+  needs goes into `compose.yml`: it stays plain Compose (its own `x-*-env` anchors are Compose's).
+  A container without a `container.yml` fails validate, and so does an `x-pcm` left in a
+  `compose.yml` (top-level or a compose service's), its message naming where the key goes
+  (`compose.plain`); pcm never reads one there (no fallback). Leave a field out rather than guess
+  it. `tags:` are lowercase words (letters, digits, `-`), a `/` for a namespace (`area/billing`).
 - **`depends:` is the packages the service needs on the host**, as a package's `depends:` (bare:
   every layer; `<org>/<name>`: that one), under the dependency rule (the service's own source or a
   lower one; a local resource or a project's, anything; `validate` errors on a name no source
@@ -671,7 +685,7 @@ bind:                                       # what its bind and unbind hooks tak
   package goes once nobody else asks for it; its summary lists them), `pcm implode` lets go of
   every `container:` claim. `pcm show` says them (`packages`). A container depends on what it
   needs, never says "install X": anfs/ui `depends: [nats, anfsd]`, so the bus comes with it by any
-  route (the person, 2026-12-15). (pcm 0.13's optional `x-pcm.mounts`
+  route (the person, 2026-12-15). (pcm 0.13's optional mounts'
   `source:`, a host path mounted only when it existed, is gone with it: a mount a service needs
   is required; pcm 0.14.)
 - **`plugins:` is the code other packages add to the service** (`lib/anfs/tools/pcm/plugins.sh`, anfs-skck):
@@ -681,7 +695,7 @@ bind:                                       # what its bind and unbind hooks tak
   directory (in its source's clone, links followed) is mounted read-only at
   `/plugins/<source>/<package>` in every compose service, listed colon-separated in
   `ANFS_<FIRST>_PLUGINS` (`_ANFS_UI_PLUGINS`; empty when none): pcm's own mounts, so no
-  `x-pcm.allow_mounts`. A package installed or removed takes `pcm up` again (the override changed,
+  `allow_mounts`. A package installed or removed takes `pcm up` again (the override changed,
   so compose recreates the container). `pcm show` lists them (`plugins`, with the directory);
   `validate` errors on a declared directory that is missing or not one a package may declare, and
   on a `plugins:` that is not a meta path. anfs/ui takes `ui.plugin` (its README, "Plugins").
@@ -724,7 +738,9 @@ bind:                                       # what its bind and unbind hooks tak
   `$ANFS_PCM_DATA_HOME/projects/<project>`),
   `pcm_state_dir`, `pcm_local_env` and `override_file` keep a project's things apart from a
   catalog service of the same name. Its variables are Compose's (`.env`) unless an `.env.schema`
-  is beside it; no `container.yml` is needed. `x-pcm.depends_on` from a project names anything in
+  is beside it. A `container.yml` beside its file is optional (pcm's keys, no `version` needed;
+  a project's directory is told from a checkout's container by its place: `containers/<name>/`
+  with a `container.yml` is a resource). A project's `depends_on` names anything in
   the catalog (`dep_canon`: it is the highest origin); nothing resolves a dependency to a project.
   Snapshots and reset refuse a project (its data is podman's volumes). `pcm init [image] [--name
   N]` writes a starter. No `depends_on` between pcm and pmm (stacks/04-boxes).
@@ -772,15 +788,15 @@ bind:                                       # what its bind and unbind hooks tak
   2026-12-17): a service needing a database or a key-value store depends on the shared
   `postgres` (`{database: <name>}`: its own database and a login role owning it, never the
   superuser; the role's generated password in postgres's `state.env`, STATE) and `valkey`
-  (`{}`) through `x-pcm.depends_on` and turns off any its image bundles; ingress is the proxy (`x-pcm.ingress`), traces go to `telemetry`.
+  (`{}`) through its `depends_on` and turns off any its image bundles; ingress is the proxy (`ingress:`), traces go to `telemetry`.
   Its own copy only when the upstream cannot run on the shared one (a version or an extension
   bind cannot give), the person agreeing, under `## Not shared` in its README. The
   `pcm-containers` skill has the rule and how.
-- **`x-pcm.depends_on` follows the dependency rule** ("Source Precedence"): a name resolves in the
+- **`depends_on` (container.yml) follows the dependency rule** ("Source Precedence"): a name resolves in the
   service's own origin or a lower-priority one (`dep_canon`, `lib/anfs/tools/pcm/sources.sh`), bare or
   `<org>/<name>`; one only a higher origin has is a `validate` error that says so. A local service
   may depend on anything; a source's never on a local one. The proxy and edges pcm adds itself
-  (`x-pcm.ingress`) are host settings and resolve as the command line does.
+  (`ingress:`) are host settings and resolve as the command line does.
   Beside a local resource's `compose.yml` it is the same file. Precedence: the environment >
   `local.env` > the resource's `.env.schema` defaults (`export_env_overrides` exports it before
   varlock runs). `pcm show` prints `Settings: <file>` when it exists; `pcm validate` warns about a
@@ -796,7 +812,7 @@ bind:                                       # what its bind and unbind hooks tak
 - **One-offs** (`pcm run <service> [--] <cmd>...`, `lib/anfs/tools/pcm/run.sh`): `podman compose run` with
   what `up` gives the service, through its own override (`<name>.run.override.yml`: labelled
   `io.pcm.oneoff=true`, no ingress labels, no network alias), named `<name>-run-<hex>`, `--rm`
-  unless `--keep`, `--no-deps` (run starts the `x-pcm.depends_on` services and the compose
+  unless `--keep`, `--no-deps` (run starts the `depends_on` services and the compose
   service's own `depends_on` first, as `up` would; not an ingress service's proxy or edges). Code
   that means a service's own containers filters `label!=io.pcm.oneoff` (`project_containers`,
   `pcm_containers`, `_box_container`); `ps` shows one-offs, `show` names kept ones, `remove` and
@@ -854,7 +870,7 @@ bind:                                       # what its bind and unbind hooks tak
   against `18.7-alpine`). A dependent states what it supports in its container.yml, `requires:
   {postgres: "17-18"}` (`"15-"`, `"-18"`, `"7.2-"`, `"18"`; a bound compares at its own
   precision; `check_requires`: a range that does not parse and a service no source has are
-  validate errors, one not in `x-pcm.depends_on` a warning); the target is the newest tag every
+  validate errors, one not in its `depends_on` a warning); the target is the newest tag every
   dependent allows. `upgrade`: refuses a target a range excludes (naming the dependent and its
   range), a new major without the resource's `upgrade` hook, several tag variables, and a
   running dependent; runs `upgrade_check` first (non-zero: refused, nothing changed); pulls, stops,
@@ -5494,7 +5510,7 @@ the docs' `units/machines/06-lookup`):
    sources; a name two sources of one organisation define is refused, with a warning naming both.
 3. **A dependency resolves in the dependent's origin or a lower one**, bare or qualified: ppm's
    `depends:`, a stack's `stacks:`, pmm's image `from:`, pcm's
-   `x-pcm.depends_on` and a container's `depends:` (packages). A source never depends on what only a higher source (or `local`) has.
+   `depends_on` and a container's `depends:` (packages), both in its container.yml. A source never depends on what only a higher source (or `local`) has.
 4. **Layering is ppm's alone** (`_ANFS_RESOLVE_LAYERS`): when a package exists in multiple repos,
    each copy is a layer:
 

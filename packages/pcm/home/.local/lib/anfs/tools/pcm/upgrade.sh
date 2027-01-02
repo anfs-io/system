@@ -119,7 +119,7 @@ manifest_requires() {
   yq eval '.requires // {} | select(tag == "!!map") | to_entries | .[] | .key + "|" + (.value | tostring)' "$file" 2>/dev/null || true
 }
 
-# validate: requires: is a map of services to ranges; a service not in x-pcm.depends_on is a
+# validate: requires: is a map of services to ranges; a service not in its depends_on is a
 # warning (the range then constrains nothing it runs on)
 check_requires() {
   local svc="$1" file name range dep deps
@@ -138,7 +138,7 @@ check_requires() {
     if ! dep=$(dep_canon "$svc" "$name" 2>/dev/null); then
       v_error "$svc" "container.yml: requires: $name: no such service"
     elif [[ "$deps" != *$'\n'"$dep"$'\n'* ]]; then
-      v_warn "$svc" "container.yml: requires: $name is not in x-pcm.depends_on"
+      v_warn "$svc" "container.yml: requires: $name is not in its depends_on"
     fi
   done < <(manifest_requires "$svc")
   return 0

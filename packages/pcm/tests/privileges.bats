@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 # What a resource may ask for beyond the default isolation, and what pcm generates for it:
-# x-pcm.privileges (declared, with reasons), x-pcm.mounts (generated mount sets) and the image a
+# container.yml's privileges (declared, with reasons), mounts (generated mount sets) and the image a
 # snapshot pins. podman is stubbed (helper.bash), so nothing runs.
 # Run: bats packages/pcm/tests/
 
@@ -29,15 +29,14 @@ validate() {
 }
 
 @test "privileges: declared with reasons, it is valid" {
-  define "$T/src/a/containers" box 'x-pcm:
-  privileges:
-    privileged: "runs podman inside"
-    devices: "/dev/fuse for overlay storage"
-services:
+  define "$T/src/a/containers" box 'services:
   box:
     image: docker.io/library/alpine:3
     privileged: true
-    devices: [/dev/fuse]'
+    devices: [/dev/fuse]' 'version: 0.1.0
+privileges:
+  privileged: "runs podman inside"
+  devices: "/dev/fuse for overlay storage"'
   validate a/box
   [ "$status" -eq 0 ]
 }
@@ -59,35 +58,33 @@ services:
 }
 
 @test "privileges: an unknown key or a missing reason is an error; an unused one a warning" {
-  define "$T/src/a/containers" box 'x-pcm:
-  privileges:
-    root: "because"
-    cap_add: ""
-    privileged: "not used"
-services:
+  define "$T/src/a/containers" box 'services:
   box:
     image: docker.io/library/alpine:3
-    cap_add: [NET_ADMIN]'
+    cap_add: [NET_ADMIN]' 'version: 0.1.0
+privileges:
+  root: "because"
+  cap_add: ""
+  privileged: "not used"'
   validate a/box
   [ "$status" -ne 0 ]
   [[ "$output" == *"unknown privilege 'root'"* ]]
-  [[ "$output" == *"x-pcm.privileges.cap_add: give the reason"* ]]
-  [[ "$output" == *"warn"*"x-pcm.privileges.privileged is declared but no service uses it"* ]]
+  [[ "$output" == *"container.yml: privileges.cap_add: give the reason"* ]]
+  [[ "$output" == *"warn"*"container.yml: privileges.privileged is declared but no service uses it"* ]]
 }
 
 @test "mounts: an unknown set, a relative target or an unknown service is an error" {
-  define "$T/src/a/containers" box 'x-pcm:
-  mounts:
-    - set: everything
-      target: /src
-    - set: anfs-sources
-      target: src
-    - set: anfs-sources
-      target: /src
-      service: nope
-services:
+  define "$T/src/a/containers" box 'services:
   box:
-    image: docker.io/library/alpine:3'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+mounts:
+  - set: everything
+    target: /src
+  - set: anfs-sources
+    target: src
+  - set: anfs-sources
+    target: /src
+    service: nope'
   validate a/box
   [ "$status" -ne 0 ]
   [[ "$output" == *"unknown set 'everything'"* ]]
@@ -97,15 +94,14 @@ services:
 
 @test "mounts: anfs-sources mounts every source at <target>/<org>/<dir> (the sources layout), resolved, read-only" {
   add_source b
-  define "$T/src/a/containers" box 'x-pcm:
-  mounts:
-    - set: anfs-sources
-      target: /src
-services:
+  define "$T/src/a/containers" box 'services:
   box:
     image: docker.io/library/alpine:3
   other:
-    image: docker.io/library/alpine:3'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+mounts:
+  - set: anfs-sources
+    target: /src'
   load_sources
   compose_flags a/box
   run cat "$(override_file a/box)"
@@ -118,17 +114,16 @@ services:
 }
 
 @test "mounts: readonly false and a single service" {
-  define "$T/src/a/containers" box 'x-pcm:
-  mounts:
-    - set: anfs-sources
-      target: /work/
-      service: box
-      readonly: false
-services:
+  define "$T/src/a/containers" box 'services:
   box:
     image: docker.io/library/alpine:3
   other:
-    image: docker.io/library/alpine:3'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+mounts:
+  - set: anfs-sources
+    target: /work/
+    service: box
+    readonly: false'
   load_sources
   compose_flags a/box
   local a

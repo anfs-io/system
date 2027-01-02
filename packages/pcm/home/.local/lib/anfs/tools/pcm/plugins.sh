@@ -7,8 +7,9 @@
 # package, never under home/) has that directory mounted read-only in each compose service of the
 # service at /plugins/<source>/<package>, and ANFS_<FIRST>_PLUGINS (_ANFS_UI_PLUGINS for ui.plugin)
 # lists those paths, colon-separated, in the order ppm lists them. pcm's own mounts, so no
-# x-pcm.allow_mounts. Read at every `up` (the override is written then): a package installed or
-# removed takes `pcm up <service>` again, which recreates the container as its override changed.
+# allow_mounts in its container.yml. Read at every `up` (the override is written then): a package
+# installed or removed takes `pcm up <service>` again, which recreates the container as its
+# override changed.
 # ppm is called by its name (tests define a ppm function). Sourced by ~/.local/bin/pcm.
 
 # Service $1's plugins: meta path; empty when none

@@ -49,7 +49,7 @@ SH
   run "$PCM" git diff --repo "$R" main..work --json
   [ "$status" -eq 0 ]
   [ "$(jq -c '[.[] | [.container, .status, .note, .files]]' <<< "$output")" = \
-    '[["db","down","the range removes it: pcm down db",1],["web","down and up","running: pcm down web && pcm up web",1]]' ]
+    '[["db","down","the range removes it: pcm down db",2],["web","down and up","running: pcm down web && pcm up web",1]]' ]
   run "$PCM" git diff --repo "$R" main..work
   [ "$status" -eq 0 ]
   [ "${lines[1]}" = "web	down and up	running: pcm down web && pcm up web" ]

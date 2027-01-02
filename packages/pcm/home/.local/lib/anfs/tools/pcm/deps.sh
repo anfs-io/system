@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# pcm library: x-pcm.depends_on: resolution, binding, start and shutdown order
+# pcm library: container.yml's depends_on: resolution, binding, start and shutdown order
 # Sourced by ~/.local/bin/pcm; defines functions only.
 
-# Services listed in x-pcm.depends_on (list or map form), as written, then the implicit ones of a
-# service with x-pcm.ingress that it doesn't name already: the active proxy (ingress.sh) and what
+# Services listed in container.yml's depends_on (list or map form), as written, then the implicit
+# ones of a service with an ingress that it doesn't name already: the active proxy (ingress.sh) and what
 # its hosts' edges run (edges.sh)
 service_deps() {
   local deps implicit
@@ -19,10 +19,10 @@ service_deps() {
   return 0
 }
 
-# Only the services listed in x-pcm.depends_on, as written (`pcm run`: a one-off gets no route,
+# Only the services listed in its depends_on, as written (`pcm run`: a one-off gets no route,
 # so it needs no proxy or edge)
 declared_deps() {
-  yq eval '.["x-pcm"].depends_on | select(. != null) | ((select(tag == "!!seq") | .[]), (select(tag == "!!map") | keys | .[]))' "$(compose_file "$1")"
+  manifest_yq "$1" '.depends_on | select(. != null) | ((select(tag == "!!seq") | .[]), (select(tag == "!!map") | keys | .[]))'
 }
 
 # Ids of service $1's dependencies. Unknown ones are skipped.
@@ -41,7 +41,7 @@ dep_settings() {
     ingress_args "$1"
     return 0
   fi
-  yq eval ".[\"x-pcm\"].depends_on | select(tag == \"!!map\") | .[\"$2\"] | select(tag == \"!!map\") | to_entries | .[] | .key + \"=\" + (.value | tostring)" "$(compose_file "$1")"
+  manifest_yq "$1" ".depends_on | select(tag == \"!!map\") | .[\"$2\"] | select(tag == \"!!map\") | to_entries | .[] | .key + \"=\" + (.value | tostring)"
 }
 
 # Hooks a resource may ship for the services that depend on it, each an executable file in
@@ -49,7 +49,7 @@ dep_settings() {
 #   bind    on `up` of a dependent, once the dependency is healthy; prints KEY=VALUE
 #   unbind  on `remove` of a dependent, after it is down; undoes what bind created (not on
 #           `down`: a dependent that is stopped keeps its data and its credentials)
-# Both get the dependent's settings for it (x-pcm.depends_on map form) as key=value args, and
+# Both get the dependent's settings for it (its depends_on's map form) as key=value args, and
 # ANFS_PCM_SERVICE, ANFS_PCM_PROJECT (the dependency) and ANFS_PCM_DEPENDENT (the service) in the environment.
 # A proxy's hooks get the service's ingress as their settings instead (ingress.sh). `pcm bind`
 # and `pcm unbind` run them for a consumer that is not a pcm resource (bind.sh).
@@ -88,7 +88,7 @@ run_hook() {
   # a bind or unbind takes what the dependency's container.yml bind: declares (manifest.sh)
   if [[ "$hook_name" == bind || "$hook_name" == unbind ]] && has_hook "$hook_name" "$dep" &&
     ! bind_check "$dep" "$hook_name" "${settings[@]}"; then
-    anfs_warn "$(svc_name "$service")'s x-pcm.depends_on: $BIND_CHECK_ERR"
+    anfs_warn "$(svc_name "$service")'s depends_on: $BIND_CHECK_ERR"
     return 1
   fi
   hook_run "$hook_name" "$dep" "$(svc_name "$service")" "${settings[@]}"
@@ -133,9 +133,9 @@ bind_dep() {
 # A dependency's failed line, in an up a person runs (_PCM_ITEMS)
 _pcm_dep_failed() { ! ${_PCM_ITEMS:-false} || _pcm_item "$1" failed "$2"; }
 
-# Start and bind a service's x-pcm dependencies (recursively).
+# Start and bind a service's dependencies (container.yml's depends_on; recursively).
 # Leaves the provisioned env for the service in PROVISIONED. $3 `declared`: only the ones
-# x-pcm.depends_on lists, for the service itself (`pcm run`); its dependencies' in full.
+# its depends_on lists, for the service itself (`pcm run`); its dependencies' in full.
 start_deps() {
   local service="$1" chain="${2:-}" lister=service_deps
   local -a specs=() collected=() picked=()
@@ -201,7 +201,7 @@ start_deps() {
   PROVISIONED=("${collected[@]}")
 }
 
-# Append $1 and its x-pcm dependencies (recursively) to CLOSURE
+# Append $1 and its dependencies (recursively) to CLOSURE
 dep_closure() {
   local dep
   local -a deps=()
@@ -216,7 +216,7 @@ dep_closure() {
   return 0
 }
 
-# Services whose x-pcm.depends_on includes $1
+# Services whose depends_on includes $1
 service_dependents() {
   local svc
   local deps
@@ -229,13 +229,13 @@ service_dependents() {
   return 0
 }
 
-# Whether a resource names service $1 in its x-pcm.depends_on (declared_deps: not the implicit
-# proxy and edges, which join the shared network as role providers). Reads only the compose files
-# that say depends_on at all
+# Whether a resource names service $1 in its depends_on (declared_deps: not the implicit
+# proxy and edges, which join the shared network as role providers). Reads only the container.yml
+# files that say depends_on at all
 service_is_dependency() {
   local svc spec
   while IFS= read -r svc; do
-    [[ "$svc" != "$1" ]] && grep -q 'depends_on' "$(compose_file "$svc")" 2>/dev/null || continue
+    [[ "$svc" != "$1" ]] && grep -q 'depends_on' "$(manifest_file "$svc")" 2>/dev/null || continue
     while IFS= read -r spec; do
       [[ -n "$spec" && "$(dep_canon "$svc" "$spec" 2>/dev/null)" == "$1" ]] && return 0
     done < <(declared_deps "$svc" 2>/dev/null)

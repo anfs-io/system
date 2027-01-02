@@ -12,17 +12,15 @@ setup() {
   mkdir -p "$ANFS_PCM_CONFIG_HOME/edges" "$_PCM_CONTAINERS_DIR/app"
   define "$T/src/a/containers" traefik 'services:
   traefik:
-    image: docker.io/library/alpine:3
-x-pcm:
-  provides: proxy'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+provides: proxy'
   proxy_hook labels 'echo a=b'
   proxy_hook bind 'for a in "$@"; do if [[ $a == hosts=* ]]; then h=${a#hosts=}; echo "URL=http://${h%%,*}:8088"; fi; done'
   # A fake edge: records its calls, runs service "tun"
   define "$T/src/a/containers" tun 'services:
   tun:
-    image: docker.io/library/alpine:3
-x-pcm:
-  provides: edge'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+provides: edge'
   edge fake 'echo "$*" >> "$T/fake.calls"
 case "$1" in deps) echo tun ;; scheme) echo https ;; check) [[ -z "${FAIL_CHECK:-}" ]] || { echo "no token"; exit 1; } ;; esac'
   export T
@@ -43,11 +41,10 @@ edges_yml() { printf '%s\n' "$1" > "$ANFS_PCM_CONFIG_HOME/edges.yml"; }
 define_app() {
   define "$T/src/a/containers" app "services:
   web:
-    image: docker.io/library/alpine:3
-x-pcm:
-  ingress:
-    port: 3000
-    hosts: \${APP_HOSTS:-}"
+    image: docker.io/library/alpine:3" "version: 0.1.0
+ingress:
+  port: 3000
+  hosts: \${APP_HOSTS:-}"
 }
 
 @test "host_edge: the longest domain wins; no match is nothing" {

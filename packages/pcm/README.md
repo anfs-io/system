@@ -20,7 +20,9 @@ organisation's. This is a stand-in: containers are not yet scoped to organisatio
 
 ```
 containers/<name>/
-  compose.yml     # the service; x-pcm: keys for dependencies and allowed mounts
+  compose.yml     # the service, plain Compose: it marks the directory
+  container.yml   # its manifest: version, description, and every key of pcm's (depends_on,
+                  # ingress, allow_mounts, privileges, ...; pcm help manifest)
   .env.schema     # every variable compose.yml uses, with types and defaults (varlock)
   bind            # optional: dependency hook (see stack's postgres); unbind undoes it
   README.md
@@ -47,7 +49,7 @@ runs. That directory holds a local resource only when it has a `compose.yml`; wi
 ## Override files
 
 A setting that changes what compose runs, not only a value, picks a compose file of the
-resource's own: `x-pcm.overrides: [grafana-socket.${GRAFANA_SOCKET}.yml]`. Each name is
+resource's own: container.yml's `overrides: [grafana-socket.${GRAFANA_SOCKET}.yml]`. Each name is
 expanded with the service's env and merged after `compose.yml` (before pcm's generated override)
 by every `up`, `run` and `down`. It holds `services:` alone, of `compose.yml`'s services, without
 `image` or `build`; pcm validate checks its mounts, ports and privileges as `compose.yml`'s. Compose
@@ -59,29 +61,27 @@ in that value's file. `pcm help configuration`.
 `pcm up <container> --service <name>...` (`-s`) starts only those compose services of the one
 container named, with what they depend on; the others are left as they are. A compose service that
 may fail without failing its resource (a backup job on a NAS that is not always there) is marked
-optional:
+optional, by its name in container.yml:
 
 ```yaml
 services:
   snapshots:
-    image: docker.io/library/alpine:3
-    x-pcm:
-      optional: true      # started when it can; its failure is said, not the container's
+    optional: true      # started when it can; its failure is said, not the container's
 ```
 
 `pcm up` starts the others first, in one compose up (their failure is the container's), then each
 optional one alone: one that does not start is a warning naming its logs (`pcm logs <container> -s
 <name>`), and the container is started. Its health is not waited for when another depends on the
 container. Named with `--service`, it is what was asked for, and its failure fails the up. `pcm
-validate` refuses an `x-pcm` on a service with any other key, an `optional` that is not true or
-false, and a service that is not optional with a compose `depends_on` on one that is.
+validate` refuses a `services:` entry compose.yml does not have, one with any other key, an
+`optional` that is not true or false, and a service that is not optional with a compose `depends_on` on one that is.
 
 ## One-off commands
 
 `pcm run <service> [--] <cmd>...` runs a command in a new container of a service, as `docker
 compose run` does: the service's image (pulled or built as `pcm up` gets it), its env with
 `local.env`, its network (it reaches the services it depends on) and mounts, and pcm's labels plus
-`io.pcm.oneoff=true`. It starts what the service requires (`x-pcm.depends_on`, compose
+`io.pcm.oneoff=true`. It starts what the service requires (container.yml's `depends_on`, compose
 `depends_on`) when it is not running, has a tty at a terminal, and is removed on exit unless
 `--keep`. `-s <compose-service>` picks one when the resource has several; with no command it runs
 what the service runs.
@@ -110,8 +110,8 @@ pcm logs app -- -t             # anything after -- goes on to compose logs
 
 ## Binding a consumer outside pcm
 
-A resource's `bind` hook normally runs for another resource that lists it under
-`x-pcm.depends_on`. `pcm bind` runs it for anything else, such as a Rails app run on the
+A resource's `bind` hook normally runs for another resource that lists it under its
+`depends_on`. `pcm bind` runs it for anything else, such as a Rails app run on the
 host, and `pcm unbind` undoes it:
 
 ```sh
@@ -142,7 +142,8 @@ pcm installation validate n8n                    # what this host has for it: .e
 ```
 
 The validate group's rows (THING RULE STATUS DETAIL; `--json`, `--strict`, exit 1 on a fail).
-`pcm validate` is static: compose.yml, `x-pcm`, container.yml, `.env.schema`'s shape, and
+`pcm validate` is static: compose.yml (plain Compose), container.yml (required; pcm's keys),
+`.env.schema`'s shape, and
 the host ports and hosts it shares with others from the schema's plain defaults and `local.env`
 (a value only up knows, a function's or one pcm sets, is left to up). `installation validate` is
 this host's: the `.env` load through varlock, the allowed mounts, the pulled images' VOLUMEs, the

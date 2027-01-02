@@ -4,9 +4,9 @@
 
 cli_topic services "What a <service> is: names, sources, labels, logs"
 cli_topic projects "A compose.yml of your own: a project, <project>/<service>"
-cli_topic manifest "container.yml: version, description, memory and the rest"
-cli_topic dependencies "x-pcm.depends_on, and the bind hooks that feed a service"
-cli_topic ingress "x-pcm.ingress: a hostname route through the proxy"
+cli_topic manifest "container.yml: a service's manifest, all of pcm's keys"
+cli_topic dependencies "depends_on, and the bind hooks that feed a service"
+cli_topic ingress "ingress: a hostname route through the proxy"
 cli_topic one-offs "pcm run: a one-off container of a service"
 cli_topic configuration ".env.schema, varlock, local.env and fnox"
 cli_topic validation "What pcm validate and installed (and so pcm up) check"
@@ -17,7 +17,7 @@ A <service> is `name` or `<org>/name`. A plain name resolves to the
 highest-priority origin that defines it: local ($_PCM_CONTAINERS_DIR), then
 the organisations of the anfs sources in order (all of an organisation's
 sources are one namespace). Only one service of a name runs at a time;
-`<org>/name` picks which resource. A name in x-pcm.depends_on resolves
+`<org>/name` picks which resource. A name in its depends_on resolves
 in the service's own source or a lower-priority one (local's: anywhere).
 
 Sources:
@@ -55,8 +55,14 @@ topic_projects() {
 Any Compose file is a pcm project: compose.yaml, compose.yml,
 docker-compose.yaml or docker-compose.yml in the current directory or the
 nearest parent (short of $HOME), or the one -f FILE names before the command
-(_PCM_FILE). A pcm resource's own directory (container.yml, or in the
-catalog) is not a project. pcm init writes a starter.
+(_PCM_FILE). A pcm resource's own directory (in the catalog, or a
+containers/<name>/ with a container.yml) is not a project. pcm init writes a
+starter. The file stays plain Compose: pcm's keys are in an optional
+container.yml beside it (pcm help manifest), such as
+
+  depends_on: {postgres: {database: myapp}}
+
+and the Compose file:
 
   name: myapp                     # optional: else the directory's name
   services:
@@ -64,8 +70,6 @@ catalog) is not a project. pcm init writes a starter.
     cache: {image: docker.io/library/valkey:8, volumes: ["data:/data"]}
   volumes:
     data: {}                      # podman's, myapp_data
-  x-pcm:                          # pcm's keys; podman compose ignores them
-    depends_on: {postgres: {database: myapp}}
 
 The project is its directory's name (Compose's rule: lowercase letters,
 digits, _ and -), or its top-level name:. It runs as compose project
@@ -78,7 +82,7 @@ services (-a: everything).
 Its volumes are its own: named volumes as Compose makes them
 (<project>_<name>) and bind mounts where the file says; pcm remove takes the
 named ones. Only an anonymous volume is refused. Its variables are Compose's
-(.env), or an .env.schema beside the file. x-pcm.depends_on may name
+(.env), or an .env.schema beside the file. Its depends_on may name
 anything in the catalog; nothing in the catalog depends on a project.
 Snapshots and reset are the catalog's.
 EOF
@@ -86,7 +90,9 @@ EOF
 
 topic_manifest() {
   cat <<'EOF'
-A service's container.yml beside its compose.yml says what it is:
+A service's container.yml beside its compose.yml is its manifest: what it
+is and every key of pcm's (compose.yml is plain Compose; pcm validate
+refuses an x-pcm in it, saying where the key goes):
 
   version: 0.1.0
   description: Postgres, shared by the services that need a database
@@ -103,15 +109,25 @@ A service's container.yml beside its compose.yml says what it is:
       password: {type: string, sensitive: true}
     outputs:
       URL: {description: Its connection URL, sensitive: true}
+  depends_on: {postgres: {database: app}}   # pcm help dependencies
+  provides: proxy                           # a role: proxy, edge
+  ingress: {service: web, port: 80}         # pcm help ingress
+  overrides: [extra.${SETTING}.yml]         # pcm help configuration
+  allow_mounts: [${ANFS_PCM_PODMAN_SOCKET}] # pcm help validation
+  privileges: {cap_add: "<why>"}            # each elevated compose key
+  mounts: [{set: anfs-sources, target: /sources}]
+  services: {worker: {optional: true}}      # a compose service's own keys
 
-Every key but version is optional; an unknown one is a validate fail.
+A container has one; a project (pcm help projects) may. Every key but
+version is optional (a project's version too); an unknown one is a
+validate fail.
 bind: is a service with a bind hook's, required: a setting's words are JSON
 Schema's (type: string, integer, boolean or array; description, required,
 default, enum, pattern, an extended regular expression; items, an array's;
 sensitive), an output's description and sensitive. pcm bind, unbind and up
 refuse a setting it does not declare, or a value it does not allow, before
 anything starts (a field error); pcm validate checks the hook takes what it
-declares, and each dependent's x-pcm.depends_on settings; pcm show --json
+declares, and each dependent's depends_on settings; pcm show --json
 gives it as bind.
 depends: names packages as a package's depends: does (bare: every layer;
 source/name: that one), in its own source or a lower one. pcm up, install and
@@ -136,12 +152,11 @@ EOF
 
 topic_dependencies() {
   cat <<'EOF'
-A service's compose.yml may declare other pcm services it needs:
+A service's container.yml may declare other pcm services it needs:
 
-  x-pcm:
-    depends_on:
-      postgres:
-        database: glitchtip
+  depends_on:
+    postgres:
+      database: glitchtip
 
 `pcm up` starts any that aren't running, waits for them to be healthy,
 attaches the service to the shared network and runs the dependency's
@@ -192,15 +207,14 @@ topic_ingress() {
 A service may declare a hostname route instead of (or as well as) a host
 port:
 
-  x-pcm:
-    ingress:
-      service: server        # compose service (default: the only one)
-      port: 3000             # its container port
-      healthcheck: /healthz  # default /up
-      hosts: ${APP_HOSTS}    # default <name>.$ANFS_PCM_INGRESS_DOMAIN (localhost)
+  ingress:                 # container.yml
+    service: server        # compose service (default: the only one)
+    port: 3000             # its container port
+    healthcheck: /healthz  # default /up
+    hosts: ${APP_HOSTS}    # default <name>.$ANFS_PCM_INGRESS_DOMAIN (localhost)
 
-It is routed by the active proxy: the resource with `x-pcm.provides:
-proxy`, or the one ANFS_PCM_PROXY names when several do. The service implicitly
+It is routed by the active proxy: the resource whose container.yml says
+`provides: proxy`, or the one ANFS_PCM_PROXY names when several do. The service implicitly
 depends on it, so `pcm up` starts the proxy first. The proxy's `labels` hook
 gets the ingress as key=value args and prints the labels pcm sets on the
 container; its `bind` hook prints the URL, exported as ANFS_PCM_INGRESS_URL.
@@ -238,11 +252,10 @@ $ANFS_PCM_CONFIG_HOME, the call is wrapped in `fnox exec` so its secrets are in
 the environment first.
 
 A setting that changes what compose runs, not only a value (a published
-port that must go, not be set), picks an override file:
+port that must go, not be set), picks an override file (container.yml):
 
-  x-pcm:
-    overrides:
-      - grafana-socket.${GRAFANA_SOCKET}.yml
+  overrides:
+    - grafana-socket.${GRAFANA_SOCKET}.yml
 
 Each is a compose file beside compose.yml, its name expanded with the
 service's env as above, merged after compose.yml (and before pcm's own
@@ -251,12 +264,12 @@ compose.yml's services, without image or build. Compose merges by adding
 and cannot take a key away: what only one value has (the port) goes in
 that value's file, not in compose.yml.
 
-A compose service that may fail without failing its resource is optional:
+A compose service that may fail without failing its resource is optional,
+by its name under container.yml's services:
 
   services:
     snapshots:
-      x-pcm:
-        optional: true
+      optional: true
 
 up starts the others first, then it alone: its failure is a warning, and
 its health is not waited for. pcm up <name> --service <svc> starts only
@@ -270,18 +283,20 @@ pcm validate [svc|DIR...]: the definition alone (static: no
 varlock, .env or podman), a row each: THING RULE STATUS DETAIL. A DIR is
 a checkout's container (/, ., ~). Rules:
 
-fail      no .env.schema when compose.yml uses variables, or a schema line
-          that is not NAME=value
+fail      no container.yml (a project's is optional), or an x-pcm left in
+          compose.yml (its keys are container.yml's)
+          no .env.schema when compose.yml or container.yml uses variables,
+          or a schema line that is not NAME=value
           volumes that aren't bind mounts under ${ANFS_PCM_VOLUMES_DIR}/<service>/
           (read-only :ro mounts from the service directory are allowed);
-          unknown or cyclic x-pcm.depends_on; an unknown x-pcm.provides
-          role; x-pcm.ingress with a bad service, port, healthcheck or host,
-          or with no single proxy (or one without a labels hook)
-          an x-pcm.overrides file that is missing, not beside compose.yml,
-          or holds more than services: of compose.yml's (no image, build)
-          a service's x-pcm with a key but optional, an optional that is
-          not true or false, a service not optional that depends_on one
-          that is
+          unknown or cyclic depends_on; an unknown provides: role; an
+          ingress with a bad service, port, healthcheck or host, or with no
+          single proxy (or one without a labels hook)
+          an overrides file that is missing, not beside compose.yml, or
+          holds more than services: of compose.yml's (no image, build)
+          a services: entry compose.yml lacks, a key but optional, an
+          optional that is not true or false, a service not optional that
+          depends_on one that is
 warn      a variable compose.yml uses with no default that .env.schema
           does not declare; host ports also published by another pcm
           service; an ingress host also routed to another service; a
@@ -292,11 +307,11 @@ its env passes .env.schema (varlock loads .env); its allowed mounts exist;
 its pulled images' VOLUMEs are mounted (warn); its edges' providers pass
 their check. up and run check both first, and refuse on a fail.
 
-Other host paths must be listed in the service's compose.yml, and must exist:
+Other host paths must be listed in the service's container.yml, and must
+exist:
 
-  x-pcm:
-    allow_mounts:
-      - ${ANFS_PCM_PODMAN_SOCKET}
+  allow_mounts:
+    - ${ANFS_PCM_PODMAN_SOCKET}
 
 ANFS_PCM_PODMAN_SOCKET is set to the podman API socket (inside the podman machine
 VM on macOS) for services that reference it.

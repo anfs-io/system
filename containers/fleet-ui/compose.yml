@@ -26,7 +26,7 @@ services:
       ANFS_UI_HOSTS: "${_ANFS_FLEET_UI_HOSTS}"
       ANFS_UI_REMOTE_ACTIONS: "${_ANFS_FLEET_UI_REMOTE_ACTIONS}"
       # Traces and the request log (an OTLP collector), errors (anfs/glitchtip): off while
-      # empty, and neither an x-pcm.depends_on
+      # empty, and neither a container.yml depends_on
       OTEL_EXPORTER_OTLP_ENDPOINT: "${_ANFS_FLEET_UI_OTLP_ENDPOINT}"
       OTEL_SERVICE_NAME: fleet-ui
       OTEL_RESOURCE_ATTRIBUTES: "deployment.environment.name=${_ANFS_FLEET_UI_ENVIRONMENT}"

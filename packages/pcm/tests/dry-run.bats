@@ -88,15 +88,14 @@ EOF
   printf 'version: 0.1.0\nbind:\n  settings: {database: {type: string}}\n  outputs: {URL: {sensitive: true}}\n' \
     > "$T/src/a/containers/db/container.yml"
   # app: depends on db and on a package (container.yml depends:); builds its image
-  define "$T/src/a/containers" app 'x-pcm:
-  depends_on:
-    db:
-      database: app
-services:
+  define "$T/src/a/containers" app 'services:
   app:
     build: .
-    image: localhost/app:dev'
-  printf 'version: 0.1.0\ndepends: [nats]\n' > "$T/src/a/containers/app/container.yml"
+    image: localhost/app:dev' 'version: 0.1.0
+depends: [nats]
+depends_on:
+  db:
+    database: app'
   mkdir -p "$T/src/a/packages/nats"
   echo "version: 0.1.0" > "$T/src/a/packages/nats/package.yml"
   load_sources

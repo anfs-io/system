@@ -1,18 +1,17 @@
 #!/usr/bin/env bash
-# pcm library: x-pcm.ingress (routing a hostname to a service) and x-pcm.provides (roles)
+# pcm library: container.yml's ingress (routing a hostname to a service) and provides (roles)
 # Sourced by ~/.local/bin/pcm; defines functions only.
 #
 # A service declares what it serves, never which proxy serves it:
 #
-#   x-pcm:
-#     ingress:
-#       service: server        # compose service to route to (default: the only one)
-#       port: 3000             # its container port
-#       healthcheck: /healthz  # default /up
-#       hosts: ${APP_HOSTS}    # comma-separated or a list; default <name>.$ANFS_PCM_INGRESS_DOMAIN
+#   ingress:                 # container.yml
+#     service: server        # compose service to route to (default: the only one)
+#     port: 3000             # its container port
+#     healthcheck: /healthz  # default /up
+#     hosts: ${APP_HOSTS}    # comma-separated or a list; default <name>.$ANFS_PCM_INGRESS_DOMAIN
 #
-# A proxy is an ordinary resource with `x-pcm.provides: proxy`; ANFS_PCM_PROXY picks one when more
-# than one does. A service with ingress implicitly depends on the active proxy (service_deps), so
+# A proxy is an ordinary resource whose container.yml says `provides: proxy`; ANFS_PCM_PROXY picks
+# one when more than one does. A service with ingress implicitly depends on the active proxy (service_deps), so
 # the proxy starts first and the service joins the shared network. The proxy plugs in through
 # hooks in its resource directory, run like bind (run_hook) with the ingress as key=value
 # args (name service port healthcheck hosts network):
@@ -34,9 +33,9 @@ role_prefix() {
 # The role service $1 provides, if any
 service_role() {
   local file
-  file=$(compose_file "$1")
+  file=$(manifest_file "$1")
   grep -q 'provides:' "$file" 2>/dev/null || return 0
-  yq eval '.["x-pcm"].provides // ""' "$file"
+  yq eval '.provides // ""' "$file"
 }
 
 # The effective services providing role $1
@@ -56,7 +55,7 @@ resolve_proxy() {
     if ! id=$(canon "$ANFS_PCM_PROXY"); then
       echo "err|ANFS_PCM_PROXY=$ANFS_PCM_PROXY is not a service"
     elif [[ "$(service_role "$id")" != proxy ]]; then
-      echo "err|ANFS_PCM_PROXY=$ANFS_PCM_PROXY does not provide proxy (x-pcm.provides: proxy)"
+      echo "err|ANFS_PCM_PROXY=$ANFS_PCM_PROXY does not provide proxy (its container.yml's provides: proxy)"
     else
       echo "ok|$id"
     fi
@@ -66,7 +65,7 @@ resolve_proxy() {
     [[ -n "$id" ]] && providers+=("$id")
   done < <(role_providers proxy)
   case ${#providers[@]} in
-    0) echo "err|no service provides proxy (x-pcm.provides: proxy)" ;;
+    0) echo "err|no service provides proxy (a container.yml's provides: proxy)" ;;
     1) echo "ok|${providers[0]}" ;;
     *) echo "err|several services provide proxy (${providers[*]}); pick one with ANFS_PCM_PROXY in pcm.local.env" ;;
   esac
@@ -82,9 +81,9 @@ active_proxy() {
 
 has_ingress() {
   local file
-  file=$(compose_file "$1")
+  file=$(manifest_file "$1")
   grep -q 'ingress:' "$file" 2>/dev/null || return 1
-  [[ "$(yq eval '.["x-pcm"].ingress | tag' "$file")" == "!!map" ]]
+  [[ "$(yq eval '.ingress | tag' "$file")" == "!!map" ]]
 }
 
 # Service $1's ingress as written, "service|port|healthcheck|hosts", with the compose service
@@ -93,10 +92,10 @@ service_ingress() {
   local file csvc port hc hosts
   has_ingress "$1" || return 0
   file=$(compose_file "$1")
-  IFS='|' read -r csvc port hc hosts < <(yq eval '.["x-pcm"].ingress | [
+  IFS='|' read -r csvc port hc hosts < <(manifest_yq "$1" '.ingress | [
       (.service // ""), ((.port // "") | tostring), (.healthcheck // "/up"),
       ((.hosts // "") | ((select(tag == "!!seq") | join(",")), (select(tag != "!!seq") | tostring)))
-    ] | join("|")' "$file")
+    ] | join("|")')
   if [[ -z "$csvc" && "$(yq eval '.services // {} | length' "$file")" == 1 ]]; then
     csvc=$(yq eval '.services | keys | .[0]' "$file")
   fi
@@ -130,7 +129,7 @@ ingress_args() {
 }
 
 # The proxy service $1 implicitly depends on: the active one, unless it is the proxy itself or
-# already names it in x-pcm.depends_on
+# already names it in its depends_on
 ingress_dep() {
   local proxy
   has_ingress "$1" || return 0
@@ -176,7 +175,7 @@ valid_hostname() {
   [[ "$1" =~ ^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*$ ]]
 }
 
-# x-pcm.provides must be a known role; x-pcm.ingress must be routable by the active proxy
+# provides: must be a known role; ingress: must be routable by the active proxy
 check_ingress() {
   local svc="$1" role csvc port hc hosts h r proxy other services file
   local -a list=()
@@ -184,7 +183,7 @@ check_ingress() {
 
   role=$(service_role "$svc")
   if [[ -n "$role" && " $PCM_ROLES " != *" $role "* ]]; then
-    v_error "$svc" "x-pcm.provides: unknown role '$role' (known: $PCM_ROLES)"
+    v_error "$svc" "container.yml: provides: unknown role '$role' (known: $PCM_ROLES)"
   fi
 
   has_ingress "$svc" || return 0
@@ -192,28 +191,28 @@ check_ingress() {
   services=" $(yq eval '.services // {} | keys | .[]' "$file" | paste -sd ' ' -) "
 
   if [[ -z "$csvc" ]]; then
-    v_error "$svc" "x-pcm.ingress.service: required when compose.yml has several services"
+    v_error "$svc" "container.yml: ingress.service: required when compose.yml has several services"
   elif [[ "$services" != *" $csvc "* ]]; then
-    v_error "$svc" "x-pcm.ingress.service: no service '$csvc' in compose.yml"
+    v_error "$svc" "container.yml: ingress.service: no service '$csvc' in compose.yml"
   fi
   if ! [[ "$port" =~ ^[0-9]+$ ]] || (( port < 1 || port > 65535 )); then
-    v_error "$svc" "x-pcm.ingress.port: '${port}' is not a port (the container port to route to)"
+    v_error "$svc" "container.yml: ingress.port: '${port}' is not a port (the container port to route to)"
   fi
-  [[ "$hc" == /* ]] || v_error "$svc" "x-pcm.ingress.healthcheck: '$hc' must be a path starting with /"
+  [[ "$hc" == /* ]] || v_error "$svc" "container.yml: ingress.healthcheck: '$hc' must be a path starting with /"
 
   hosts=$(ingress_hosts "$svc")
   IFS=',' read -ra list <<< "$hosts"
   for h in "${list[@]}"; do
-    valid_hostname "$h" || v_error "$svc" "x-pcm.ingress.hosts: '$h' is not a hostname"
+    valid_hostname "$h" || v_error "$svc" "container.yml: ingress.hosts: '$h' is not a hostname"
   done
 
   r=$(resolve_proxy)
   if [[ "$r" == err\|* ]]; then
-    v_error "$svc" "x-pcm.ingress: ${r#err|}"
+    v_error "$svc" "container.yml: ingress: ${r#err|}"
   else
     proxy="${r#ok|}"
     has_hook labels "$proxy" ||
-      v_error "$svc" "x-pcm.ingress: proxy $proxy has no executable labels hook"
+      v_error "$svc" "container.yml: ingress: proxy $proxy has no executable labels hook"
   fi
 
   # The same host on two services: the proxy can route it to only one

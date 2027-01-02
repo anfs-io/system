@@ -55,7 +55,7 @@ detectors:
   - {file: '*.tf', topics: [terraform]}
   - {file: Dockerfile, topics: [containers]}
   - {file: compose.yml, topics: [containers]}
-  - {file: compose.yml, contains: 'x-pcm', topics: [pcm-containers]}
+  - {file: container.yml, topics: [pcm-containers]}
   - {file: image.yml, topics: [pmm-images]}
   - {file: package.yml, contains: '^(version|depends|links):', topics: [anfs-packages]}
   - {file: space.yml, topics: [anfs-spaces]}

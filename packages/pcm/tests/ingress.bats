@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# x-pcm.ingress and x-pcm.provides: the implicit proxy dependency, proxy selection, the labels
+# container.yml's ingress and provides: the implicit proxy dependency, proxy selection, the labels
 # hook in the generated override, role-prefixed bind output, and validation.
 # Run: bats packages/pcm/tests/
 
@@ -15,9 +15,8 @@ setup() {
 define_proxy() {
   define "$T/src/a/containers" "$1" 'services:
   proxy:
-    image: docker.io/library/alpine:3
-x-pcm:
-  provides: proxy'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+provides: proxy'
   hook "$1" labels 'for a in "$@"; do echo "test.$a"; done'
 }
 
@@ -27,13 +26,12 @@ hook() {
   chmod +x "$T/src/a/containers/$1/$2"
 }
 
-# A service <name> in source a with the given x-pcm.ingress body (indented four spaces)
+# A service <name> in source a with the given ingress body (container.yml's) (indented four spaces)
 define_web() {
   define "$T/src/a/containers" "$1" "services:
   web:
-    image: docker.io/library/alpine:3
-x-pcm:
-  ingress:
+    image: docker.io/library/alpine:3" "version: 0.1.0
+ingress:
 $2"
 }
 
@@ -55,11 +53,10 @@ validate() {
   define_proxy traefik
   define "$T/src/a/containers" app 'services:
   web:
-    image: docker.io/library/alpine:3
-x-pcm:
-  depends_on: [traefik]
-  ingress:
-    port: 3000'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on: [traefik]
+ingress:
+  port: 3000'
   load_sources
   [ "$(service_deps a/app)" = "traefik" ]
 }
@@ -67,11 +64,10 @@ x-pcm:
 @test "the proxy's own ingress (its dashboard) doesn't make it depend on itself" {
   define "$T/src/a/containers" traefik 'services:
   traefik:
-    image: docker.io/library/alpine:3
-x-pcm:
-  provides: proxy
-  ingress:
-    port: 8080'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+provides: proxy
+ingress:
+  port: 8080'
   hook traefik labels 'echo a=b'
   load_sources
   [ -z "$(service_deps a/traefik)" ]
@@ -115,8 +111,8 @@ x-pcm:
     hosts: [ok.example.com, "bad_host.example.com"]'
   validate a/app
   [ "$status" -eq 1 ]
-  [[ "$output" == *"x-pcm.ingress.port: 'http' is not a port"* ]]
-  [[ "$output" == *"x-pcm.ingress.healthcheck: 'up' must be a path"* ]]
+  [[ "$output" == *"container.yml: ingress.port: 'http' is not a port"* ]]
+  [[ "$output" == *"container.yml: ingress.healthcheck: 'up' must be a path"* ]]
   [[ "$output" == *"'bad_host.example.com' is not a hostname"* ]]
   [[ "$output" != *"'ok.example.com'"* ]]
 }
@@ -129,31 +125,28 @@ x-pcm:
   web:
     image: docker.io/library/alpine:3
   worker:
-    image: docker.io/library/alpine:3
-x-pcm:
-  ingress:
-    port: 3000'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+ingress:
+  port: 3000'
   validate a/app a/multi
   [ "$status" -eq 1 ]
-  [[ "$output" == *"a/app"*"x-pcm.ingress"*"fail"*"x-pcm.ingress.service: no service 'api'"* ]]
-  [[ "$output" == *"a/multi"*"x-pcm.ingress"*"fail"*"x-pcm.ingress.service: required when compose.yml has several"* ]]
+  [[ "$output" == *"a/app"*"ingress"*"fail"*"container.yml: ingress.service: no service 'api'"* ]]
+  [[ "$output" == *"a/multi"*"ingress"*"fail"*"container.yml: ingress.service: required when compose.yml has several"* ]]
 }
 
 @test "provides: an unknown role is an error; a proxy without a labels hook is an error" {
   define "$T/src/a/containers" odd 'services:
   app:
-    image: docker.io/library/alpine:3
-x-pcm:
-  provides: database'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+provides: database'
   define "$T/src/a/containers" bare 'services:
   proxy:
-    image: docker.io/library/alpine:3
-x-pcm:
-  provides: proxy'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+provides: proxy'
   define_web app '    port: 3000'
   validate a/odd a/app
   [ "$status" -eq 1 ]
-  [[ "$output" == *"x-pcm.provides: unknown role 'database' (known: proxy edge)"* ]]
+  [[ "$output" == *"container.yml: provides: unknown role 'database' (known: proxy edge)"* ]]
   [[ "$output" == *"proxy a/bare has no executable labels hook"* ]]
 }
 
@@ -186,12 +179,11 @@ x-pcm:
   web:
     image: docker.io/library/alpine:3
   worker:
-    image: docker.io/library/alpine:3
-x-pcm:
-  ingress:
-    service: web
-    port: 3000
-    hosts: [a.example.com, b.example.com]'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+ingress:
+  service: web
+  port: 3000
+  hosts: [a.example.com, b.example.com]'
   # The shared network exists; everything else podman is asked fails
   podman() { [[ "$1 $2" == "network exists" ]]; }
   load_sources
@@ -236,11 +228,10 @@ x-pcm:
   hook db bind 'echo URL=postgres://db'
   define "$T/src/a/containers" app 'services:
   web:
-    image: docker.io/library/alpine:3
-x-pcm:
-  depends_on: [db]
-  ingress:
-    port: 3000'
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on: [db]
+ingress:
+  port: 3000'
   load_sources
   PROVISIONED=()
   bind_dep a/app a/traefik a/traefik

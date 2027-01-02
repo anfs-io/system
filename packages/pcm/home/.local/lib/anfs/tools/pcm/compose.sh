@@ -323,10 +323,9 @@ _pcm_compose_up() {
     project_objects_rm "$(svc_name "$service")" || echo "pcm: could not remove what $service's last run left (podman pod ls)" >&2
   fi
   _pcm_compose_up_split "$@" || return
-  local name file want have running=0 c st s
+  local name want have running=0 c st s
   local -a missing=()
   name=$(svc_name "$service")
-  file=$(compose_file "$service")
   have=$(podman ps -a --filter "label=$PCM_LABEL_NAME=$name" --filter "label!=$PCM_LABEL_ONEOFF" \
     --format '{{.Label "com.docker.compose.service"}} {{.State}}') || have=""
   while read -r c st; do
@@ -335,7 +334,7 @@ _pcm_compose_up() {
   done <<< "$have"
   # The compose services up must start: those not behind a profile and not optional, or the
   # picked ones (a project's, --service's)
-  want=$(yq -r '.services // {} | to_entries | .[] | select((.value.profiles // []) | length == 0) | select(.value["x-pcm"].optional != true) | .key' "$file" 2>/dev/null) || want=""
+  want=$(_pcm_up_services "$service" false)
   if _pcm_picks "$service"; then want=$(printf '%s\n' "${picked[@]}"); fi
   while read -r s; do
     [[ -n "$s" ]] || continue
@@ -358,12 +357,25 @@ _pcm_picks() {
   [[ ${#picked[@]} -gt 0 ]] && { is_project "$1" || [[ -n "${PCM_UP_SERVICES:-}" ]]; }
 }
 
-# The compose services of service $1 marked optional (services.<name>.x-pcm.optional: true), one
-# a line, those behind a profile left out: up starts them when it can, and their failure is said,
-# never the service's (anfs-epnzw)
-optional_services() {
-  yq -r '.services // {} | to_entries | .[] | select((.value.profiles // []) | length == 0) | select(.value["x-pcm"].optional == true) | .key' "$(compose_file "$1")" 2>/dev/null || true
+# The compose services of service $1 that are not behind a profile, one a line: with <optional>
+# true those its container.yml marks optional (services: {<name>: {optional: true}}), with false
+# the others. Usage: _pcm_up_services <service> true|false
+_pcm_up_services() {
+  local opt s
+  opt=" $(manifest_yq "$1" '.services // {} | to_entries | .[] | select(.value.optional == true) | .key' 2>/dev/null | paste -sd ' ' -) "
+  while IFS= read -r s; do
+    [[ -n "$s" ]] || continue
+    if [[ "$opt" == *" $s "* ]]; then [[ "$2" != true ]] || echo "$s"
+    elif [[ "$2" == false ]]; then echo "$s"
+    fi
+  done < <(yq -r '.services // {} | to_entries | .[] | select((.value.profiles // []) | length == 0) | .key' "$(compose_file "$1")" 2>/dev/null)
+  return 0
 }
+
+# The compose services of service $1 marked optional (its container.yml's services: {<name>:
+# {optional: true}}), one a line, those behind a profile left out: up starts them when it can,
+# and their failure is said, never the service's (anfs-epnzw)
+optional_services() { _pcm_up_services "$1" true; }
 
 # compose up for service $1 (compose's arguments after it), its optional compose services apart:
 # the others in one up, whose failure is the up's, then each optional one alone, its failure said
@@ -379,7 +391,7 @@ _pcm_compose_up_split() {
     while IFS= read -r s; do [[ -z "$s" ]] || opt+=("$s"); done < <(optional_services "$service")
   fi
   (( ${#opt[@]} > 0 )) || { compose_run "$@"; return; }
-  while IFS= read -r s; do [[ -z "$s" ]] || req+=("$s"); done < <(yq -r '.services // {} | to_entries | .[] | select((.value.profiles // []) | length == 0) | select(.value["x-pcm"].optional != true) | .key' "$(compose_file "$service")" 2>/dev/null)
+  while IFS= read -r s; do [[ -z "$s" ]] || req+=("$s"); done < <(_pcm_up_services "$service" false)
   if (( ${#req[@]} > 0 )); then compose_run "$@" "${req[@]}" || return; fi
   for s in "${opt[@]}"; do
     compose_run "$@" "$s" && continue

@@ -71,11 +71,113 @@ memory: 256m'
   [[ "$output" != *warning* ]]
 }
 
-@test "no container.yml: valid, with a warning" {
+@test "no container.yml: refused, it is the container's manifest" {
   define "$T/src/a/containers" bare
+  rm "$T/src/a/containers/bare/container.yml"
   validate a/bare
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"a/bare"*"container.yml"*"fail"*"no container.yml: a container's manifest"* ]]
+}
+
+@test "pcm's keys are read from container.yml: depends_on, provides, ingress, overrides, allow_mounts, privileges, mounts, services" {
+  define "$T/src/a/containers" db
+  define "$T/src/a/containers" web 'services:
+  web:
+    image: docker.io/library/nginx:1
+    cap_add: [NET_ADMIN]
+  side:
+    image: docker.io/library/alpine:3' 'version: 0.1.0
+depends_on: {db: {database: web}}
+provides: proxy
+ingress: {service: web, port: 80, hosts: [web.example.com]}
+overrides: [extra.yml]
+allow_mounts: [/srv/web]
+privileges: {cap_add: "it manages routes"}
+mounts: [{set: anfs-sources, target: /sources, service: web}]
+services: {side: {optional: true}}'
+  load_sources
+  [ "$(declared_deps a/web)" = db ]
+  [ "$(dep_settings a/web db)" = database=web ]
+  [ "$(service_role a/web)" = proxy ]
+  has_ingress a/web
+  [ "$(service_ingress a/web)" = "web|80|/up|web.example.com" ]
+  [ "$(compose_override_specs a/web)" = extra.yml ]
+  [ "$(declared_privileges a/web)" = "cap_add|it manages routes" ]
+  [ "$(mount_sets a/web)" = "anfs-sources|web|/sources|true" ]
+  [ "$(optional_services a/web)" = side ]
+  [ "$(_pcm_up_services a/web false)" = web ]
+  [ "$(service_is_dependency a/db && echo yes)" = yes ]
+  # the same keys in compose.yml are nothing pcm reads
+  define "$T/src/a/containers" old 'services:
+  web:
+    image: docker.io/library/nginx:1
+x-pcm:
+  depends_on: [db]
+  provides: proxy
+  ingress: {port: 80}'
+  load_sources
+  [ -z "$(declared_deps a/old)" ] && [ -z "$(service_role a/old)" ] && ! has_ingress a/old
+}
+
+@test "an x-pcm left in compose.yml is refused, saying where each key goes; a compose service's too" {
+  define "$T/src/a/containers" db
+  define "$T/src/a/containers" old 'services:
+  web:
+    image: docker.io/library/nginx:1
+    x-pcm: {optional: true}
+x-pcm:
+  depends_on: [db]
+  allow_mounts: [/srv]
+x-web-env: &web-env
+  A: b'
+  validate a/old
+  echo "$output"
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"a/old"*"compose.plain"*"fail"*"compose.yml: x-pcm.depends_on is container.yml's: move it to container.yml's depends_on:"* ]]
+  [[ "$output" == *"compose.yml: x-pcm.allow_mounts is container.yml's: move it to container.yml's allow_mounts:"* ]]
+  [[ "$output" == *"compose.yml: services.web.x-pcm is container.yml's: move its keys to container.yml's services.web (optional: true)"* ]]
+  # Compose's own extensions (an x-*-env anchor) are Compose's
+  [[ "$output" != *"x-web-env"* ]]
+  define "$T/src/a/containers" plain 'services:
+  web:
+    image: docker.io/library/nginx:1
+x-web-env: &web-env
+  A: b'
+  validate a/plain
   [ "$status" -eq 0 ]
-  [[ "$output" == *"a/bare"*"container.yml"*"warn"*"no container.yml"* ]]
+}
+
+@test "tags: a list of tag words, in pcm list and show; pcm list --tag filters, any of a comma list" {
+  define "$T/src/a/containers" db
+  define "$T/src/a/containers" web
+  define "$T/src/a/containers" cache
+  manifest db 'version: 0.1.0
+tags: [database, area/storage]'
+  manifest web 'version: 0.1.0
+tags: [web]'
+  validate a/db a/web a/cache
+  [ "$status" -eq 0 ]
+  load_sources
+  _ANFS_TABLE=json run cli_run list
+  [ "$(yq -p json -r '.[] | select(.container == "a/db") | .tags | join(",")' <<< "$output")" = database,area/storage ]
+  _ANFS_TABLE=json run cli_run list --tag database
+  [ "$(yq -p json -r '[.[] | .container] | join(",")' <<< "$output")" = a/db ]
+  _ANFS_TABLE=json run cli_run list --tag web,area/storage
+  [ "$(yq -p json -r '[.[] | .container] | join(",")' <<< "$output")" = a/db,a/web ]
+  _ANFS_TABLE=json run cli_run list --tag nothing
+  [ "$(yq -p json -r 'length' <<< "$output")" = 0 ]
+  ANFS_JSON=true run cli_run show a/db
+  [ "$(yq -p json -r '.tags | join(",")' <<< "$output")" = database,area/storage ]
+  manifest web 'version: 0.1.0
+tags: [Web, "two words", ok/fine]'
+  manifest cache 'version: 0.1.0
+tags: web'
+  validate a/web a/cache
+  [ "$status" -eq 1 ]
+  [[ "$output" == *"container.yml: tags: 'Web' is not a tag"* ]]
+  [[ "$output" == *"container.yml: tags: 'two words' is not a tag"* ]]
+  [[ "$output" != *"'ok/fine'"* ]]
+  [[ "$output" == *"a/cache"*"container.yml: tags: is a list"* ]]
 }
 
 @test "an unknown key, a missing version, a bad memory and a non-map are errors" {
@@ -127,6 +229,7 @@ memory: 1024m'
 @test "list: VERSION, - without a container.yml; --json has the manifest's fields" {
   define "$T/src/a/containers" web
   define "$T/src/a/containers" bare
+  rm "$T/src/a/containers/bare/container.yml"
   manifest web 'version: 0.1.2
 description: A web server
 memory: 256m'
@@ -163,7 +266,7 @@ license: MIT'
   row=$(yq -p json -o json -I0 '.[] | select(.container == "a/web")' <<< "$output")
   ANFS_JSON=1 run cmd_show web
   [ "$status" -eq 0 ]
-  [ "$(yq -p json -o json -I0 'with_entries(select(.key | test("^(container|status|version|from|description|upstream|license|url|memory|toolkit)$")))' <<< "$output")" = "$row" ]
+  [ "$(yq -p json -o json -I0 'with_entries(select(.key | test("^(container|status|version|from|description|upstream|license|url|memory|toolkit|tags)$")))' <<< "$output")" = "$row" ]
   [ "$(yq -p json -r '.path' <<< "$output")" = "$T/src/a/containers/web" ]
   [ "$(yq -p json -o json -I0 '.images' <<< "$output")" = '[{"image":"docker.io/library/alpine:3","service":"app"}]' ]
   [ "$(yq -p json -o json -I0 '.depends_on' <<< "$output")" = '[]' ]
