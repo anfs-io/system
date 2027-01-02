@@ -58,7 +58,7 @@ REL=releases/acme/release.yml
   run --separate-stderr vrm gate acme -n --json
   [ "$(jq -r '[.[] | select(.rule == "notes.items")] | length' <<< "$output")" = 0 ]
   sed -i.bak 's|notes: {report: release-notes|notes: {report: release-notes, items: some|' "$HOME/mine/$REL"
-  run vrm show acme
+  run vrm release definition show acme
   [ "$status" -eq 1 ]
   [[ "$output" == *"notes.items: is public"* ]]
 }
@@ -89,7 +89,7 @@ REL=releases/acme/release.yml
   [ "$status" -eq 1 ]
   [[ "$output" == *"events"*"check"*"fail"*"(the cut's): its check would test another commit"* ]] || { echo "$output"; false; }
   check ''
-  run vrm show acme
+  run vrm release definition show acme
   [ "$status" -eq 1 ]
   [[ "$output" == *"check: is the command the gate runs"* ]]
 }

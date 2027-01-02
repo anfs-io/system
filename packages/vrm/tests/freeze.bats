@@ -56,8 +56,8 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   [ -z "$(git status --porcelain -- "$f" reports)" ]
   fm=$(yq --front-matter=extract -o=json -I=0 . "$f")
   [ "$(jq -r '"\(.type) \(.kind) \(.release) \(.version) \(.tag) \(.gate.outcome) \(.item_ids | join(","))"' <<< "$fm")" = "document release acme 0.2.0 v0.2.0 passed acme-d0n1" ]
-  # Quire's kind: its fields in the schema's order, type and kind first
-  [ "$(jq -r 'keys_unsorted[0:5] | join(",")' <<< "$fm")" = "type,kind,id,title,description" ]
+  # the release schema's kind: its fields in the schema's order, type and kind first
+  [ "$(jq -r 'keys_unsorted[0:4] | join(",")' <<< "$fm")" = "type,kind,id,title" ]
   [ "$(jq -r '[.steps[] | select(.outcome == "failed")] | length' <<< "$fm")" = 0 ]
   [ "$(jq -r '.window.to.commits.core' <<< "$fm")" = "$(git -C $HOME/mine rev-parse v0.2.0^{commit})" ]
   grep -q '| runtime | artifacts | ok | 4 artifacts of v0.2.0 |' "$f"
@@ -82,7 +82,7 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   publish_sums v0.2.0
   run vrm cut acme -n
   [[ "$output" == *"core"*"would set"*"versions: 5 resources to 0.2.0"* ]] || { echo "$output"; false; }
-  run vrm show acme
+  run vrm release definition show acme
   [[ "$output" == *"core acme/core pins packages/acmed/pins.yml version_file lib/acme/VERSION"* ]]
   vrm cut acme
   notes_write
@@ -221,17 +221,16 @@ events_of() { cat "$XDG_STATE_HOME"/anfs/events/acmespace1/*.jsonl 2>/dev/null |
   run vrm record acme -n
   [ "$status" -eq 0 ] && [[ "$output" == *"would record"* ]]
   ! relrec acme-0-2-0.md
-  # Quire's rules hold the record: a schema it breaks (a tag of another form) refuses it, naming
-  # the field; nothing written
-  local q="$HOME/.local/share/anfs/tools/quire" orig copy="$BATS_TEST_TMPDIR/quire-data"
-  orig=$(readlink "$q")
-  cp -RL "$q" "$copy" && yq -i '.properties.tag.pattern = "^release-"' "$copy/document.schema.yml"
-  rm "$q" && ln -s "$copy" "$q"
+  # the release schema holds the record: one it breaks (a field it requires that vrm does not
+  # write, as dsm gives the schema) refuses it, naming the field; nothing written
+  local real; real=$(readlink "$HOME/.local/bin/dsm")
+  printf '#!/usr/bin/env bash\nif [[ "$1 $2 $3" == "schema show anfs/release" ]]; then %q "$@" | jq -c ".required += [\\"objective\\"] | .fields += [\\"objective\\"]"; exit; fi\nexec %q "$@"\n' "$real" "$real" > "$BATS_TEST_TMPDIR/bin/dsm"
+  chmod +x "$BATS_TEST_TMPDIR/bin/dsm"; hash -r
   run vrm record acme
   [ "$status" -eq 1 ]
-  [[ "$output" == *"the record of acme 0.2.0: not as Quire's release"*"tag: "* ]] || { echo "$output"; false; }
+  [[ "$output" == *"the record of acme 0.2.0: not as anfs/release's release"*"objective: required"* ]] || { echo "$output"; false; }
   ! relrec acme-0-2-0.md
-  rm "$q" && ln -s "$orig" "$q"
+  rm "$BATS_TEST_TMPDIR/bin/dsm"; hash -r
   vrm record acme
   grep -q "| cut | runtime | head | ok | ${old:0:12}..${new:0:12}: 1 commits, recorded by vrm part update |" "$(relrec acme-0-2-0.md)"
   [ "$(yq --front-matter=extract -r '.window.to.commits.runtime' "$(relrec acme-0-2-0.md)")" = "$new" ]

@@ -41,11 +41,12 @@ A release goes through four stages. vrm writes each one to the release's state a
    When no part holds the release.yml (it lives in a source of its own), freeze then sets its
    `version:` where it is, committed there alone and not pushed (the step `resource`).
 4. **Record.** vrm writes the release's record, a document in the document store
-   (`releases/<release>-<version>.md`, `type: document, kind: release`: Quire's document type, the
-   kind whose `generated` capability names vrm), with the outcome of every step. Its fields, their
-   values and the ones it requires are Quire's (`quire show document --kind release`), read and
-   checked through core's reflection library (`lib/anfs/quire.sh`) before it is written: a record
-   that breaks one is refused, naming the field. The next release's window starts from it.
+   (`type: document, kind: release`: the release schema, `anfs/release` 1.1.0, the kind whose
+   `generated` capability names vrm), with the outcome of every step. Its fields and the ones it
+   requires are the schema's, as dsm gives it (`dsm schema show anfs/release`), checked before it
+   is written: a record that breaks one is refused, naming the field. Its parts (`part`, `repo`,
+   `tag`, `commit`), the gate (`passed`, `blocking`, `minor`), `frozen_at` and `recorded_at`. The
+   next release's window starts from it.
 
 vrm publishes `release.frozen` and `release.recorded` on the bus. Both have the subject
 `<release>/<version>`.
@@ -56,14 +57,16 @@ vrm publishes `release.frozen` and `release.recorded` on the bus. Both have the 
 ppm install anfs/vrm
 ```
 
-It depends on anfs/core, anfs/quire and anfs/dsm, and reads the document store through dsm.
+It depends on anfs/core and anfs/dsm, and reads the document store through dsm. Its package
+declares the release schema (`meta.schemas: [anfs/release]`), which a store names in its
+`store.yml` `schemas:` (`dsm schema add <store> anfs/release`).
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `vrm list` | The release resources in the sources: `RELEASE VERSION PARTS`, the release its `<org>/<name>` (`--json`: `release`, `version`, `parts`, `path`, `shadowed`) |
-| `vrm show <release>` | One resource: its parts, notes and gate, and where each part's checkout is |
+| `vrm release definition list` | The release resources in the sources: `RELEASE VERSION PARTS`, the release its `<org>/<name>` (`--json`: `release`, `version`, `parts`, `path`, `shadowed`) |
+| `vrm release definition show <release>` | One resource: its parts, notes and gate, and where each part's checkout is |
 | `vrm status <release>` | The release under way: `STAGE PART STEP OUTCOME DETAIL` |
 | `vrm cut <release> [-n] [-f] [--version X.Y.Z]` | Start a release: its window and its version (default: the resource's, without its pre-release) |
 | `vrm gate <release> [-n] [-y] [--json]` | The validate family on each part at the cut (`anfs source validate`, each tool's `validate <noun> --at`, the hooks path from `anfs installation validate`: a fail stops it), then the reconcile of the window (`dsm fact list`): blocking findings stop it, unless the person goes on past them (asked; `-y`); then perf. One table, THING RULE STATUS DETAIL. A part whose repo runs no git hooks fails it, naming the fix: its `core.hooksPath` at core's runner (`git config core.hooksPath ~/.local/lib/anfs-git-hooks`; a source's is set by `anfs source pull`) |
@@ -72,8 +75,8 @@ It depends on anfs/core, anfs/quire and anfs/dsm, and reads the document store t
 | `vrm perf list <release> --now [package...]` | The benchmark set timed here, by hand: its rows on stdout and only they, `BENCHMARK SIZE MS` (piped, TSV to redirect; `--header` a first line of the keys; `--json`); on stderr each row against the history's last release of this host (the resource's `perf.warn`, `perf.fail`, `perf.floor`): over +20% warns, over +100% fails (exit 1). No package: the packages of the checkout that holds the release (minutes; `--sizes 1000` for a quick one); a package or a source's directory: its. Writes nothing but its fixtures (`~/.cache/anfs/bench`) |
 | `vrm part update <release> <part> head=<commit>` | Record a part's new head (default: its branch's now) in the release under way, once its freeze has begun |
 | `vrm record <release> [--no-commit]` | Write the release's record in the document store, and commit it with the notes' report when left uncommitted |
-| `vrm migrate [-n] [--item id] [--no-commit]` | Move the store's release records written before Quire 3 (`type: release`) to `type: document, kind: release`, nothing else changed; one commit. `vrm cut` stops on one not moved, naming this |
-| `vrm validate [release...] [--json]` | Each release's rules: its resource (`release.yml`), then its records in the document store by Quire's (each field, its value, the required ones; one not moved a fail, fixed by `vrm migrate`). Under `--at` and `--staged` (the gate's, a hook's) the resource only |
+| `vrm migrate [-n] [--item id] [--no-commit]` | Move the store's release records written at `anfs/release` 1.0.0 to 1.1.0 (`frozen` to `frozen_at`, a part's `name` to `part`, the gate's `passed`, `recorded_at`), their bodies as they were; one commit. `vrm cut` stops on one not moved, naming this |
+| `vrm release definition validate [release...] [--json]` | Each release's rules: its resource (`release.yml`), then its records in the document store against the release schema (`dsm schema show anfs/release`: each field, the required ones; one written at the schema's 1.0.0 a fail, moved by `vrm migrate`). Under `--at` and `--staged` (the gate's, a hook's) the resource only |
 | `vrm config list \| set NAME=value` | vrm's settings |
 
 `vrm help releases`, `vrm help releases-to`, `vrm help formula` and `vrm help freeze` are the manual.
@@ -96,7 +99,7 @@ Exit codes:
 
 A release is a source resource, `releases/<name>/release.yml`. It is data only, and it works
 like every other resource (core's lib/anfs/resource.sh). If two sources have a release of
-the same name, the higher-priority source's wins, and `vrm show <source>/<name>` reads the
+the same name, the higher-priority source's wins, and `vrm release definition show <source>/<name>` reads the
 shadowed one. A release is read where it is and never installed.
 
 ```yaml
@@ -138,10 +141,10 @@ The parts of the resource standard:
 | Part | vrm's |
 | --- | --- |
 | 1. A folder, one marker | `releases/<name>/release.yml` |
-| 2. Found by priority | lib/anfs/resource.sh: `vrm list --json`'s `shadowed` |
+| 2. Found by priority | lib/anfs/resource.sh: `vrm release definition list --json`'s `shadowed` |
 | 3. Read where it is | never installed (`anfs_tool_dir vrm`: `releases`) |
 | 4. Its own version | its `version:` is the release's |
-| 5. Checked | `vrm show` checks the fields |
+| 5. Checked | `vrm release definition show` checks the fields |
 | 6. Its manifest | the file itself |
 
 ## Waiting for what a part releases: `releases_to.sums`

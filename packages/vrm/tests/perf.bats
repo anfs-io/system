@@ -57,7 +57,7 @@ calls() { grep -c . "$PERF_T/calls" 2>/dev/null || echo 0; }
 
 @test "perf: is checked (warn, fail, floor: numbers)" {
   printf 'perf: {warn: high}\n' >> "$HOME/mine/releases/acme/release.yml"
-  run vrm show acme
+  run vrm release definition show acme
   [ "$status" -eq 1 ]
   [[ "$output" == *"perf: is {warn: <percent>, fail: <percent>, floor: <ms>}"* ]]
 }

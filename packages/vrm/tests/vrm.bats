@@ -8,10 +8,10 @@ bats_require_minimum_version 1.5.0
 setup() { vrm_setup; acme_release; }
 
 @test "list and show: the release resources in the sources" {
-  run vrm list --json
+  run vrm release definition list --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '.[] | select(.release == "mine/acme") | "\(.release) \(.version) \(.parts | join(","))"' <<< "$output")" = "mine/acme 0.2.0-dev.1 events,runtime,core" ]
-  run vrm show acme --json
+  run vrm release definition show acme --json
   [ "$status" -eq 0 ]
   [ "$(jq -r '"\(.tag) \(.waits) \(.notes.report) \(.notes.part) \(.parts | length)"' <<< "$output")" = "v{version} blocking release-notes core 3" ]
 }
@@ -53,17 +53,17 @@ setup() { vrm_setup; acme_release; }
 
 @test "version_file: a path in the part's repo; an absolute one, or one with .., is refused" {
   sed -i.bak 's|{name: core, repo: acme/core,|{name: core, repo: acme/core, version_file: ../VERSION,|' $HOME/mine/releases/acme/release.yml
-  run vrm show acme
+  run vrm release definition show acme
   [ "$status" -eq 1 ]
   [[ "$output" == *"version_file: is a path in its repo (relative, no .., no spaces)"* ]]
   sed -i.bak 's|version_file: ../VERSION,|version_file: /VERSION,|' $HOME/mine/releases/acme/release.yml
-  run vrm show acme
+  run vrm release definition show acme
   [[ "$output" == *"version_file: is a path in its repo"* ]]
 }
 
 @test "releases_to: a name is refused" {
   sed -i.bak 's|releases_to: {sums: "[^"]*"}|releases_to: acmed|' $HOME/mine/releases/acme/release.yml
-  run vrm show acme
+  run vrm release definition show acme
   [ "$status" -eq 1 ]
   [[ "$output" == *"releases_to: is {sums: "* ]]
 }
@@ -162,15 +162,15 @@ setup() { vrm_setup; acme_release; }
   ANFS_SPACE=acme run vrm cut acme -n
   [ "$status" -eq 0 ] || { echo "$output"; false; }
   [[ "$output" == *"acme 0.2.0: 0.1.0..now"* ]] || { echo "$output"; false; }
-  # dsm's doc list failing: vrm says which step, which call, and what it said
+  # dsm's document list failing: vrm says which step, which call, and what it said
   local real; real=$(readlink "$HOME/.local/bin/dsm")
-  printf '#!/usr/bin/env bash\nif [[ "$1 $2" == "doc list" ]]; then echo "dsm: format.sh: line 47: L_COMMON: unbound variable" >&2; exit 1; fi\nexec %q "$@"\n' "$real" > "$BATS_TEST_TMPDIR/bin/dsm"
+  printf '#!/usr/bin/env bash\nif [[ "$1 $2" == "document list" ]]; then echo "dsm: format.sh: line 47: L_COMMON: unbound variable" >&2; exit 1; fi\nexec %q "$@"\n' "$real" > "$BATS_TEST_TMPDIR/bin/dsm"
   chmod +x "$BATS_TEST_TMPDIR/bin/dsm"; hash -r
   [ "$(type -P dsm)" = "$BATS_TEST_TMPDIR/bin/dsm" ]
   for a in -n ""; do
     ANFS_SPACE=acme run vrm cut acme $a
     [ "$status" -eq 1 ] || { echo "$output"; false; }
-    [[ "$output" == *"the last release's record: dsm doc list --kind release --front-matter --json failed (exit 1): dsm: format.sh: line 47: L_COMMON: unbound variable"* ]] || { echo "$output"; false; }
+    [[ "$output" == *"the last release's record: dsm document list --kind release --front-matter --json failed (exit 1): dsm: format.sh: line 47: L_COMMON: unbound variable"* ]] || { echo "$output"; false; }
   done
   [ ! -e "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json" ]
 }
@@ -215,7 +215,7 @@ setup() { vrm_setup; acme_release; }
   printf '  c: {resolve: auto, sources: {extra: {origin: "/nowhere"}}}\n' >> "$HOME/.config/anfs/machine.yml"
   mkdir -p "$HOME/.local/share/anfs/sources/c/extra/releases/cdrel"
   printf 'description: test\n' > "$HOME/.local/share/anfs/sources/c/extra/releases/cdrel/release.yml"
-  run vrm __complete show ''
+  run vrm __complete definition show ''
   [ "$status" -eq 0 ]
   [[ $'\n'"$output"$'\n' == *$'\n'cdrel$'\n'c/cdrel$'\n'* ]]
   [[ "$output" != *extra* ]]

@@ -45,7 +45,7 @@ gate: {waits: blocking}
 ```
 
 The parts are released in the order you list them. Each `repo:` is the address of a part's
-remote, and vrm finds your checkout of it. Run `vrm show <name>` to see where each one is.
+remote, and vrm finds your checkout of it. Run `vrm release definition show <name>` to see where each one is.
 
 ## 2. See what it would do
 

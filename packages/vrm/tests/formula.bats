@@ -124,7 +124,7 @@ tap_remote() { git --git-dir="$REMOTES/acme/homebrew-tap.git" "$@"; }
   run vrm cut acme -n
   [[ "$output" == *"no checkout of core's formula (acme/nowhere)"* ]]
   sed -i.bak 's|formula: {repo: acme/nowhere, file: Formula/acme.rb, |formula: {repo: acme/nowhere, |' "$HOME/mine/releases/acme/release.yml"
-  run vrm show acme
+  run vrm release definition show acme
   [ "$status" -eq 1 ]
   [[ "$output" == *"a part's formula: is {repo: <the tap, owner/name>, file: <the formula in it, or a list of them>, url: "* ]]
 }

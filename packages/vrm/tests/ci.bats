@@ -219,7 +219,7 @@ jobs_failed() {
   [ "$(jq -r '.steps[] | select(.part == "runtime" and .step == "ci") | .outcome' "$XDG_STATE_HOME/anfs/tools/vrm/acme/current.json")" = waived ]
   # a value that is neither is refused
   sed -i.bak 's|ci: required,|ci: maybe,|' "$HOME/mine/releases/acme/release.yml"
-  run vrm show acme
+  run vrm release definition show acme
   [ "$status" -eq 1 ]
   [[ "$output" == *"ci: is required"* ]]
 }

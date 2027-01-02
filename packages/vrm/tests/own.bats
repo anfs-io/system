@@ -27,7 +27,7 @@ acme_plugins() {
 
 @test "versions: own: cut -n shows its window, ci, tag and push, no versions; freeze tags it unchanged, its package's version kept" {
   acme_plugins "versions: own"
-  run vrm show acme
+  run vrm release definition show acme
   [[ "$output" == *"plugins acme/plugins versions own"* ]] || { echo "$output"; false; }
   run vrm cut acme -n --version 0.2.0
   [ "$status" -eq 0 ]
@@ -54,11 +54,11 @@ acme_plugins() {
 
 @test "versions: is release or own; own with a version_file is refused" {
   acme_plugins "versions: frozen"
-  run vrm show acme
+  run vrm release definition show acme
   [ "$status" -eq 1 ]
   [[ "$output" == *"a part's versions: is release"*"or own"* ]]
   sed -i.bak 's|versions: frozen|versions: own, version_file: VERSION|' $HOME/mine/releases/acme/release.yml
-  run vrm show acme
+  run vrm release definition show acme
   [ "$status" -eq 1 ]
   [[ "$output" == *"a part with versions: own has no version_file:"* ]]
 }
