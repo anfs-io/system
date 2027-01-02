@@ -747,7 +747,12 @@ _idx_links_script() {
   local -a abs=()
   while [[ $# -gt 0 && "$1" != -- ]]; do abs+=("$1"); shift; done
   [[ "${1:-}" != -- ]] || shift
-  for p in "$@"; do [[ "$p" != *.md ]] || abs+=("$FMT_SRC/$p"); done
+  # (a document of a declared kind is in both lists, a record and a document: its links once)
+  local -A seen=()
+  for p in "$@"; do
+    [[ "$p" == *.md && -z "${seen[$p]:-}" ]] || continue
+    seen[$p]=1 abs+=("$FMT_SRC/$p")
+  done
   [[ ${#abs[@]} -gt 0 ]] || return 0
   # a refs: entry that is no reference (store "!"): bad_refs', for lint. Every reference, whatever
   # a caller asked of _ref_scan (lint's REF_SCAN_PFX, _REF_SCAN_NOLINKS). A scan that fails stops
