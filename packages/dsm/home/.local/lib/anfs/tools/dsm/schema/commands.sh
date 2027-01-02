@@ -448,15 +448,16 @@ _sch_cmd_remove() {
   anfs_item "$a" "removed from $store"
 }
 
-# The ids of the store's records (records/*.md, their front matter) of <kind>..., a line each
+# The ids of the store's records and documents of <kind>..., a line each: the index's (it keeps
+# where a kind's records are, never this code)
 _sch_records_of() {
-  local k want=" $* "
-  [[ -d "$FMT_SRC/records" ]] || return 0
-  find "$FMT_SRC/records" -maxdepth 1 -name '*.md' -type f -print0 2>/dev/null | xargs -0 awk -v W="$want" '
-    FNR == 1 { if ($0 != "---") nextfile; id = ""; k = ""; next }
-    $0 == "---" { if (k != "" && index(W, " " k " ")) { n = FILENAME; sub(/.*\//, "", n); print (id != "" ? id : n) }; nextfile }
-    /^kind:/ { v = $0; sub(/^kind:[ \t]*/, "", v); sub(/[ \t]+#.*$/, "", v); gsub(/^["\047]|["\047]$/, "", v); k = v }
-    /^id:/ { v = $0; sub(/^id:[ \t]*/, "", v); sub(/[ \t]+#.*$/, "", v); gsub(/^["\047]|["\047]$/, "", v); id = v }' 2>/dev/null | LC_ALL=C sort
+  local k in=""
+  for k in "$@"; do [[ "$k" =~ ^[a-z0-9_-]+$ ]] && in+="${in:+,}'$k'"; done
+  [[ -n "$in" ]] || return 0
+  _index_lib
+  _idx_ready || anfs_fail 1 "the store's index could not be brought current: dsm index"
+  _idx_sql "SELECT coalesce(id, path) FROM records WHERE kind IN ($in)
+    UNION SELECT coalesce(doc_id, path) FROM docs WHERE type IN ($in) ORDER BY 1;"
 }
 
 # Commit the store's store.yml alone: <message> <schema>..., a Dsm-Item: per --item
